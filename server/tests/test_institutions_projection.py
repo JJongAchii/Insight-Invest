@@ -239,7 +239,7 @@ def test_extraction_stops_at_the_budget_and_leaves_pending():
     assert statuses[0] == "ok"  # the newest document is extracted first
 
 
-def test_projection_is_rewritten_only_when_it_changes():
+def test_documents_are_rewritten_only_when_they_change_and_status_is_a_heartbeat():
     s3 = FakeS3()
     _add_doc(s3, n=1)
     _health(s3, "jpm-am-weekly-market-recap")
@@ -248,8 +248,11 @@ def test_projection_is_rewritten_only_when_it_changes():
 
     summary = _run(s3)
 
-    assert s3.puts == []
-    assert summary["wrote_documents"] is False and summary["wrote_status"] is False
+    assert s3.puts == [projection.STATUS_KEY]
+    assert summary["wrote_documents"] is False and summary["wrote_status"] is True
+    assert json.loads(s3.objects[projection.STATUS_KEY])["checked_at"] == NOW.isoformat(
+        timespec="seconds"
+    )
 
 
 def test_invalid_record_is_reported_not_projected():
@@ -281,3 +284,89 @@ def test_status_counts_from_health():
         {"series_id": "c", "status": "blocked", "reason": "blocked reason"}
     ]
     assert status["overdue"] == ["b"]
+
+
+class Killed(BaseException):
+    """Stands in for a Lambda timeout or out-of-memory kill in the middle of one extraction."""
+
+
+def test_a_document_whose_extraction_never_finishes_is_not_retried(monkeypatch):
+    s3 = FakeS3()
+    stuck, _ = _add_doc(s3, n=1, first_seen_at="2026-11-29T00:00:00+00:00")
+    fine, _ = _add_doc(
+        s3, n=2, series_id="ssga-chart-pack", first_seen_at="2026-11-28T00:00:00+00:00"
+    )
+    real_extract = projection.extract
+
+    def killed(raw, *, fmt, **kwargs):
+        raise Killed()
+
+    monkeypatch.setattr(projection, "extract", killed)
+    try:
+        _run(s3)
+    except Killed:
+        pass
+    monkeypatch.setattr(projection, "extract", real_extract)
+
+    _run(s3)
+
+    statuses = {d["doc_id"]: d["text_status"] for d in _documents(s3)}
+    assert statuses == {stuck: "failed", fine: "ok"}
+    stuck_item = next(d for d in _documents(s3) if d["doc_id"] == stuck)
+    assert stuck_item["text_error"] == projection.UNFINISHED
+
+
+def test_records_with_bad_timestamps_unsafe_addresses_or_no_rights_are_invalid():
+    s3 = FakeS3()
+    good, _ = _add_doc(s3, n=1)
+    broken = []
+    for n, change in enumerate(
+        [
+            {"first_seen_at": "yesterday"},
+            {"url": "javascript:alert(1)"},
+            {"rights": None},
+        ],
+        start=2,
+    ):
+        doc_id, record = _add_doc(s3, n=n, series_id=f"series-{n}")
+        record.update(change)
+        s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+        broken.append(doc_id)
+    raw_doc, raw_record = _add_doc(s3, n=9, series_id="series-9")
+    raw_record["revisions"][0]["raw_key"] = "app/watchlist.parquet"
+    s3.objects[f"institutions/docs/{raw_doc}.json"] = json.dumps(raw_record).encode()
+    broken.append(raw_doc)
+
+    summary = _run(s3)
+
+    assert [d["doc_id"] for d in _documents(s3)] == [good]
+    assert sorted(i["key"] for i in summary["invalid"]) == sorted(
+        f"institutions/docs/{doc_id}.json" for doc_id in broken
+    )
+
+
+def test_health_with_a_bad_timestamp_does_not_block_status():
+    s3 = FakeS3()
+    _health(s3, "a", last_attempt_at="2026-11-30T08:43:00+00:00")
+    _health(s3, "b", last_attempt_at="garbage")
+
+    _run(s3)
+
+    status = json.loads(s3.objects[projection.STATUS_KEY])
+    assert status["last_collected_at"] == "2026-11-30T08:43:00+00:00"
+    assert status["series"]["total"] == 2
+
+
+def test_text_with_lone_surrogates_is_saved(monkeypatch):
+    s3 = FakeS3()
+    _add_doc(s3, n=1)
+    monkeypatch.setattr(
+        projection,
+        "extract",
+        lambda raw, *, fmt, **kwargs: projection.Extracted("ok", ("bad \ud800 text",), "", ""),
+    )
+
+    summary = _run(s3)
+
+    assert summary["text_failed"] == []
+    assert _documents(s3)[0]["text_status"] == "ok"

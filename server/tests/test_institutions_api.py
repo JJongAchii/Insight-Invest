@@ -133,6 +133,7 @@ def store(monkeypatch):
     status = {
         "schema_version": 1,
         "last_collected_at": "2026-11-30T07:33:00+00:00",
+        "checked_at": "2026-11-30T07:38:00+00:00",
         "series": {"total": 38, "ok": 35, "overdue": 2, "stopped": 1, "failed": 0},
         "stopped": [
             {
@@ -184,6 +185,7 @@ def test_status_reports_collection_health(store):
 
     assert status["state"] == "ready"
     assert status["last_collected_at"] == "2026-11-30T07:33:00+00:00"
+    assert status["checked_at"] == "2026-11-30T07:38:00+00:00"
     assert status["series"]["stopped"] == 1
     assert status["stopped"][0]["series_id"] == "stifel-weekly-market-perspectives"
     assert status["documents"] == 5
@@ -240,6 +242,17 @@ def test_search_needs_every_token_and_understands_korean_firm_names(store):
     assert ids("monitor recap") == []
 
 
+def test_search_ignores_dots_and_knows_short_firm_names(store):
+    def ids(q):
+        return [
+            i["doc_id"] for i in client.get("/institutions/docs", params={"q": q}).json()["items"]
+        ]
+
+    assert ids("JP Morgan") == [WMR_NEW, WMR_OLD]
+    assert ids("jpmorgan") == [WMR_NEW, WMR_OLD]
+    assert ids("jpm recap") == [WMR_NEW, WMR_OLD]
+
+
 def test_pagination_with_offset_and_limit(store):
     page = client.get("/institutions/docs", params={"limit": 2, "offset": 1}).json()
 
@@ -266,12 +279,36 @@ def test_detail_opens_the_archive_first_for_an_overwritten_fixed_address(store):
     ]
 
 
-def test_archive_link_is_presigned_for_five_minutes(store, monkeypatch):
+class _CheckedS3:
+    """A real signer (offline) whose head_object answers from a script instead of S3."""
+
+    def __init__(self, signer, head_error=None):
+        self.signer = signer
+        self.head_error = head_error
+        self.heads = []
+
+    def head_object(self, *, Bucket, Key):  # noqa: N803
+        self.heads.append((Bucket, Key))
+        if self.head_error:
+            raise self.head_error
+        return {}
+
+    def generate_presigned_url(self, *args, **kwargs):
+        return self.signer.generate_presigned_url(*args, **kwargs)
+
+
+@pytest.fixture
+def s3(monkeypatch):
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIATESTTESTTESTTEST")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test-secret")
     monkeypatch.setenv("AWS_REGION", "ap-northeast-2")
     monkeypatch.setenv("INSTITUTIONS_BUCKET", "insight-invest-datalake")
+    fake = _CheckedS3(router_module._s3())
+    monkeypatch.setattr(router_module, "_s3", lambda: fake)
+    return fake
 
+
+def test_archive_link_is_presigned_for_five_minutes(store, s3):
     link = client.get(f"/institutions/docs/{GS}/archive").json()
 
     parts = urlsplit(link["url"])
@@ -284,9 +321,28 @@ def test_archive_link_is_presigned_for_five_minutes(store, monkeypatch):
     assert link["filename"] == "gsam-weekly-market-monitor-2026-11-27.pdf"
     assert link["content_type"] == "application/pdf"
     assert set(link) == {"url", "expires_at", "filename", "content_type"}
+    assert s3.heads == [("insight-invest-datalake", gs["revisions"][0]["raw_key"])]
 
 
-def test_archive_of_an_unknown_revision_is_404(store):
+def test_archive_of_a_missing_or_unreadable_original_says_why(store, s3):
+    from botocore.exceptions import ClientError
+
+    s3.head_error = ClientError(
+        {"Error": {"Code": "404"}, "ResponseMetadata": {"HTTPStatusCode": 404}}, "HeadObject"
+    )
+    missing = client.get(f"/institutions/docs/{GS}/archive")
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "수집본 파일을 찾지 못했습니다. 원문으로 보세요."
+
+    s3.head_error = ClientError(
+        {"Error": {"Code": "SlowDown"}, "ResponseMetadata": {"HTTPStatusCode": 503}}, "HeadObject"
+    )
+    busy = client.get(f"/institutions/docs/{GS}/archive")
+    assert busy.status_code == 503
+    assert busy.json()["detail"] == "수집본을 지금 열 수 없습니다. 잠시 뒤 다시 시도하세요."
+
+
+def test_archive_of_an_unknown_revision_is_404(store, s3):
     response = client.get(f"/institutions/docs/{GS}/archive", params={"sha": "f" * 64})
 
     assert response.status_code == 404
@@ -313,6 +369,21 @@ def test_text_is_served_in_page_chunks(store):
     assert chunk["pages"][0]["text"] == "page 11"
     too_many = client.get(f"/institutions/docs/{DOCUMENTS[0]['doc_id']}/text", params={"count": 21})
     assert too_many.status_code == 422
+
+
+def test_text_reports_a_failed_original_instead_of_pending(store):
+    failed = dict(next(d for d in DOCUMENTS if d["doc_id"] == WMR_OLD))
+    failed.update(text_status="failed", text_error="ClientError: AccessDenied", text_file=False)
+    store["payload"]["documents"] = {
+        **store["payload"]["documents"],
+        "documents": [failed if d["doc_id"] == WMR_OLD else d for d in DOCUMENTS],
+    }
+
+    text = client.get(f"/institutions/docs/{WMR_OLD}/text").json()
+    detail = client.get(f"/institutions/docs/{WMR_OLD}").json()
+
+    assert text["status"] == "failed" and text["error"] == "ClientError: AccessDenied"
+    assert detail["text_status"] == "failed" and detail["text_error"] == "ClientError: AccessDenied"
 
 
 def test_text_is_pending_before_extraction(store):

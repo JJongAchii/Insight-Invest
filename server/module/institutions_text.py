@@ -18,7 +18,7 @@ from pypdf import PdfReader
 
 PARSER_VERSION = "pypdf-6.18.0+1"
 CSV_PREVIEW_LINES = 200
-JSON_PREVIEW_CHARS = 100_000
+PREVIEW_CHARS = 100_000
 
 Status = Literal["ok", "empty", "encrypted", "failed", "unsupported"]
 
@@ -64,17 +64,27 @@ def _pdf(raw: bytes, max_pages: int) -> Extracted:
                 return Extracted("encrypted", (), "", _failure(exc))
         title = _pdf_title(reader)
         count = min(len(reader.pages), max_pages)
-        pages = tuple((reader.pages[i].extract_text() or "").strip() for i in range(count))
+        pages, unreadable = [], 0
+        for i in range(count):
+            # One damaged page must not cost the rest of the document.
+            try:
+                pages.append((reader.pages[i].extract_text() or "").strip())
+            except Exception:
+                pages.append("")
+                unreadable += 1
     except Exception as exc:
         return Extracted("failed", (), "", _failure(exc))
     if not any(pages):
+        if unreadable:
+            return Extracted("failed", (), title, f"{unreadable} page(s) could not be read")
         return Extracted("empty", (), title, "")
-    return Extracted("ok", pages, title, "")
+    note = f"{unreadable} page(s) could not be read" if unreadable else ""
+    return Extracted("ok", tuple(pages), title, note)
 
 
 def _csv(raw: bytes) -> Extracted:
     lines = raw.decode("utf-8-sig", errors="replace").splitlines()[:CSV_PREVIEW_LINES]
-    preview = "\n".join(lines).strip()
+    preview = "\n".join(lines).strip()[:PREVIEW_CHARS]
     return Extracted("ok", (preview,), "", "") if preview else Extracted("empty", (), "", "")
 
 
@@ -83,7 +93,7 @@ def _json(raw: bytes) -> Extracted:
         payload = json.loads(raw)
     except ValueError as exc:
         return Extracted("failed", (), "", _failure(exc))
-    preview = json.dumps(payload, indent=2, ensure_ascii=False)[:JSON_PREVIEW_CHARS]
+    preview = json.dumps(payload, indent=2, ensure_ascii=False)[:PREVIEW_CHARS]
     return Extracted("ok", (preview,), "", "")
 
 

@@ -115,6 +115,10 @@ durable pending을 같은 delivery receipt로 발행한다. 일시 실패는 pen
 기기만 재시도하고, 404/410 구독은 비활성화한다. 활성 구독이 없을 때는 피드만
 갱신하며 나중에 과거 알림을 몰아 보내지 않는다.
 
+`insight-invest-institutions-poller`는 UTC `:08/:18/...`(quant-data 기관 수집기 5분 뒤)에 수집기의
+`institutions/docs/`를 읽어 '기관 리서치' 자료 목록(`app/institutions/documents.json`)과 수집 상태를 다시 쓰고,
+새 판의 PDF 본문을 `app/institutions/text/`에 뽑는다(ADR-0038). 알림은 보내지 않는다.
+
 ### Pull to refresh
 
 iPhone Safari와 홈 화면 PWA에서는 페이지 최상단에서 아래로 당기면 현재 URL을 유지한 채

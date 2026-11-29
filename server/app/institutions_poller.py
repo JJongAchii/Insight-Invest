@@ -23,17 +23,36 @@ def _client() -> Any:
     return boto3.client("s3")
 
 
-def run(*, s3: Any | None = None, now: datetime | None = None) -> dict:
+DEFAULT_BUDGET_SECONDS = 200.0
+WRITE_MARGIN_SECONDS = 60.0  # kept for writing documents.json and status.json after extraction
+MIN_BUDGET_SECONDS = 10.0
+
+
+def run(
+    *,
+    s3: Any | None = None,
+    now: datetime | None = None,
+    budget_seconds: float = DEFAULT_BUDGET_SECONDS,
+) -> dict:
     summary = institutions_projection.reconcile(
         s3=s3 if s3 is not None else _client(),
         bucket=os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET),
         now=now or datetime.now(UTC),
+        extract_budget_seconds=budget_seconds,
     )
     return {"ok": not summary["invalid"], **summary}
 
 
+def _budget(context: Any) -> float:
+    remaining = getattr(context, "get_remaining_time_in_millis", None)
+    if remaining is None:
+        return DEFAULT_BUDGET_SECONDS
+    seconds = remaining() / 1000 - WRITE_MARGIN_SECONDS
+    return max(MIN_BUDGET_SECONDS, min(DEFAULT_BUDGET_SECONDS, seconds))
+
+
 def handler(event: dict | None, context: Any) -> dict:  # noqa: ARG001
-    result = run()
+    result = run(budget_seconds=_budget(context))
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     if not result["ok"]:
         raise RuntimeError(f"invalid institutions records: {result['invalid'][:5]}")

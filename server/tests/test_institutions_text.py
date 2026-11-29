@@ -119,3 +119,31 @@ def test_display_title_drops_tool_names_and_firm_names(title_meta):
     )
 
     assert (title, source) == ("Guide to the Markets", "series")
+
+
+def test_one_unreadable_page_keeps_the_other_pages(monkeypatch):
+    from pypdf import PageObject
+
+    original = PageObject.extract_text
+
+    def flaky(self, *args, **kwargs):
+        text = original(self, *args, **kwargs)
+        if "Broken" in text:
+            raise ValueError("bad content stream")
+        return text
+
+    monkeypatch.setattr(PageObject, "extract_text", flaky)
+
+    result = extract(make_pdf(["Alpha", "Broken", "Gamma"]), fmt="pdf")
+
+    assert result.status == "ok"
+    assert result.pages[0].startswith("Alpha") and result.pages[2].startswith("Gamma")
+    assert result.pages[1] == ""
+    assert "1 page" in result.error
+
+
+def test_csv_preview_is_capped_in_characters_too():
+    result = extract(("x" * 300_000).encode(), fmt="csv")
+
+    assert result.status == "ok"
+    assert len(result.pages[0]) == 100_000

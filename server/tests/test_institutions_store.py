@@ -57,3 +57,18 @@ def test_corrupt_state_file_reads_as_empty_and_is_rewritten(app_data):
 
     frame = pd.read_parquet(app_data / store.STATE_FILE)
     assert list(frame["doc_id"]) == ["c" * 64]
+
+
+def test_a_transient_read_error_does_not_wipe_saved_marks(app_data, monkeypatch):
+    store.set_saved("a" * 64, saved=True)
+    before = (app_data / store.STATE_FILE).read_bytes()
+
+    def unreachable(*parts, **kwargs):
+        raise OSError("S3 read timed out")
+
+    monkeypatch.setattr(store.storage, "read_parquet", unreachable)
+
+    assert store.doc_states() == {}  # the list still renders, without marks
+    with pytest.raises(OSError):
+        store.set_read("b" * 64, read=True)
+    assert (app_data / store.STATE_FILE).read_bytes() == before

@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
-from module.institutions_text import PARSER_VERSION, display_title, extract
+from module.institutions_text import PARSER_VERSION, Extracted, display_title, extract
 
 DOCS_PREFIX = "institutions/docs/"
 HEALTH_PREFIX = "institutions/health/"
@@ -28,6 +28,10 @@ DATA_FORMATS = frozenset({"csv", "json", "xlsx"})
 MAX_FETCH_WORKERS = 8
 
 _DOC_ID = re.compile(r"^[0-9a-f]{64}$")
+RAW_PREFIX = "institutions/raw/"
+# Written before an extraction starts; if the run is killed mid-extraction (timeout, memory), the
+# document stays failed instead of crashing every later run.
+UNFINISHED = "추출이 끝나지 않았습니다(시간 초과나 메모리 부족으로 보입니다)"
 _STOPPED = {"blocked", "review_required", "robots_disallowed"}
 _REQUIRED = ("doc_id", "series_id", "firm", "title", "format", "channel", "first_seen_at")
 _CARRIED = ("title", "title_source", "pages", "text_status", "text_error", "text_file")
@@ -57,7 +61,8 @@ def _put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
     s3.put_object(
         Bucket=bucket,
         Key=key,
-        Body=json.dumps(payload, ensure_ascii=False, sort_keys=True).encode(),
+        # pypdf can return lone surrogates; they must not make a text file unwritable.
+        Body=json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8", "replace"),
         ContentType="application/json",
     )
 
@@ -101,13 +106,32 @@ def _invalid(record: Any) -> str:
         return f"missing {', '.join(missing)}"
     if not _DOC_ID.match(str(record["doc_id"])):
         return "doc_id is not a sha256 hex digest"
+    if _timestamp(record["first_seen_at"]) is None:
+        return "first_seen_at is not an ISO timestamp with a timezone"
+    for field in ("url", "final_url"):
+        value = record.get(field) or ""
+        if value and not value.startswith(("https://", "http://")):
+            return f"{field} is not an http(s) address"
+    rights = record.get("rights")
+    if not isinstance(rights, dict) or not rights.get("display"):
+        return "rights are missing"
     revisions = record.get("revisions")
     if not isinstance(revisions, list) or not revisions:
         return "no revisions"
     for revision in revisions:
         if not all(revision.get(field) for field in ("sha256", "raw_key", "seen_at")):
             return "a revision lacks sha256, raw_key or seen_at"
+        if not str(revision["raw_key"]).startswith(RAW_PREFIX):
+            return f"a revision's raw_key is outside {RAW_PREFIX}"
     return ""
+
+
+def _timestamp(value: Any) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
 
 
 def _item(record: dict, *, etag: str, prior: dict | None) -> dict:
@@ -171,16 +195,8 @@ def _apply_text(item: dict, text: dict) -> None:
     )
 
 
-def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
-    """Fill the item's text fields; True when this call extracted the text."""
-    key = f"{TEXT_PREFIX}{item['latest_sha']}.json"
-    existing = _get_json(s3, bucket, key)
-    if existing is not None:
-        _apply_text(item, existing)
-        return False
-    raw = _get(s3, bucket, item["revisions"][-1]["raw_key"])
-    result = extract(raw, fmt=item["format"])
-    text = {
+def _text_payload(item: dict, now: datetime, result: Extracted) -> dict:
+    return {
         "schema_version": SCHEMA_VERSION,
         "sha256": item["latest_sha"],
         "parser_version": PARSER_VERSION,
@@ -190,6 +206,19 @@ def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
         "title_meta": result.title_meta,
         "extracted_at": now.isoformat(timespec="seconds"),
     }
+
+
+def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
+    """Fill the item's text fields; True when this call extracted the text."""
+    key = f"{TEXT_PREFIX}{item['latest_sha']}.json"
+    existing = _get_json(s3, bucket, key)
+    if existing is not None:
+        _apply_text(item, existing)
+        return False
+    raw = _get(s3, bucket, item["revisions"][-1]["raw_key"])
+    _put_json(s3, bucket, key, _text_payload(item, now, Extracted("failed", (), "", UNFINISHED)))
+    result = extract(raw, fmt=item["format"])
+    text = _text_payload(item, now, result)
     _put_json(s3, bucket, key, text)
     _apply_text(item, text)
     return True
@@ -222,13 +251,17 @@ def _status(s3: Any, bucket: str, now: datetime) -> dict:
             overdue.append(record.get("series_id"))
         else:
             counts["ok"] += 1
-    attempts = [str(r["last_attempt_at"]) for r in records if r.get("last_attempt_at")]
+    attempts = [
+        (stamp, str(r["last_attempt_at"]))
+        for r in records
+        if (stamp := _timestamp(r.get("last_attempt_at"))) is not None
+    ]
     return {
         "schema_version": SCHEMA_VERSION,
         "generated_at": now.isoformat(timespec="seconds"),
-        "last_collected_at": (
-            max(attempts, key=lambda v: datetime.fromisoformat(v)) if attempts else None
-        ),
+        # The poller's heartbeat: written every run so the screen can tell a stalled poller.
+        "checked_at": now.isoformat(timespec="seconds"),
+        "last_collected_at": max(attempts)[1] if attempts else None,
         "series": counts,
         "stopped": stopped,
         "overdue": overdue,
@@ -315,7 +348,8 @@ def reconcile(
         "documents": ordered,
     }
     wrote_documents = _write_if_changed(s3, bucket, DOCUMENTS_KEY, documents)
-    wrote_status = _write_if_changed(s3, bucket, STATUS_KEY, _status(s3, bucket, now))
+    _put_json(s3, bucket, STATUS_KEY, _status(s3, bucket, now))  # heartbeat: every run
+    wrote_status = True
     return {
         "documents": len(ordered),
         "refetched": len(refresh),

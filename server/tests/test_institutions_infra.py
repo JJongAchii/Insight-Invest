@@ -62,7 +62,7 @@ def test_poller_function_uses_the_shared_image_and_its_own_schedule():
     # The quant-data collector runs at :03/:13/...; project five minutes later.
     assert "ScheduleExpression: cron(8/10 * * * ? *)" in schedule
     assert "Arn: !GetAtt InstitutionsPollerFunction.Arn" in schedule
-    permission = block("InstitutionsPollerInvokePermission", "Outputs")
+    permission = block("InstitutionsPollerInvokePermission", "InstitutionsPollerInvokeConfig")
     assert "SourceArn: !GetAtt InstitutionsPollerSchedule.Arn" in permission
     log_group = block("InstitutionsPollerLogGroup", "InstitutionsPollerFunction")
     assert "/aws/lambda/insight-invest-institutions-poller" in log_group
@@ -84,3 +84,21 @@ def test_deploy_smoke_runs_the_poller_and_checks_the_library_api():
     assert "/institutions/status" in DEPLOY
     assert '.paths["/institutions/docs"].get' in DEPLOY
     assert '.paths["/institutions/docs/{doc_id}/archive"].get' in DEPLOY
+
+
+def test_poller_failures_are_not_retried_by_lambda():
+    # EventBridge invokes asynchronously; Lambda would retry a killed run twice more otherwise.
+    config = block("InstitutionsPollerInvokeConfig", "Outputs")
+    assert "Type: AWS::Lambda::EventInvokeConfig" in config
+    assert "FunctionName: !Ref InstitutionsPollerFunction" in config
+    assert "Qualifier: $LATEST" in config
+    assert "MaximumRetryAttempts: 0" in config
+
+
+def test_deploy_smoke_retries_a_throttled_poller_invoke():
+    # A scheduled run can hold the single concurrency slot when the smoke invokes the poller.
+    before = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[0]
+    loop = before.rsplit("\n", 2)[-2]  # the line right above the invoke
+    assert "for attempt in 1 2 3; do" in loop
+    after = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[1]
+    assert "sleep 60" in after.split("jq -e", 1)[0]

@@ -9,6 +9,7 @@ import logging
 from datetime import datetime, timezone
 
 import pandas as pd
+import pyarrow as pa
 
 from datastore import storage
 
@@ -42,14 +43,21 @@ def load_text(sha256: str) -> dict | None:
     return storage.read_json(*parts) if storage.exists(*parts) else None
 
 
-def _state_frame() -> pd.DataFrame:
+def _state_frame(*, for_write: bool = False) -> pd.DataFrame:
     if not storage.exists(STATE_FILE):
         return pd.DataFrame(columns=STATE_COLUMNS)
     try:
         frame = storage.read_parquet(STATE_FILE)
     # A damaged file must not take the library down; the next write replaces it.
+    except pa.ArrowInvalid:
+        logger.warning("institutions read state is not parquet, starting empty")
+        return pd.DataFrame(columns=STATE_COLUMNS)
+    # Anything else (timeout, throttling) may be transient: reads show no marks, but a write
+    # must fail rather than replace the user's marks with an empty file.
     except Exception as exc:
-        logger.warning("institutions read state unreadable, starting empty: %s", type(exc).__name__)
+        if for_write:
+            raise
+        logger.warning("institutions read state unreadable: %s", type(exc).__name__)
         return pd.DataFrame(columns=STATE_COLUMNS)
     for column in STATE_COLUMNS:
         if column not in frame.columns:
@@ -68,7 +76,7 @@ def doc_states() -> dict[str, dict[str, bool]]:
 
 
 def _set(doc_id: str, *, column: str, enabled: bool) -> dict[str, bool]:
-    frame = _state_frame()
+    frame = _state_frame(for_write=True)
     current = frame.loc[frame["doc_id"] == doc_id]
     row = (
         current.iloc[-1].to_dict()

@@ -60,3 +60,30 @@ def test_run_reads_the_bucket_from_the_environment(monkeypatch):
     institutions_poller.run(s3=object())
 
     assert seen["bucket"] == "other-bucket"
+
+
+class _Context:
+    def __init__(self, remaining_ms):
+        self.remaining_ms = remaining_ms
+
+    def get_remaining_time_in_millis(self):
+        return self.remaining_ms
+
+
+def test_handler_budgets_extraction_from_the_remaining_lambda_time(monkeypatch, capsys):
+    seen = {}
+
+    def reconcile(**kwargs):
+        seen.update(kwargs)
+        return _summary()
+
+    monkeypatch.setattr(institutions_poller, "_client", lambda: object())
+    monkeypatch.setattr(institutions_poller.institutions_projection, "reconcile", reconcile)
+
+    institutions_poller.handler({}, _Context(150_000))
+    assert seen["extract_budget_seconds"] == 90.0  # 60 s kept for the projection writes
+    institutions_poller.handler({}, _Context(30_000))
+    assert seen["extract_budget_seconds"] == 10.0
+    institutions_poller.handler({}, None)
+    assert seen["extract_budget_seconds"] == 200.0
+    capsys.readouterr()

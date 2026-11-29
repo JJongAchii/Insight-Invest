@@ -10,6 +10,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
+from botocore.exceptions import ClientError
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
@@ -24,6 +25,8 @@ DEFAULT_BUCKET = "insight-invest-datalake"
 EMPTY_SERIES = {"total": 0, "ok": 0, "overdue": 0, "stopped": 0, "failed": 0}
 ARCHIVE_NOTE = "이 주소는 지금 더 새 호를 보여 줍니다. 이 호는 수집본으로 보세요."
 NO_ARCHIVE = "이 자료는 수집본을 열 수 없습니다."
+ARCHIVE_MISSING = "수집본 파일을 찾지 못했습니다. 원문으로 보세요."
+ARCHIVE_UNAVAILABLE = "수집본을 지금 열 수 없습니다. 잠시 뒤 다시 시도하세요."
 CONTENT_TYPES = {
     "pdf": "application/pdf",
     "csv": "text/csv",
@@ -44,6 +47,7 @@ PUBLIC_FIELDS = (
     "issue_date",
     "url",
     "text_status",
+    "text_error",
     "pages",
 )
 # Korean names typed in the search box → the firm names the documents carry.
@@ -65,6 +69,11 @@ FIRM_ALIASES = {
     "나스닥": "Nasdaq",
     "뉴욕증권거래소": "NYSE / ICE",
     "씨보": "Cboe",
+    # Spellings without the dots the firm names carry.
+    "jpmorgan": "J.P. Morgan",
+    "jpm": "J.P. Morgan",
+    "usbank": "U.S. Bank",
+    "trowe": "T. Rowe Price",
 }
 
 
@@ -77,7 +86,9 @@ class InstitutionSavedRequest(BaseModel):
 
 
 def _normalise(value: str) -> str:
-    return unicodedata.normalize("NFKC", " ".join(value.split())).casefold()
+    # Dots dropped on both sides: "JP Morgan" finds "J.P. Morgan", "US Bank" finds "U.S. Bank".
+    folded = unicodedata.normalize("NFKC", " ".join(value.split())).casefold()
+    return folded.replace(".", "")
 
 
 def _token_matches(token: str, searchable: str) -> bool:
@@ -160,6 +171,7 @@ def get_status() -> dict:
         "state": "ready" if payload.get("generated_at") else "awaiting",
         "generated_at": payload.get("generated_at"),
         "last_collected_at": status.get("last_collected_at"),
+        "checked_at": status.get("checked_at"),
         "series": status.get("series") or dict(EMPTY_SERIES),
         "stopped": status.get("stopped") or [],
         "documents": len(documents),
@@ -255,10 +267,21 @@ def get_archive_link(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA25
     day = item.get("issue_date") or str(item["first_seen_at"])[:10]
     filename = f"{item['series_id']}-{day}.{extension}"
     content_type = CONTENT_TYPES.get(extension, "application/octet-stream")
-    url = _s3().generate_presigned_url(
+    client = _s3()
+    bucket = os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET)
+    # A signed link to a missing object opens an S3 error page; check before signing.
+    try:
+        client.head_object(Bucket=bucket, Key=revision["raw_key"])
+    except ClientError as exc:
+        code = str(exc.response.get("Error", {}).get("Code", ""))
+        status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
+            raise HTTPException(status_code=404, detail=ARCHIVE_MISSING) from exc
+        raise HTTPException(status_code=503, detail=ARCHIVE_UNAVAILABLE) from exc
+    url = client.generate_presigned_url(
         "get_object",
         Params={
-            "Bucket": os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET),
+            "Bucket": bucket,
             "Key": revision["raw_key"],
             "ResponseContentDisposition": f'inline; filename="{filename}"',
             "ResponseContentType": content_type,
@@ -285,6 +308,16 @@ def get_text(
     _require_full(item)
     revision = _revision(item, sha)
     text = store.load_text(revision["sha256"])
+    if text is None and item.get("text_status") == "failed":
+        # The poller could not read the original; it retries, but "pending" would promise too much.
+        return {
+            "status": "failed",
+            "error": item.get("text_error", ""),
+            "parser_version": None,
+            "total_pages": 0,
+            "start": start,
+            "pages": [],
+        }
     if text is None:
         return {
             "status": "pending",
