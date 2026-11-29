@@ -3,11 +3,13 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
 import {
+  ARCHIVE_MISSING,
   ARCHIVE_NOTE,
   ARCHIVE_URL,
   GS_TITLE,
   WMR_NEW,
   WMR_OLD,
+  fixtureClock,
   institutionsFixture,
 } from "./institutions.fixtures.mjs";
 import { fixtureFor as shellFixture } from "./marketExperience.fixtures.mjs";
@@ -144,6 +146,15 @@ try {
     await page.screenshot({ path: `${output}/desktop-doc.png`, fullPage: true });
   });
 
+  await check("A missing archive says why instead of waiting", async () => {
+    fixtureClock.archiveMode = "missing";
+    await page.goto(`/institutions/docs/${WMR_NEW}`);
+    await page.getByTestId("archive-error").waitFor();
+    assert.equal(await page.getByTestId("archive-error").innerText(), ARCHIVE_MISSING);
+    assert.equal(await page.getByTestId("open-archive").count(), 0);
+    fixtureClock.archiveMode = "ok";
+  });
+
   await check("The reader pages through text ten pages at a time", async () => {
     await page.goto(`/institutions/docs/${WMR_NEW}/read`);
     await page.getByText("p. 1", { exact: true }).waitFor();
@@ -151,6 +162,17 @@ try {
     await page.getByRole("button", { name: "다음 10쪽" }).click();
     await page.getByText("p. 11", { exact: true }).waitFor();
     await page.screenshot({ path: `${output}/desktop-reader.png` });
+  });
+
+  await check("A stalled poller is called out in the header", async () => {
+    fixtureClock.statusMode = "stale";
+    await page.goto("/institutions");
+    const status = page.getByTestId("institutions-status");
+    await page.waitForFunction(
+      () => /화면 정리가 3시간째 멈춰 있습니다/.test(document.querySelector('[data-testid="institutions-status"]')?.textContent ?? ""),
+    );
+    assert.match(await status.innerText(), /목록이 갱신되지 않을 수 있습니다/);
+    fixtureClock.statusMode = "normal";
   });
 
   await check("Light mode keeps titles readable", async () => {

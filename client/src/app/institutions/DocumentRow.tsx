@@ -39,8 +39,9 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
         <span className="rounded-md border border-edge px-1.5 py-0.5 font-mono text-[10px]">
           {formatLabel(item.format)}
         </span>
-        <time className="num font-mono" dateTime={item.issue_date ?? item.first_seen_at}>
-          {formatKst(item.issue_date ?? item.first_seen_at, "date")}
+        {/* The list is ordered by first-seen time (the point-in-time key), so it shows that date. */}
+        <time className="num font-mono" dateTime={item.first_seen_at} title="처음 본 날">
+          {formatKst(item.first_seen_at, "date")}
         </time>
       </span>
     </Link>

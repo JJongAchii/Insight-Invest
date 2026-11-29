@@ -9,6 +9,12 @@ export const GS_TITLE =
   "Market Monitor — The Short and Long | Weekly view of global markets and the policy path, November 27, 2026";
 export const ARCHIVE_NOTE = "이 주소는 지금 더 새 호를 보여 줍니다. 이 호는 수집본으로 보세요.";
 
+// "normal": the poller checked a minute ago; "stale": its last check was three hours ago.
+export const fixtureClock = { statusMode: "normal", archiveMode: "ok" };
+export const ARCHIVE_MISSING = "수집본 파일을 찾지 못했습니다. 원문으로 보세요.";
+
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+
 const item = (doc_id, extra) => ({
   doc_id,
   division: "Asset Management",
@@ -18,6 +24,7 @@ const item = (doc_id, extra) => ({
   issue_date: null,
   url: "https://am.jpmorgan.com/weekly_market_recap.pdf",
   text_status: "ok",
+  text_error: "",
   pages: 25,
   revision_count: 1,
   ...extra,
@@ -143,8 +150,9 @@ export function institutionsFixture(path, params, { method, body, state }) {
   if (path === "institutions/status") {
     return {
       state: "ready",
-      generated_at: "2026-11-30T07:38:00+00:00",
-      last_collected_at: "2026-11-30T07:33:00+00:00",
+      generated_at: minutesAgo(1),
+      last_collected_at: minutesAgo(6),
+      checked_at: minutesAgo(fixtureClock.statusMode === "stale" ? 180 : 1),
       series: { total: 38, ok: 35, overdue: 2, stopped: 1, failed: 0 },
       stopped: [{ series_id: "stifel-weekly-market-perspectives", status: "blocked", reason: "blocked with HTTP 403" }],
       documents: ITEMS.length,
@@ -156,6 +164,7 @@ export function institutionsFixture(path, params, { method, body, state }) {
   const [, docId, tail] = match;
   if (!tail) return detail(docId, state);
   if (tail === "archive") {
+    if (fixtureClock.archiveMode === "missing") return { __status: 404, detail: ARCHIVE_MISSING };
     return { url: ARCHIVE_URL, expires_at: "2026-11-30T07:43:00+00:00", filename: "fixture.pdf", content_type: "application/pdf" };
   }
   if (tail === "text") return text(params);

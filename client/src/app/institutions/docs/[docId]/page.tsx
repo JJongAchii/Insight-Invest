@@ -24,6 +24,16 @@ import {
   textStatusMessage,
 } from "../../format";
 
+function archiveErrorMessage(error: unknown): string {
+  const detail =
+    typeof error === "object" && error !== null && "data" in error
+      ? (error.data as { detail?: unknown } | undefined)?.detail
+      : undefined;
+  return typeof detail === "string" && detail
+    ? detail
+    : "수집본 링크를 받지 못했습니다. 잠시 뒤 다시 시도하세요.";
+}
+
 function BackLink() {
   return (
     <Link
@@ -42,9 +52,15 @@ export default function InstitutionDocumentPage({
   const { data: doc, isLoading, error, refetch } = useFetchInstitutionDocQuery(docId);
   const archiveAllowed = doc?.display === "full";
   // 서명 링크는 300초짜리 — 만료 전에 다시 받는다.
-  const { data: archive } = useFetchInstitutionArchiveLinkQuery(
+  const { data: archive, error: archiveError } = useFetchInstitutionArchiveLinkQuery(
     { docId },
-    { skip: !archiveAllowed, pollingInterval: 240_000 },
+    {
+      skip: !archiveAllowed,
+      pollingInterval: 240_000,
+      // A cached link may be close to its 300-second expiry: fetch a fresh one on every visit.
+      refetchOnMountOrArgChange: true,
+      refetchOnFocus: true,
+    },
   );
   const [updateRead] = useUpdateInstitutionReadStateMutation();
   const [updateSaved] = useUpdateInstitutionSavedStateMutation();
@@ -125,18 +141,20 @@ export default function InstitutionDocumentPage({
           </p>
         </header>
         <div className="flex flex-wrap gap-2">
-          <a
-            href={doc.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={markRead}
-            data-testid="open-original"
-            className={`${primary("original")} inline-flex items-center gap-1.5`}
-          >
-            <ExternalLink size={15} aria-hidden /> 원문
-          </a>
+          {doc.url && (
+            <a
+              href={doc.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={markRead}
+              data-testid="open-original"
+              className={`${primary("original")} inline-flex items-center gap-1.5`}
+            >
+              <ExternalLink size={15} aria-hidden /> 원문
+            </a>
+          )}
           {archiveAllowed &&
-            (archive?.url ? (
+            (archive?.url && !archiveError ? (
               <a
                 href={archive.url}
                 target="_blank"
@@ -149,10 +167,15 @@ export default function InstitutionDocumentPage({
               </a>
             ) : (
               <button type="button" disabled className="btn-secondary inline-flex items-center gap-1.5">
-                <FileArchive size={15} aria-hidden /> 수집본 준비 중…
+                <FileArchive size={15} aria-hidden /> {archiveError ? "수집본 열 수 없음" : "수집본 준비 중…"}
               </button>
             ))}
         </div>
+        {archiveAllowed && archiveError && (
+          <p data-testid="archive-error" className="text-sm text-warning">
+            {archiveErrorMessage(archiveError)}
+          </p>
+        )}
         {doc.original_note && (
           <p data-testid="original-note" className="text-sm text-ink-secondary">
             {doc.original_note}
@@ -186,7 +209,9 @@ export default function InstitutionDocumentPage({
           </button>
         </div>
         {archiveAllowed && doc.text_status !== "ok" && (
-          <p className="text-xs leading-5 text-ink-muted">{textStatusMessage(doc.text_status)}</p>
+          <p className="text-xs leading-5 text-ink-muted">
+            {textStatusMessage(doc.text_status, doc.text_error)}
+          </p>
         )}
       </article>
 

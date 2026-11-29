@@ -68,7 +68,7 @@ export default function InstitutionsPage() {
     return () => window.clearTimeout(timer);
   }, [initialized, query, searchInput]);
 
-  const { data: status } = useFetchInstitutionsStatusQuery(undefined, {
+  const { data: status, isError: statusFailed } = useFetchInstitutionsStatusQuery(undefined, {
     pollingInterval: 60_000,
     refetchOnFocus: true,
   });
@@ -129,6 +129,7 @@ export default function InstitutionsPage() {
     <div className="flex flex-col gap-6 pb-20">
       <InstitutionsHeader
         status={status}
+        statusFailed={statusFailed}
         active="library"
         actions={
           <button

@@ -2118,6 +2118,7 @@ export interface InstitutionStatusResponse {
   state: "ready" | "awaiting";
   generated_at: string | null;
   last_collected_at: string | null;
+  checked_at: string | null;
   series: InstitutionSeriesCounts;
   stopped: { series_id: string; status: string; reason: string }[];
   documents: number;
@@ -2137,6 +2138,7 @@ export interface InstitutionDocItem {
   issue_date: string | null;
   url: string;
   text_status: InstitutionTextStatus;
+  text_error: string;
   pages: number | null;
   revision_count: number;
   read: boolean;
