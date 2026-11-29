@@ -133,6 +133,10 @@ Resources:
                   - !Sub arn:aws:s3:::${DataBucket}
                   - !Sub arn:aws:s3:::${DataBucket}/qdata/*
                   - !Sub arn:aws:s3:::${DataBucket}/app/*
+              - Effect: Allow  # 기관 리서치 수집본 서명 링크(ADR-0038) — 이 역할로 서명하므로 읽기 권한이 필요하다
+                Action: [s3:GetObject]
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucket}/institutions/raw/*
               - Effect: Allow  # 포트폴리오 저장 + 백테스트 임시결과 (read-modify-write)
                 Action: [s3:PutObject, s3:DeleteObject]
                 Resource:
@@ -148,6 +152,7 @@ Resources:
                   - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/news_seen.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal_reviews.parquet
+                  - !Sub arn:aws:s3:::${DataBucket}/app/institutions_read_state.parquet
 
   ApiFunction:
     Type: AWS::Lambda::Function
@@ -169,6 +174,7 @@ Resources:
           WEB_PUSH_PUBLIC_KEY: !Ref WebPushPublicKey
           WEB_PUSH_PRIVATE_KEY: !Ref WebPushPrivateKey
           WEB_PUSH_SUBJECT: !Ref WebPushSubject
+          INSTITUTIONS_BUCKET: !Ref DataBucket
 
   ApiUrl:
     Type: AWS::Lambda::Url
@@ -576,6 +582,90 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: events.amazonaws.com
       SourceArn: !GetAtt ResearchPollerSchedule.Arn
+
+  # 기관 리서치 '자료' 화면(ADR-0038): quant-data 수집기 문서를 읽어 자기 투영과 본문만 쓴다.
+  InstitutionsPollerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: institutions-library-projection
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListInstitutionsAndProjection
+                Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !Sub arn:aws:s3:::${DataBucket}
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - institutions/docs/*
+                      - institutions/health/*
+                      - app/institutions/*
+              - Sid: ReadCollectorDocumentsAndProjection
+                Effect: Allow
+                Action: [s3:GetObject]
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucket}/institutions/docs/*
+                  - !Sub arn:aws:s3:::${DataBucket}/institutions/raw/*
+                  - !Sub arn:aws:s3:::${DataBucket}/institutions/health/*
+                  - !Sub arn:aws:s3:::${DataBucket}/app/institutions/*
+              - Sid: WriteProjectionAndText
+                Effect: Allow
+                Action: [s3:PutObject]
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucket}/app/institutions/*
+
+  InstitutionsPollerLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    Properties:
+      LogGroupName: /aws/lambda/insight-invest-institutions-poller
+      RetentionInDays: 14
+
+  InstitutionsPollerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: InstitutionsPollerLogGroup
+    Properties:
+      FunctionName: insight-invest-institutions-poller
+      PackageType: Image
+      Code: { ImageUri: !Ref ImageUri }
+      ImageConfig: { Command: ["app.institutions_poller.handler"] }
+      Role: !GetAtt InstitutionsPollerRole.Arn
+      Architectures: [x86_64]
+      MemorySize: 1536
+      Timeout: 300
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          INSTITUTIONS_BUCKET: !Ref DataBucket
+
+  # quant-data 기관 수집기가 :03/:13/...에 실행되므로 5분 뒤 투영한다.
+  InstitutionsPollerSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: insight-invest-institutions-poll
+      ScheduleExpression: cron(8/10 * * * ? *)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt InstitutionsPollerFunction.Arn
+          Id: institutions-poller
+
+  InstitutionsPollerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref InstitutionsPollerFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt InstitutionsPollerSchedule.Arn
 
 Outputs:
   MarketDeskCertificatePolicy:
