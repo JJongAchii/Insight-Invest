@@ -25,6 +25,7 @@ from .routers import (
     earnings,
     holdings,
     insight,
+    institutions,
     intraday,
     ipo,
     journal,
@@ -92,6 +93,7 @@ app.include_router(attention.router)
 app.include_router(actions.router)
 app.include_router(notifications.router)
 app.include_router(research.router)
+app.include_router(institutions.router)
 app.include_router(overview.router)
 app.include_router(price.stock_router)
 app.include_router(intraday.router)
