@@ -61,3 +61,8 @@ export function documentByline(item: {
   const unique = parts.filter((part, index) => parts.indexOf(part) === index);
   return unique.join(" · ");
 }
+
+/** RTK Query error for an unknown document (the API answers 404). */
+export function isNotFound(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "status" in error && error.status === 404;
+}
