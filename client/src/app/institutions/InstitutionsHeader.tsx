@@ -36,10 +36,19 @@ export default function InstitutionsHeader({
         meta={<span data-testid="institutions-status">{statusLine(status)}</span>}
         actions={actions}
       />
-      <nav className="segmented-control w-fit" aria-label="기관 리서치 화면">
+      {/* Phones: five equal cells so the current screen is never scrolled out of view. */}
+      <nav
+        className="segmented-control grid w-full grid-cols-5 sm:flex sm:w-fit"
+        aria-label="기관 리서치 화면"
+      >
         {SCREENS.map((screen) =>
           screen.key === active ? (
-            <button key={screen.key} type="button" aria-pressed="true">
+            <button
+              key={screen.key}
+              type="button"
+              aria-pressed="true"
+              className="px-1 sm:px-4"
+            >
               {screen.label}
             </button>
           ) : (
@@ -50,10 +59,10 @@ export default function InstitutionsHeader({
               aria-disabled="true"
               disabled
               title="2·3단계에서 열립니다"
-              className="cursor-not-allowed opacity-60"
+              className="flex cursor-not-allowed flex-col items-center gap-0.5 px-1 opacity-60 sm:flex-row sm:gap-1.5 sm:px-4"
             >
               {screen.label}
-              <span className="ml-1.5 text-[10px] text-ink-muted">준비 중</span>
+              <span className="text-[10px] leading-none text-ink-muted">준비 중</span>
             </button>
           ),
         )}
