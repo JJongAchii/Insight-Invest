@@ -2097,6 +2097,108 @@ export interface IntradayMarketResponse {
   my?: { watchlist: IntradayStockRow[]; holdings: IntradayStockRow[] };
 }
 
+// 기관 리서치 '자료' 화면 (ADR-0038) — 서버 /institutions 응답 모양 그대로
+export type InstitutionTextStatus =
+  | "ok"
+  | "empty"
+  | "encrypted"
+  | "failed"
+  | "unsupported"
+  | "pending";
+
+export interface InstitutionSeriesCounts {
+  total: number;
+  ok: number;
+  overdue: number;
+  stopped: number;
+  failed: number;
+}
+
+export interface InstitutionStatusResponse {
+  state: "ready" | "awaiting";
+  generated_at: string | null;
+  last_collected_at: string | null;
+  series: InstitutionSeriesCounts;
+  stopped: { series_id: string; status: string; reason: string }[];
+  documents: number;
+}
+
+export interface InstitutionDocItem {
+  doc_id: string;
+  series_id: string;
+  firm: string;
+  division: string;
+  series_title: string;
+  title: string;
+  title_source: "pdf_metadata" | "series";
+  format: string;
+  is_data: boolean;
+  first_seen_at: string;
+  issue_date: string | null;
+  url: string;
+  text_status: InstitutionTextStatus;
+  pages: number | null;
+  revision_count: number;
+  read: boolean;
+  saved: boolean;
+}
+
+export type InstitutionDocFormat = "documents" | "data" | "all";
+export type InstitutionDocState = "all" | "unread" | "saved";
+
+export interface InstitutionDocsParams {
+  firm?: string;
+  series?: string;
+  format?: InstitutionDocFormat;
+  state?: InstitutionDocState;
+  query?: string;
+  offset?: number;
+  limit?: number;
+}
+
+export interface InstitutionDocsResponse {
+  state: "ready" | "awaiting";
+  total: number;
+  offset: number;
+  limit: number;
+  items: InstitutionDocItem[];
+  facets: {
+    firms: { firm: string; count: number }[];
+    series: { series_id: string; title: string; firm: string; count: number }[];
+  };
+}
+
+export interface InstitutionDocDetail extends InstitutionDocItem {
+  channel: string;
+  display: string;
+  revisions: { sha256: string; seen_at: string; bytes: number | null }[];
+  open_default: "original" | "archive";
+  original_note: string;
+  previous: InstitutionDocItem[];
+}
+
+export interface InstitutionArchiveLink {
+  url: string;
+  expires_at: string;
+  filename: string;
+  content_type: string;
+}
+
+export interface InstitutionTextResponse {
+  status: InstitutionTextStatus;
+  error: string;
+  parser_version: string | null;
+  total_pages: number;
+  start: number;
+  pages: { n: number; text: string }[];
+}
+
+export interface InstitutionStateResponse {
+  doc_id: string;
+  read: boolean;
+  saved: boolean;
+}
+
 export const api = createApi({
   reducerPath: "api",
   baseQuery: fetchBaseQuery({
@@ -2116,6 +2218,7 @@ export const api = createApi({
     "Notifications",
     "Research",
     "ResearchStatus",
+    "Institutions",
     "Earnings",
     "PortfolioLedger",
     "Ipo",
@@ -2440,6 +2543,67 @@ export const api = createApi({
       }),
       invalidatesTags: ["Research"],
     }),
+    fetchInstitutionsStatus: builder.query<InstitutionStatusResponse, void>({
+      query: () => "/institutions/status",
+      providesTags: ["Institutions"],
+    }),
+    fetchInstitutionDocs: builder.query<InstitutionDocsResponse, InstitutionDocsParams | void>({
+      query: (params) => {
+        const query = new URLSearchParams();
+        if (params?.firm) query.set("firm", params.firm);
+        if (params?.series) query.set("series", params.series);
+        if (params?.format && params.format !== "documents") query.set("format", params.format);
+        if (params?.state && params.state !== "all") query.set("state", params.state);
+        if (params?.query?.trim()) query.set("q", params.query.trim());
+        if (params?.offset) query.set("offset", String(params.offset));
+        if (params?.limit) query.set("limit", String(params.limit));
+        const suffix = query.toString();
+        return `/institutions/docs${suffix ? `?${suffix}` : ""}`;
+      },
+      providesTags: ["Institutions"],
+    }),
+    fetchInstitutionDoc: builder.query<InstitutionDocDetail, string>({
+      query: (docId) => `/institutions/docs/${docId}`,
+      providesTags: ["Institutions"],
+    }),
+    // 서명 링크는 300초만 유효하다 — 화면이 240초마다 다시 받는다.
+    fetchInstitutionArchiveLink: builder.query<
+      InstitutionArchiveLink,
+      { docId: string; sha?: string }
+    >({
+      query: ({ docId, sha }) =>
+        `/institutions/docs/${docId}/archive${sha ? `?sha=${encodeURIComponent(sha)}` : ""}`,
+      keepUnusedDataFor: 30,
+    }),
+    fetchInstitutionText: builder.query<
+      InstitutionTextResponse,
+      { docId: string; start?: number; count?: number }
+    >({
+      query: ({ docId, start = 1, count = 10 }) =>
+        `/institutions/docs/${docId}/text?start=${start}&count=${count}`,
+    }),
+    updateInstitutionReadState: builder.mutation<
+      InstitutionStateResponse,
+      { docId: string; read: boolean }
+    >({
+      query: ({ docId, read }) => ({
+        url: `/institutions/docs/${docId}/read`,
+        method: "PUT",
+        body: { read },
+      }),
+      invalidatesTags: ["Institutions"],
+    }),
+    updateInstitutionSavedState: builder.mutation<
+      InstitutionStateResponse,
+      { docId: string; saved: boolean }
+    >({
+      query: ({ docId, saved }) => ({
+        url: `/institutions/docs/${docId}/saved`,
+        method: "PUT",
+        body: { saved },
+      }),
+      invalidatesTags: ["Institutions"],
+    }),
     fetchEarnings: builder.query<
       EarningsResponse,
       { scope?: EarningsScope; days?: number; resultsDays?: number; query?: string } | void
@@ -2741,6 +2905,13 @@ export const {
   useUpdateResearchReadStateMutation,
   useUpdateResearchSavedStateMutation,
   useMarkAllResearchReadMutation,
+  useFetchInstitutionsStatusQuery,
+  useFetchInstitutionDocsQuery,
+  useFetchInstitutionDocQuery,
+  useFetchInstitutionArchiveLinkQuery,
+  useFetchInstitutionTextQuery,
+  useUpdateInstitutionReadStateMutation,
+  useUpdateInstitutionSavedStateMutation,
   useFetchEarningsQuery,
   useUpdateActionStateMutation,
   useFetchIpoQuery,

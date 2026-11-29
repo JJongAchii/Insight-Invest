@@ -6,6 +6,7 @@ import {
   ChartNoAxesCombined,
   FlaskConical,
   Globe2,
+  Landmark,
   LayoutDashboard,
   Newspaper,
   NotebookPen,
@@ -64,6 +65,12 @@ export const marketNavigation: NavigationItem[] = [
     hint: "논문 · 자료 · 근거 탐색",
     icon: BookOpenText,
     badge: "research",
+  },
+  {
+    href: "/institutions",
+    label: "기관 리서치",
+    hint: "기관 정기물 · 원문 보관",
+    icon: Landmark,
   },
   {
     href: "/stocksearch",
