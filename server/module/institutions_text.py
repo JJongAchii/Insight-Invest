@@ -1,8 +1,11 @@
-"""Text from archived institutional documents (ADR-0038).
+"""Text from archived institutional documents (ADR-0038, ADR-0039).
 
 PDFs are cut to the span between ``%PDF-`` and the last ``%%EOF`` (some hosts serve an upload
 envelope around the file) and opened with pypdf; an encrypted PDF is tried with the empty
 password (Wells Fargo protects permissions only). CSV and JSON files get one preview page.
+Web articles keep their main text only (trafilatura), and a podcast episode reads its show
+notes or transcript from the episode metadata the collector stored; both are cut into parts of
+at most ``PAGE_CHARS`` characters.
 """
 
 from __future__ import annotations
@@ -16,9 +19,17 @@ from typing import Literal
 
 from pypdf import PdfReader
 
-PARSER_VERSION = "pypdf-6.18.0+1"
+# One version per format: changing how one format is read re-extracts only that format's text.
+PARSER_VERSIONS = {
+    "pdf": "pypdf-6.18.0+1",
+    "csv": "csv+1",
+    "json": "json+1",
+    "html": "trafilatura-2.0.0+1",
+    "podcast": "podcast+1",
+}
 CSV_PREVIEW_LINES = 200
 PREVIEW_CHARS = 100_000
+PAGE_CHARS = 4_000
 
 Status = Literal["ok", "empty", "encrypted", "failed", "unsupported"]
 
@@ -29,6 +40,8 @@ _TOOL_TITLE = re.compile(
     r"^(microsoft (word|powerpoint|excel)|untitled|notebook|default title)", re.I
 )
 _FILE_SUFFIX = re.compile(r"\.(pptx?|docx?|xlsx?|indd|pdf)$", re.I)
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+_PARAGRAPH_BREAK = re.compile(r"\n+")
 
 
 @dataclass(frozen=True)
@@ -37,6 +50,55 @@ class Extracted:
     pages: tuple[str, ...]
     title_meta: str
     error: str
+    source_pages: int = 0  # the document's own page count; more than len(pages) when cut
+    media_url: str = ""  # podcast episodes: the audio
+    media_type: str = ""
+
+
+def parser_version(fmt: str) -> str:
+    return PARSER_VERSIONS.get(fmt, "none")
+
+
+def paginate(text: str, limit: int = PAGE_CHARS) -> tuple[str, ...]:
+    """Parts of at most ``limit`` characters, cut between paragraphs, else between sentences,
+    else at a space. Only whitespace changes."""
+    pieces: list[tuple[str, str]] = []  # (text, separator before it)
+    for raw_paragraph in _PARAGRAPH_BREAK.split(text):
+        paragraph = " ".join(raw_paragraph.split())
+        if not paragraph:
+            continue
+        if len(paragraph) <= limit:
+            pieces.append((paragraph, "\n\n"))
+            continue
+        separator = "\n\n"
+        for sentence in _SENTENCE_END.split(paragraph):
+            for chunk in _hard_cut(sentence, limit):
+                pieces.append((chunk, separator))
+                separator = " "
+    pages: list[str] = []
+    current = ""
+    for piece, separator in pieces:
+        joined = f"{current}{separator}{piece}" if current else piece
+        if len(joined) <= limit:
+            current = joined
+        else:
+            pages.append(current)
+            current = piece
+    if current:
+        pages.append(current)
+    return tuple(pages)
+
+
+def _hard_cut(sentence: str, limit: int) -> list[str]:
+    chunks = []
+    while len(sentence) > limit:
+        cut = sentence.rfind(" ", 0, limit + 1)
+        cut = cut if cut > 0 else limit
+        chunks.append(sentence[:cut])
+        sentence = sentence[cut:].lstrip()
+    if sentence:
+        chunks.append(sentence)
+    return chunks
 
 
 def _failure(exc: Exception) -> str:
@@ -63,7 +125,8 @@ def _pdf(raw: bytes, max_pages: int) -> Extracted:
             except Exception as exc:  # unsupported crypto handler, damaged dictionary
                 return Extracted("encrypted", (), "", _failure(exc))
         title = _pdf_title(reader)
-        count = min(len(reader.pages), max_pages)
+        total = len(reader.pages)
+        count = min(total, max_pages)
         pages, unreadable = [], 0
         for i in range(count):
             # One damaged page must not cost the rest of the document.
@@ -77,15 +140,15 @@ def _pdf(raw: bytes, max_pages: int) -> Extracted:
     if not any(pages):
         if unreadable:
             return Extracted("failed", (), title, f"{unreadable} page(s) could not be read")
-        return Extracted("empty", (), title, "")
+        return Extracted("empty", (), title, "", source_pages=total)
     note = f"{unreadable} page(s) could not be read" if unreadable else ""
-    return Extracted("ok", tuple(pages), title, note)
+    return Extracted("ok", tuple(pages), title, note, source_pages=total)
 
 
 def _csv(raw: bytes) -> Extracted:
     lines = raw.decode("utf-8-sig", errors="replace").splitlines()[:CSV_PREVIEW_LINES]
     preview = "\n".join(lines).strip()[:PREVIEW_CHARS]
-    return Extracted("ok", (preview,), "", "") if preview else Extracted("empty", (), "", "")
+    return Extracted("ok", (preview,), "", "", 1) if preview else Extracted("empty", (), "", "")
 
 
 def _json(raw: bytes) -> Extracted:
@@ -94,7 +157,48 @@ def _json(raw: bytes) -> Extracted:
     except ValueError as exc:
         return Extracted("failed", (), "", _failure(exc))
     preview = json.dumps(payload, indent=2, ensure_ascii=False)[:PREVIEW_CHARS]
-    return Extracted("ok", (preview,), "", "")
+    return Extracted("ok", (preview,), "", "", 1)
+
+
+def _html(raw: bytes) -> Extracted:
+    try:
+        import trafilatura  # imported here: the API serves text and never extracts it
+
+        text = trafilatura.extract(
+            raw,
+            output_format="txt",
+            include_comments=False,
+            include_tables=True,
+            favor_precision=True,
+            deduplicate=True,
+        )
+    except Exception as exc:  # a page the parser cannot read
+        return Extracted("failed", (), "", _failure(exc))
+    pages = paginate(text or "")
+    if not pages:
+        return Extracted("empty", (), "", "")
+    return Extracted("ok", pages, "", "", len(pages))
+
+
+def _podcast(raw: bytes) -> Extracted:
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        return Extracted("failed", (), "", _failure(exc))
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        return Extracted("failed", (), "", "not a schema 1 episode record")
+    media_url = str(payload.get("media_url") or "")
+    media_type = str(payload.get("media_type") or "")
+    pages = paginate(str(payload.get("summary") or ""))
+    return Extracted(
+        "ok" if pages else "empty",
+        pages,
+        "",
+        "",
+        len(pages),
+        media_url=media_url,
+        media_type=media_type,
+    )
 
 
 def extract(raw: bytes, *, fmt: str, max_pages: int = 300) -> Extracted:
@@ -104,6 +208,10 @@ def extract(raw: bytes, *, fmt: str, max_pages: int = 300) -> Extracted:
         return _csv(raw)
     if fmt == "json":
         return _json(raw)
+    if fmt == "html":
+        return _html(raw)
+    if fmt == "podcast":
+        return _podcast(raw)
     return Extracted("unsupported", (), "", f"no text extractor for {fmt!r}")
 
 

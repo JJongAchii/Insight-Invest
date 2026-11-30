@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
-from module.institutions_text import PARSER_VERSION, Extracted, display_title, extract
+from module.institutions_text import Extracted, display_title, extract, parser_version
 
 DOCS_PREFIX = "institutions/docs/"
 HEALTH_PREFIX = "institutions/health/"
@@ -205,7 +205,7 @@ def _text_payload(item: dict, now: datetime, result: Extracted) -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
         "sha256": item["latest_sha"],
-        "parser_version": PARSER_VERSION,
+        "parser_version": parser_version(item["format"]),
         "status": result.status,
         "error": result.error,
         "pages": list(result.pages),
