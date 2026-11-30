@@ -47,7 +47,7 @@ class RegimeStore:
     def read_run(self) -> dict | None:
         try:
             return storage.read_json(*ROOT, "run.json")
-        except (FileNotFoundError, OSError):
+        except FileNotFoundError:
             return None
 
     def write_run(self, run: dict) -> None:
@@ -60,7 +60,7 @@ class RegimeStore:
     def read_timeline(self, model_id: str, region: str) -> pd.DataFrame | None:
         try:
             return storage.read_parquet(*_unit(model_id, region), "timeline.parquet")
-        except (FileNotFoundError, OSError):
+        except FileNotFoundError:
             return None
 
     def write_unit(self, model_id: str, region: str, output: ModelOutput) -> None:
@@ -81,6 +81,7 @@ class RegimeStore:
         }
 
     def write_ledger(self, day: date, snapshot: dict) -> bool:
+        # exists 확인 뒤 쓰기라서 단일 기록자(야간 작업)를 전제한다.
         name = f"{day.isoformat()}.json"
         parts = (*ROOT, "ledger", f"{day.year:04d}", name)
         if storage.exists(*parts):

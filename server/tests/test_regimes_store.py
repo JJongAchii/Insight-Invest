@@ -89,3 +89,27 @@ def test_ledger_never_overwrites(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "regimes/v1/ledger/2026/2026-12-01.json").read_text())[
         "rows"
     ] == [1]
+
+
+def test_read_run_and_timeline_propagate_store_errors(store, monkeypatch):
+    def boom(*a, **k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("module.regimes.store.storage.read_json", boom)
+    monkeypatch.setattr("module.regimes.store.storage.read_parquet", boom)
+    with pytest.raises(PermissionError):
+        store.read_run()
+    with pytest.raises(PermissionError):
+        store.read_timeline("dm_bear", "us")
+
+
+def test_read_params_lists_only_json_files(store, tmp_path):
+    d = tmp_path / "regimes/v1/models/dm_bear/us/params"
+    d.mkdir(parents=True)
+    (d / "2009-01-30.json").write_text('{"a": 1}')
+    (d / "2010-01-29.json").write_text('{"a": 2}')
+    (d / "notes.txt").write_text("x")
+    assert store.read_params("dm_bear", "us") == {
+        "2009-01-30": {"a": 1},
+        "2010-01-29": {"a": 2},
+    }
