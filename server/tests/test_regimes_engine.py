@@ -15,6 +15,7 @@ from module.regimes.engine import (
     RunOptions,
     UnitResult,
     run_engine,
+    validate_indicators,
     validate_timeline,
 )
 from module.regimes.pit.loaders import InputMissing
@@ -165,6 +166,14 @@ class _UnknownStateRule(_FakeRule):
         return np.full(len(values), "sideways")
 
 
+class _BadIndicatorsRule(_FakeRule):
+    """indicators 열이 빠진 고장 난 규칙 — validate_indicators가 막아야 한다."""
+
+    def compute(self, data, ctx):
+        out = super().compute(data, ctx)
+        return ModelOutput(out.timeline, out.indicators.drop(columns=["value"]))
+
+
 class _FakeEstimated:
     """prior.params에 없는 월말마다 '적합' 1회 — 적합할 때마다 가짜 clock을 10초 전진."""
 
@@ -218,7 +227,9 @@ def store(tmp_path, monkeypatch):
 
 def _run(models, loader, store, mode, clock=None, **options):
     options.setdefault("now", NOW)
-    opts = RunOptions(mode=mode, host="test-host", commit="abc123", **options)
+    options.setdefault("host", "test-host")
+    options.setdefault("commit", "abc123")
+    opts = RunOptions(mode=mode, **options)
     return run_engine(models, loader, store, opts, clock=clock if clock is not None else _Clock())
 
 
@@ -281,8 +292,14 @@ def test_engine_rebuild_then_incremental_ok(store, tmp_path):
     )
     assert list(run["units"]) == ["alpha/KR", "zeta/KR", "zeta/US"]
     unit = run["units"]["zeta/KR"]
-    assert set(unit) == {f.name for f in fields(UnitResult)} | {"engine_version", "built_at"}
+    assert set(unit) == {f.name for f in fields(UnitResult)} | {
+        "engine_version",
+        "built_at",
+        "built_host",
+        "built_commit",
+    }
     assert unit["engine_version"] == ENGINE_VERSION and unit["built_at"]
+    assert (unit["built_host"], unit["built_commit"]) == ("test-host", "abc123")
     registry = json.loads((tmp_path / "regimes/v1/registry.json").read_text())
     assert [m["id"] for m in registry["models"]] == ["alpha", "zeta"]
 
@@ -368,10 +385,9 @@ def test_engine_checkpoint_resumes(store):
     assert [(r.status, r.message) for r in kept] == [("checkpoint", first[0].message)]
     assert model.fits == 3
 
-    # 증분은 timeline이 없는 단위를 계산하지 않는다
-    assert [r.status for r in _run([model], loader, store, "incremental", clock=clock)] == [
-        "rebuild_pending"
-    ]
+    # 증분은 timeline이 없는 단위를 계산하지 않고, 체크포인트 기록(진행률)을 지우지 않는다
+    nightly = _run([model], loader, store, "incremental", clock=clock)
+    assert [(r.status, r.message) for r in nightly] == [("checkpoint", first[0].message)]
     assert model.fits == 3
 
     second = _run([model], loader, store, "rebuild", clock=clock, budget_s=25.0)
@@ -399,6 +415,54 @@ def test_engine_version_bump_refits_estimated_model_from_scratch(store):
     [result] = _run([v2], loader, store, "rebuild", clock=clock)
     assert result.status == "ok" and result.model_version == "2"
     assert v2.fits == 5  # 옛 버전이 쓴 모수는 prior로 넘기지 않는다
+
+
+@pytest.mark.parametrize("breakage", ["compute_raises", "input_missing"])
+def test_engine_version_bump_non_ok_rebuild_stays_pending(store, breakage):
+    full = _loader()
+    _run([_FakeRule("a", regions=("KR",))], full, store, "rebuild")
+    v1_timeline = store.read_timeline("a", "KR")
+    broken = _FakeRule("a", version="2", regions=("KR",))
+    loader, status = _DictLoader({}), "input_missing"
+    if breakage == "compute_raises":
+        broken.fail, loader, status = RuntimeError("boom"), full, "failed"
+    [rebuilt] = _run([broken], loader, store, "rebuild")
+    assert rebuilt.status == status
+    record = store.read_run()["units"]["a/KR"]
+    assert (record["model_version"], record["engine_version"]) == ("1", ENGINE_VERSION)
+    pd.testing.assert_frame_equal(store.read_timeline("a", "KR"), v1_timeline)
+
+    v2 = _FakeRule("a", version="2", regions=("KR",))
+    [nightly] = _run([v2], full, store, "incremental")
+    # 대기로 남고 v1 timeline 위에서 v2를 돌리지 않는다
+    assert nightly.status == "rebuild_pending" and v2.calls == 0
+    assert f"(직전: {status} — {rebuilt.message})" in nightly.message
+
+
+def test_engine_version_bump_checkpoint_stays_queued(store):
+    clock = _Clock()
+    loader = _loader(end="2020-05-29")
+    _run([_FakeEstimated(clock)], loader, store, "rebuild", clock=clock)
+    v2 = _FakeEstimated(clock, version="2")
+    [first] = _run([v2], loader, store, "rebuild", clock=clock, budget_s=25.0)
+    assert (first.status, first.model_version, v2.fits) == ("checkpoint", "1", 3)
+
+    [nightly] = _run([v2], loader, store, "incremental", clock=clock)
+    assert (nightly.status, nightly.message) == ("checkpoint", first.message)
+    assert v2.fits == 3  # 증분은 v1 산출물 위에서 v2를 계산하지 않는다
+
+    [done] = _run([v2], loader, store, "rebuild", clock=clock, budget_s=25.0)
+    assert (done.status, done.model_version, v2.fits) == ("ok", "2", 5)  # v2 모수만 이어받았다
+
+
+def test_engine_pending_message_keeps_input_missing_cause(store):
+    model = _FakeRule("a", regions=("US",))
+    [first] = _run([model], _DictLoader({}), store, "rebuild")
+    assert first.status == "input_missing"
+    for _ in range(2):  # 다음 재구축 시도 전까지는 밤이 지나도 사유가 남는다
+        [nightly] = _run([model], _DictLoader({}), store, "incremental")
+        assert nightly.status == "rebuild_pending"
+        assert f"(직전: input_missing — {first.message})" in nightly.message
 
 
 def test_engine_input_missing_isolated(store):
@@ -446,20 +510,22 @@ def test_engine_gives_each_unit_its_own_inputs(store):
 
 def test_engine_failure_keeps_previous_files(store):
     loader = _loader()
-    models = [_FakeRule(m, regions=("KR",)) for m in ("a", "b", "c")]
+    models = [_FakeRule(m, regions=("KR",)) for m in ("a", "b", "c", "d")]
     _run(models, loader, store, "rebuild")
-    before = {m: store.read_timeline(m, "KR") for m in ("b", "c")}
+    before = {m: store.read_timeline(m, "KR") for m in ("b", "c", "d")}
 
     broken = [
         _FakeRule("a", regions=("KR",)),
         _FakeRule("b", regions=("KR",), fail=RuntimeError("boom")),
         _UnknownStateRule("c", regions=("KR",)),
+        _BadIndicatorsRule("d", regions=("KR",)),
     ]
     by = {r.model_id: r for r in _run(broken, loader, store, "incremental")}
     assert by["a"].status == "ok"
     assert (by["b"].status, by["b"].message) == ("failed", "RuntimeError: boom")
     assert by["c"].status == "failed" and by["c"].message.startswith("ValueError: ")
-    for m in ("b", "c"):
+    assert by["d"].status == "failed" and "indicators" in by["d"].message
+    for m in ("b", "c", "d"):
         pd.testing.assert_frame_equal(store.read_timeline(m, "KR"), before[m])
     assert store.read_run()["units"]["b/KR"]["message"] == "RuntimeError: boom"
 
@@ -489,16 +555,18 @@ def test_engine_incremental_is_idempotent(store, tmp_path):
     models = [_FakeRule("a")]
     _run(models, loader, store, "rebuild")
     now = pd.Timestamp("2026-12-01 16:00", tz="UTC")  # KST로는 2026-12-02 01:00
+    ledger = tmp_path / "regimes/v1/ledger"
     first = _run(models, loader, store, "incremental", now=now)
+    first_bytes = (ledger / "2026/2026-12-02.json").read_bytes()
     second = _run(models, loader, store, "incremental", now=now)
     assert [r.status for r in first + second] == ["ok"] * 4
     assert [r.history_changed_rows for r in first + second] == [0] * 4
 
-    ledger = tmp_path / "regimes/v1/ledger"
     assert [p.relative_to(ledger).as_posix() for p in ledger.rglob("*.json")] == [
         "2026/2026-12-02.json"
     ]
-    rows = json.loads((ledger / "2026/2026-12-02.json").read_text())["rows"]
+    assert (ledger / "2026/2026-12-02.json").read_bytes() == first_bytes  # recorded_at까지 그대로
+    rows = json.loads(first_bytes)["rows"]
     assert [(r["model_id"], r["region"]) for r in rows] == [("a", "KR"), ("a", "US")]
     timeline = store.read_timeline("a", "KR")
     last = timeline[timeline["mode"] == "realtime"].iloc[-1]
@@ -512,6 +580,72 @@ def test_engine_incremental_is_idempotent(store, tmp_path):
         "score": pytest.approx(last["score"]),
         "vintage_quality": "market",
     }
+
+
+def test_engine_writes_only_new_params(store, monkeypatch):
+    from module.regimes import store as store_module
+
+    written = []
+    real_write_json = store_module.storage.write_json
+
+    def spy(obj, *parts):
+        if "params" in parts:
+            written.append(parts[-1])
+        return real_write_json(obj, *parts)
+
+    monkeypatch.setattr(store_module.storage, "write_json", spy)
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
+    assert len(written) == 5
+    written.clear()
+    for _ in range(2):
+        [result] = _run([model], _loader(end="2020-05-29"), store, "incremental", clock=clock)
+        assert result.status == "ok"
+    assert written == []  # 새 재추정이 없으면 params 파일을 다시 쓰지 않는다
+    [result] = _run([model], _loader(end="2020-06-30"), store, "incremental", clock=clock)
+    assert result.status == "ok" and written == ["2020-06-30.json"]  # 새 월말 하나만 쓴다
+
+
+def test_engine_noop_rebuild_does_not_read_timelines(store, monkeypatch, tmp_path):
+    loader = _loader()
+    models = [_FakeRule("a")]
+    _run(models, loader, store, "rebuild")
+    run_before = (tmp_path / "regimes/v1/run.json").read_text()
+    reads = []
+
+    def transient(*args, **kwargs):
+        reads.append(args)
+        raise OSError("transient")
+
+    monkeypatch.setattr(store, "read_timeline", transient)
+    assert _run(models, loader, store, "rebuild") == []
+    assert reads == []  # 대기 여부는 존재만 보고 정한다 — 계산하지 않는 단위는 읽지 않는다
+    monkeypatch.setattr(store, "has_timeline", transient)
+    assert _run(models, loader, store, "rebuild") == []  # 판단하지 못하면 기록을 건드리지 않는다
+    assert (tmp_path / "regimes/v1/run.json").read_text() == run_before
+
+    # 증분은 그 단위만 failed로 남긴다(다음 밤에 다시 본다)
+    results = _run(models, loader, store, "incremental")
+    assert {(r.status, r.message) for r in results} == {("failed", "OSError: transient")}
+
+
+def test_engine_records_built_host_and_commit(store):
+    loader = _loader()
+    a, b = _FakeRule("a", regions=("KR",)), _FakeRule("b", regions=("KR",))
+    _run([a, b], loader, store, "rebuild", host="h1", commit="c1")
+    b.fail = RuntimeError("boom")
+    _run([a, b], loader, store, "incremental", host="h2", commit="c2")
+    c = _FakeRule("c", regions=("KR",))
+    _run([a, b, c], loader, store, "rebuild", host="h3", commit="c3")
+    units = store.read_run()["units"]
+    built = {k: (u["built_host"], u["built_commit"]) for k, u in units.items()}
+    assert built == {
+        "a/KR": ("h2", "c2"),  # 증분이 다시 만든 파일
+        "b/KR": ("h1", "c1"),  # 실패한 단위는 파일을 만든 회차를 그대로 둔다
+        "c/KR": ("h3", "c3"),  # 재구축이 새로 만든 단위
+    }
+    assert (store.read_run()["host"], store.read_run()["commit"]) == ("h3", "c3")
 
 
 def test_engine_history_changed_rows_counts_revisions(store):
@@ -614,11 +748,56 @@ _DAYS = ["2020-01-02 18:00", "2020-01-03 18:00"]
             "naive",
             id="tz-aware",
         ),
+        pytest.param(
+            _timeline(ref_period=[None, "2020-01-03"]), "ref_period", id="null-ref-period"
+        ),
+        pytest.param(
+            _timeline(vintage_quality=[None, "market"]), "vintage_quality", id="null-quality"
+        ),
+        pytest.param(
+            _timeline(vintage_quality=["market", "exact"]), "vintage_quality", id="unknown-quality"
+        ),
     ],
 )
 def test_validate_timeline_rejects_bad_frames(frame, match):
     with pytest.raises(ValueError, match=match):
         validate_timeline(frame, _spec("a", revised_policy="separate"))
+
+
+def _indicators(**columns):
+    base = {
+        "date": pd.to_datetime(["2020-01-02", "2020-01-03"]),
+        "mode": ["realtime", "realtime"],
+        "indicator": ["value", "value"],
+        "value": [1.0, -1.0],
+    }
+    base.update(columns)
+    return pd.DataFrame(base)[INDICATOR_COLUMNS]
+
+
+@pytest.mark.parametrize(
+    "frame, policy, match",
+    [
+        pytest.param(_indicators().drop(columns=["value"]), "separate", "열", id="missing-column"),
+        pytest.param(_indicators()[INDICATOR_COLUMNS[::-1]], "separate", "열", id="column-order"),
+        pytest.param(
+            _indicators(mode=["realtime", "live"]), "separate", "쓸 수 없는 mode", id="unknown-mode"
+        ),
+        pytest.param(
+            _indicators(mode=["realtime", "revised"]), "same", "쓸 수 없는 mode", id="revised-same"
+        ),
+    ],
+)
+def test_validate_indicators_rejects_bad_frames(frame, policy, match):
+    with pytest.raises(ValueError, match=match):
+        validate_indicators(frame, _spec("a", revised_policy=policy))
+
+
+def test_validate_indicators_accepts_valid_frames():
+    validate_indicators(_indicators(), _spec("a"))
+    validate_indicators(
+        _indicators(mode=["realtime", "revised"]), _spec("a", revised_policy="separate")
+    )
 
 
 def test_run_options_rejects_unknown_mode_and_bad_budget():

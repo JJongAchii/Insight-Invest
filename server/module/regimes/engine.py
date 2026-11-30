@@ -5,11 +5,16 @@ run.json 단위 기록의 규약:
   버전이다. 계산하지 못한 단위는 이전 값을 그대로 둔다. 그래서 화면이 보이는 산출물과 기록이
   어긋나지 않고, 버전을 올린 재구축이 실패·체크포인트로 끝나도 다음 증분이 다시 대기로 둔다.
 - 완결 산출물이 아직 없는 단위는 `engine_version`이 None이다.
-- `last_decision_date`·`last_ref_period`·`inputs_as_of`·`built_at`도 같은 산출물을 설명한다.
+- `last_decision_date`·`last_ref_period`·`inputs_as_of`·`built_at`·`built_host`·`built_commit`도
+  같은 산출물과 그것을 만든 회차를 설명한다.
+- 대기 여부는 timeline 파일이 있는지만 보고 정한다. 이전 timeline은 계산하는 단위만 읽는다.
+- 증분이 rebuild_pending으로 두는 단위는 직전 failed·input_missing 사유를 메시지에 남긴다(다음 재구축
+  시도 전까지). checkpoint 기록은 재구축 대기열에 있으므로 증분이 진행 기록째 그대로 둔다.
 
 params 파일은 `{"model_version", "engine_version", "params"}`로 감싸 쓰고, `prior.params`에는 현재
 모델·엔진 버전이 쓴 것만 싣는다. 저장소는 옛 params 파일을 지우지 않으므로, 이 표시가 있어야
 버전을 올린 재구축이 옛 모수를 이어받지 않고 체크포인트가 같은 버전에서만 이어진다.
+prior.params에 이미 있는 재추정일은 다시 쓰지 않는다(새 재추정만 쓴다).
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ import pandas as pd
 from module.regimes.output import ModelOutput
 from module.regimes.pit.loaders import InputLoader, InputMissing
 from module.regimes.pit.series import PitSeries
-from module.regimes.spec import ModelSpec
+from module.regimes.spec import ModelSpec, VintageQuality
 from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS, RegimeStore
 
 __all__ = [
@@ -37,6 +42,7 @@ __all__ = [
     "RunOptions",
     "UnitResult",
     "run_engine",
+    "validate_indicators",
     "validate_timeline",
 ]
 
@@ -46,6 +52,8 @@ SCORE_TOL = 1e-12
 _MODES = ("incremental", "rebuild", "skip")
 _PENDING = ("rebuild_pending", "checkpoint")
 _TIMELINE_MODES = {"same": {"realtime"}, "separate": {"realtime", "revised"}}
+_QUALITIES = {q.value for q in VintageQuality}
+_CAUSE = " (직전: "  # rebuild_pending 메시지에 덧붙이는 직전 실패 사유의 머리
 
 
 @dataclass(frozen=True)
@@ -62,7 +70,8 @@ class ComputeContext:
 
 class RegimeModel(Protocol):
     """국면 모델. compute는 언제나 완결된 전체 산출물을 돌려준다 — 저장소가 파일을 통째로 바꾼다.
-    추정형 모델은 ctx.deadline에 닿으면 BudgetExceeded(partial)를 낸다."""
+    추정형 모델은 ctx.deadline에 닿으면 BudgetExceeded(partial)를 낸다. 엔진은 prior.params에 없는
+    재추정일의 params만 쓴다 — 이미 있는 재추정일의 값은 바꾸지 않는다."""
 
     spec: ModelSpec
 
@@ -89,12 +98,14 @@ def validate_timeline(df: pd.DataFrame, spec: ModelSpec) -> None:
     unknown = set(df["state"]) - {s.code for s in spec.states}
     if unknown:
         raise ValueError(f"{spec.id}: 명세에 없는 state {sorted(map(str, unknown))}")
-    if spec.revised_policy not in _TIMELINE_MODES:
-        raise ValueError(f"{spec.id}: 알 수 없는 revised_policy {spec.revised_policy!r}")
-    bad = set(df["mode"]) - _TIMELINE_MODES[spec.revised_policy]
-    if bad:
+    _check_modes(df, spec, "timeline")
+    if df["ref_period"].isna().any():
+        raise ValueError(f"{spec.id}: ref_period에 빈 값이 있다")
+    quality = set(df["vintage_quality"]) - _QUALITIES
+    if quality:
         raise ValueError(
-            f"{spec.id}: revised_policy={spec.revised_policy}에서 쓸 수 없는 mode {sorted(map(str, bad))}"
+            f"{spec.id}: vintage_quality는 {sorted(_QUALITIES)} 중 하나여야 한다: "
+            f"{sorted(map(str, quality))}"
         )
     if df.empty:
         return
@@ -106,6 +117,24 @@ def validate_timeline(df: pd.DataFrame, spec: ModelSpec) -> None:
     ascending = (mode[:-1] < mode[1:]) | ((mode[:-1] == mode[1:]) & (when[:-1] < when[1:]))
     if not ascending.all():
         raise ValueError(f"{spec.id}: (mode, decision_date)가 오름차순이 아니거나 중복된다")
+
+
+def validate_indicators(df: pd.DataFrame, spec: ModelSpec) -> None:
+    """indicators 계약을 검사한다(열·mode). 어긋나면 ValueError."""
+    if list(df.columns) != INDICATOR_COLUMNS:
+        raise ValueError(f"{spec.id}: indicators 열 {list(df.columns)} ≠ {INDICATOR_COLUMNS}")
+    _check_modes(df, spec, "indicators")
+
+
+def _check_modes(df: pd.DataFrame, spec: ModelSpec, frame: str) -> None:
+    if spec.revised_policy not in _TIMELINE_MODES:
+        raise ValueError(f"{spec.id}: 알 수 없는 revised_policy {spec.revised_policy!r}")
+    bad = set(df["mode"]) - _TIMELINE_MODES[spec.revised_policy]
+    if bad:
+        raise ValueError(
+            f"{spec.id}: {frame}에 revised_policy={spec.revised_policy}에서 쓸 수 없는 mode "
+            f"{sorted(map(str, bad))}"
+        )
 
 
 @dataclass(frozen=True)
@@ -210,14 +239,18 @@ def run_engine(
 def _run_unit(model, region, prev, options, store, inputs, deadline, clock):
     """(run.json 기록, 원장 행 또는 None, 이 단위에서 한 일이 있나). 이전 기록만 옮기면 False."""
     spec = model.spec
-    try:
-        old = store.read_timeline(spec.id, region)
-    except Exception as exc:
-        return _record(spec, region, prev, "failed", _describe(exc)), None, True
-    reason = _pending_reason(prev, spec, has_timeline=old is not None)
     status = (prev or {}).get("status")
+    try:
+        reason = _pending_reason(prev, spec, lambda: store.has_timeline(spec.id, region))
+    except Exception as exc:
+        if options.mode == "rebuild":
+            # 대기인지 판단하지 못하면 손대지 않는다 — 다음 회차가 다시 본다
+            return prev, None, False
+        return _record(spec, region, prev, "failed", _describe(exc)), None, True
     if options.mode == "incremental" and reason is not None:
-        return _record(spec, region, prev, "rebuild_pending", f"{reason} — 재구축 대기"), None, True
+        if status == "checkpoint":
+            return prev, None, True  # 재구축 대기열에 있는 체크포인트 — 진행 기록을 지우지 않는다
+        return _pending_record(spec, region, prev, reason), None, True
     if options.mode == "rebuild" and reason is None and status not in _PENDING:
         return prev, None, False
     if clock() >= deadline:
@@ -226,15 +259,14 @@ def _run_unit(model, region, prev, options, store, inputs, deadline, clock):
             return _record(spec, region, prev, "skipped_budget", message), None, True
         if status in _PENDING:
             return prev, None, True
-        return _record(spec, region, prev, "rebuild_pending", f"{reason} — 재구축 대기"), None, True
-    record, row = _compute_unit(
-        model, region, prev, old, options.mode, store, inputs, deadline, clock
-    )
+        return _pending_record(spec, region, prev, reason), None, True
+    record, row = _compute_unit(model, region, prev, options, store, inputs, deadline, clock)
     return record, row, True
 
 
-def _pending_reason(prev: dict | None, spec: ModelSpec, has_timeline: bool) -> str | None:
-    """증분이 계산하지 않고 rebuild_pending으로 둘 사유. 계산해도 되면 None."""
+def _pending_reason(prev: dict | None, spec: ModelSpec, has_timeline: Callable[[], bool]):
+    """증분이 계산하지 않고 rebuild_pending으로 둘 사유. 계산해도 되면 None.
+    timeline 존재 확인은 기록과 버전이 맞을 때만 한다."""
     if prev is None:
         return "기록 없음"
     if prev.get("model_version") != spec.version:
@@ -243,18 +275,33 @@ def _pending_reason(prev: dict | None, spec: ModelSpec, has_timeline: bool) -> s
         return "완결 산출물 없음"
     if prev.get("engine_version") != ENGINE_VERSION:
         return f"엔진 버전 {prev.get('engine_version')} → {ENGINE_VERSION}"
-    if not has_timeline:
+    if not has_timeline():
         return "timeline 없음"
     return None
 
 
-def _compute_unit(model, region, prev, old, mode, store, inputs, deadline, clock):
+def _pending_record(spec: ModelSpec, region: str, prev: dict | None, reason: str) -> dict:
+    """rebuild_pending 기록. 직전 failed·input_missing 사유는 다음 재구축 시도 전까지 메시지에 남긴다."""
+    message = f"{reason} — 재구축 대기"
+    status = (prev or {}).get("status")
+    previous = (prev or {}).get("message") or ""
+    if status in ("input_missing", "failed"):
+        message += f"{_CAUSE}{status} — {previous})"
+    elif status == "rebuild_pending" and _CAUSE in previous:
+        message += previous[previous.index(_CAUSE) :]
+    return _record(spec, region, prev, "rebuild_pending", message)
+
+
+def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
     spec = model.spec
+    params: dict[str, dict] = {}
     try:
         data = {key: inputs.get(key) for key in model.inputs(region)}
+        old = store.read_timeline(spec.id, region)  # 이전 timeline은 계산하는 단위만 읽는다
         params = _current_params(store, spec, region)
-        if mode == "incremental":
-            prior = ModelOutput(old.copy(), _empty(INDICATOR_COLUMNS), params=params)
+        if options.mode == "incremental":
+            previous = old.copy() if old is not None else _empty(TIMELINE_COLUMNS)
+            prior = ModelOutput(previous, _empty(INDICATOR_COLUMNS), params=params)
         elif params:
             prior = ModelOutput(
                 _empty(TIMELINE_COLUMNS), _empty(INDICATOR_COLUMNS), params=params, complete=False
@@ -267,10 +314,11 @@ def _compute_unit(model, region, prev, old, mode, store, inputs, deadline, clock
         if not output.complete:
             raise ValueError("compute가 complete=False를 돌려줬다 — 중단은 BudgetExceeded로 알린다")
         validate_timeline(output.timeline, spec)
-        record, row = _ok_record(spec, region, output.timeline, old, inputs, data)
-        store.write_unit(spec.id, region, _stamped(output, spec.version))
+        validate_indicators(output.indicators, spec)
+        record, row = _ok_record(spec, region, output.timeline, old, inputs, data, options)
+        store.write_unit(spec.id, region, _stamped(output, spec.version, known=params))
     except BudgetExceeded as exc:
-        return _checkpoint(store, spec, region, prev, exc), None
+        return _checkpoint(store, spec, region, prev, exc, known=params), None
     except InputMissing as exc:
         return _record(spec, region, prev, "input_missing", str(exc) or "InputMissing"), None
     except Exception as exc:
@@ -279,19 +327,20 @@ def _compute_unit(model, region, prev, old, mode, store, inputs, deadline, clock
     return record, row
 
 
-def _checkpoint(store, spec, region, prev, exc: BudgetExceeded) -> dict:
-    """partial의 params만 쓰고 checkpoint로 둔다. 쓰기에 실패하면 failed."""
+def _checkpoint(store, spec, region, prev, exc: BudgetExceeded, known: Mapping) -> dict:
+    """partial의 새 params만 쓰고 checkpoint로 둔다. 쓰기에 실패하면 failed."""
     try:
-        partial = _stamped(exc.partial, spec.version)
-        store.write_unit(spec.id, region, dataclasses.replace(partial, complete=False))
+        partial = exc.partial
+        fresh = _stamped(partial, spec.version, known=known)
+        store.write_unit(spec.id, region, dataclasses.replace(fresh, complete=False))
     except Exception as err:
         return _record(spec, region, prev, "failed", _describe(err))
     detail = f" ({exc})" if str(exc) else ""
-    message = f"체크포인트: 모수 {len(partial.params)}개 저장{detail}"
+    message = f"체크포인트: 누적 모수 {len(partial.params)}개 저장{detail}"
     return _record(spec, region, prev, "checkpoint", message)
 
 
-def _ok_record(spec, region, timeline, old, inputs, data) -> tuple[dict, dict | None]:
+def _ok_record(spec, region, timeline, old, inputs, data, options) -> tuple[dict, dict | None]:
     realtime = timeline[timeline["mode"] == "realtime"]
     last = realtime.iloc[-1] if len(realtime) else None
     record = {
@@ -306,7 +355,9 @@ def _ok_record(spec, region, timeline, old, inputs, data) -> tuple[dict, dict | 
         "history_changed_rows": _history_changed_rows(timeline, old),
         "inputs_as_of": {key: inputs.as_of(key) for key in data},
         "engine_version": ENGINE_VERSION,
-        "built_at": None,
+        "built_at": None,  # 쓰기에 성공한 뒤 채운다
+        "built_host": options.host,
+        "built_commit": options.commit,
     }
     return record, None if last is None else _ledger_row(spec, region, last)
 
@@ -327,6 +378,8 @@ def _record(spec: ModelSpec, region: str, prev: dict | None, status: str, messag
         "inputs_as_of": prev.get("inputs_as_of", {}),
         "engine_version": prev.get("engine_version"),
         "built_at": prev.get("built_at"),
+        "built_host": prev.get("built_host"),
+        "built_commit": prev.get("built_commit"),
     }
 
 
@@ -380,10 +433,12 @@ def _current_params(store: RegimeStore, spec: ModelSpec, region: str) -> dict[st
     return current
 
 
-def _stamped(output: ModelOutput, model_version: str) -> ModelOutput:
+def _stamped(output: ModelOutput, model_version: str, known: Mapping) -> ModelOutput:
+    """known(prior.params)에 없는 재추정일의 params만 남겨 버전 표시를 붙인다 — 그대로인 것은 다시 쓰지 않는다."""
     params = {
         refit: {"model_version": model_version, "engine_version": ENGINE_VERSION, "params": body}
         for refit, body in output.params.items()
+        if refit not in known
     }
     return dataclasses.replace(output, params=params)
 

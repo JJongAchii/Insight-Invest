@@ -67,6 +67,14 @@ def test_incomplete_output_writes_params_only(store, tmp_path):
     assert store.read_timeline("dm_bear", "us") is None
 
 
+def test_has_timeline_tracks_complete_writes(store):
+    assert store.has_timeline("dm_bear", "us") is False
+    store.write_unit("dm_bear", "us", _output(complete=False))
+    assert store.has_timeline("dm_bear", "us") is False  # params만 쓴 체크포인트
+    store.write_unit("dm_bear", "us", _output())
+    assert store.has_timeline("dm_bear", "us") is True
+
+
 def test_missing_reads_return_none_or_empty(store):
     assert store.read_run() is None
     assert store.read_timeline("x", "kr") is None

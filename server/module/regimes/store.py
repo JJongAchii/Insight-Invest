@@ -57,6 +57,10 @@ class RegimeStore:
         body = {"version": 1, "models": [s.to_json() for s in specs]}
         storage.write_json(body, *ROOT, "registry.json")
 
+    def has_timeline(self, model_id: str, region: str) -> bool:
+        """완결 산출물(timeline.parquet)이 있는지만 본다 — 파일을 읽지 않는다."""
+        return storage.exists(*_unit(model_id, region), "timeline.parquet")
+
     def read_timeline(self, model_id: str, region: str) -> pd.DataFrame | None:
         try:
             return storage.read_parquet(*_unit(model_id, region), "timeline.parquet")
