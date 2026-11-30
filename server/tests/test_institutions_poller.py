@@ -6,6 +6,7 @@ import pytest
 from botocore.exceptions import ClientError
 
 from app import institutions_poller
+from datastore import notifications
 from module import institutions_alerts
 
 
@@ -174,12 +175,21 @@ def _settings(*, collection=False, series=()):
     return {"schema_version": 1, "collection": collection, "series": list(series)}
 
 
+def _state(*, documents=None, stopped_since=None):
+    return {
+        "schema_version": 1,
+        "stopped_since": stopped_since or {},
+        "documents": documents if documents is not None else {},
+    }
+
+
 def test_run_sends_followed_series_alerts_through_web_push(monkeypatch):
-    old, new = _item(1, hours_ago=30), _item(2)
+    old, new = _item(1, hours_ago=3), _item(2)
     s3 = FakeS3(
         {
             DOCUMENTS: _projection([old]),
             institutions_alerts.SETTINGS_KEY: _settings(series=["gs-insights"]),
+            institutions_alerts.STATE_KEY: _state(documents={old["doc_id"]: False}),
         }
     )
     dispatch = Dispatch()
@@ -248,8 +258,8 @@ def test_stop_times_are_remembered_so_one_stop_keeps_one_event(monkeypatch):
     assert institutions_alerts.STATE_KEY not in s3.puts  # unchanged state is not rewritten
 
 
-def test_a_rebuilt_projection_does_not_alert_on_documents_already_there(monkeypatch):
-    # documents.json missing before the run: every document looks new, so none is announced
+def test_a_fresh_start_announces_nothing(monkeypatch):
+    # No remembered documents (the first run, a lost state file): none is announced.
     s3 = FakeS3({institutions_alerts.SETTINGS_KEY: _settings(series=["gs-insights"])})
     dispatch = Dispatch()
     monkeypatch.setattr(
@@ -261,3 +271,103 @@ def test_a_rebuilt_projection_does_not_alert_on_documents_already_there(monkeypa
 
     assert dispatch.calls == []
     assert result["alerts"] == {"events": 0, "push": None}
+
+
+# The runs below go through the real dispatch and its delivery receipts (a temporary APP_DATA);
+# only the network send is replaced.
+PHONE = "https://push.example.com/send/phone-1"
+
+
+@pytest.fixture
+def push(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    monkeypatch.setenv("WEB_PUSH_PUBLIC_KEY", "test-public-key")
+    monkeypatch.setenv("WEB_PUSH_PRIVATE_KEY", "test-private-key")
+    notifications.upsert_subscription(PHONE, "p" * 40, "a" * 16)
+    sent = {"bodies": [], "fail": 0}
+
+    def send(subscription, payload):
+        if sent["fail"]:
+            sent["fail"] -= 1
+            raise RuntimeError("push service unavailable")
+        sent["bodies"].append(payload["body"])
+
+    monkeypatch.setattr(institutions_poller.action_push, "send_to_subscription", send)
+    return sent
+
+
+class Collector:
+    """reconcile stand-in: writes the documents and status the next run should see."""
+
+    def __init__(self, items=(), stopped=(), **lists):
+        self.items, self.stopped, self.lists = list(items), list(stopped), lists
+
+    def __call__(self, *, s3, bucket, now, **kwargs):  # noqa: ARG002
+        status = {**_status_file(stopped=self.stopped), **self.lists}
+        s3.put_object(Bucket=bucket, Key=DOCUMENTS, Body=json.dumps(_projection(self.items)))
+        s3.put_object(Bucket=bucket, Key=STATUS, Body=json.dumps(status))
+        return _summary()
+
+
+def test_one_stop_is_pushed_once_even_after_a_failed_attempt_in_between(monkeypatch, push):
+    s3 = FakeS3({institutions_alerts.SETTINGS_KEY: _settings(collection=True)})
+    collector = Collector(stopped=["stifel-sightlines"])
+    monkeypatch.setattr(institutions_poller.institutions_projection, "reconcile", collector)
+
+    institutions_poller.run(s3=s3, now=NOW)
+    collector.stopped, collector.lists = [], {"failed": ["stifel-sightlines"]}
+    institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=10))
+    collector.stopped, collector.lists = ["stifel-sightlines"], {}
+    institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=20))
+
+    assert push["bodies"] == ["수집 멈춤 · Stifel Sightlines"]
+
+
+def test_a_stop_from_days_ago_is_not_pushed_when_alerts_are_switched_on(monkeypatch, push):
+    s3 = FakeS3({institutions_alerts.SETTINGS_KEY: _settings()})
+    monkeypatch.setattr(
+        institutions_poller.institutions_projection,
+        "reconcile",
+        Collector(stopped=["stifel-sightlines"]),
+    )
+
+    institutions_poller.run(s3=s3, now=NOW - timedelta(days=3))
+    s3.objects[institutions_alerts.SETTINGS_KEY] = json.dumps(_settings(collection=True)).encode()
+    result = institutions_poller.run(s3=s3, now=NOW)
+
+    assert push["bodies"] == []
+    assert result["alerts"] == {"events": 0, "push": None}
+
+
+def test_a_new_issue_whose_push_failed_is_sent_on_the_next_run(monkeypatch, push):
+    old, new = _item(1, hours_ago=3), _item(2)
+    s3 = FakeS3({institutions_alerts.SETTINGS_KEY: _settings(series=["gs-insights"])})
+    collector = Collector(items=[old])
+    monkeypatch.setattr(institutions_poller.institutions_projection, "reconcile", collector)
+    institutions_poller.run(s3=s3, now=NOW - timedelta(minutes=10))  # remembers what is there
+    collector.items = [new, old]
+    push["fail"] = 1
+
+    first = institutions_poller.run(s3=s3, now=NOW)
+    institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=10))
+    institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=20))
+
+    assert first["alerts"]["push"]["failed"] == 1
+    assert push["bodies"] == ["Goldman Sachs · Outlook 2"]
+
+
+def test_a_new_issue_is_announced_after_an_alert_step_that_failed(monkeypatch, push):
+    old, new = _item(1, hours_ago=3), _item(2)
+    s3 = FakeS3({institutions_alerts.SETTINGS_KEY: _settings(series=["gs-insights"])})
+    collector = Collector(items=[old])
+    monkeypatch.setattr(institutions_poller.institutions_projection, "reconcile", collector)
+    institutions_poller.run(s3=s3, now=NOW - timedelta(minutes=10))
+    collector.items = [new, old]
+    s3.fail_get[institutions_alerts.SETTINGS_KEY] = "InternalError"
+
+    failed = institutions_poller.run(s3=s3, now=NOW)
+    del s3.fail_get[institutions_alerts.SETTINGS_KEY]
+    institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=10))
+
+    assert "InternalError" in failed["alerts"]["error"]
+    assert push["bodies"] == ["Goldman Sachs · Outlook 2"]

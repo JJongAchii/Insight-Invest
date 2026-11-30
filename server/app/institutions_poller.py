@@ -34,48 +34,46 @@ def _error(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"[:300]
 
 
-def _doc_ids(s3: Any, bucket: str) -> set[str] | None:
-    """The projection's documents before this run; None when there is none to compare with (a
-    first or rebuilt projection, whose documents are not news)."""
-    current = institutions_projection.get_json(s3, bucket, institutions_projection.DOCUMENTS_KEY)
-    if not isinstance(current, dict) or (
-        current.get("schema_version") != institutions_projection.SCHEMA_VERSION
-    ):
-        return None
-    return {item["doc_id"] for item in current.get("documents", [])}
-
-
-def _alerts(s3: Any, bucket: str, now: datetime, before: set[str] | None) -> dict:
+def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
     projection = institutions_projection
-    after = projection.get_json(s3, bucket, projection.DOCUMENTS_KEY) or {}
+    documents = (projection.get_json(s3, bucket, projection.DOCUMENTS_KEY) or {}).get("documents")
     status = projection.get_json(s3, bucket, projection.STATUS_KEY) or {}
-    added = (
-        []
-        if before is None
-        else [item for item in after.get("documents", []) if item["doc_id"] not in before]
-    )
     settings = institutions_alerts.parse_settings(
         projection.get_json(s3, bucket, institutions_alerts.SETTINGS_KEY)
     )
-    state = projection.get_json(s3, bucket, institutions_alerts.STATE_KEY)
-    remembered = state.get("stopped_since") if isinstance(state, dict) else None
-    stopped_since = remembered if isinstance(remembered, dict) else {}
-    events, next_since = institutions_alerts.alert_events(
-        settings=settings, status=status, added=added, stopped_since=stopped_since, now=now
+    stored = projection.get_json(s3, bucket, institutions_alerts.STATE_KEY)
+    state = stored if isinstance(stored, dict) else {}
+    remembered_stops = state.get("stopped_since")
+    remembered_docs = state.get("documents")
+    stop_events, stopped_since = institutions_alerts.alert_events(
+        settings=settings,
+        status=status,
+        stopped_since=remembered_stops if isinstance(remembered_stops, dict) else {},
+        now=now,
     )
-    # Stop times are saved before sending, so a send that fails half-way is retried next run
-    # under the same event ids instead of announcing the same stop again.
-    if next_since != stopped_since or not isinstance(state, dict):
+    doc_events, tracked = institutions_alerts.issue_events(
+        settings=settings,
+        documents=documents if isinstance(documents, list) else [],
+        tracked=remembered_docs if isinstance(remembered_docs, dict) else None,
+        now=now,
+    )
+    # Saved before sending: a send that fails half-way is offered again by the next run under the
+    # same event ids, and a failed alert step leaves the documents undecided for the next run.
+    remembered = {"stopped_since": stopped_since, "documents": tracked}
+    if state.get("schema_version") != institutions_alerts.SCHEMA_VERSION or any(
+        state.get(key) != value for key, value in remembered.items()
+    ):
         projection.put_json(
             s3,
             bucket,
             institutions_alerts.STATE_KEY,
             {
                 "schema_version": institutions_alerts.SCHEMA_VERSION,
-                "stopped_since": next_since,
+                **remembered,
                 "updated_at": now.isoformat(timespec="seconds"),
             },
         )
+    events = stop_events + doc_events
     push = None
     if events:
         push = action_push.dispatch(
@@ -96,18 +94,12 @@ def run(
     client = s3 if s3 is not None else _client()
     bucket = os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET)
     now = (now or datetime.now(UTC)).astimezone(UTC)
-    try:
-        before, before_error = _doc_ids(client, bucket), ""
-    except Exception as exc:  # the projection below still runs; only this run's alerts are lost
-        before, before_error = None, _error(exc)
     summary = institutions_projection.reconcile(
         s3=client, bucket=bucket, now=now, extract_budget_seconds=budget_seconds
     )
     result = {"ok": not summary["invalid"], **summary}
     try:
-        if before_error:
-            raise RuntimeError(f"projection before the run: {before_error}")
-        result["alerts"] = _alerts(client, bucket, now, before)
+        result["alerts"] = _alerts(client, bucket, now)
     except Exception as exc:  # alerts never fail the projection or the status heartbeat
         result["alerts"] = {"error": _error(exc)}
     return result

@@ -285,17 +285,21 @@ def _status(s3: Any, bucket: str, now: datetime) -> dict:
     results = _read_many(s3, bucket, keys)
     # Series switched off in the registry are marked retired by the collector: not counted.
     records = [r for r in results if isinstance(r, dict) and r.get("status") != "retired"]
-    unreadable = sum(1 for r in results if not isinstance(r, dict))
+    unreadable = sorted(
+        key.rsplit("/", 1)[-1].removesuffix(".json")
+        for key, r in zip(keys, results, strict=True)
+        if not isinstance(r, dict)
+    )
     counts = {
-        "total": len(records) + unreadable,
+        "total": len(records) + len(unreadable),
         "ok": 0,
         "overdue": 0,
         "stopped": 0,
         "failed": 0,
         "waiting": 0,
-        "unreadable": unreadable,
+        "unreadable": len(unreadable),
     }
-    stopped, overdue = [], []
+    stopped, overdue, failed = [], [], []
     for record in sorted(records, key=lambda r: str(r.get("series_id"))):
         status = record.get("status")
         if status in _STOPPED:
@@ -311,6 +315,7 @@ def _status(s3: Any, bucket: str, now: datetime) -> dict:
             )
         elif status == "failed":
             counts["failed"] += 1
+            failed.append(record.get("series_id"))
         elif status == "never_run":  # reset, or switched on and waiting for its first visit
             counts["waiting"] += 1
         elif record.get("overdue"):
@@ -332,6 +337,9 @@ def _status(s3: Any, bucket: str, now: datetime) -> dict:
         "series": counts,
         "stopped": stopped,
         "overdue": overdue,
+        # Named so the alert step can tell a failed attempt or an unreadable file from a recovery.
+        "failed": failed,
+        "unreadable": unreadable,
     }
 
 

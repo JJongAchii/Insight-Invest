@@ -118,6 +118,8 @@ def test_deploy_smoke_runs_the_poller_and_checks_the_library_api():
     )[-1]
     assert "AWS_MAX_ATTEMPTS=1" in smoke
     assert "--cli-read-timeout 310" in DEPLOY
+    # An alert step that errors (rights, keys) never fails the poller, so the smoke checks it.
+    assert '(.alerts | has("error") | not)' in DEPLOY
     assert "/institutions/status" in DEPLOY
     assert '.paths["/institutions/docs"].get' in DEPLOY
     assert '.paths["/institutions/docs/{doc_id}/archive"].get' in DEPLOY

@@ -310,6 +310,8 @@ def test_status_counts_from_health():
         }
     ]
     assert status["overdue"] == ["b"]
+    # named so an alert can tell a failed attempt or an unreadable file from a recovery
+    assert (status["failed"], status["unreadable"]) == (["d"], [])
 
 
 class Killed(BaseException):
@@ -690,3 +692,4 @@ def test_status_counts_waiting_and_unreadable_series_and_names_stopped_ones():
             "reason": "blocked reason",
         }
     ]
+    assert (status["failed"], status["unreadable"]) == ([], ["d", "e"])

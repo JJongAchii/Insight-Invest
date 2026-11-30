@@ -234,8 +234,9 @@ jobs:
             [ "$attempt" = 3 ] && exit 1
             sleep 60
           done
-          jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0' \
-            /tmp/institutions-poller.json
+          # alerts.error never fails the poller (ADR-0039), so the smoke checks the alert step here.
+          jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0
+            and (.alerts | has("error") | not)' /tmp/institutions-poller.json
           URL=$(aws cloudformation describe-stacks --stack-name insight-invest-api \
             --query 'Stacks[0].Outputs[?OutputKey==`FunctionUrl`].OutputValue' --output text)
           curl -sf "$URL/health" | grep healthy
