@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowLeft, BookOpen, ExternalLink, FileArchive, Headphones, SearchX } from "lucide-react";
+import {
+  ArrowLeft,
+  BellRing,
+  BookOpen,
+  ExternalLink,
+  FileArchive,
+  Headphones,
+  SearchX,
+} from "lucide-react";
 import Link from "next/link";
 import { use } from "react";
 
@@ -8,10 +16,12 @@ import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import {
+  useFetchInstitutionAlertsQuery,
   useFetchInstitutionArchiveLinkQuery,
   useFetchInstitutionDocQuery,
   useUpdateInstitutionReadStateMutation,
   useUpdateInstitutionSavedStateMutation,
+  useUpdateInstitutionSeriesAlertMutation,
 } from "@/state/api";
 
 import DocumentRow from "../../DocumentRow";
@@ -71,6 +81,9 @@ export default function InstitutionDocumentPage({
   );
   const [updateRead] = useUpdateInstitutionReadStateMutation();
   const [updateSaved] = useUpdateInstitutionSavedStateMutation();
+  const { data: alerts } = useFetchInstitutionAlertsQuery();
+  const [updateSeriesAlert, { isLoading: savingFollow }] =
+    useUpdateInstitutionSeriesAlertMutation();
 
   if (error) {
     return (
@@ -112,6 +125,7 @@ export default function InstitutionDocumentPage({
     if (!doc.read) void updateRead({ docId, read: true });
   };
   const readable = doc.display === "full";
+  const following = alerts?.series.includes(doc.series_id) ?? false;
   const primary = (kind: "original" | "archive" | "reader") =>
     (web ? kind === "reader" : doc.open_default === kind) ? "btn-primary" : "btn-secondary";
 
@@ -244,6 +258,18 @@ export default function InstitutionDocumentPage({
             onClick={() => void updateSaved({ docId, saved: !doc.saved })}
           >
             {doc.saved ? "보관 해제" : "보관"}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost inline-flex items-center gap-1.5"
+            aria-pressed={following}
+            disabled={!alerts || savingFollow}
+            onClick={() =>
+              void updateSeriesAlert({ seriesId: doc.series_id, enabled: !following })
+            }
+          >
+            <BellRing size={15} aria-hidden className={following ? "text-primary-300" : undefined} />
+            이 시리즈 새 호 알림
           </button>
         </div>
         {readable && doc.text_status !== "ok" && (

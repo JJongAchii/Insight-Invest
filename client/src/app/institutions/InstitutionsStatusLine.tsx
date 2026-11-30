@@ -44,9 +44,18 @@ export function statusLine(
       };
     }
   }
-  const { total, ok, overdue, stopped, failed } = status.series;
-  const line = `마지막 수집 ${formatKst(status.last_collected_at, "datetime")} · 시리즈 ${total} · 정상 ${ok} · 지연 ${overdue} · 멈춤 ${stopped}`;
-  return { text: failed > 0 ? `${line} · 실패 ${failed}` : line, warning: false };
+  const { total, ok, overdue, stopped, failed, waiting = 0, unreadable = 0 } = status.series;
+  const parts = [
+    `마지막 수집 ${formatKst(status.last_collected_at, "datetime")}`,
+    `시리즈 ${total}`,
+    `정상 ${ok}`,
+    `지연 ${overdue}`,
+    `멈춤 ${stopped}`,
+    ...(failed > 0 ? [`실패 ${failed}`] : []),
+    ...(waiting > 0 ? [`대기 ${waiting}`] : []),
+    ...(unreadable > 0 ? [`확인 불가 ${unreadable}`] : []),
+  ];
+  return { text: parts.join(" · "), warning: false };
 }
 
 /** The collection status, polled once a minute; the list, document and reader screens share it. */

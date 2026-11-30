@@ -13,13 +13,14 @@ const KST = new Intl.DateTimeFormat("en-US", {
 /** KST date or time for collector timestamps (UTC ISO) and issue dates (YYYY-MM-DD). */
 export function formatKst(
   iso: string | null | undefined,
-  mode: "date" | "datetime" | "full",
+  mode: "date" | "datetime" | "full" | "monthday",
 ): string {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
   const p = Object.fromEntries(KST.formatToParts(date).map((part) => [part.type, part.value]));
   if (mode === "date") return `${p.year}.${p.month}.${p.day}`;
+  if (mode === "monthday") return `${p.month}.${p.day}`;
   if (mode === "datetime") return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
   return `${p.year}.${p.month}.${p.day} ${p.hour}:${p.minute}`;
 }

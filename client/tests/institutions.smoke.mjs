@@ -8,17 +8,21 @@ import {
   ARCHIVE_URL,
   ARTICLE,
   ARTICLE_MARKUP,
+  ARTICLE_TITLE,
   EPISODE,
   EPISODE_AUDIO,
+  EPISODE_TITLE,
   GS_TITLE,
   HTML_EMPTY,
   LONG_PDF,
+  PAGED_SERIES,
   SPARK,
   SPARK_TITLE,
   WMR_NEW,
   WMR_OLD,
   fixtureClock,
   institutionsFixture,
+  resetAlerts,
 } from "./institutions.fixtures.mjs";
 import { fixtureFor as shellFixture } from "./marketExperience.fixtures.mjs";
 
@@ -311,6 +315,104 @@ try {
     assert.ok(message.includes(HTML_EMPTY), message);
     await page.waitForTimeout(800); // the reader would mark it read right after the text arrives
     assert.equal(requests.filter((r) => r === `PUT institutions/docs/${SPARK}/read`).length, 0);
+  });
+
+  await check("The list page is kept in the URL", async () => {
+    const rows = page.getByTestId("institution-row-title");
+    const pager = page.getByRole("navigation", { name: "자료 페이지" });
+    await page.goto(`/institutions?series=${PAGED_SERIES}&page=2`);
+    await rows.filter({ hasText: /^PIMCO Insights 51$/ }).waitFor();
+    assert.match(await pager.innerText(), /51–60 \/ 60/);
+    await page.getByRole("button", { name: "이전 50건" }).click();
+    await rows.filter({ hasText: /^PIMCO Insights 1$/ }).waitFor();
+    assert.doesNotMatch(page.url(), /page=/);
+    await page.getByRole("button", { name: "다음 50건" }).click();
+    await page.waitForURL(/page=2/);
+    // A link to a page that no longer exists lands on the last one.
+    await page.goto(`/institutions?series=${PAGED_SERIES}&page=9`);
+    await rows.filter({ hasText: /^PIMCO Insights 51$/ }).waitFor();
+    await page.waitForURL(/page=2/);
+  });
+
+  await check("Articles show when they were published", async () => {
+    await page.goto("/institutions");
+    const row = page.getByTestId("institution-row").filter({ hasText: ARTICLE_TITLE });
+    await row.waitFor();
+    const published = row.getByTestId("institution-row-published");
+    assert.equal(await published.innerText(), "발행 11.29");
+    assert.equal(await published.getAttribute("title"), "발행일");
+    const titles = await page.getByTestId("institution-row-title").allInnerTexts();
+    assert.deepEqual(titles.slice(0, 4), [GS_TITLE, "Weekly Market Recap", EPISODE_TITLE, ARTICLE_TITLE]);
+    const first = page.getByTestId("institution-row").first();
+    assert.equal(await first.getByTestId("institution-row-published").count(), 0);
+  });
+
+  await check("Alerts are off by default and can be switched on", async () => {
+    resetAlerts();
+    requests.length = 0;
+    await page.goto("/institutions");
+    const panel = page.getByTestId("institutions-alerts");
+    const toggle = panel.getByRole("button", { name: "수집이 멈추면 알림" });
+    await toggle.waitFor();
+    await page.waitForFunction(
+      () => !document.querySelector('[data-testid="institutions-alerts"] button')?.disabled,
+    );
+    assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+    const text = await panel.innerText();
+    assert.match(text, /새 호 알림 0개 시리즈/);
+    assert.match(text, /이 기기에서 알림을 받으려면 알림 설정에서 먼저 켜세요/);
+    assert.equal(await panel.getByRole("link", { name: "알림 설정" }).getAttribute("href"), "/actions");
+    await toggle.click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="institutions-alerts"] button')
+          ?.getAttribute("aria-pressed") === "true",
+    );
+    assert.ok(requests.includes("PUT institutions/alerts/collection"), requests.join(", "));
+    await page.screenshot({ path: `${output}/desktop-alerts.png`, fullPage: true });
+  });
+
+  await check("Following a series from a document", async () => {
+    resetAlerts();
+    await page.goto(`/institutions/docs/${ARTICLE}`);
+    const follow = page.getByRole("button", { name: "이 시리즈 새 호 알림" });
+    await follow.waitFor();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].some(
+          (b) => b.textContent?.includes("이 시리즈 새 호 알림") && !b.disabled,
+        ),
+    );
+    assert.equal(await follow.getAttribute("aria-pressed"), "false");
+    await follow.click();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].some(
+          (b) => b.textContent?.includes("이 시리즈 새 호 알림") && b.getAttribute("aria-pressed") === "true",
+        ),
+    );
+    await page.goto("/institutions");
+    const panel = page.getByTestId("institutions-alerts");
+    await panel.waitFor();
+    await page.waitForFunction(() =>
+      /새 호 알림 1개 시리즈/.test(document.querySelector('[data-testid="institutions-alerts"]')?.textContent ?? ""),
+    );
+  });
+
+  await check("The status line counts waiting and unreadable series", async () => {
+    fixtureClock.statusMode = "counts";
+    await page.goto("/institutions");
+    await page.waitForFunction(() =>
+      /멈춤 1 · 대기 2 · 확인 불가 1/.test(
+        document.querySelector('[data-testid="institutions-status"]')?.textContent ?? "",
+      ),
+    );
+    fixtureClock.statusMode = "normal";
+    await page.goto("/institutions");
+    await page.waitForFunction(() =>
+      /멈춤 1$/.test(document.querySelector('[data-testid="institutions-status"]')?.textContent ?? ""),
+    );
   });
 
   const phone = watch(await context.newPage());

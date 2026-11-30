@@ -13,6 +13,9 @@ export const EPISODE = "7".repeat(64);
 export const EPISODE_TITLE = "Giving Thanks After a Bumpy Year in Markets";
 export const EPISODE_AUDIO = "https://cdn.example.com/the-markets/ep-1.mp3";
 export const LONG_PDF = "8".repeat(64);
+// A series with more than one page of documents, reached only through its series filter.
+export const PAGED_SERIES = "pimco-insights";
+export const PAGED_COUNT = 60;
 export const HTML_EMPTY =
   "이 페이지에서 본문을 찾지 못했습니다(화면을 스크립트로 그리는 페이지일 수 있습니다). 원문으로 보세요.";
 export const ARCHIVE_URL =
@@ -21,8 +24,16 @@ export const GS_TITLE =
   "Market Monitor — The Short and Long | Weekly view of global markets and the policy path, November 27, 2026";
 export const ARCHIVE_NOTE = "이 주소는 지금 더 새 호를 보여 줍니다. 이 호는 수집본으로 보세요.";
 
-// "normal": the poller checked a minute ago; "stale": its last check was three hours ago.
+// "normal": the poller checked a minute ago; "stale": its last check was three hours ago;
+// "counts": also series waiting for their first visit and health files that could not be read.
 export const fixtureClock = { statusMode: "normal", archiveMode: "ok" };
+
+// Alert settings as the API keeps them (stage 1-C): off until switched on.
+export const alertState = { collection: false, series: [] };
+export function resetAlerts() {
+  alertState.collection = false;
+  alertState.series = [];
+}
 export const ARCHIVE_MISSING = "수집본 파일을 찾지 못했습니다. 원문으로 보세요.";
 
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -151,7 +162,38 @@ const PUBLIC = (doc, state) => {
   return { ...rest, read: marks.read, saved: marks.saved };
 };
 
+function pagedSeries() {
+  return Array.from({ length: PAGED_COUNT }, (_, i) =>
+    item(`9${String(i).padStart(63, "0")}`, {
+      series_id: PAGED_SERIES,
+      firm: "PIMCO",
+      division: "PIMCO",
+      series_title: "PIMCO Insights",
+      title: `PIMCO Insights ${i + 1}`,
+      title_source: "listing",
+      format: "html",
+      pages: 1,
+      first_seen_at: new Date(Date.UTC(2026, 10, 20, 0, 0) - i * 3_600_000).toISOString(),
+      url: `https://www.pimco.com/us/en/insights/${i + 1}`,
+      channel: "sitemap",
+    }),
+  );
+}
+
 function docs(params, state) {
+  if (params.get("series") === PAGED_SERIES) {
+    const offset = Number(params.get("offset") ?? 0);
+    const limit = Number(params.get("limit") ?? 50);
+    const list = pagedSeries();
+    return {
+      state: "ready",
+      total: list.length,
+      offset,
+      limit,
+      items: list.slice(offset, offset + limit).map((d) => PUBLIC(d, state)),
+      facets: { firms: [{ firm: "PIMCO", count: list.length }], series: [{ series_id: PAGED_SERIES, title: "PIMCO Insights", firm: "PIMCO", count: list.length }] },
+    };
+  }
   const format = params.get("format") ?? "documents";
   let list = ITEMS.filter((d) => (format === "all" ? true : d.is_data === (format === "data")));
   const facetsSource = list;
@@ -248,12 +290,32 @@ export function institutionsFixture(path, params, { method, body, state }) {
       generated_at: minutesAgo(1),
       last_collected_at: minutesAgo(6),
       checked_at: minutesAgo(fixtureClock.statusMode === "stale" ? 180 : 1),
-      series: { total: 38, ok: 35, overdue: 2, stopped: 1, failed: 0 },
+      // "normal" has the shape a poller before 1-C wrote: no waiting or unreadable counts.
+      series:
+        fixtureClock.statusMode === "counts"
+          ? { total: 41, ok: 35, overdue: 2, stopped: 1, failed: 0, waiting: 2, unreadable: 1 }
+          : { total: 38, ok: 35, overdue: 2, stopped: 1, failed: 0 },
       stopped: [{ series_id: "stifel-weekly-market-perspectives", status: "blocked", reason: "blocked with HTTP 403" }],
       documents: ITEMS.length,
     };
   }
   if (path === "institutions/docs") return docs(params, state);
+  if (path === "institutions/alerts") return { ...alertState, push_ready: false };
+  if (path === "institutions/alerts/collection" && method === "PUT") {
+    alertState.collection = Boolean(body?.enabled);
+    return { ...alertState, push_ready: false };
+  }
+  const follow = path.match(/^institutions\/alerts\/series\/([a-z0-9-]+)$/);
+  if (follow && method === "PUT") {
+    const [, seriesId] = follow;
+    if (body?.enabled && !ITEMS.some((d) => d.series_id === seriesId)) {
+      return { __status: 404, detail: "이 시리즈를 찾지 못했습니다." };
+    }
+    alertState.series = body?.enabled
+      ? [...new Set([...alertState.series, seriesId])].sort()
+      : alertState.series.filter((s) => s !== seriesId);
+    return { ...alertState, push_ready: false };
+  }
   const match = path.match(/^institutions\/docs\/([0-9a-f]{64})(?:\/(archive|text|read|saved))?$/);
   if (!match) return { __status: 404, detail: "unknown fixture path" };
   const [, docId, tail] = match;
