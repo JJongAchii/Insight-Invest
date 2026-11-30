@@ -76,6 +76,7 @@ def _add_doc(
     issue_key=None,
     raw: bytes | None = None,
     display="full",
+    extra: dict | None = None,
 ):
     raw = raw if raw is not None else make_pdf([f"Document {n} body"])
     sha = _sha(raw)
@@ -107,6 +108,7 @@ def _add_doc(
             }
         ],
     }
+    record.update(extra or {})
     s3.objects[raw_key] = raw
     s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
     return doc_id, record
@@ -370,3 +372,85 @@ def test_text_with_lone_surrogates_is_saved(monkeypatch):
 
     assert summary["text_failed"] == []
     assert _documents(s3)[0]["text_status"] == "ok"
+
+
+LISTING = {
+    "series_title": "The Daily Spark",
+    "title_source": "listing",
+    "published_at": "2026-11-27T13:00:00+00:00",
+    "backfill": True,
+}
+
+
+def test_listing_documents_keep_their_title_and_name_their_series():
+    s3 = FakeS3()
+    page = (
+        b"<html><head><title>Rates</title></head><body><p>Policy is restrictive.</p></body></html>"
+    )
+    _add_doc(
+        s3,
+        n=1,
+        series_id="apollo-daily-spark",
+        firm="Apollo",
+        division="Apollo Academy",
+        title="Rates Are Still Restrictive",
+        fmt="html",
+        channel="feed",
+        raw=page,
+        issue_key="item:0123456789abcdef",
+        extra=LISTING,
+    )
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert (item["title"], item["title_source"]) == ("Rates Are Still Restrictive", "listing")
+    assert item["series_title"] == "The Daily Spark"
+    assert (item["published_at"], item["backfill"]) == ("2026-11-27T13:00:00+00:00", True)
+    assert (item["text_status"], item["issue_date"]) == ("unsupported", None)
+
+
+def test_listing_titles_are_not_replaced_by_pdf_metadata():
+    s3 = FakeS3()
+    _add_doc(
+        s3,
+        n=1,
+        title="Sea Change Revisited",
+        channel="html_listing",
+        raw=make_pdf(["body"], title="Q4 2026 Equity Market Outlook"),
+        extra={**LISTING, "series_title": "Memos from Howard Marks"},
+    )
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert (item["title"], item["title_source"]) == ("Sea Change Revisited", "listing")
+    assert item["text_status"] == "ok"
+
+
+def test_records_without_a_series_title_still_use_the_title():
+    s3 = FakeS3()
+    _add_doc(s3, n=1)
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert item["series_title"] == item["title"] == "Weekly Market Recap"
+    assert (item["published_at"], item["backfill"]) == (None, False)
+
+
+def test_retired_series_are_left_out_of_the_status_counts():
+    s3 = FakeS3()
+    _health(s3, "a")
+    _health(
+        s3,
+        "merrill-cio-weekly-letter",
+        status="retired",
+        last_attempt_at="2026-11-20T00:00:00+00:00",
+    )
+
+    _run(s3)
+
+    status = json.loads(s3.objects[projection.STATUS_KEY])
+    assert status["series"] == {"total": 1, "ok": 1, "overdue": 0, "stopped": 0, "failed": 0}
+    assert (status["stopped"], status["overdue"]) == ([], [])

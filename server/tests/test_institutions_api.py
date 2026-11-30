@@ -429,3 +429,43 @@ def test_router_is_registered_behind_the_access_middleware(store, monkeypatch):
         headers={"X-API-Key": "test-api-key", "X-Site-Access": access_code},
     )
     assert allowed.status_code == 200
+
+
+LISTING_DOC = "e" * 64
+
+
+def test_docs_expose_publication_time_and_backfill(store):
+    listing = _item(
+        LISTING_DOC,
+        series_id="apollo-daily-spark",
+        firm="Apollo",
+        title="Rates Are Still Restrictive",
+        first_seen_at="2026-11-30T07:40:00+00:00",
+        fmt="html",
+        channel="feed",
+        division="Apollo Academy",
+    )
+    listing.update(
+        series_title="The Daily Spark",
+        title_source="listing",
+        published_at="2026-11-27T13:00:00+00:00",
+        backfill=True,
+    )
+    store["payload"]["documents"] = {
+        **store["payload"]["documents"],
+        "documents": [listing, *DOCUMENTS],
+    }
+
+    items = client.get("/institutions/docs").json()["items"]
+
+    first = items[0]
+    assert first["doc_id"] == LISTING_DOC
+    assert (first["published_at"], first["backfill"]) == ("2026-11-27T13:00:00+00:00", True)
+    assert (first["title"], first["series_title"]) == (
+        "Rates Are Still Restrictive",
+        "The Daily Spark",
+    )
+    older = next(item for item in items if item["doc_id"] == GS)
+    assert (older["published_at"], older["backfill"]) == (None, False)
+    detail = client.get(f"/institutions/docs/{LISTING_DOC}").json()
+    assert (detail["published_at"], detail["backfill"]) == ("2026-11-27T13:00:00+00:00", True)

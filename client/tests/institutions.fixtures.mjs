@@ -3,6 +3,8 @@ export const GS = "1".repeat(64);
 export const WMR_OLD = "2".repeat(64);
 export const WMR_NEW = "3".repeat(64);
 export const VIX = "4".repeat(64);
+export const SPARK = "5".repeat(64);
+export const SPARK_TITLE = "Rates Are Still Restrictive";
 export const ARCHIVE_URL =
   "https://insight-invest-datalake.s3.ap-northeast-2.amazonaws.com/institutions/raw/jpm-am-weekly-market-recap/2026/11/fixture.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=fixture";
 export const GS_TITLE =
@@ -22,6 +24,8 @@ const item = (doc_id, extra) => ({
   format: "pdf",
   is_data: false,
   issue_date: null,
+  published_at: null,
+  backfill: false,
   url: "https://am.jpmorgan.com/weekly_market_recap.pdf",
   text_status: "ok",
   text_error: "",
@@ -61,6 +65,23 @@ const ITEMS = [
     pages: 1,
     first_seen_at: "2026-11-29T02:11:00+00:00",
     channel: "fixed_snapshot",
+  }),
+  // A feed article that was already listed when its series was first read (stage 1-B).
+  item(SPARK, {
+    series_id: "apollo-daily-spark",
+    firm: "Apollo",
+    division: "Apollo Academy",
+    series_title: "The Daily Spark",
+    title: SPARK_TITLE,
+    title_source: "listing",
+    format: "html",
+    text_status: "unsupported",
+    pages: null,
+    published_at: "2026-11-27T13:00:00+00:00",
+    backfill: true,
+    first_seen_at: "2026-11-28T10:00:00+00:00",
+    url: "https://www.apolloacademy.com/rates-are-still-restrictive/",
+    channel: "feed",
   }),
   item(WMR_OLD, {
     series_id: "jpm-am-weekly-market-recap",

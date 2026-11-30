@@ -152,14 +152,18 @@ def _item(record: dict, *, etag: str, prior: dict | None) -> dict:
         "series_id": record["series_id"],
         "firm": record["firm"],
         "division": record.get("division") or "",
-        "series_title": record["title"],
+        # Listing documents (feeds, sitemaps, listing pages) carry their own title and name their
+        # series; older records only have the series title.
+        "series_title": record.get("series_title") or record["title"],
         "title": record["title"],
-        "title_source": "series",
+        "title_source": "listing" if record.get("title_source") == "listing" else "series",
         "format": record["format"],
         "is_data": record["format"] in DATA_FORMATS,
         "channel": record["channel"],
         "first_seen_at": record["first_seen_at"],
         "issue_date": issue_key[5:] if issue_key.startswith("date:") else None,
+        "published_at": record["published_at"] if _timestamp(record.get("published_at")) else None,
+        "backfill": bool(record.get("backfill")),
         "url": record.get("url") or "",
         "final_url": record.get("final_url") or "",
         "house_view": bool(record.get("house_view")),
@@ -187,6 +191,8 @@ def _apply_text(item: dict, text: dict) -> None:
     item["text_error"] = text.get("error", "")
     item["pages"] = len(text.get("pages") or []) or None
     item["text_file"] = True
+    if item["title_source"] == "listing":
+        return  # the listing named the document; PDF metadata is a worse guess
     item["title"], item["title_source"] = display_title(
         text.get("title_meta", ""),
         series_title=item["series_title"],
@@ -230,7 +236,12 @@ def _seen(item: dict) -> datetime:
 
 def _status(s3: Any, bucket: str, now: datetime) -> dict:
     keys = [o["Key"] for o in _list_json(s3, bucket, HEALTH_PREFIX)]
-    records = [r for r in _read_many(s3, bucket, keys) if isinstance(r, dict)]
+    # Series switched off in the registry are marked retired by the collector: not counted.
+    records = [
+        r
+        for r in _read_many(s3, bucket, keys)
+        if isinstance(r, dict) and r.get("status") != "retired"
+    ]
     counts = {"total": len(records), "ok": 0, "overdue": 0, "stopped": 0, "failed": 0}
     stopped, overdue = [], []
     for record in sorted(records, key=lambda r: str(r.get("series_id"))):

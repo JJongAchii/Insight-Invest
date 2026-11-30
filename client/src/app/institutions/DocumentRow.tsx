@@ -36,6 +36,15 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
         {item.saved && <Bookmark size={14} aria-label="보관" className="text-primary-300" />}
+        {item.backfill && (
+          <span
+            data-testid="institution-row-backfill"
+            title="수집을 시작할 때 이미 올라와 있던 글"
+            className="rounded-md border border-edge px-1.5 py-0.5 text-[10px]"
+          >
+            지난 글
+          </span>
+        )}
         <span className="rounded-md border border-edge px-1.5 py-0.5 font-mono text-[10px]">
           {formatLabel(item.format)}
         </span>

@@ -2131,11 +2131,15 @@ export interface InstitutionDocItem {
   division: string;
   series_title: string;
   title: string;
-  title_source: "pdf_metadata" | "series";
+  title_source: "pdf_metadata" | "series" | "listing";
   format: string;
   is_data: boolean;
   first_seen_at: string;
   issue_date: string | null;
+  /** Publication time stated by a feed or page (listing documents); null otherwise. */
+  published_at: string | null;
+  /** Already listed when its series was first read, so first seen after it was published. */
+  backfill: boolean;
   url: string;
   text_status: InstitutionTextStatus;
   text_error: string;
