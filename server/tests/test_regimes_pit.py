@@ -1,9 +1,15 @@
+import dataclasses
+
 import pandas as pd
 import pytest
 
+from module.regimes import registry
+from module.regimes.engine import ModelOutput
 from module.regimes.pit.calendar import MonthlyLag, kr_close_available, us_close_available
 from module.regimes.pit.series import PitSeries
-from module.regimes.testing import as_market_series, synthetic_daily_prices
+from module.regimes.spec import InputSpec
+from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS
+from module.regimes.testing import as_market_series, run_model, synthetic_daily_prices
 
 
 def _lagged_cpi():
@@ -342,6 +348,102 @@ def test_as_market_series_validates_region_and_drops_nan():
     px = synthetic_daily_prices("2020-01-01", "2020-01-10")
     px.iloc[2] = float("nan")
     assert len(as_market_series("p", px, "US").obs) == len(px) - 1
+
+
+# ---- testing.run_model — 모델 테스트용 실행기 ----------------------------------------------------
+
+
+def _empty_frame(columns):
+    return pd.DataFrame({c: [] for c in columns})
+
+
+class _Echo:
+    """입력 x 하나(명세 availability를 고른다)를 받아 compute에 들어온 입력·맥락을 기억하는 가짜 모델.
+
+    dm_bear 명세를 고쳐 쓰므로 registry.isolated() 밖에서 만든다."""
+
+    def __init__(self, availability):
+        base = registry.get_model("dm_bear").spec
+        self.spec = dataclasses.replace(
+            base, id="echo", regions=("US",), inputs=(InputSpec("x", "합성", availability, "값"),)
+        )
+        self.seen = None
+
+    def inputs(self, region):
+        return ("x",)
+
+    def compute(self, data, ctx):
+        self.seen = (dict(data), ctx)
+        return ModelOutput(_empty_frame(TIMELINE_COLUMNS), _empty_frame(INDICATOR_COLUMNS))
+
+
+def _run_echo(model, inputs, region="US"):
+    with registry.isolated():
+        registry.register(model)
+        return run_model("echo", inputs, region)
+
+
+@pytest.mark.parametrize(
+    "availability, day, ref, available, quality",
+    [
+        ("kr_close", "2024-08-02", "2024-08-02", "2024-08-02 18:00", "market"),
+        ("us_close", "2024-08-02", "2024-08-02", "2024-08-03 07:00", "market"),
+        # 월간: 참조월 월초 ref_period, 다음 달 day일 00:00 공표
+        ("monthly_lag:15", "2024-07-31", "2024-07-01", "2024-08-15", "lag_rule"),
+    ],
+)
+def test_run_model_converts_series_by_the_input_availability(
+    availability, day, ref, available, quality
+):
+    model = _Echo(availability)
+    _run_echo(model, {"x": pd.Series([5.0], index=pd.DatetimeIndex([day]))})
+    data, ctx = model.seen
+    assert data["x"].series_id == "x"
+    assert data["x"].obs[["ref_period", "available_at", "value", "quality"]].values.tolist() == [
+        [pd.Timestamp(ref), pd.Timestamp(available), 5.0, quality]
+    ]
+    assert (ctx.region, ctx.prior, ctx.deadline) == ("US", None, None)
+
+
+def test_run_model_passes_a_ready_pit_series_through():
+    model = _Echo("vintage")
+    ready = PitSeries(
+        "x",
+        pd.DataFrame(
+            {
+                "ref_period": pd.to_datetime(["2024-07-01", "2024-07-01"]),
+                "available_at": pd.to_datetime(["2024-08-02", "2024-09-06"]),  # 두 빈티지
+                "value": [1.0, 1.5],
+                "quality": "vintage",
+            }
+        ),
+    )
+    _run_echo(model, {"x": ready})
+    assert model.seen[0]["x"] is ready
+
+
+def test_run_model_rejects_inputs_it_cannot_place():
+    one = pd.Series([1.0], index=pd.DatetimeIndex(["2024-08-02"]))
+    with pytest.raises(ValueError, match="PitSeries"):  # 빈티지 입력은 Series 하나로 만들 수 없다
+        _run_echo(_Echo("vintage"), {"x": one})
+    with pytest.raises(ValueError, match="입력 키"):
+        _run_echo(_Echo("us_close"), {"x": one, "y": one})
+    with pytest.raises(ValueError, match="입력 키"):
+        _run_echo(_Echo("us_close"), {})
+    with pytest.raises(ValueError, match="지역"):
+        _run_echo(_Echo("us_close"), {"x": one}, region="KR")
+
+
+def test_run_model_checks_the_engine_contract():
+    class _StrayVariant(_Echo):
+        """변형이 없는 명세인데 변형을 낸다 — 엔진이 받지 않는 산출물."""
+
+        def compute(self, data, ctx):
+            out = super().compute(data, ctx)
+            return ModelOutput(out.timeline, out.indicators, variants={"alt": out.timeline})
+
+    with pytest.raises(ValueError, match="variants"):
+        _run_echo(_StrayVariant("us_close"), {"x": pd.Series([1.0], index=[pd.Timestamp("2024")])})
 
 
 def _fake_kospi(monkeypatch, master):

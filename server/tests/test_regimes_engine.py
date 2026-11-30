@@ -1,7 +1,7 @@
 """엔진 — 증분·버전 재구축·체크포인트·예산·격리. 가짜 모델 두 개와 가짜 clock으로 규칙을 고정한다."""
 
 import json
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import numpy as np
 import pandas as pd
@@ -17,6 +17,7 @@ from module.regimes.engine import (
     run_engine,
     validate_indicators,
     validate_timeline,
+    validate_variants,
 )
 from module.regimes.pit.loaders import InputMissing
 from module.regimes.pit.series import PitSeries
@@ -46,6 +47,7 @@ def _spec(
     kind=Kind.RULE,
     cadence=Cadence.DAILY,
     revised_policy="same",
+    variants=(),
 ):
     return ModelSpec(
         id=model_id,
@@ -72,6 +74,7 @@ def _spec(
         rule_ko="값 > 0 → 강세",
         limitations_ko=(),
         fidelity_targets=(),
+        variants=variants,
         revised_policy=revised_policy,
     )
 
@@ -802,6 +805,123 @@ _DAYS = ["2020-01-02 18:00", "2020-01-03 18:00"]
 def test_validate_timeline_rejects_bad_frames(frame, match):
     with pytest.raises(ValueError, match=match):
         validate_timeline(frame, _spec("a", revised_policy="separate"))
+
+
+@pytest.mark.parametrize(
+    "cadence, refs",
+    [
+        pytest.param(Cadence.DAILY, ["2020-01", "2020-02"], id="daily-month"),
+        pytest.param(Cadence.DAILY, ["2020-1-2", "2020-01-03"], id="daily-unpadded"),
+        pytest.param(Cadence.DAILY, ["2020-02-30", "2020-03-02"], id="daily-no-such-day"),
+        pytest.param(Cadence.DAILY, ["2020-01-02 00:00:00", "2020-01-03"], id="daily-with-time"),
+        pytest.param(
+            Cadence.DAILY, list(pd.to_datetime(["2020-01-02", "2020-01-03"])), id="daily-timestamp"
+        ),
+        pytest.param(Cadence.MONTHLY, ["2020-01-31", "2020-02-29"], id="monthly-day"),
+        pytest.param(Cadence.MONTHLY, ["2020-1", "2020-02"], id="monthly-unpadded"),
+        pytest.param(Cadence.MONTHLY, ["2020-12", "2020-13"], id="monthly-no-such-month"),
+    ],
+)
+def test_validate_timeline_rejects_ref_period_format_of_cadence(cadence, refs):
+    with pytest.raises(ValueError, match=f"{cadence.value} 모델의 ref_period는"):
+        validate_timeline(_timeline(ref_period=refs), _spec("a", cadence=cadence))
+
+
+@pytest.mark.parametrize(
+    "cadence, refs",
+    [
+        (Cadence.DAILY, ["2020-01-02", "2020-01-03"]),
+        (Cadence.MONTHLY, ["2020-01", "2020-02"]),
+        (Cadence.WEEKLY, ["2020-W01", "2020-W02"]),  # 주간·분기는 아직 형식을 보지 않는다
+        (Cadence.QUARTERLY, ["2020Q1", "2020Q2"]),
+    ],
+)
+def test_validate_timeline_accepts_ref_period_format_of_cadence(cadence, refs):
+    validate_timeline(_timeline(ref_period=refs), _spec("a", cadence=cadence))
+
+
+_VARIANTS = (
+    "base",
+    "alt",
+    "wide",
+)  # 첫 원소가 기본 변형 — timeline에 담고 variants에는 넣지 않는다
+
+
+def test_validate_variants_accepts_every_non_default_variant():
+    spec = _spec("a", revised_policy="separate", variants=_VARIANTS)
+    # 아직 행이 없는 변형도 timeline 모양의 빈 표로 낸다
+    validate_variants({"alt": _timeline(), "wide": _timeline().iloc[:0]}, spec)
+    validate_variants({}, _spec("a"))  # 변형이 없는 모델
+
+
+@pytest.mark.parametrize(
+    "variants, match",
+    [
+        pytest.param({"alt": _timeline()}, r"빠진 변형 \['wide'\]", id="missing"),
+        pytest.param(
+            {"alt": _timeline(), "wide": _timeline(), "base": _timeline()},
+            r"남는 변형 \['base'\]",
+            id="default-in-variants",
+        ),
+        pytest.param(
+            {"alt": _timeline(), "wide": _timeline(), "zoom": _timeline()},
+            r"남는 변형 \['zoom'\]",
+            id="unknown-name",
+        ),
+        pytest.param(
+            {"alt": _timeline(mode=["realtime", "revised"]), "wide": _timeline()},
+            r"variants\['alt'\]에는 realtime 행만",
+            id="revised-rows",
+        ),
+        pytest.param(
+            {"alt": _timeline(), "wide": _timeline(state=["bull", "sideways"])},
+            r"variants\['wide'\].*없는 state",
+            id="broken-frame",
+        ),
+        pytest.param(
+            {"alt": _timeline(ref_period=["2020-01", "2020-02"]), "wide": _timeline()},
+            r"variants\['alt'\].*ref_period",
+            id="ref-period-format",
+        ),
+    ],
+)
+def test_validate_variants_rejects_bad_variants(variants, match):
+    with pytest.raises(ValueError, match=match):
+        validate_variants(variants, _spec("a", revised_policy="separate", variants=_VARIANTS))
+
+
+def test_validate_variants_rejects_variants_of_a_model_without_them():
+    with pytest.raises(ValueError, match=r"남는 변형 \['alt'\]"):
+        validate_variants({"alt": _timeline()}, _spec("a"))
+
+
+class _VariantRule(_FakeRule):
+    """변형 alt·wide도 내는 일간 규칙(KR). drop에 준 변형은 빠뜨린다(고장 난 모델)."""
+
+    def __init__(self, model_id, drop=None):
+        super().__init__(model_id, regions=("KR",))
+        self.spec = replace(self.spec, variants=_VARIANTS)
+        self.drop = drop
+
+    def compute(self, data, ctx):
+        out = super().compute(data, ctx)
+        names = [name for name in self.spec.variants[1:] if name != self.drop]
+        return ModelOutput(out.timeline, out.indicators, variants={n: out.timeline for n in names})
+
+
+def test_engine_writes_every_variant_and_fails_a_unit_missing_one(store, tmp_path):
+    results = _run(
+        [_VariantRule("good"), _VariantRule("gap", drop="wide")], _loader(), store, "rebuild"
+    )
+    assert _statuses(results) == {"gap/KR": "failed", "good/KR": "ok"}
+    gap = next(r for r in results if r.model_id == "gap")
+    assert "variants" in gap.message and "wide" in gap.message
+    units = tmp_path / "regimes" / "v1" / "models"
+    assert sorted(p.name for p in (units / "good" / "KR" / "variants").iterdir()) == [
+        "alt.parquet",
+        "wide.parquet",
+    ]
+    assert not (units / "gap" / "KR").exists()  # 계약을 어긴 단위는 아무 파일도 쓰지 않는다
 
 
 def _indicators(**columns):

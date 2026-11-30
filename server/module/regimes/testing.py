@@ -1,14 +1,22 @@
-"""결정적 합성 자료 — 테스트와 스모크용(pytest 비의존)."""
+"""결정적 합성 자료와 모델 실행기 — 테스트와 스모크용(pytest 비의존)."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Mapping
 
 import numpy as np
 import pandas as pd
 
-from module.regimes.pit.calendar import kr_close_available, us_close_available
-from module.regimes.pit.loaders import market_series
+from module.regimes import registry
+from module.regimes.engine import (
+    ComputeContext,
+    ModelOutput,
+    validate_indicators,
+    validate_timeline,
+    validate_variants,
+)
+from module.regimes.pit.calendar import MonthlyLag, kr_close_available, us_close_available
+from module.regimes.pit.loaders import market_series, monthly_series
 from module.regimes.pit.series import PitSeries
 
 SEED = 20261130
@@ -47,3 +55,63 @@ def synthetic_monthly(
     idx = pd.date_range(start, end, freq="MS")
     rng = np.random.default_rng(seed)
     return pd.Series(level + np.cumsum(vol * rng.standard_normal(len(idx))), index=idx)
+
+
+_CLOSE_AVAILABILITY = {"kr_close": kr_close_available, "us_close": us_close_available}
+_MONTHLY_LAG = "monthly_lag:"
+
+
+def run_model(
+    model_id: str,
+    inputs_by_key: Mapping[str, pd.Series | PitSeries],
+    region: Literal["KR", "US"],
+) -> ModelOutput:
+    """등록된 모델을 한 번 계산해 산출물을 돌려준다(prior·deadline 없음) — 모델 테스트용.
+
+    입력 키는 model.inputs(region)과 같아야 한다(엔진이 넘기는 입력과 같다). 값이 PitSeries면 그대로
+    넘기고, pd.Series면 명세 InputSpec.availability로 PitSeries를 만든다.
+    - kr_close·us_close: 그 거래소 종가의 공표 시각(market_series, quality market)
+    - monthly_lag:<d>: 참조월 다음 달 d일 공표(monthly_series — 월초 ref_period, quality lag_rule)
+    - 그 밖(vintage 등): Series 하나로는 만들 수 없어 ValueError — PitSeries로 넘긴다
+    산출물은 엔진 계약(validate_timeline·validate_indicators·validate_variants)으로 검사한다.
+    """
+    model = registry.get_model(model_id)
+    spec = model.spec
+    if region not in spec.regions:
+        raise ValueError(f"{model_id}: 명세 지역 {list(spec.regions)}에 없는 지역 {region!r}")
+    keys = tuple(model.inputs(region))
+    if set(inputs_by_key) != set(keys):
+        raise ValueError(
+            f"{model_id}/{region}: 입력 키 {sorted(inputs_by_key)} ≠ 모델 입력 {sorted(keys)}"
+        )
+    availability = {inp.id: inp.availability for inp in spec.inputs}
+    unknown = [key for key in keys if key not in availability]
+    if unknown:
+        raise ValueError(f"{model_id}: 명세 inputs에 없는 입력 {unknown}")
+    data = {key: _as_input(key, inputs_by_key[key], availability[key]) for key in keys}
+    ctx = ComputeContext(region=region, prior=None, deadline=None, clock=lambda: 0.0)
+    output = model.compute(data, ctx)
+    if not isinstance(output, ModelOutput):
+        raise TypeError(
+            f"{model_id}: compute가 ModelOutput이 아닌 {type(output).__name__}을 돌려줬다"
+        )
+    if not output.complete:
+        raise ValueError(f"{model_id}: compute가 complete=False를 돌려줬다")
+    validate_timeline(output.timeline, spec)
+    validate_indicators(output.indicators, spec)
+    validate_variants(output.variants, spec)
+    return output
+
+
+def _as_input(key: str, value: pd.Series | PitSeries, availability: str) -> PitSeries:
+    if isinstance(value, PitSeries):
+        return value
+    if not isinstance(value, pd.Series):
+        raise TypeError(f"{key}: pd.Series 또는 PitSeries여야 한다: {type(value).__name__}")
+    if availability in _CLOSE_AVAILABILITY:
+        return market_series(key, value, _CLOSE_AVAILABILITY[availability])
+    if availability.startswith(_MONTHLY_LAG):
+        return monthly_series(key, value, MonthlyLag(int(availability[len(_MONTHLY_LAG) :])))
+    raise ValueError(
+        f"{key}: availability {availability!r} 입력은 Series 하나로 만들 수 없다 — PitSeries로 넘긴다"
+    )

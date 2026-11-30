@@ -36,7 +36,7 @@ import pandas as pd
 from module.regimes.output import ModelOutput
 from module.regimes.pit.loaders import InputLoader, InputMissing
 from module.regimes.pit.series import PitSeries
-from module.regimes.spec import ModelSpec, VintageQuality
+from module.regimes.spec import Cadence, ModelSpec, VintageQuality
 from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS, RegimeStore
 
 __all__ = [
@@ -50,6 +50,7 @@ __all__ = [
     "run_engine",
     "validate_indicators",
     "validate_timeline",
+    "validate_variants",
 ]
 
 ENGINE_VERSION = "1"
@@ -60,6 +61,11 @@ _PENDING = ("rebuild_pending", "checkpoint")
 _TIMELINE_MODES = {"same": {"realtime"}, "separate": {"realtime", "revised"}}
 _QUALITIES = {q.value for q in VintageQuality}
 _CAUSE = " (직전: "  # rebuild_pending 메시지에 덧붙이는 직전 실패 사유의 머리
+# cadence → (보일 형식, 정규식, strptime 형식). 주간·분기 ref_period는 아직 형식을 보지 않는다
+_REF_PERIOD_FORMATS = {
+    Cadence.DAILY: ("YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}", "%Y-%m-%d"),
+    Cadence.MONTHLY: ("YYYY-MM", r"\d{4}-\d{2}", "%Y-%m"),
+}
 # run.json `libraries`에 적는 배포판
 _LIBRARIES = ("pandas", "numpy", "exchange_calendars", "qdata")
 
@@ -79,7 +85,8 @@ class ComputeContext:
 class RegimeModel(Protocol):
     """국면 모델. compute는 언제나 완결된 전체 산출물을 돌려준다 — 저장소가 파일을 통째로 바꾼다.
     추정형 모델은 ctx.deadline에 닿으면 BudgetExceeded(partial)를 낸다. 엔진은 prior.params에 없는
-    재추정일의 params만 쓴다 — 이미 있는 재추정일의 값은 바꾸지 않는다."""
+    재추정일의 params만 쓴다 — 이미 있는 재추정일의 값은 바꾸지 않는다. 명세에 variants가 있으면 회차마다
+    모든 비기본 변형을 variants에 담는다(행이 아직 없는 변형은 timeline 모양의 빈 표, validate_variants)."""
 
     spec: ModelSpec
 
@@ -109,6 +116,7 @@ def validate_timeline(df: pd.DataFrame, spec: ModelSpec) -> None:
     _check_modes(df, spec, "timeline")
     if df["ref_period"].isna().any():
         raise ValueError(f"{spec.id}: ref_period에 빈 값이 있다")
+    _check_ref_period(df["ref_period"], spec)
     quality = set(df["vintage_quality"]) - _QUALITIES
     if quality:
         raise ValueError(
@@ -127,11 +135,60 @@ def validate_timeline(df: pd.DataFrame, spec: ModelSpec) -> None:
         raise ValueError(f"{spec.id}: (mode, decision_date)가 오름차순이 아니거나 중복된다")
 
 
+def _check_ref_period(refs: pd.Series, spec: ModelSpec) -> None:
+    """ref_period 문자열 형식 — 일간 YYYY-MM-DD, 월간 YYYY-MM이고 실제로 있는 날·달이어야 한다.
+    주간·분기는 아직 보지 않는다. 어긋나면 ValueError."""
+    rule = _REF_PERIOD_FORMATS.get(spec.cadence)
+    if rule is None or refs.empty:
+        return
+    shown, pattern, fmt = rule
+    # 문자열이 아닌 값(Timestamp 등)은 빈 문자열로 바꿔 형식에서 떨어뜨린다
+    text = refs.astype(object)
+    text = text.where(text.map(lambda v: isinstance(v, str)), "")
+    ok = text.str.fullmatch(pattern).to_numpy(dtype=bool)
+    ok[ok] = pd.to_datetime(text[ok], format=fmt, errors="coerce").notna().to_numpy()
+    if not ok.all():
+        bad = refs[~ok]
+        raise ValueError(
+            f"{spec.id}: {spec.cadence.value} 모델의 ref_period는 {shown} 문자열이어야 한다 — "
+            f"어긋난 행 {len(bad)}개(첫 {bad.iloc[0]!r})"
+        )
+
+
 def validate_indicators(df: pd.DataFrame, spec: ModelSpec) -> None:
     """indicators 계약을 검사한다(열·mode). 어긋나면 ValueError."""
     if list(df.columns) != INDICATOR_COLUMNS:
         raise ValueError(f"{spec.id}: indicators 열 {list(df.columns)} ≠ {INDICATOR_COLUMNS}")
     _check_modes(df, spec, "indicators")
+
+
+def validate_variants(variants: Mapping[str, pd.DataFrame], spec: ModelSpec) -> None:
+    """비기본 변형 표의 계약을 검사한다. 어긋나면 ValueError.
+
+    - 이름 집합은 spec.variants[1:]과 같아야 한다. 첫 원소(기본 변형)는 timeline에 담으므로 넣지 않는다.
+      행이 아직 없는 변형도 timeline 모양의 빈 표로 낸다 — 회차마다 이름이 같아야 누수 가드의 비교와
+      저장소의 변형 파일이 어긋나지 않는다.
+    - 표마다 timeline 계약(validate_timeline)을 따르고 realtime 행만 담는다.
+    """
+    expected = spec.variants[1:]
+    missing = [name for name in expected if name not in variants]
+    extra = sorted(set(variants) - set(expected))
+    if missing or extra:
+        raise ValueError(
+            f"{spec.id}: variants 이름이 명세의 비기본 변형(명세 {list(expected)})과 다르다 — "
+            f"빠진 변형 {missing} · 남는 변형 {extra}"
+        )
+    for name in expected:
+        frame = variants[name]
+        try:
+            validate_timeline(frame, spec)
+        except ValueError as exc:
+            raise ValueError(
+                f"{spec.id}: variants[{name!r}]도 timeline 계약을 따라야 한다 — {exc}"
+            ) from exc
+        modes = sorted(map(str, set(frame["mode"]) - {"realtime"}))
+        if modes:
+            raise ValueError(f"{spec.id}: variants[{name!r}]에는 realtime 행만 담는다: {modes}")
 
 
 def _check_modes(df: pd.DataFrame, spec: ModelSpec, frame: str) -> None:
@@ -327,6 +384,7 @@ def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
             raise ValueError("compute가 complete=False를 돌려줬다 — 중단은 BudgetExceeded로 알린다")
         validate_timeline(output.timeline, spec)
         validate_indicators(output.indicators, spec)
+        validate_variants(output.variants, spec)
         record, row = _ok_record(spec, region, output.timeline, old, inputs, data, options)
         store.write_unit(spec.id, region, _stamped(output, spec.version, known=params))
     except BudgetExceeded as exc:

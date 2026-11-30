@@ -14,6 +14,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import build_insights as bi  # noqa: E402
 
+from module.regimes import registry  # noqa: E402
 from module.regimes.engine import RunOptions, UnitResult  # noqa: E402
 from module.regimes.pit import loaders  # noqa: E402
 from module.regimes.store import RegimeStore  # noqa: E402
@@ -28,6 +29,16 @@ def _isolated_app_data(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def _restore_regime_options(monkeypatch):
     monkeypatch.setattr(bi, "_REGIME_OPTIONS", None)  # main()이 바꿔도 teardown에서 복원
+
+
+@pytest.fixture
+def only_dm_bear():
+    """등록된 모델을 그대로 쓰는 테스트는 dm_bear만 등록한 레지스트리에서 돈다 — 모델이 늘어도
+    단위 목록·로그 줄 수가 그대로다."""
+    dm_bear = registry.get_model("dm_bear")  # isolated() 안에서는 레지스트리가 비어 있다
+    with registry.isolated():
+        registry.register(dm_bear)
+        yield
 
 
 def _unit(model_id, cadence, last_ref, status="ok", region="KR", message=None):
@@ -312,7 +323,7 @@ def test_build_regime_lab_logs_rebuild_without_pending(monkeypatch, capsys):
     assert re.fullmatch(_summary("rebuild", ok=1, input_missing=1), lines[2]) and len(lines) == 3
 
 
-def test_build_regime_lab_logs_skip_with_preserved_last_ref(monkeypatch, capsys):
+def test_build_regime_lab_logs_skip_with_preserved_last_ref(monkeypatch, capsys, only_dm_bear):
     RegimeStore().write_run(
         {"units": {"dm_bear/KR": {"status": "ok", "last_ref_period": "2026-10"}}}
     )
@@ -368,7 +379,7 @@ class _SyntheticLoader:
         return as_market_series(key, synthetic_daily_prices(), self._REGION[key])
 
 
-def test_real_dm_bear_rebuild_then_incremental(monkeypatch, tmp_path, capsys):
+def test_real_dm_bear_rebuild_then_incremental(monkeypatch, tmp_path, capsys, only_dm_bear):
     monkeypatch.setattr(loaders, "QdataLoader", _SyntheticLoader)
     now = pd.Timestamp("2026-12-01 21:30")  # KST naive — 원장 날짜
 
