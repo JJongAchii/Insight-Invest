@@ -840,6 +840,16 @@ def test_validate_timeline_accepts_ref_period_format_of_cadence(cadence, refs):
     validate_timeline(_timeline(ref_period=refs), _spec("a", cadence=cadence))
 
 
+def test_validate_timeline_checks_ref_period_under_copy_on_write():
+    # pandas 3는 copy-on-write가 기본이다 — to_numpy()가 읽기 전용 배열을 주므로 그 배열에 쓰면 깨진다
+    daily, monthly = _spec("a", cadence=Cadence.DAILY), _spec("a", cadence=Cadence.MONTHLY)
+    with pd.option_context("mode.copy_on_write", True):
+        validate_timeline(_timeline(), daily)
+        validate_timeline(_timeline(ref_period=["2020-01", "2020-02"]), monthly)
+        with pytest.raises(ValueError, match="daily 모델의 ref_period는"):
+            validate_timeline(_timeline(ref_period=["2020-01-02", "2020-02-30"]), daily)
+
+
 _VARIANTS = (
     "base",
     "alt",

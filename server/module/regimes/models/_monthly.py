@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from module.regimes.pit.calendar import last_session_of_month
-from module.regimes.pit.series import PitSeries
+from module.regimes.pit.series import PitSeries, single_vintage_obs
 
 COLUMNS = ["ref_month", "close", "close_date", "available_at"]
 
@@ -16,17 +16,10 @@ def month_end_closes(series: PitSeries, region: str) -> pd.DataFrame:
     완료된 달: 다음 달 관측이 있거나, 마지막 관측일이 그 달의 마지막 거래 세션 이상이다.
     달력이 그 해를 못 덮으면(None) 다음 달 관측이 있을 때만 완료로 본다.
 
-    시장 종가는 ref_period마다 빈티지가 하나여야 한다. 둘 이상이면 ValueError다 — 마지막 빈티지를
-    고르면 판정 시각(첫 빈티지의 available_at) 뒤에 나온 값을 그 판정에 쓰게 된다.
+    시장 종가는 ref_period마다 빈티지가 하나여야 한다. 둘 이상이면 ValueError다(single_vintage_obs) —
+    마지막 빈티지를 고르면 판정 시각(첫 빈티지의 available_at) 뒤에 나온 값을 그 판정에 쓰게 된다.
     """
-    obs = series.obs.sort_values(["ref_period", "available_at"])
-    repeated = obs["ref_period"].duplicated()
-    if repeated.any():
-        first = pd.Timestamp(obs.loc[repeated, "ref_period"].iloc[0]).date()
-        raise ValueError(
-            f"{series.series_id}: 시장 종가는 ref_period마다 빈티지 하나여야 한다 — "
-            f"빈티지가 둘 이상인 ref_period {int(repeated.sum())}개(첫 {first})"
-        )
+    obs = single_vintage_obs(series)
     if obs.empty:
         return pd.DataFrame(columns=COLUMNS)
     month = obs["ref_period"].dt.to_period("M")

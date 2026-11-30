@@ -145,8 +145,10 @@ def _check_ref_period(refs: pd.Series, spec: ModelSpec) -> None:
     # 문자열이 아닌 값(Timestamp 등)은 빈 문자열로 바꿔 형식에서 떨어뜨린다
     text = refs.astype(object)
     text = text.where(text.map(lambda v: isinstance(v, str)), "")
-    ok = text.str.fullmatch(pattern).to_numpy(dtype=bool)
-    ok[ok] = pd.to_datetime(text[ok], format=fmt, errors="coerce").notna().to_numpy()
+    shaped = text.str.fullmatch(pattern)
+    # 제자리 쓰기 없이 만든다 — copy-on-write(pandas 3 기본)에서는 to_numpy() 결과가 읽기 전용이다
+    parsed = pd.to_datetime(text.where(shaped), format=fmt, errors="coerce")
+    ok = (shaped & parsed.notna()).to_numpy(dtype=bool)
     if not ok.all():
         bad = refs[~ok]
         raise ValueError(

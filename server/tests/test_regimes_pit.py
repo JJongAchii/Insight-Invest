@@ -6,7 +6,7 @@ import pytest
 from module.regimes import registry
 from module.regimes.engine import ModelOutput
 from module.regimes.pit.calendar import MonthlyLag, kr_close_available, us_close_available
-from module.regimes.pit.series import PitSeries
+from module.regimes.pit.series import PitSeries, single_vintage_obs
 from module.regimes.spec import InputSpec
 from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS
 from module.regimes.testing import as_market_series, run_model, synthetic_daily_prices
@@ -340,6 +340,21 @@ def test_pit_series_rejects_bad_contract(over):
 def test_pit_series_eq_is_identity():
     a, b = _series([1.0]), _series([1.0])
     assert a != b and a == a
+
+
+def test_single_vintage_obs_keeps_order_and_rejects_repeated_vintages():
+    s = as_market_series("p", synthetic_daily_prices("2020-01-01", "2020-01-10"), "KR")
+    obs = single_vintage_obs(s)
+    assert obs.equals(s.obs) and obs["ref_period"].is_monotonic_increasing
+    # 같은 종가일의 늦은 빈티지(정정) — 마지막 것을 고르면 판정 뒤에 나온 값을 쓰게 된다
+    late = s.obs.iloc[[2]].assign(available_at=s.obs["available_at"].iloc[2] + pd.offsets.Day(3))
+    revised = PitSeries("p", pd.concat([s.obs, late], ignore_index=True))
+    with pytest.raises(ValueError) as caught:
+        single_vintage_obs(revised)
+    assert str(caught.value) == (
+        "p: 시장 종가는 ref_period마다 빈티지 하나여야 한다 — 빈티지가 둘 이상인 ref_period 1개"
+        "(첫 2020-01-03)"
+    )
 
 
 def test_as_market_series_validates_region_and_drops_nan():

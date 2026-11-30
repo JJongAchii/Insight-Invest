@@ -177,7 +177,8 @@ def test_lt_filter_spec():
     ]
     assert [(t.id, t.kind) for t in spec.fidelity_targets] == [("lt2002_table1", "descriptive")]
     evidence = {s.url: s.evidence.value for s in spec.sources}
-    assert evidence["https://doi.org/10.1198/073500104000000136"] == "원문"
+    # 조사 노트 카드의 태그 그대로: 게재본(초록만 확인) 2차, 작업 논문 아카이브 사본 원문(사본)
+    assert evidence["https://doi.org/10.1198/073500104000000136"] == "2차"
     assert "원문(사본)" in evidence.values()  # 2002-07 작업 논문판 아카이브 사본
     assert "종가 < 최고가 × (1 − λ₂)" in spec.rule_ko  # 원문 식의 엄격 부등호
     assert "종가 > 최저가 × (1 + λ₁)" in spec.rule_ko

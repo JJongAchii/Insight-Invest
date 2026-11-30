@@ -10,7 +10,7 @@ import pandas as pd
 from module.regimes import registry
 from module.regimes.engine import ComputeContext, ModelOutput
 from module.regimes.models._monthly import month_end_closes
-from module.regimes.pit.series import PitSeries
+from module.regimes.pit.series import PitSeries, single_vintage_obs
 from module.regimes.spec import (
     Cadence,
     Evidence,
@@ -177,7 +177,7 @@ LT_SPEC = ModelSpec(
         SourceRef(
             "Duration Dependence in Stock Prices: An Analysis of Bull and Bear Markets",
             "https://doi.org/10.1198/073500104000000136",
-            Evidence.ORIGINAL,
+            Evidence.SECONDARY,
         ),
         SourceRef(
             "Duration Dependence in Stock Prices — 2002-07-09 작업 논문판(인터넷 아카이브 사본)",
@@ -341,20 +341,6 @@ def lt_filter_path(close: pd.Series, rise_pct: float, fall_pct: float) -> pd.Dat
     )
 
 
-def _single_vintage_closes(series: PitSeries) -> pd.DataFrame:
-    """일간 종가 관측(ref_period 순). 같은 종가일에 빈티지가 둘 이상이면 ValueError — 늦은 빈티지를 쓰면
-    판정 시각 뒤에 나온 값을 그 판정에 쓰게 된다."""
-    obs = series.obs  # PitSeries가 (ref_period, available_at) 순으로 정렬해 둔다
-    repeated = obs["ref_period"].duplicated()
-    if repeated.any():
-        first = pd.Timestamp(obs.loc[repeated, "ref_period"].iloc[0]).date()
-        raise ValueError(
-            f"{series.series_id}: 시장 종가는 ref_period마다 빈티지 하나여야 한다 — "
-            f"빈티지가 둘 이상인 ref_period {int(repeated.sum())}개(첫 {first})"
-        )
-    return obs
-
-
 def _lt_timeline(
     path: pd.DataFrame, available: pd.DatetimeIndex, modes: tuple[str, ...]
 ) -> pd.DataFrame:
@@ -408,7 +394,7 @@ class LtFilter:
         return (_INPUT[region],)
 
     def compute(self, data: Mapping[str, PitSeries], ctx: ComputeContext) -> ModelOutput:
-        obs = _single_vintage_closes(data[_INPUT[ctx.region]])
+        obs = single_vintage_obs(data[_INPUT[ctx.region]])
         close = pd.Series(obs["value"].to_numpy(), index=pd.DatetimeIndex(obs["ref_period"]))
         available = pd.DatetimeIndex(obs["available_at"])
         paths = {name: lt_filter_path(close, *LT_FILTERS[name]) for name in LT_FILTERS}
