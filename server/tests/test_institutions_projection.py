@@ -407,7 +407,7 @@ def test_listing_documents_keep_their_title_and_name_their_series():
     assert (item["title"], item["title_source"]) == ("Rates Are Still Restrictive", "listing")
     assert item["series_title"] == "The Daily Spark"
     assert (item["published_at"], item["backfill"]) == ("2026-11-27T13:00:00+00:00", True)
-    assert (item["text_status"], item["issue_date"]) == ("unsupported", None)
+    assert (item["text_status"], item["issue_date"]) == ("ok", None)  # articles are read since 1-C
 
 
 def test_listing_titles_are_not_replaced_by_pdf_metadata():
