@@ -150,3 +150,15 @@ def test_api_role_reads_and_writes_the_alert_settings():
 
     assert "app/*" in _resources(read)
     assert "app/institutions_alerts.json" in _resources(writes)
+
+
+def test_poller_function_gets_the_model_key_and_its_own_budget():
+    function = block("InstitutionsPollerFunction", "InstitutionsPollerSchedule")
+
+    assert "OPENAI_API_KEY: !Ref OpenAIApiKey" in function
+    assert 'INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD: "10.00"' in function
+
+
+def test_deploy_smoke_checks_the_analysis_step():
+    assert '(.analysis | has("error") | not)' in DEPLOY
+    assert '.analysis.reason != "missing_api_key"' in DEPLOY

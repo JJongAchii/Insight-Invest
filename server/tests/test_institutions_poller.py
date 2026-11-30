@@ -371,3 +371,63 @@ def test_a_new_issue_is_announced_after_an_alert_step_that_failed(monkeypatch, p
 
     assert "InternalError" in failed["alerts"]["error"]
     assert push["bodies"] == ["Goldman Sachs · Outlook 2"]
+
+
+def test_analysis_runs_last_and_its_errors_do_not_fail_the_poller(monkeypatch):
+    order = []
+    seen = {}
+    s3 = FakeS3({DOCUMENTS: _projection([])})
+
+    def reconcile(*, s3, bucket, now, **kwargs):  # noqa: ARG001
+        order.append("projection")
+        return _reconcile_writing([])(s3=s3, bucket=bucket, now=now)
+
+    def alerts(*args):
+        order.append("alerts")
+        return {"events": 0, "push": None}
+
+    def analysis(*, s3, bucket, now, remaining, api_key):  # noqa: ARG001
+        order.append("analysis")
+        seen.update(remaining=remaining(), api_key=api_key)
+        return {"enabled": True, "reason": "settled", "analyzed": 1}
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(institutions_poller.institutions_projection, "reconcile", reconcile)
+    monkeypatch.setattr(institutions_poller, "_alerts", alerts)
+    monkeypatch.setattr(institutions_poller.institutions_analyst, "run", analysis)
+
+    result = institutions_poller.run(s3=s3, now=NOW)
+
+    assert order == ["projection", "alerts", "analysis"]
+    assert result["analysis"]["analyzed"] == 1
+    assert seen["api_key"] == "test-key" and 0 < seen["remaining"] <= 280
+
+    def broken(**kwargs):
+        raise RuntimeError("ledger unreadable")
+
+    monkeypatch.setattr(institutions_poller.institutions_analyst, "run", broken)
+    result = institutions_poller.run(s3=s3, now=NOW)
+
+    assert result["ok"] is True
+    assert result["analysis"] == {"error": "RuntimeError: ledger unreadable"}
+    assert STATUS in s3.objects
+
+
+def test_handler_gives_the_analysis_the_lambda_time_left(monkeypatch, capsys):
+    seen = {}
+    monkeypatch.setattr(institutions_poller, "_client", lambda: FakeS3())
+    monkeypatch.setattr(
+        institutions_poller.institutions_projection, "reconcile", lambda **kwargs: _summary()
+    )
+    monkeypatch.setattr(institutions_poller, "_alerts", lambda *args: {"events": 0, "push": None})
+
+    def analysis(*, remaining, **kwargs):
+        seen["remaining"] = remaining()
+        return {}
+
+    monkeypatch.setattr(institutions_poller.institutions_analyst, "run", analysis)
+
+    institutions_poller.handler({}, _Context(150_000))
+    capsys.readouterr()
+
+    assert seen["remaining"] == 130.0  # 20 s kept for the summary and the document list

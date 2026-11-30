@@ -693,3 +693,56 @@ def test_status_counts_waiting_and_unreadable_series_and_names_stopped_ones():
         }
     ]
     assert (status["failed"], status["unreadable"]) == ([], ["d", "e"])
+
+
+def test_records_carry_their_priority_when_the_collector_sends_it():
+    s3 = FakeS3()
+    flagship, _ = _add_doc(s3, n=1, extra={"priority": "flagship"})
+    odd, _ = _add_doc(s3, n=2, series_id="ssga-chart-pack", extra={"priority": "urgent"})
+    plain, _ = _add_doc(s3, n=3, series_id="cboe-vix-history")
+
+    _run(s3)
+
+    priorities = {d["doc_id"]: d["priority"] for d in _documents(s3)}
+    assert priorities == {flagship: "flagship", odd: None, plain: None}
+
+
+ANALYSIS = {
+    "analysis_status": "ok",
+    "analysis_key": "sha:parser:prompt:review",
+    "analysis_attempts": 0,
+    "analysis_retry_at": None,
+    "analysis_error": "",
+    "topics": ["us_equities"],
+    "korea": True,
+    "view_count": 2,
+    "forecast_count": 1,
+}
+
+
+def test_analysis_fields_survive_a_refreshed_record_but_reset_on_a_new_revision():
+    s3 = FakeS3()
+    doc_id, record = _add_doc(s3, n=1)
+    _run(s3)
+    payload = json.loads(s3.objects[projection.DOCUMENTS_KEY])
+    payload["documents"][0].update(ANALYSIS)  # what the analysis step writes
+    s3.objects[projection.DOCUMENTS_KEY] = json.dumps(payload).encode()
+
+    record["house_view"] = True  # a refreshed record of the same revision
+    s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+    _run(s3)
+    refreshed = _documents(s3)[0]
+
+    revised = make_pdf(["A revised body"])
+    sha = _sha(revised)
+    raw_key = f"institutions/raw/{record['series_id']}/2026/11/{sha}.pdf"
+    s3.objects[raw_key] = revised
+    record["revisions"].append(
+        {"sha256": sha, "raw_key": raw_key, "seen_at": "2026-11-29T00:00:00+00:00", "bytes": 9}
+    )
+    s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+    _run(s3)
+    new_revision = _documents(s3)[0]
+
+    assert {k: refreshed.get(k) for k in ANALYSIS} == ANALYSIS
+    assert all(new_revision.get(k) is None for k in ANALYSIS)

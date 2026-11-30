@@ -670,6 +670,9 @@ Resources:
           WEB_PUSH_PUBLIC_KEY: !Ref WebPushPublicKey
           WEB_PUSH_PRIVATE_KEY: !Ref WebPushPrivateKey
           WEB_PUSH_SUBJECT: !Ref WebPushSubject
+          # 문서별 요점·시각·전망 추출(ADR-0040). 월 상한은 사용자 결정(설계 §13), "0"이면 끈다.
+          OPENAI_API_KEY: !Ref OpenAIApiKey
+          INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD: "10.00"
 
   # quant-data 기관 수집기가 :03/:13/...에 실행되므로 5분 뒤 투영한다.
   InstitutionsPollerSchedule:

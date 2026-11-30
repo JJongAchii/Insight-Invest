@@ -21,6 +21,7 @@ from module import institutions_extraction as extraction
 from module.institutions_projection import DOCUMENTS_KEY, TEXT_PREFIX, get_json, put_json
 from module.institutions_views import (
     ACCEPTANCE_SAMPLE,
+    ANALYSIS_FIELDS,
     INPUT_CHARS,
     TOPICS,
     analysis_priority,
@@ -42,17 +43,7 @@ MAX_DOCS_PER_RUN = 4
 REVIEW_RESERVE_BOUND = (60_000 + 4_000) * extraction.INPUT_NANOUSD_PER_TOKEN + (
     extraction.REVIEW_MAX_OUTPUT_TOKENS * extraction.OUTPUT_NANOUSD_PER_TOKEN
 )
-ITEM_FIELDS = (
-    "analysis_status",
-    "analysis_key",
-    "analysis_attempts",
-    "analysis_retry_at",
-    "analysis_error",
-    "topics",
-    "korea",
-    "view_count",
-    "forecast_count",
-)
+ITEM_FIELDS = ANALYSIS_FIELDS
 _PRIORITY_RANK = {"flagship": 0, "standard": 1, "low": 2}
 _TOPIC_ORDER = {t.id: n for n, t in enumerate(TOPICS)}
 _SETTLED = ("ok", "held", "no_text")  # nothing more to do for this key

@@ -67,6 +67,19 @@ VARIABLES: tuple[Variable, ...] = (
 
 BASES = ("year_end", "annual_average", "q4_over_q4", "next_12_months", "unclear")
 PRIORITIES = ("flagship", "standard", "low")
+# Fields the analysis step sets on a document-list item; the projection carries them across runs
+# of the same revision. Kept here so the projection and the analysis step share it without a cycle.
+ANALYSIS_FIELDS = (
+    "analysis_status",
+    "analysis_key",
+    "analysis_attempts",
+    "analysis_retry_at",
+    "analysis_error",
+    "topics",
+    "korea",
+    "view_count",
+    "forecast_count",
+)
 # §9: about 12k input tokens for flagship documents and 6k for the rest.
 INPUT_CHARS = {"flagship": 48_000, "standard": 24_000, "low": 12_000}
 HEAD_SHARE = 0.6  # of an excerpt, read from the start; the rest goes to cue sentences

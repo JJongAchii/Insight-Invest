@@ -1,20 +1,23 @@
-"""Institutions library poller Lambda (ADR-0038, ADR-0039).
+"""Institutions library poller Lambda (ADR-0038, ADR-0039, ADR-0040).
 
 Every 10 minutes, five minutes after the quant-data collector, project its document records into
 `app/institutions/` and extract text for new revisions, then raise the reader's alerts (stopped
-collection, new issues of followed series) through Web Push. Invalid records fail the run after
-the summary is printed, so a broken contract is never reported as "nothing new"; a failing alert
-step is reported in the summary and never fails the run.
+collection, new issues of followed series) through Web Push, and last, in the time left, extract
+key points, views and forecasts. Invalid records fail the run after the summary is printed, so a
+broken contract is never reported as "nothing new"; a failing alert or analysis step is reported
+in the summary and never fails the run.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from module import action_push, institutions_alerts, institutions_projection
+from module import action_push, institutions_alerts, institutions_analyst, institutions_projection
 
 DEFAULT_BUCKET = "insight-invest-datalake"
 
@@ -28,6 +31,8 @@ def _client() -> Any:
 DEFAULT_BUDGET_SECONDS = 200.0
 WRITE_MARGIN_SECONDS = 60.0  # kept for writing documents.json and status.json after extraction
 MIN_BUDGET_SECONDS = 10.0
+ANALYSIS_SECONDS = 280.0  # without a Lambda context (tests, a manual run)
+ANALYSIS_MARGIN_SECONDS = 20.0  # kept for the summary and the document-list write
 
 
 def _error(exc: Exception) -> str:
@@ -90,7 +95,14 @@ def run(
     s3: Any | None = None,
     now: datetime | None = None,
     budget_seconds: float = DEFAULT_BUDGET_SECONDS,
+    remaining: Callable[[], float] | None = None,
 ) -> dict:
+    started = time.monotonic()
+    if remaining is None:
+
+        def remaining() -> float:
+            return ANALYSIS_SECONDS - (time.monotonic() - started)
+
     client = s3 if s3 is not None else _client()
     bucket = os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET)
     now = (now or datetime.now(UTC)).astimezone(UTC)
@@ -102,6 +114,16 @@ def run(
         result["alerts"] = _alerts(client, bucket, now)
     except Exception as exc:  # alerts never fail the projection or the status heartbeat
         result["alerts"] = {"error": _error(exc)}
+    try:
+        result["analysis"] = institutions_analyst.run(
+            s3=client,
+            bucket=bucket,
+            now=now,
+            remaining=remaining,
+            api_key=os.environ.get("OPENAI_API_KEY", "").strip() or None,
+        )
+    except Exception as exc:  # nor does the analysis step
+        result["analysis"] = {"error": _error(exc)}
     return result
 
 
@@ -113,8 +135,15 @@ def _budget(context: Any) -> float:
     return max(MIN_BUDGET_SECONDS, min(DEFAULT_BUDGET_SECONDS, seconds))
 
 
+def _remaining(context: Any) -> Callable[[], float] | None:
+    left = getattr(context, "get_remaining_time_in_millis", None)
+    if left is None:
+        return None
+    return lambda: left() / 1000 - ANALYSIS_MARGIN_SECONDS
+
+
 def handler(event: dict | None, context: Any) -> dict:  # noqa: ARG001
-    result = run(budget_seconds=_budget(context))
+    result = run(budget_seconds=_budget(context), remaining=_remaining(context))
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     if not result["ok"]:
         raise RuntimeError(f"invalid institutions records: {result['invalid'][:5]}")
