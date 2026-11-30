@@ -385,6 +385,7 @@ try {
         ),
     );
     assert.equal(await follow.getAttribute("aria-pressed"), "false");
+    assert.doesNotMatch(await follow.innerText(), /켜짐/);
     await follow.click();
     await page.waitForFunction(
       () =>
@@ -392,6 +393,9 @@ try {
           (b) => b.textContent?.includes("이 시리즈 새 호 알림") && b.getAttribute("aria-pressed") === "true",
         ),
     );
+    // The state shows in words, not only in an icon's colour; the button's name stays the same.
+    assert.match(await follow.innerText(), /켜짐/);
+    assert.equal(await page.getByRole("button", { name: "이 시리즈 새 호 알림", exact: true }).count(), 1);
     await page.goto("/institutions");
     const panel = page.getByTestId("institutions-alerts");
     await panel.waitFor();
