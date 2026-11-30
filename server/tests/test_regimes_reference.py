@@ -36,6 +36,7 @@ def test_kr_cycle_known_rows():
     peak = kr[(kr["event"] == "peak") & (kr["month"] == pd.Period("2017-09", "M"))].iloc[0]
     trough = kr[(kr["event"] == "trough") & (kr["month"] == pd.Period("2020-05", "M"))].iloc[0]
     assert peak["announced"] == pd.Timestamp("2019-09-20")
+    assert peak["status"] == "provisional"  # 2023-03-02 공식 표 각주
     assert (trough["status"], trough["announced"]) == ("provisional", pd.Timestamp("2023-03-02"))
     assert {pd.Period("2008-01", "M"), pd.Period("2009-02", "M")} <= set(kr["month"])
     assert kr["month"].iloc[0] == pd.Period("1972-03", "M")
