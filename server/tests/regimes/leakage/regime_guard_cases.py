@@ -7,11 +7,15 @@ KeyError로 멈추고 test_regimes_guard_registration.py가 실패한다.
 from dataclasses import dataclass
 from typing import Callable
 
+from module.regimes.pit.calendar import MonthlyLag
+from module.regimes.pit.loaders import monthly_series
 from module.regimes.pit.series import PitSeries
-from module.regimes.testing import as_market_series, synthetic_daily_prices
+from module.regimes.testing import as_market_series, synthetic_daily_prices, synthetic_monthly
 
 _REGIONS = {"KR", "US"}
 _MARKET_KEYS = {"KR": "kospi_daily", "US": "spx_daily"}
+# 무위험 금리 키와 공표 규칙(로더와 같다): KR CD 91일 다음 달 15일, US TB3MS 다음 달 5일
+_RATE_KEYS = {"KR": ("cd91_monthly", MonthlyLag(15)), "US": ("tb3ms_monthly", MonthlyLag(5))}
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,14 @@ def _market_close(region: str) -> dict[str, PitSeries]:
     return {key: as_market_series(key, synthetic_daily_prices(), region)}
 
 
+def _market_close_and_rate(region: str) -> dict[str, PitSeries]:
+    """지역 지수 종가와 무위험 금리(연 %, 합성 2000-01~2010-12 월간, quality lag_rule). 금리는 수준 입력이라
+    가드가 두 번(교란·반전) 바꾼다."""
+    key, lag = _RATE_KEYS[region]
+    rate = synthetic_monthly("2000-01-01", "2010-12-01", level=4.0, vol=0.2)
+    return {**_market_close(region), key: monthly_series(key, rate, lag)}
+
+
 GUARD_CASES: dict[str, GuardCase] = {
     "dm_bear": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=24),
     # 일간 필터 — 합성 2000~2010이면 첫 판정 뒤 실시간 행이 2,000개를 넘는다(warmup_rows + 2 이상)
@@ -47,4 +59,12 @@ GUARD_CASES: dict[str, GuardCase] = {
     # 일간 연표 — 실시간 행은 전환점 후보가 확정일(후보일 + k거래일)부터 보인다. 합성 2000~2010(2,870거래일)은
     # 기본 τ65·k22의 첫 후보가 확정되는 2000-06-06부터 실시간 행이 2,759개다(warmup_rows + 2 이상)
     "dd_proietti": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=130),
+    # 월간 초과수익 규칙 — 같은 기간의 지수와 금리면 초과수익이 2000-02부터라 12개월 창의 실시간 행이
+    # 2001-01부터 120개다(warmup_rows + 2 이상)
+    "tsmom": GuardCase(build_inputs=_market_close_and_rate, regions=("KR", "US"), warmup_rows=36),
+    "ghm_cycle": GuardCase(
+        build_inputs=_market_close_and_rate, regions=("KR", "US"), warmup_rows=36
+    ),
+    # 월간 가격수익 규칙 — 36개월 창의 실시간 행은 2003-01부터 96개(변형 12는 2001-01부터 120개)
+    "cgh_state": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=36),
 }

@@ -116,6 +116,38 @@ def run_model(
     return output
 
 
+def run_monthly(
+    model_id: str,
+    region: Literal["KR", "US"],
+    px_start: str = "2000-01-03",
+    rf_start: str = "2000-01-01",
+    end: str = "2010-12-31",
+    seed: int = SEED,
+) -> ModelOutput:
+    """월간 모델을 합성 지수와 합성 월 금리로 한 번 돌린다(run_model).
+
+    입력은 명세 availability로 고른다 — 거래소 종가(kr_close·us_close) 입력에는 px_start부터의
+    synthetic_daily_prices, monthly_lag 입력에는 rf_start부터의 월 금리(연 %, 4 근처의 랜덤워크)를 넘긴다.
+    둘 다 end까지다.
+    """
+    model = registry.get_model(model_id)
+    if region not in model.spec.regions:
+        raise ValueError(f"{model_id}: 명세 지역 {list(model.spec.regions)}에 없는 지역 {region!r}")
+    availability = {inp.id: inp.availability for inp in model.spec.inputs}
+    inputs: dict[str, pd.Series] = {}
+    for key in model.inputs(region):
+        kind = availability.get(key, "")
+        if kind in _CLOSE_AVAILABILITY:
+            inputs[key] = synthetic_daily_prices(px_start, end, seed)
+        elif kind.startswith(_MONTHLY_LAG):
+            inputs[key] = synthetic_monthly(rf_start, end, seed, level=4.0, vol=0.1)
+        else:
+            raise ValueError(
+                f"{model_id}: 입력 {key}(availability {kind!r})의 합성 자료를 만들 수 없다"
+            )
+    return run_model(model_id, inputs, region)
+
+
 def _as_input(key: str, value: pd.Series | PitSeries, availability: str) -> PitSeries:
     if isinstance(value, PitSeries):
         return value
