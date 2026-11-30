@@ -1,0 +1,345 @@
+import io
+import json
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from botocore.exceptions import ClientError
+
+from module import institutions_analyst as analyst
+from module import institutions_extraction as extraction
+from module.institutions_projection import DOCUMENTS_KEY, TEXT_PREFIX
+
+BUCKET = "insight-invest-datalake"
+NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+PAGE = (
+    "We remain overweight U.S. equities over the next 12 months. "
+    "We expect the S&P 500 to end 2027 at 7,400. "
+    "Korean exporters benefit from the AI build-out. "
+    "Credit spreads look tight to us."
+)  # sentences 0-3
+
+
+class FakeS3:
+    def __init__(self):
+        self.objects: dict[str, bytes] = {}
+        self.fail_get: dict[str, str] = {}
+
+    def get_object(self, *, Bucket, Key):  # noqa: N803, ARG002
+        if Key in self.fail_get:
+            raise ClientError({"Error": {"Code": self.fail_get[Key]}}, "GetObject")
+        if Key not in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}},
+                "GetObject",
+            )
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def put_object(self, *, Bucket, Key, Body, **kwargs):  # noqa: N803, ARG002
+        self.objects[Key] = Body if isinstance(Body, bytes) else Body.encode()
+        return {}
+
+    def json(self, key):
+        return json.loads(self.objects[key])
+
+
+def _item(n, **overrides):
+    item = {
+        "doc_id": f"{n:064x}",
+        "series_id": "jpm-am-outlook-2027",
+        "firm": "J.P. Morgan",
+        "series_title": "Outlook 2027",
+        "title": f"Document {n}",
+        "format": "pdf",
+        "is_data": False,
+        "ai_use": "allowed",
+        "text_status": "ok",
+        "latest_sha": f"{n + 1000:064x}",
+        "parser_version": "pypdf-6.18.0+1",
+        "house_view": False,
+        "first_seen_at": (NOW - timedelta(hours=n)).isoformat(timespec="seconds"),
+    }
+    item.update(overrides)
+    return item
+
+
+def _store(s3, items, *, pages=(PAGE,)):
+    s3.objects[DOCUMENTS_KEY] = json.dumps(
+        {"schema_version": 1, "generated_at": NOW.isoformat(), "documents": items}
+    ).encode()
+    for item in items:
+        s3.objects[f"{TEXT_PREFIX}{item['latest_sha']}.json"] = json.dumps(
+            {"status": "ok", "pages": list(pages), "parser_version": item["parser_version"]}
+        ).encode()
+
+
+def _documents(s3):
+    return {d["doc_id"]: d for d in s3.json(DOCUMENTS_KEY)["documents"]}
+
+
+RAW = {
+    "summary_ko": [{"text_ko": "미국 주식 비중 확대를 유지한다.", "evidence_ids": [0]}],
+    "views": [
+        {
+            "topic": "us_equities",
+            "stance": "확대",
+            "horizon": "tactical",
+            "speaker": "house",
+            "reason_ko": "이익 성장이 이어진다.",
+            "evidence_ids": [0],
+        },
+        {
+            "topic": "credit",
+            "stance": "축소",
+            "horizon": "tactical",
+            "speaker": "guest",
+            "reason_ko": "스프레드가 좁다.",
+            "evidence_ids": [3],
+        },
+    ],
+    "mentions": [{"topic": "ai_cycle", "evidence_ids": [2]}],
+    "forecasts": [
+        {
+            "variable": "sp500_level",
+            "period": "2027",
+            "basis": "year_end",
+            "value": 7400,
+            "value_high": None,
+            "unit": "index",
+            "evidence_ids": [1],
+        }
+    ],
+    "korea_mentions": [{"evidence_ids": [2]}],
+}
+EXTRACT_USAGE = {"input_tokens": 1_000, "output_tokens": 500}  # 1,250,000 nanoUSD
+REVIEW_USAGE = {"input_tokens": 200, "output_tokens": 50}  # 150,000 nanoUSD
+
+
+class Model:
+    """Fake extraction and review calls; records titles and the ledger at call time."""
+
+    def __init__(self, s3, *, fail=None):
+        self.s3 = s3
+        self.fail = fail
+        self.titles: list[str] = []
+        self.reserved_at_call: list[int] = []
+        self.reviews = 0
+
+    def _reserved(self):
+        key = f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json"
+        return self.s3.json(key)["reserved_nanousd"] if key in self.s3.objects else 0
+
+    def extract(self, payload, api_key, *, timeout):
+        assert api_key == "test-key" and timeout == analyst.EXTRACT_TIMEOUT
+        self.titles.append(json.loads(payload["input"])["title"])
+        self.reserved_at_call.append(self._reserved())
+        if self.fail is not None:
+            raise self.fail
+        return json.loads(json.dumps(RAW)), dict(EXTRACT_USAGE)
+
+    def review(self, payload, api_key, *, timeout):
+        self.reviews += 1
+        claims = json.loads(payload["input"])["claims"]
+        return {"verdicts": [{"index": c["index"], "supported": True} for c in claims]}, dict(
+            REVIEW_USAGE
+        )
+
+
+@pytest.fixture(autouse=True)
+def budget(monkeypatch):
+    monkeypatch.setenv("INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD", "10.00")
+    monkeypatch.setattr(analyst, "ACCEPTANCE_SAMPLE", ())
+
+
+def _run(s3, model, *, now=NOW, remaining=280.0, api_key="test-key"):
+    return analyst.run(
+        s3=s3,
+        bucket=BUCKET,
+        now=now,
+        remaining=lambda: remaining,
+        api_key=api_key,
+        extract_call=model.extract,
+        review_call=model.review,
+    )
+
+
+def test_documents_that_may_not_or_cannot_be_read_never_reach_the_model():
+    s3 = FakeS3()
+    items = [
+        _item(1, ai_use="metadata_only"),
+        _item(2, is_data=True, format="csv"),
+        _item(3, text_status="pending"),
+        _item(4, text_status="failed"),
+    ]
+    _store(s3, items)
+    model = Model(s3)
+
+    _run(s3, model)
+
+    assert model.titles == []
+    statuses = [d["analysis_status"] for d in _documents(s3).values()]
+    assert statuses == ["not_allowed", "not_applicable", "waiting_text", "no_text"]
+
+
+def test_the_acceptance_sample_and_house_views_go_first(monkeypatch):
+    s3 = FakeS3()
+    items = [
+        _item(1),  # newest, standard
+        _item(2, house_view=True),
+        _item(3, priority="flagship"),
+        _item(4),  # standard, older than 1: the fifth, past the per-run cap
+        _item(9),  # oldest, but in the sample
+    ]
+    _store(s3, items)
+    monkeypatch.setattr(analyst, "ACCEPTANCE_SAMPLE", (items[4]["doc_id"],))
+    model = Model(s3)
+
+    summary = _run(s3, model)
+
+    assert model.titles == ["Document 9", "Document 2", "Document 3", "Document 1"]
+    assert summary["reason"] == "max_documents"
+    assert _documents(s3)[items[3]["doc_id"]]["analysis_status"] == "pending"
+
+
+def test_a_call_is_reserved_before_it_starts_and_the_cap_is_never_crossed(monkeypatch):
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    model = Model(s3)
+
+    summary = _run(s3, model)
+
+    assert model.reserved_at_call[0] > 0  # reserved and written before the call
+    assert summary["reserved_nanousd"] == 1_250_000 + 150_000  # settled to the real cost
+    ledger = s3.json(f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json")
+    assert ledger["reserved_nanousd"] == 1_400_000
+
+    near_cap = FakeS3()
+    _store(near_cap, [_item(1)])
+    monkeypatch.setenv("INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD", "0.001")
+    capped = Model(near_cap)
+
+    summary = _run(near_cap, capped)
+
+    assert capped.titles == []
+    assert summary["reason"] == "monthly_budget_reached" and summary["waiting_budget"] == 1
+    assert _documents(near_cap)[_item(1)["doc_id"]]["analysis_status"] == "waiting_budget"
+
+
+def test_provider_errors_pause_analysis_for_an_hour():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    request = httpx.Request("POST", extraction.RESPONSES_URL)
+    error = httpx.HTTPStatusError(
+        "server error", request=request, response=httpx.Response(500, request=request)
+    )
+    failing = Model(s3, fail=error)
+
+    first = _run(s3, failing)
+    later = Model(s3)
+    second = _run(s3, later, now=NOW + timedelta(minutes=10))
+
+    ledger = s3.json(f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json")
+    assert ledger["provider_pause_until"] == (NOW + timedelta(hours=1)).isoformat()
+    assert first["reason"] == second["reason"] == "provider_paused"
+    assert later.titles == []
+    item = _documents(s3)[_item(1)["doc_id"]]
+    assert item["analysis_status"] == "pending" and not item.get("analysis_attempts")
+
+
+def test_a_failing_document_is_retried_then_held():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    failing = Model(s3, fail=extraction.ExtractionError("response was not valid JSON"))
+    doc_id = _item(1)["doc_id"]
+
+    _run(s3, failing)
+    after_one = _documents(s3)[doc_id]
+    _run(s3, failing, now=NOW + timedelta(minutes=10))  # too early to retry
+    _run(s3, failing, now=NOW + timedelta(minutes=31))
+    _run(s3, failing, now=NOW + timedelta(minutes=62))
+    held = _documents(s3)[doc_id]
+    _run(s3, failing, now=NOW + timedelta(hours=5))
+
+    assert after_one["analysis_status"] == "failed" and after_one["analysis_attempts"] == 1
+    assert after_one["analysis_retry_at"] == (NOW + timedelta(minutes=30)).isoformat()
+    assert "not valid JSON" in after_one["analysis_error"]
+    assert held["analysis_status"] == "held" and held["analysis_attempts"] == 3
+    assert len(failing.titles) == 3
+
+
+def test_stale_analysis_is_redone_and_a_finished_one_is_never_paid_twice():
+    s3 = FakeS3()
+    old = _item(1, analysis_status="ok", analysis_key="older-prompt")
+    crashed = _item(2)
+    _store(s3, [old, crashed])
+    # A run wrote this result file and died before updating the document list.
+    s3.objects[f"{analyst.VIEWS_PREFIX}{crashed['latest_sha']}.json"] = json.dumps(
+        {
+            "key": analyst.analysis_key(crashed),
+            "summary": [],
+            "views": [],
+            "mentions": [],
+            "forecasts": [],
+            "korea_mentions": [],
+        }
+    ).encode()
+    model = Model(s3)
+
+    summary = _run(s3, model)
+
+    assert model.titles == ["Document 1"]
+    assert summary["cached"] == 1 and summary["analyzed"] == 1
+    documents = _documents(s3)
+    assert documents[crashed["doc_id"]]["analysis_status"] == "ok"
+    assert documents[old["doc_id"]]["analysis_key"] == analyst.analysis_key(old)
+
+
+def test_no_call_starts_without_time_to_finish_it():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    model = Model(s3)
+
+    summary = _run(s3, model, remaining=analyst.DOC_SECONDS - 1)
+
+    assert model.titles == [] and summary["reason"] == "time"
+    assert _documents(s3)[_item(1)["doc_id"]]["analysis_status"] == "pending"
+
+
+def test_no_key_or_a_zero_budget_means_off(monkeypatch):
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    model = Model(s3)
+    before = dict(s3.objects)
+
+    no_key = _run(s3, model, api_key=None)
+    monkeypatch.setenv("INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD", "0")
+    zero = _run(s3, model)
+
+    assert (no_key["reason"], zero["reason"]) == ("missing_api_key", "budget_disabled")
+    assert no_key["enabled"] is zero["enabled"] is False
+    assert model.titles == [] and s3.objects == before
+    monkeypatch.setenv("INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD", "ten dollars")
+    with pytest.raises(ValueError):
+        analyst.budget_limit_nanousd()
+
+
+def test_results_land_in_the_views_file_and_the_document_list():
+    s3 = FakeS3()
+    item = _item(1, house_view=True)
+    _store(s3, [item])
+    model = Model(s3)
+
+    summary = _run(s3, model)
+
+    result = s3.json(f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json")
+    assert result["key"] == analyst.analysis_key(item)
+    assert result["prompt_version"] == extraction.PROMPT_VERSION
+    assert (result["scope"], result["pages"]) == ("full", [1, 1])
+    assert [v["speaker"] for v in result["views"]] == ["house", "guest"]  # stored, shown later
+    assert result["forecasts"][0]["value"] == 7400
+    assert result["cost_nanousd"] == 1_400_000 and result["review"]["checked"] == 3
+    listed = _documents(s3)[item["doc_id"]]
+    assert listed["analysis_status"] == "ok" and listed["analysis_attempts"] == 0
+    assert listed["topics"] == ["us_equities", "ai_cycle"]  # guest views do not count
+    assert (listed["korea"], listed["view_count"], listed["forecast_count"]) == (True, 1, 1)
+    assert summary["analyzed"] == 1 and model.reviews == 1
