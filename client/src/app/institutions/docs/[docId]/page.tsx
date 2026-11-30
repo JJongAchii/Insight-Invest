@@ -1,0 +1,254 @@
+"use client";
+
+import { ArrowLeft, BookOpen, ExternalLink, FileArchive, SearchX } from "lucide-react";
+import Link from "next/link";
+import { use } from "react";
+
+import EmptyState from "@/components/ui/EmptyState";
+import ErrorState from "@/components/ui/ErrorState";
+import LoadingState from "@/components/ui/LoadingState";
+import {
+  useFetchInstitutionArchiveLinkQuery,
+  useFetchInstitutionDocQuery,
+  useUpdateInstitutionReadStateMutation,
+  useUpdateInstitutionSavedStateMutation,
+} from "@/state/api";
+
+import DocumentRow from "../../DocumentRow";
+import {
+  documentByline,
+  formatBytes,
+  formatKst,
+  formatLabel,
+  isNotFound,
+  textStatusMessage,
+} from "../../format";
+
+function archiveErrorMessage(error: unknown): string {
+  const detail =
+    typeof error === "object" && error !== null && "data" in error
+      ? (error.data as { detail?: unknown } | undefined)?.detail
+      : undefined;
+  return typeof detail === "string" && detail
+    ? detail
+    : "수집본 링크를 받지 못했습니다. 잠시 뒤 다시 시도하세요.";
+}
+
+function BackLink() {
+  return (
+    <Link
+      href="/institutions"
+      className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink"
+    >
+      <ArrowLeft size={15} aria-hidden /> 자료 목록
+    </Link>
+  );
+}
+
+export default function InstitutionDocumentPage({
+  params,
+}: PageProps<"/institutions/docs/[docId]">) {
+  const { docId } = use(params);
+  const { data: doc, isLoading, error, refetch } = useFetchInstitutionDocQuery(docId);
+  const archiveAllowed = doc?.display === "full";
+  // 서명 링크는 300초짜리 — 만료 전에 다시 받는다.
+  const { data: archive, error: archiveError } = useFetchInstitutionArchiveLinkQuery(
+    { docId },
+    {
+      skip: !archiveAllowed,
+      pollingInterval: 240_000,
+      // A cached link may be close to its 300-second expiry: fetch a fresh one on every visit.
+      refetchOnMountOrArgChange: true,
+      refetchOnFocus: true,
+    },
+  );
+  const [updateRead] = useUpdateInstitutionReadStateMutation();
+  const [updateSaved] = useUpdateInstitutionSavedStateMutation();
+
+  if (error) {
+    return (
+      <div className="flex flex-col gap-5 pb-20">
+        <BackLink />
+        <div className="card">
+          {isNotFound(error) ? (
+            <EmptyState
+              icon={<SearchX size={28} />}
+              title="이 자료를 찾지 못했습니다. 목록에서 다시 골라 주세요."
+              hint={
+                <Link href="/institutions" className="text-primary-300 hover:underline">
+                  자료 목록으로
+                </Link>
+              }
+            />
+          ) : (
+            <ErrorState
+              message="자료를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+              onRetry={refetch}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (isLoading || !doc) {
+    return (
+      <div className="flex flex-col gap-5 pb-20">
+        <BackLink />
+        <div className="card">
+          <LoadingState label="자료를 불러오는 중..." />
+        </div>
+      </div>
+    );
+  }
+
+  const markRead = () => {
+    if (!doc.read) void updateRead({ docId, read: true });
+  };
+  const primary = (kind: "original" | "archive") =>
+    doc.open_default === kind ? "btn-primary" : "btn-secondary";
+
+  return (
+    <div className="flex flex-col gap-5 pb-20">
+      <BackLink />
+      <article className="card space-y-4">
+        <header className="space-y-1">
+          <h1
+            data-testid="institution-doc-title"
+            className="break-words text-xl font-semibold leading-8 text-ink"
+          >
+            {doc.title}
+          </h1>
+          <p className="text-sm text-ink-secondary">{documentByline(doc)}</p>
+          <p className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
+            <span>
+              처음 본 시각{" "}
+              <time className="num font-mono" dateTime={doc.first_seen_at}>
+                {formatKst(doc.first_seen_at, "full")}
+              </time>
+            </span>
+            {doc.issue_date && (
+              <span>
+                · 호 날짜{" "}
+                <time className="num font-mono" dateTime={doc.issue_date}>
+                  {formatKst(doc.issue_date, "date")}
+                </time>
+              </span>
+            )}
+            <span>
+              · {formatLabel(doc.format)}
+              {doc.pages ? ` · ${doc.pages}쪽` : ""}
+            </span>
+          </p>
+        </header>
+        <div className="flex flex-wrap gap-2">
+          {doc.url && (
+            <a
+              href={doc.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={markRead}
+              data-testid="open-original"
+              className={`${primary("original")} inline-flex items-center gap-1.5`}
+            >
+              <ExternalLink size={15} aria-hidden /> 원문
+            </a>
+          )}
+          {archiveAllowed &&
+            (archive?.url && !archiveError ? (
+              <a
+                href={archive.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={markRead}
+                data-testid="open-archive"
+                className={`${primary("archive")} inline-flex items-center gap-1.5`}
+              >
+                <FileArchive size={15} aria-hidden /> 수집본
+              </a>
+            ) : (
+              <button type="button" disabled className="btn-secondary inline-flex items-center gap-1.5">
+                <FileArchive size={15} aria-hidden /> {archiveError ? "수집본 열 수 없음" : "수집본 준비 중…"}
+              </button>
+            ))}
+        </div>
+        {archiveAllowed && archiveError && (
+          <p data-testid="archive-error" className="text-sm text-warning">
+            {archiveErrorMessage(archiveError)}
+          </p>
+        )}
+        {doc.original_note && (
+          <p data-testid="original-note" className="text-sm text-ink-secondary">
+            {doc.original_note}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
+          {archiveAllowed && (
+            <Link
+              href={`/institutions/docs/${docId}/read`}
+              className="btn-secondary inline-flex items-center gap-1.5"
+              data-testid="open-reader"
+            >
+              <BookOpen size={15} aria-hidden /> 본문 읽기
+            </Link>
+          )}
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-pressed={doc.read}
+            onClick={() => void updateRead({ docId, read: !doc.read })}
+          >
+            {doc.read ? "읽음 표시 해제" : "읽음으로 표시"}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-pressed={doc.saved}
+            onClick={() => void updateSaved({ docId, saved: !doc.saved })}
+          >
+            {doc.saved ? "보관 해제" : "보관"}
+          </button>
+        </div>
+        {archiveAllowed && doc.text_status !== "ok" && (
+          <p className="text-xs leading-5 text-ink-muted">
+            {textStatusMessage(doc.text_status, doc.text_error)}
+          </p>
+        )}
+      </article>
+
+      <section className="card space-y-3" aria-labelledby="institution-revisions">
+        <h2 id="institution-revisions" className="text-sm font-semibold text-ink">
+          받은 판
+        </h2>
+        <ul className="space-y-1.5 text-sm text-ink-secondary">
+          {doc.revisions.map((revision) => (
+            <li key={revision.sha256} className="flex flex-wrap justify-between gap-2">
+              <time className="num font-mono" dateTime={revision.seen_at}>
+                {formatKst(revision.seen_at, "full")}
+              </time>
+              <span className="num font-mono text-xs text-ink-muted">
+                {formatBytes(revision.bytes)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="space-y-3" aria-labelledby="institution-previous">
+        <h2 id="institution-previous" className="text-sm font-semibold text-ink">
+          같은 시리즈의 이전 호
+        </h2>
+        {doc.previous.length ? (
+          <div className="divide-y divide-edge overflow-hidden rounded-2xl border border-edge bg-surface">
+            {doc.previous.map((item) => (
+              <DocumentRow key={item.doc_id} item={item} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-ink-muted">
+            이전 호가 아직 없습니다. 수집을 시작한 2026-11-27 이후의 호만 쌓입니다.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
