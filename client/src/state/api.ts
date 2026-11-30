@@ -2112,6 +2112,10 @@ export interface InstitutionSeriesCounts {
   overdue: number;
   stopped: number;
   failed: number;
+  /** Series reset or switched on and not visited yet (absent before stage 1-C). */
+  waiting?: number;
+  /** Series whose health file could not be read (absent before stage 1-C). */
+  unreadable?: number;
 }
 
 export interface InstitutionStatusResponse {
@@ -2120,7 +2124,7 @@ export interface InstitutionStatusResponse {
   last_collected_at: string | null;
   checked_at: string | null;
   series: InstitutionSeriesCounts;
-  stopped: { series_id: string; status: string; reason: string }[];
+  stopped: { series_id: string; firm?: string; title?: string; status: string; reason: string }[];
   documents: number;
 }
 
@@ -2144,6 +2148,9 @@ export interface InstitutionDocItem {
   text_status: InstitutionTextStatus;
   text_error: string;
   pages: number | null;
+  /** Podcast episodes: the audio file named by the feed (http(s) only); absent before 1-C. */
+  media_url?: string | null;
+  media_type?: string | null;
   revision_count: number;
   read: boolean;
   saved: boolean;
@@ -2195,6 +2202,8 @@ export interface InstitutionTextResponse {
   error: string;
   parser_version: string | null;
   total_pages: number;
+  /** Pages of the original: more than total_pages when a long PDF was cut at the page cap. */
+  source_pages: number;
   start: number;
   pages: { n: number; text: string }[];
 }
@@ -2203,6 +2212,16 @@ export interface InstitutionStateResponse {
   doc_id: string;
   read: boolean;
   saved: boolean;
+}
+
+/** Institutional research alerts (ADR-0039): off until switched on. */
+export interface InstitutionAlertSettings {
+  /** A stopped series or a silent collector. */
+  collection: boolean;
+  /** Series whose new issues are announced. */
+  series: string[];
+  /** Web Push is configured and at least one device is subscribed. */
+  push_ready: boolean;
 }
 
 export const api = createApi({
@@ -2225,6 +2244,7 @@ export const api = createApi({
     "Research",
     "ResearchStatus",
     "Institutions",
+    "InstitutionAlerts",
     "Earnings",
     "PortfolioLedger",
     "Ipo",
@@ -2610,6 +2630,32 @@ export const api = createApi({
       }),
       invalidatesTags: ["Institutions"],
     }),
+    fetchInstitutionAlerts: builder.query<InstitutionAlertSettings, void>({
+      query: () => "/institutions/alerts",
+      providesTags: ["InstitutionAlerts"],
+    }),
+    updateInstitutionCollectionAlert: builder.mutation<
+      InstitutionAlertSettings,
+      { enabled: boolean }
+    >({
+      query: ({ enabled }) => ({
+        url: "/institutions/alerts/collection",
+        method: "PUT",
+        body: { enabled },
+      }),
+      invalidatesTags: ["InstitutionAlerts"],
+    }),
+    updateInstitutionSeriesAlert: builder.mutation<
+      InstitutionAlertSettings,
+      { seriesId: string; enabled: boolean }
+    >({
+      query: ({ seriesId, enabled }) => ({
+        url: `/institutions/alerts/series/${encodeURIComponent(seriesId)}`,
+        method: "PUT",
+        body: { enabled },
+      }),
+      invalidatesTags: ["InstitutionAlerts"],
+    }),
     fetchEarnings: builder.query<
       EarningsResponse,
       { scope?: EarningsScope; days?: number; resultsDays?: number; query?: string } | void
@@ -2918,6 +2964,9 @@ export const {
   useFetchInstitutionTextQuery,
   useUpdateInstitutionReadStateMutation,
   useUpdateInstitutionSavedStateMutation,
+  useFetchInstitutionAlertsQuery,
+  useUpdateInstitutionCollectionAlertMutation,
+  useUpdateInstitutionSeriesAlertMutation,
   useFetchEarningsQuery,
   useUpdateActionStateMutation,
   useFetchIpoQuery,

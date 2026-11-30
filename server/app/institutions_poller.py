@@ -1,8 +1,10 @@
-"""Institutions library poller Lambda (ADR-0038).
+"""Institutions library poller Lambda (ADR-0038, ADR-0039).
 
 Every 10 minutes, five minutes after the quant-data collector, project its document records into
-`app/institutions/` and extract text for new revisions. Invalid records fail the run after the
-summary is printed, so a broken contract is never reported as "nothing new".
+`app/institutions/` and extract text for new revisions, then raise the reader's alerts (stopped
+collection, new issues of followed series) through Web Push. Invalid records fail the run after
+the summary is printed, so a broken contract is never reported as "nothing new"; a failing alert
+step is reported in the summary and never fails the run.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-from module import institutions_projection
+from module import action_push, institutions_alerts, institutions_projection
 
 DEFAULT_BUCKET = "insight-invest-datalake"
 
@@ -28,19 +30,79 @@ WRITE_MARGIN_SECONDS = 60.0  # kept for writing documents.json and status.json a
 MIN_BUDGET_SECONDS = 10.0
 
 
+def _error(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"[:300]
+
+
+def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
+    projection = institutions_projection
+    documents = (projection.get_json(s3, bucket, projection.DOCUMENTS_KEY) or {}).get("documents")
+    status = projection.get_json(s3, bucket, projection.STATUS_KEY) or {}
+    settings = institutions_alerts.parse_settings(
+        projection.get_json(s3, bucket, institutions_alerts.SETTINGS_KEY)
+    )
+    stored = projection.get_json(s3, bucket, institutions_alerts.STATE_KEY)
+    state = stored if isinstance(stored, dict) else {}
+    remembered_stops = state.get("stopped_since")
+    remembered_docs = state.get("documents")
+    stop_events, stopped_since = institutions_alerts.alert_events(
+        settings=settings,
+        status=status,
+        stopped_since=remembered_stops if isinstance(remembered_stops, dict) else {},
+        now=now,
+    )
+    doc_events, tracked = institutions_alerts.issue_events(
+        settings=settings,
+        documents=documents if isinstance(documents, list) else [],
+        tracked=remembered_docs if isinstance(remembered_docs, dict) else None,
+        now=now,
+    )
+    # Saved before sending: a send that fails half-way is offered again by the next run under the
+    # same event ids, and a failed alert step leaves the documents undecided for the next run.
+    remembered = {"stopped_since": stopped_since, "documents": tracked}
+    if state.get("schema_version") != institutions_alerts.SCHEMA_VERSION or any(
+        state.get(key) != value for key, value in remembered.items()
+    ):
+        projection.put_json(
+            s3,
+            bucket,
+            institutions_alerts.STATE_KEY,
+            {
+                "schema_version": institutions_alerts.SCHEMA_VERSION,
+                **remembered,
+                "updated_at": now.isoformat(timespec="seconds"),
+            },
+        )
+    events = stop_events + doc_events
+    push = None
+    if events:
+        push = action_push.dispatch(
+            events,
+            notification_title="기관 리서치",
+            digest_url="/institutions",
+            tag_prefix="insight-institutions",
+        )
+    return {"events": len(events), "push": push}
+
+
 def run(
     *,
     s3: Any | None = None,
     now: datetime | None = None,
     budget_seconds: float = DEFAULT_BUDGET_SECONDS,
 ) -> dict:
+    client = s3 if s3 is not None else _client()
+    bucket = os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET)
+    now = (now or datetime.now(UTC)).astimezone(UTC)
     summary = institutions_projection.reconcile(
-        s3=s3 if s3 is not None else _client(),
-        bucket=os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET),
-        now=now or datetime.now(UTC),
-        extract_budget_seconds=budget_seconds,
+        s3=client, bucket=bucket, now=now, extract_budget_seconds=budget_seconds
     )
-    return {"ok": not summary["invalid"], **summary}
+    result = {"ok": not summary["invalid"], **summary}
+    try:
+        result["alerts"] = _alerts(client, bucket, now)
+    except Exception as exc:  # alerts never fail the projection or the status heartbeat
+        result["alerts"] = {"error": _error(exc)}
+    return result
 
 
 def _budget(context: Any) -> float:

@@ -13,7 +13,14 @@ import {
   useUpdateInstitutionReadStateMutation,
 } from "@/state/api";
 
-import { documentByline, isNotFound, textStatusMessage } from "../../../format";
+import {
+  documentByline,
+  isNotFound,
+  isWebFormat,
+  partLabel,
+  textStatusMessage,
+} from "../../../format";
+import { InstitutionsStatusStrip } from "../../../InstitutionsStatusLine";
 
 const CHUNK = 10;
 
@@ -31,21 +38,26 @@ export default function InstitutionReaderPage({
   } = useFetchInstitutionTextQuery({ docId, start, count: CHUNK });
   const [updateRead] = useUpdateInstitutionReadStateMutation();
 
+  // Opening the reader counts as reading only when there was text to read.
+  const textOk = text?.status === "ok";
   useEffect(() => {
-    if (doc && !doc.read) void updateRead({ docId, read: true });
-  }, [doc, docId, updateRead]);
+    if (doc && !doc.read && textOk) void updateRead({ docId, read: true });
+  }, [doc, docId, textOk, updateRead]);
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [start]);
 
   const back = (
-    <Link
-      href={`/institutions/docs/${docId}`}
-      className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink"
-    >
-      <ArrowLeft size={15} aria-hidden /> 문서로 돌아가기
-    </Link>
+    <div className="flex flex-col gap-2">
+      <Link
+        href={`/institutions/docs/${docId}`}
+        className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink"
+      >
+        <ArrowLeft size={15} aria-hidden /> 문서로 돌아가기
+      </Link>
+      <InstitutionsStatusStrip />
+    </div>
   );
 
   if (docError || error) {
@@ -77,6 +89,8 @@ export default function InstitutionReaderPage({
 
   const total = text?.total_pages ?? 0;
   const end = Math.min(start + CHUNK - 1, total);
+  const unit = partLabel(doc?.format);
+  const web = isWebFormat(doc?.format);
   return (
     <div className="flex flex-col gap-5 pb-20">
       {back}
@@ -86,31 +100,38 @@ export default function InstitutionReaderPage({
         </h1>
         {doc && <p className="text-sm text-ink-secondary">{documentByline(doc)}</p>}
       </header>
-      {isLoading || !text ? (
+      {isLoading || !text || !doc ? (
         <div className="card">
           <LoadingState label="본문을 불러오는 중..." />
         </div>
       ) : text.status !== "ok" ? (
         <div className="card" data-testid="reader-status">
           <p className="text-sm leading-6 text-ink-secondary">
-            {textStatusMessage(text.status, text.error)}
+            {textStatusMessage(text.status, text.error, doc.format)}
           </p>
           <Link
             href={`/institutions/docs/${docId}`}
             className="mt-3 inline-block text-sm text-primary-300 hover:underline"
           >
-            문서 화면에서 수집본 열기
+            {web ? "문서 화면에서 원문 열기" : "문서 화면에서 수집본 열기"}
           </Link>
         </div>
       ) : (
         <>
           <p className="num font-mono text-xs text-ink-muted">
-            p. {start}–{end} / {total}
+            {unit} {start}–{end} / {total}
           </p>
+          {text.source_pages > total && (
+            <p data-testid="reader-truncated" className="text-sm text-ink-secondary">
+              원문 {text.source_pages}쪽 가운데 앞 {total}쪽만 뽑았습니다.
+            </p>
+          )}
           <div className="space-y-6">
             {text.pages.map((page) => (
               <section key={page.n} className="card space-y-2" data-testid="reader-page">
-                <p className="num font-mono text-xs text-ink-muted">p. {page.n}</p>
+                <p className="num font-mono text-xs text-ink-muted">
+                  {unit} {page.n}
+                </p>
                 <div className="whitespace-pre-wrap break-words text-[15px] leading-7 text-ink">
                   {page.text || "(이 쪽에는 뽑을 수 있는 글자가 없습니다)"}
                 </div>
@@ -132,7 +153,7 @@ export default function InstitutionReaderPage({
               disabled={start + CHUNK > total}
               onClick={() => setStart(start + CHUNK)}
             >
-              다음 10쪽
+              {web ? "다음 10부분" : "다음 10쪽"}
             </button>
           </nav>
         </>
