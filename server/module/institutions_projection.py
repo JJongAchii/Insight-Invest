@@ -62,7 +62,7 @@ def _get(s3: Any, bucket: str, key: str) -> bytes:
     return s3.get_object(Bucket=bucket, Key=key)["Body"].read()
 
 
-def _get_json(s3: Any, bucket: str, key: str) -> dict | None:
+def get_json(s3: Any, bucket: str, key: str) -> dict | None:
     try:
         return json.loads(_get(s3, bucket, key))
     except Exception as exc:
@@ -71,7 +71,7 @@ def _get_json(s3: Any, bucket: str, key: str) -> dict | None:
         raise
 
 
-def _put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
+def put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
     s3.put_object(
         Bucket=bucket,
         Key=key,
@@ -263,15 +263,15 @@ def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
     """Fill the item's text fields; True when this call extracted the text. A text file written
     by another parser version is extracted again and overwritten."""
     key = f"{TEXT_PREFIX}{item['latest_sha']}.json"
-    existing = _get_json(s3, bucket, key)
+    existing = get_json(s3, bucket, key)
     if existing is not None and existing.get("parser_version") == parser_version(item["format"]):
         _apply_text(item, existing)
         return False
     raw = _get(s3, bucket, item["revisions"][-1]["raw_key"])
-    _put_json(s3, bucket, key, _text_payload(item, now, Extracted("failed", (), "", UNFINISHED)))
+    put_json(s3, bucket, key, _text_payload(item, now, Extracted("failed", (), "", UNFINISHED)))
     result = extract(raw, fmt=item["format"])
     text = _text_payload(item, now, result)
-    _put_json(s3, bucket, key, text)
+    put_json(s3, bucket, key, text)
     _apply_text(item, text)
     return True
 
@@ -341,10 +341,10 @@ def _write_if_changed(s3: Any, bucket: str, key: str, payload: dict) -> bool:
     def body(value: dict) -> dict:
         return {k: v for k, v in value.items() if k != "generated_at"}
 
-    current = _get_json(s3, bucket, key)
+    current = get_json(s3, bucket, key)
     if current is not None and body(current) == body(payload):
         return False
-    _put_json(s3, bucket, key, payload)
+    put_json(s3, bucket, key, payload)
     return True
 
 
@@ -360,7 +360,7 @@ def reconcile(
     now = now.astimezone(UTC)
     objects = _list_json(s3, bucket, DOCS_PREFIX)
     etags = {o["Key"]: o.get("ETag") or "" for o in objects}
-    current = _get_json(s3, bucket, DOCUMENTS_KEY) or {}
+    current = get_json(s3, bucket, DOCUMENTS_KEY) or {}
     prior_items = (
         current.get("documents", []) if current.get("schema_version") == SCHEMA_VERSION else []
     )
@@ -421,7 +421,7 @@ def reconcile(
         "documents": ordered,
     }
     wrote_documents = _write_if_changed(s3, bucket, DOCUMENTS_KEY, documents)
-    _put_json(s3, bucket, STATUS_KEY, _status(s3, bucket, now))  # heartbeat: every run
+    put_json(s3, bucket, STATUS_KEY, _status(s3, bucket, now))  # heartbeat: every run
     wrote_status = True
     return {
         "documents": len(ordered),

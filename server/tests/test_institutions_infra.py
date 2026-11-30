@@ -17,21 +17,58 @@ def _resources(text):
     return re.findall(r"arn:aws:s3:::\$\{DataBucket\}/([^\s]+)", text)
 
 
+def statement(text, sid):
+    return text.split(f"- Sid: {sid}\n", 1)[1].split("- Sid: ", 1)[0]
+
+
 def test_poller_role_reads_institutions_and_writes_only_its_projection():
     role = block("InstitutionsPollerRole", "InstitutionsPollerLogGroup")
-    read, write = role.split("Action: [s3:PutObject]", 1)
 
-    assert set(_resources(read)) == {
+    assert set(_resources(statement(role, "ReadCollectorDocumentsAndProjection"))) == {
         "institutions/docs/*",
         "institutions/raw/*",
         "institutions/health/*",
         "app/institutions/*",
     }
-    assert _resources(write) == ["app/institutions/*"]
-    prefixes = re.findall(r"^\s+- ([a-z/_*]+\*)$", read, flags=re.M)
-    assert prefixes == ["institutions/docs/*", "institutions/health/*", "app/institutions/*"]
+    assert _resources(statement(role, "WriteProjectionAndText")) == ["app/institutions/*"]
     assert "s3:DeleteObject" not in role
     assert "s3:*" not in TEMPLATE
+
+
+def test_poller_role_reads_alert_settings_and_writes_push_receipts():
+    role = block("InstitutionsPollerRole", "InstitutionsPollerLogGroup")
+    receipts = {"app/notification_subscriptions.parquet", "app/notification_deliveries.parquet"}
+
+    assert set(_resources(statement(role, "ReadAlertSettingsAndPushState"))) == {
+        "app/institutions_alerts.json",
+        *receipts,
+    }
+    assert set(_resources(statement(role, "WritePushReceipts"))) == receipts
+    # The settings file is missing until alerts are first saved; listing rights on it make S3
+    # answer 404 (alerts off) rather than 403 (an error every run).
+    listing = statement(role, "ListInstitutionsAndProjection")
+    assert re.findall(r"^\s+- (\S+)$", listing, flags=re.M) == [
+        "institutions/docs/*",
+        "institutions/health/*",
+        "app/institutions/*",
+        "app/institutions_alerts.json",
+        "app/notification_*",
+    ]
+    writes = _resources(statement(role, "WriteProjectionAndText")) + _resources(
+        statement(role, "WritePushReceipts")
+    )
+    assert "app/institutions_alerts.json" not in writes  # the reader's settings: read only
+
+
+def test_poller_function_has_push_keys():
+    function = block("InstitutionsPollerFunction", "InstitutionsPollerSchedule")
+    for expected in (
+        "APP_DATA: !Sub s3://${DataBucket}/app",
+        "WEB_PUSH_PUBLIC_KEY: !Ref WebPushPublicKey",
+        "WEB_PUSH_PRIVATE_KEY: !Ref WebPushPrivateKey",
+        "WEB_PUSH_SUBJECT: !Ref WebPushSubject",
+    ):
+        assert expected in function, expected
 
 
 def test_api_role_signs_raw_reads_and_writes_only_the_state_file():
