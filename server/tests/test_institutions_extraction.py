@@ -199,7 +199,7 @@ def test_review_keeps_only_supported_claims():
         "S&P 500 지수, 2027, level at the end of the period, speaker house = 7400 index"
     )
     assert payload["text"]["format"]["strict"] is True and payload["store"] is False
-    assert payload["max_output_tokens"] == 8_000  # up to 50 claims, reasoning included
+    assert payload["max_output_tokens"] == 5_000  # up to 50 claims, reasoning included
     assert payload["reasoning"]["effort"] == "medium"
     assert [v["topic"] for v in reviewed["views"]] == ["us_equities"]  # index 1 had no verdict
     assert [f["value"] for f in reviewed["forecasts"]] == [7400]
@@ -382,14 +382,18 @@ def test_a_basis_the_evidence_does_not_state_becomes_unclear(sentence, fields, b
     assert (forecast["basis"], forecast["comparable"]) == (basis, basis != "unclear")
 
 
-def test_a_fed_funds_upper_bound_sits_on_the_quarter_point_grid():
+def test_a_fed_funds_forecast_keeps_only_the_upper_bound():
     midpoint = "Fed funds rate, end period (%) 3.63 3.88 4.13 4.63."  # midpoints of 25bp ranges
     target = "We expect the Fed to lift its target range to 4.50%-4.75% by end-2027."
+    wide = "We see the policy rate in a 3.50%-4.00% range by the end of 2027."
     pct = {"variable": "fed_funds_upper", "basis": "year_end"}
 
     assert _forecast_from(midpoint, **pct, value=4.63) is None
-    assert _forecast_from(target, **pct, value=4.75)["value"] == 4.75
-    assert _forecast_from(target, **pct, value=4.5, value_high=4.75)["value_high"] == 4.75
+    # The range, its upper end and its lower end all mean an upper bound of 4.75.
+    for value, high in ((4.5, 4.75), (4.75, None), (4.5, None)):
+        kept = _forecast_from(target, **pct, value=value, value_high=high)
+        assert (kept["value"], kept["value_high"]) == (4.75, None)
+    assert _forecast_from(wide, **pct, value=3.5, value_high=4.0) is None  # not one target range
 
 
 def test_only_the_institutions_own_forecasts_are_kept_with_their_speaker():
@@ -417,5 +421,157 @@ def test_the_contract_defines_every_stance_and_what_is_not_a_view():
 def test_the_review_holds_claims_to_the_same_rules():
     payload = extraction.review_payload(extraction.ground(_raw(), NUMBERED))
 
-    for rule in ("past moves", "market pricing", "consensus", "condition", "segment", "basis"):
+    for rule in ("past moves", "market pricing", "consensus", "condition", "niche", "basis"):
         assert rule in payload["instructions"]
+
+
+@pytest.mark.parametrize(
+    ("sentence", "fields"),
+    [
+        # A word that names a basis, used for something else (final review of v2).
+        (
+            "We expect 2027 GDP growth of 2.0%, below the long-run average.",
+            {"basis": "annual_average", "value": 2.0},
+        ),
+        (
+            "Core inflation of 2.6% in 2027 would sit near its 10-year average of 2.5%.",
+            {"variable": "us_cpi", "basis": "annual_average", "value": 2.6},
+        ),
+        (
+            "Average hourly earnings should rise 3.5% in 2027 as hiring slows.",
+            {"variable": "us_cpi", "basis": "annual_average", "value": 3.5},
+        ),
+        (
+            "Below-average growth of 1.5% is likely in 2027 as tariffs bite.",
+            {"basis": "annual_average", "value": 1.5},
+        ),
+        (
+            "After the Fed's December 16 meeting we see core PCE at 2.6% in 2027.",
+            {"variable": "us_core_pce", "basis": "year_end", "value": 2.6},
+        ),
+        (
+            "Since December 2025 inflation has eased, and we see 2.4% in 2027.",
+            {"variable": "us_cpi", "basis": "year_end", "value": 2.4},
+        ),
+        (
+            "Inflation should fall to 2.4% in 2027, down from 3.1% at year-end 2026.",
+            {"variable": "us_cpi", "basis": "year_end", "value": 2.4},
+        ),
+        (
+            "By the end of the first quarter, core PCE inflation should be near 2.8%.",
+            {"variable": "us_core_pce", "basis": "year_end", "value": 2.8},
+        ),
+        (
+            "Households will spend 2027 cautiously, with growth near 1.9% for the year.",
+            {"basis": "year_end", "value": 1.9},
+        ),
+        (
+            "EPS rose 12% over the past 12 months, and we see $310 in 2027.",
+            {"variable": "sp500_eps", "basis": "next_12_months", "value": 310, "unit": "usd"},
+        ),
+        (
+            "Trailing 12-month EPS is $280, and we forecast $310 for 2027.",
+            {"variable": "sp500_eps", "basis": "next_12_months", "value": 310, "unit": "usd"},
+        ),
+        (
+            "The index trades at 21 times 12-month forward earnings of $330 a share.",
+            {"variable": "sp500_eps", "basis": "next_12_months", "value": 330, "unit": "usd"},
+        ),
+    ],
+)
+def test_a_basis_word_used_for_something_else_does_not_count(sentence, fields):
+    forecast = _forecast_from(sentence, **fields)
+
+    assert forecast is not None
+    assert (forecast["basis"], forecast["comparable"]) == ("unclear", False)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "fields", "basis"),
+    [
+        (
+            "We expect the S&P 500 at 7,600 at the end of next year.",
+            {"variable": "sp500_level", "basis": "year_end", "value": 7600, "unit": "index"},
+            "year_end",
+        ),
+        (
+            "We see the S&P 500 ending 2027 at 7,600 on steady earnings.",
+            {"variable": "sp500_level", "basis": "year_end", "value": 7600, "unit": "index"},
+            "year_end",
+        ),
+        (
+            "We see the 10-year yield at 4.5% by year\u2019s end, then stable.",
+            {"variable": "us_10y", "basis": "year_end", "value": 4.5},
+            "year_end",
+        ),
+        (
+            "We expect the index to end the year at 7,600 as earnings grow.",
+            {"variable": "sp500_level", "basis": "year_end", "value": 7600, "unit": "index"},
+            "year_end",
+        ),
+        (
+            "Our S&P 500 YE27E target is 7,600 after a strong 2026.",
+            {"variable": "sp500_level", "basis": "year_end", "value": 7600, "unit": "index"},
+            "year_end",
+        ),
+        (
+            "Our S&P 500 target for Dec-27 is 7,600 on earnings.",
+            {"variable": "sp500_level", "basis": "year_end", "value": 7600, "unit": "index"},
+            "year_end",
+        ),
+        (
+            "Our 12\u2011month target for the S&P 500 is 7,400 on earnings.",
+            {"variable": "sp500_level", "basis": "next_12_months", "value": 7400, "unit": "index"},
+            "next_12_months",
+        ),
+        (
+            "We see the S&P 500 at 7,400 over the next 4 quarters on earnings.",
+            {"variable": "sp500_level", "basis": "next_12_months", "value": 7400, "unit": "index"},
+            "next_12_months",
+        ),
+        (
+            "We forecast 2027 GDP growth of 1.9% Q4-to-Q4 as fiscal support fades.",
+            {"basis": "q4_over_q4", "value": 1.9},
+            "q4_over_q4",
+        ),
+        (
+            "We forecast 2027 GDP growth of 1.9% (Q4-Q4) as fiscal support fades.",
+            {"basis": "q4_over_q4", "value": 1.9},
+            "q4_over_q4",
+        ),
+        (
+            "We forecast GDP growth of 1.9% 4Q27/4Q26 as fiscal support fades.",
+            {"basis": "q4_over_q4", "value": 1.9},
+            "q4_over_q4",
+        ),
+        (
+            "We expect GDP growth to average 1.8% in 2027 as tariffs fade.",
+            {"basis": "annual_average", "value": 1.8},
+            "annual_average",
+        ),
+        (
+            "We expect an average of 4.5% for the 10-year yield in 2027.",
+            {"variable": "us_10y", "basis": "annual_average", "value": 4.5},
+            "annual_average",
+        ),
+    ],
+)
+def test_a_basis_stated_in_other_common_words_is_kept(sentence, fields, basis):
+    forecast = _forecast_from(sentence, **fields)
+
+    assert forecast is not None
+    assert (forecast["basis"], forecast["comparable"]) == (basis, True)
+
+
+def test_risk_stances_overall_positions_and_named_members_are_views():
+    system = " ".join(_payload()["instructions"].split())  # phrases may wrap across lines
+    review = " ".join(
+        extraction.review_payload(extraction.ground(_raw(), NUMBERED))["instructions"].split()
+    )
+
+    for text in (system, review):
+        assert "where risks lie" in text  # 상방 위험·침체 위험·조정 위험 are calls on risk
+        assert "overall position" in text  # mixed calls count only when the text sums them up
+    assert "European stocks" in system and "sports investing" in system
+    us = next(t for t in TOPICS if t.id == "us_equities")
+    assert "cited sentences" in us.scope and "section" not in us.scope  # the review sees no section

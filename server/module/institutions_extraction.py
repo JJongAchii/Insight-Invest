@@ -26,7 +26,7 @@ REVIEW_PROMPT_VERSION = "institution-views-review-v2"
 REASONING_EFFORT = "medium"
 REVIEW_REASONING_EFFORT = "medium"
 MAX_OUTPUT_TOKENS = 10_000
-REVIEW_MAX_OUTPUT_TOKENS = 8_000  # up to 50 claims; reasoning counts in it
+REVIEW_MAX_OUTPUT_TOKENS = 5_000  # up to 50 claims; reasoning counts in it
 INPUT_NANOUSD_PER_TOKEN = 250
 OUTPUT_NANOUSD_PER_TOKEN = 2_000
 RESPONSES_URL = "https://api.openai.com/v1/responses"
@@ -53,29 +53,86 @@ _UNITS = sorted({u for v in VARIABLES for u in v.units})
 _NUMBER = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.,])\d+(?:\.\d+)?")
 
 # A basis counts only when the evidence words state it (acceptance v1); otherwise it is 'unclear'
-# and the number stays out of comparisons (§8.8).
-_BASIS_CUES = {  # separators allow PDF line-break hyphens such as "year- end"
+# and the number stays out of comparisons (§8.8). A cue that names another year than the
+# forecast's (year-end 2026 for a 2027 number) does not count.
+_BASIS_CUES = {
     "year_end": re.compile(
-        r"year[-\s]*end\b|end[-\s]+of[-\s]+(?:the[-\s]+)?(?:year|period|20\d\d)"
-        r"|end[-\s]+(?:20\d\d|period)|by\s+(?:the\s+)?end\b|\beoy\b"
-        r"|\bye\s*[-']?\s*'?(?:20)?\d\d\b|\bdec(?:ember|\.)?\s+(?:20)?\d\d\b",
+        r"\byear[-\s]*end\b|\byear'?s[-\s]+end\b"
+        r"|\bend[-\s]+(?:of[-\s]+)?(?:the[-\s]+|next[-\s]+|this[-\s]+)?(?:year|period|20\d\d)\b"
+        r"|\bend(?:s|ing)?\s+(?:the\s+)?year\b|\bend(?:s|ing)\s+20\d\d\b|\beoy\b"
+        r"|\bye\s*-?\s*'?\d\d(?:e)?\b|\bye\s+20\d\d\b|\bdec(?:ember|\.)?(?:\s+20\d\d|-\d\d)\b",
         re.I,
     ),
-    "annual_average": re.compile(r"\baverag|\bavg\b", re.I),
+    "annual_average": re.compile(
+        r"\b(?:annual|yearly|20\d\d)[-\s]+averag"
+        r"|\baverag(?:e|es|ed|ing)\s+(?:(?:of|about|around|roughly|near|some|at)\s+){0,2}[$€£]?\d"
+        r"|\baverage\s+(?:for|over|in|during|across)\s+(?:the\s+)?(?:year|20\d\d)\b"
+        r"|\bon\s+(?:an\s+)?(?:annual\s+)?average\b",
+        re.I,
+    ),
     "q4_over_q4": re.compile(
-        r"\b(?:q4|4q)\s*(?:/|-?over-?|-?on-?|\s+to\s+)\s*(?:q4|4q)\b"
-        r"|fourth[-\s]+quarter[-\s]+(?:over|on|to)[-\s]+(?:the[-\s]+)?fourth[-\s]+quarter"
-        r"|year ending in the fourth quarter",
+        r"\b(?:q4|4q)(?:\s*'?\d{2,4})?\s*(?:/|-|(?:-|\s+)(?:over|on|to|vs\.?)(?:-|\s+))\s*"
+        r"(?:q4|4q)(?:\s*'?\d{2,4})?\b"
+        r"|\bfourth[-\s]+quarter[-\s]+(?:over|on|to)[-\s]+(?:the[-\s]+)?fourth[-\s]+quarter\b"
+        r"|\byear\s+ending\s+in\s+the\s+fourth\s+quarter\b",
         re.I,
     ),
     "next_12_months": re.compile(
-        r"(?:next|coming|following)\s+(?:12|twelve)\s+months|\b(?:12|twelve)[-\s]*month"
-        r"|next\s+four\s+quarters",
+        r"\b(?:next|coming|following)\s+(?:12|twelve)\s+months\b"
+        r"|\b(?:next|coming|following)\s+(?:four|4)\s+quarters\b"
+        r"|(?<!trailing )(?<!past )(?<!last )\b(?:12|twelve)[-\s]*month\s+(?:[\w&.]+\s+){0,3}?"
+        r"(?:price\s+)?(?:target|forecast|outlook|horizon|view|return|projection)s?\b"
+        r"|\b(?:12|twelve)\s+months\s+(?:ahead|from\s+now)\b",
         re.I,
     ),
 }
-# The Fed's target-range bounds sit on the quarter-point grid; 4.63 is a range's midpoint.
-_GRID = {"fed_funds_upper": 0.25}
+# Averages that describe history or a comparison, not the forecast's basis.
+_NOT_A_BASIS = re.compile(
+    r"\b(?:long[-\s](?:run|term)|historic(?:al)?|\d+[-\s]year|(?:five|ten|twenty|thirty)[-\s]year"
+    r"|moving|above|below)[-\s]+averages?\b(?:\s+of\s+[$€£]?\d[\d.,]*%?)?",
+    re.I,
+)
+_CUE_YEARS = re.compile(
+    r"20(\d\d)|'(\d\d)\b|\bye\s*-?\s*(\d\d)(?=e?\b)|\bdec-(\d\d)\b|\b(?:4q|q4)\s*(\d\d)\b", re.I
+)
+_DASHES = str.maketrans({c: "-" for c in "‐‑‒–—―−"} | {"’": "'", "‘": "'"})
+# A target range is a quarter point wide; its upper end is the variable.
+_FED_STEP = 0.25
+_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*%?\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*%")
+
+
+def _basis_stated(basis: str, text: str, period: str) -> bool:
+    if basis == "unclear":
+        return True
+    words = text.translate(_DASHES)
+    if basis == "annual_average":
+        words = _NOT_A_BASIS.sub(" ", words)
+    year = period[:4]
+    for match in _BASIS_CUES[basis].finditer(words):
+        span = words[
+            max(0, match.start() - 6) : match.end() + 6
+        ]  # "2027 year-end", "year-end 2027"
+        years = {"20" + next(g for g in found.groups() if g) for found in _CUE_YEARS.finditer(span)}
+        if not years or year in years:
+            return True
+    return False
+
+
+def _upper_bound(value: float, high: float | None, evidence: list[dict]) -> float | None:
+    """The upper bound of the Fed's target range a forecast states; None when it is not one."""
+    if high is not None:
+        if not math.isclose(high - value, _FED_STEP, abs_tol=1e-9):
+            return None  # a wider range is not one target range
+        value = high
+    else:
+        for excerpt in evidence:
+            for low, top in _RANGE.findall(excerpt["text"].translate(_DASHES)):
+                if math.isclose(float(low), value, abs_tol=1e-9) and math.isclose(
+                    float(top) - float(low), _FED_STEP, abs_tol=1e-9
+                ):
+                    value = float(top)  # the lower end of a stated target range
+    return value if _on_grid(value, _FED_STEP) else None
+
 
 _TOPIC_TABLE = "\n".join(
     f"- {t.id} ({t.name_ko}): {t.scope}. "
@@ -106,12 +163,14 @@ views: the speaker's own forward-looking stance on one of these topics, stated i
 sentences, named with exactly one of the topic's three stances (first / middle / last):
 {_TOPIC_TABLE}
 Not a view: past moves or data; market pricing, forward curves or what markets expect; a
-consensus or another party's projection (the Fed's dots included); a risk, scenario or condition
-("could", "if", "the risk that"); a preference for one segment or niche presented as the whole
-topic; a stance inferred from a neighbouring topic. A regional topic needs its region named in
-the cited sentences or their section. A mixed or two-sided position takes the middle stance only
-when the text itself calls it neutral or balanced. A topic discussed without a stance goes to
-mentions.
+consensus or another party's projection (the Fed's dots included); a scenario or condition
+("could", "if") or a risk the text only mentions; a niche taken for the whole topic (sports
+investing is not alternatives; a member the topic names, such as European stocks or high yield,
+is fine); a stance inferred from a neighbouring topic. The speaker's own call on where risks lie
+is a view when a stance names it (상방 위험, 침체 위험, 조정 위험). A regional topic needs its
+region named in the cited sentences. Mixed or opposite calls within a topic are a view only when
+the text itself states the overall position (such as neutral); otherwise use mentions. A topic
+discussed without a stance goes to mentions.
 horizon: tactical = within 12 months; strategic = longer. speaker: house = the institution's own
 view (its "we", its strategists or CIO); author = a named author's personal view; guest = an
 outside guest or interviewee. reason_ko: one Korean line, from the cited sentences only, on why.
@@ -127,7 +186,7 @@ units (a range is value low and value_high high; otherwise value_high is null), 
   year's figure with no basis stated
 speaker: house, author or guest as for views; other = a consensus, survey, market-implied or
 official (Fed, IMF) number, or another firm's. fed_funds_upper is the upper bound of the Fed's
-target range; a midpoint or an effective rate is not.
+target range, as value with value_high null; a lower bound, midpoint or effective rate is not.
 {_VARIABLE_TABLE}
 
 korea_mentions: sentences about Korea, the won, KOSPI or Korean companies; not legal notices or
@@ -141,8 +200,9 @@ whether a careful reader would read that exact claim from it.
 A view is supported only when the evidence states the speaker's own forward-looking stance on that
 topic, in the meaning given with the claim. Answer supported=false when the evidence is about
 something else or only implies the stance; reports past moves, market pricing, a consensus or
-another party's view; states a risk, scenario or condition; covers only a segment of the topic;
-or is mixed.
+another party's view; states a scenario or condition, or only mentions a risk (the speaker's own
+call on where risks lie supports a 위험 stance); takes a niche for the whole topic; or is mixed,
+unless the evidence itself states the overall position.
 A forecast is supported only when the evidence states that number for that variable and period as
 the speaker's own, with its basis in the evidence's words ('basis not stated' needs none). Answer
 supported=false for a consensus, market-implied, official or another firm's number, or for a
@@ -427,18 +487,21 @@ def _forecast(item: dict, evidence: list[dict]) -> dict | None:
     high = item.get("value_high")
     if not _stated(item.get("value"), numbers) or (high is not None and not _stated(high, numbers)):
         return None
-    step = _GRID.get(variable.id)
-    if step and not all(_on_grid(v, step) for v in (item["value"], high) if v is not None):
-        return None
+    value = item["value"]
+    if variable.id == "fed_funds_upper":
+        value = _upper_bound(value, high, evidence)
+        if value is None:
+            return None
+        high = None
     basis = item["basis"]
-    if basis != "unclear" and not _BASIS_CUES[basis].search(" ".join(e["text"] for e in evidence)):
+    if not _basis_stated(basis, " ".join(e["text"] for e in evidence), item["period"]):
         basis = "unclear"
     return {
         "variable": variable.id,
         "period": item["period"],
         "basis": basis,
         "comparable": basis != "unclear",
-        "value": item["value"],
+        "value": value,
         "value_high": high,
         "unit": item["unit"],
         "speaker": item["speaker"],

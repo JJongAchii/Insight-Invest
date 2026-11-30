@@ -36,7 +36,7 @@ TOPICS: tuple[Topic, ...] = (
         "us_equities",
         "미국 주식",
         ("확대", "중립", "축소"),
-        "the US stock market, named as such (US, American, S&P 500) in the sentences or their section",
+        "the US stock market, named as such (US, American, S&P 500) in the cited sentences",
         _ALLOCATION,
     ),
     Topic(

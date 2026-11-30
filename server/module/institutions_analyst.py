@@ -43,8 +43,8 @@ RETRY_AFTER = timedelta(minutes=30)
 PROVIDER_PAUSE = timedelta(hours=1)
 # Up to 10,000 output tokens (reasoning included) at gpt-5-mini speeds needs about two minutes.
 EXTRACT_TIMEOUT = 150
-REVIEW_TIMEOUT = 90  # v2 reviews at medium effort; v1 (low) took at most 13 s for 1,162 tokens
-DOC_SECONDS = 245  # both calls and the writes: a document is started only with this much time left
+REVIEW_TIMEOUT = 80  # 5,000 tokens at medium effort; v1 reviews (low) wrote about 69 tokens/s
+DOC_SECONDS = 240  # both calls and the writes: a document is started only with this much time left
 MAX_DOCS_PER_RUN = 4
 # Raise to retry held documents after fixing a limit or timeout; finished analyses are kept.
 CONTRACT_REVISION = 1
@@ -187,7 +187,7 @@ def _apply(item: dict, result: dict, key: str) -> bool:
         topics=sorted(topics, key=lambda t: _TOPIC_ORDER.get(t, len(_TOPIC_ORDER))),
         korea=bool(result.get("korea_mentions")),
         view_count=len(views),
-        forecast_count=len(result.get("forecasts") or []),
+        forecast_count=sum(f.get("speaker") != "guest" for f in result.get("forecasts") or []),
     )
 
 
