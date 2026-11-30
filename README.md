@@ -119,6 +119,8 @@ durable pending을 같은 delivery receipt로 발행한다. 일시 실패는 pen
 `institutions/docs/`를 읽어 '기관 리서치' 자료 목록(`app/institutions/documents.json`)과 수집 상태를 다시 쓰고,
 새 판의 PDF·기사·팟캐스트 본문을 `app/institutions/text/`에 뽑는다(ADR-0038). 형식별 파서 버전이 바뀐 본문만
 다시 뽑는다. 화면에서 켠 알림(수집 멈춤, 고른 시리즈의 새 호; 기본 꺼짐)은 같은 delivery receipt로 보낸다(ADR-0039).
+마지막으로 남은 시간 안에서 GPT-5 mini로 문서별 요점·시각·전망을 뽑아 `app/institutions/views/`에 쓴다(이 탭의
+월 상한 10달러 원장 안에서, 품질 인수 전에는 문서 화면에 '검증 중'으로만 보인다, ADR-0040).
 
 ### Pull to refresh
 
