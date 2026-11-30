@@ -296,6 +296,17 @@ def test_podcast_without_notes_is_empty_but_keeps_audio():
     assert extract(b"not json", fmt="podcast").status == "failed"
 
 
+@pytest.mark.parametrize(
+    "media_url", ["javascript:alert(1)", "data:audio/mpeg;base64,AAAA", "//cdn.example.com/a.mp3"]
+)
+def test_podcast_audio_must_be_a_web_address(media_url):
+    # the address comes from someone else's feed and ends up in the page's audio player
+    result = extract(_episode("Notes.", media_url=media_url), fmt="podcast")
+
+    assert result.status == "ok"
+    assert (result.media_url, result.media_type) == ("", "")
+
+
 def test_pdf_reports_its_own_page_count_when_cut():
     result = extract(make_pdf(["a1", "b2", "c3", "d4", "e5"]), fmt="pdf", max_pages=2)
 

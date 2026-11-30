@@ -191,6 +191,8 @@ def _podcast(raw: bytes) -> Extracted:
         return Extracted("failed", (), "", "not a schema 1 episode record")
     media_url = str(payload.get("media_url") or "")
     media_type = str(payload.get("media_type") or "")
+    if not media_url.startswith(("https://", "http://")):  # from someone else's feed
+        media_url = media_type = ""
     pages = paginate(str(payload.get("summary") or ""))
     return Extracted(
         "ok" if pages else "empty",
