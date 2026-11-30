@@ -116,12 +116,15 @@ REVIEW_USAGE = {"input_tokens": 200, "output_tokens": 50}  # 150,000 nanoUSD
 
 
 class Model:
-    """Fake extraction and review calls; records titles and the ledger at call time."""
+    """Fake extraction and review calls; records titles, payloads and the ledger at call time."""
 
-    def __init__(self, s3, *, fail=None):
+    def __init__(self, s3, *, fail=None, review_fail=None, usage=None):
         self.s3 = s3
-        self.fail = fail
+        self.fail = fail  # an exception for every extraction, or {title: exception}
+        self.review_fail = review_fail
+        self.usage = usage or EXTRACT_USAGE
         self.titles: list[str] = []
+        self.payloads: list[dict] = []
         self.reserved_at_call: list[int] = []
         self.reviews = 0
 
@@ -131,18 +134,35 @@ class Model:
 
     def extract(self, payload, api_key, *, timeout):
         assert api_key == "test-key" and timeout == analyst.EXTRACT_TIMEOUT
-        self.titles.append(json.loads(payload["input"])["title"])
+        title = json.loads(payload["input"])["title"]
+        self.titles.append(title)
+        self.payloads.append(payload)
         self.reserved_at_call.append(self._reserved())
-        if self.fail is not None:
-            raise self.fail
-        return json.loads(json.dumps(RAW)), dict(EXTRACT_USAGE)
+        failure = self.fail.get(title) if isinstance(self.fail, dict) else self.fail
+        if failure is not None:
+            raise failure
+        return json.loads(json.dumps(RAW)), dict(self.usage)
 
     def review(self, payload, api_key, *, timeout):
+        assert timeout == analyst.REVIEW_TIMEOUT
         self.reviews += 1
+        if self.review_fail is not None:
+            raise self.review_fail
         claims = json.loads(payload["input"])["claims"]
         return {"verdicts": [{"index": c["index"], "supported": True} for c in claims]}, dict(
             REVIEW_USAGE
         )
+
+
+def _http_error(status, error=None):
+    request = httpx.Request("POST", extraction.RESPONSES_URL)
+    content = json.dumps({"error": error}) if error else ""
+    response = httpx.Response(status, request=request, content=content)
+    return httpx.HTTPStatusError(f"HTTP {status}", request=request, response=response)
+
+
+def _ledger(s3, now=NOW):
+    return s3.json(f"{analyst.LEDGER_PREFIX}budget-{now:%Y-%m}.json")
 
 
 @pytest.fixture(autouse=True)
@@ -208,7 +228,10 @@ def test_a_call_is_reserved_before_it_starts_and_the_cap_is_never_crossed(monkey
 
     summary = _run(s3, model)
 
-    assert model.reserved_at_call[0] > 0  # reserved and written before the call
+    reservation = extraction.reservation_nanousd(
+        model.payloads[0], input_rate=250, output_rate=2_000
+    )
+    assert model.reserved_at_call[0] >= reservation  # reserved and written before the call
     assert summary["reserved_nanousd"] == 1_250_000 + 150_000  # settled to the real cost
     ledger = s3.json(f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json")
     assert ledger["reserved_nanousd"] == 1_400_000
@@ -343,3 +366,165 @@ def test_results_land_in_the_views_file_and_the_document_list():
     assert listed["topics"] == ["us_equities", "ai_cycle"]  # guest views do not count
     assert (listed["korea"], listed["view_count"], listed["forecast_count"]) == (True, 1, 1)
     assert summary["analyzed"] == 1 and model.reviews == 1
+
+
+def test_a_timeout_counts_against_the_document_and_the_queue_moves_on():
+    s3 = FakeS3()
+    _store(s3, [_item(1), _item(2)])
+    model = Model(s3, fail={"Document 1": httpx.ReadTimeout("no answer")})
+
+    summary = _run(s3, model)
+
+    documents = _documents(s3)
+    slow = documents[_item(1)["doc_id"]]
+    assert model.titles == ["Document 1", "Document 2"]
+    assert (slow["analysis_status"], slow["analysis_attempts"]) == ("failed", 1)
+    assert documents[_item(2)["doc_id"]]["analysis_status"] == "ok"
+    assert summary["reason"] != "provider_paused" and "provider_pause_until" not in _ledger(s3)
+    assert (summary["calls"][0]["stage"], summary["calls"][0]["outcome"]) == ("extract", "timeout")
+
+
+def test_a_request_refused_for_one_document_is_released_and_counted():
+    s3 = FakeS3()
+    _store(s3, [_item(1), _item(2)])
+    refused = _http_error(
+        400,
+        {"type": "invalid_request_error", "code": "context_length_exceeded", "message": "too long"},
+    )
+    model = Model(s3, fail={"Document 1": refused})
+
+    _run(s3, model)
+
+    documents = _documents(s3)
+    rejected = documents[_item(1)["doc_id"]]
+    assert rejected["analysis_status"] == "failed"
+    assert "HTTP 400 context_length_exceeded" in rejected["analysis_error"]
+    assert documents[_item(2)["doc_id"]]["analysis_status"] == "ok"
+    assert _ledger(s3)["reserved_nanousd"] == 1_400_000  # the refused call is not billed
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "expected"),
+    [
+        (401, {"code": "invalid_api_key", "message": "Incorrect key"}, "HTTP 401 invalid_api_key"),
+        (
+            400,
+            {"code": "invalid_json_schema", "param": "text.format.schema", "message": "bad schema"},
+            "HTTP 400 invalid_json_schema (text.format.schema): bad schema",
+        ),
+        (429, {"code": "insufficient_quota", "message": "quota"}, "HTTP 429 insufficient_quota"),
+    ],
+)
+def test_provider_wide_errors_pause_and_say_why(status, error, expected):
+    s3 = FakeS3()
+    _store(s3, [_item(1), _item(2)])
+    model = Model(s3, fail=_http_error(status, error))
+
+    summary = _run(s3, model)
+
+    ledger = _ledger(s3)
+    assert model.titles == ["Document 1"]
+    assert ledger["provider_pause_until"] == (NOW + timedelta(hours=1)).isoformat()
+    assert expected in ledger["provider_error"]
+    assert summary["provider_error"] == ledger["provider_error"]
+    assert summary["reason"] == "provider_paused"
+    assert ledger["reserved_nanousd"] == 0  # a refused request is not billed
+
+
+def test_a_failed_review_keeps_the_paid_extraction():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    cut = extraction.ExtractionError(
+        "response was incomplete: max_output_tokens",
+        usage={"input_tokens": 300, "output_tokens": 4_000},
+    )
+    failing = Model(s3, review_fail=cut)
+
+    _run(s3, failing)
+    later = Model(s3)
+    _run(s3, later, now=NOW + timedelta(minutes=31))
+
+    assert failing.titles == ["Document 1"] and later.titles == []  # not paid for again
+    assert later.reviews == 1
+    assert _documents(s3)[_item(1)["doc_id"]]["analysis_status"] == "ok"
+
+
+def test_held_documents_return_after_a_contract_revision():
+    s3 = FakeS3()
+    older, current = _item(1), _item(2)
+    held = {"analysis_status": "held", "analysis_attempts": 3}
+    _store(
+        s3,
+        [
+            {
+                **older,
+                **held,
+                "analysis_key": analyst.analysis_key(older),
+                "analysis_contract": analyst.CONTRACT_REVISION - 1,
+            },
+            {
+                **current,
+                **held,
+                "analysis_key": analyst.analysis_key(current),
+                "analysis_contract": analyst.CONTRACT_REVISION,
+            },
+        ],
+    )
+    model = Model(s3)
+
+    _run(s3, model)
+
+    documents = _documents(s3)
+    assert model.titles == ["Document 1"]
+    assert documents[older["doc_id"]]["analysis_status"] == "ok"
+    assert documents[current["doc_id"]]["analysis_status"] == "held"
+
+
+def test_a_review_that_does_not_fit_the_budget_waits_without_losing_the_extraction(monkeypatch):
+    probe = FakeS3()
+    _store(probe, [_item(1)])
+    sizing = Model(probe)
+    _run(probe, sizing)
+    reservation = extraction.reservation_nanousd(
+        sizing.payloads[0], input_rate=250, output_rate=2_000
+    )
+    monkeypatch.setattr(analyst, "REVIEW_RESERVE_BOUND", 0)
+    monkeypatch.setenv(
+        "INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD", f"{reservation / 1_000_000_000:.9f}"
+    )
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    expensive = Model(s3, usage={"input_tokens": 1_000, "output_tokens": 10_000})
+
+    first = _run(s3, expensive)
+    next_month = Model(s3)
+    _run(s3, next_month, now=datetime(2027, 1, 1, 9, 0, tzinfo=UTC))
+
+    assert first["reason"] == "monthly_budget_reached"
+    assert expensive.reviews == 0 and next_month.titles == []  # the extraction was kept
+    assert next_month.reviews == 1
+    assert _documents(s3)[_item(1)["doc_id"]]["analysis_status"] == "ok"
+
+
+def test_usage_above_the_reservation_freezes_the_ledger_at_the_cap():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    model = Model(s3, usage={"input_tokens": 10**9, "output_tokens": 10**9})
+
+    with pytest.raises(ValueError, match="exceeded the conservative reservation"):
+        _run(s3, model)
+
+    assert _ledger(s3)["reserved_nanousd"] == 10_000_000_000
+
+
+def test_a_failed_call_that_reports_its_usage_is_settled_to_it():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    cut = extraction.ExtractionError(
+        "response was incomplete: max_output_tokens",
+        usage={"input_tokens": 500, "output_tokens": 9_000},
+    )
+
+    _run(s3, Model(s3, fail=cut))
+
+    assert _ledger(s3)["reserved_nanousd"] == 500 * 250 + 9_000 * 2_000

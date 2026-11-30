@@ -75,6 +75,7 @@ ANALYSIS_FIELDS = (
     "analysis_attempts",
     "analysis_retry_at",
     "analysis_error",
+    "analysis_contract",
     "topics",
     "korea",
     "view_count",

@@ -1,4 +1,5 @@
 import json
+import json as json_module
 
 import httpx
 import pytest
@@ -189,6 +190,7 @@ def test_review_keeps_only_supported_claims():
     assert [c["kind"] for c in claims] == ["view", "view", "forecast"]
     assert claims[0]["claim"] == "미국 주식: 확대, 전술"
     assert payload["text"]["format"]["strict"] is True and payload["store"] is False
+    assert payload["max_output_tokens"] == 4_000  # up to 50 claims, reasoning included
     assert [v["topic"] for v in reviewed["views"]] == ["us_equities"]  # index 1 had no verdict
     assert [f["value"] for f in reviewed["forecasts"]] == [7400]
     assert reviewed["review"] == {"checked": 3, "rejected": 1}
@@ -234,3 +236,18 @@ def test_incomplete_or_unparsable_responses_are_errors():
         extraction.call(payload, "key", timeout=5, client=_client(_response("{}", usage={})))
     with pytest.raises(httpx.HTTPStatusError):
         extraction.call(payload, "key", timeout=5, client=_client({"error": {}}, status=500))
+
+
+def test_a_call_waits_for_the_answer_but_not_for_a_connection():
+    seen = {}
+
+    class Client:
+        def post(self, url, *, headers, json, timeout):  # noqa: A002
+            seen["timeout"] = timeout
+            request = httpx.Request("POST", url)
+            content = json_module.dumps(_response(json_module.dumps(_raw())))
+            return httpx.Response(200, request=request, content=content)
+
+    extraction.call(_payload(), "key", timeout=150, client=Client())
+
+    assert seen["timeout"].read == 150 and seen["timeout"].connect == 10

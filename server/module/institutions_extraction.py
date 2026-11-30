@@ -24,10 +24,11 @@ REVIEW_PROMPT_VERSION = "institution-views-review-v1"
 REASONING_EFFORT = "medium"
 REVIEW_REASONING_EFFORT = "low"
 MAX_OUTPUT_TOKENS = 10_000
-REVIEW_MAX_OUTPUT_TOKENS = 2_000
+REVIEW_MAX_OUTPUT_TOKENS = 4_000  # up to 50 claims; reasoning counts in it
 INPUT_NANOUSD_PER_TOKEN = 250
 OUTPUT_NANOUSD_PER_TOKEN = 2_000
 RESPONSES_URL = "https://api.openai.com/v1/responses"
+CONNECT_TIMEOUT = 10.0  # the answer may take minutes; a connection should not
 # Prompt versions whose output passed the quality acceptance (§8.8), with the approval date.
 # Until then every extraction shows as '검증 중' on the document screen only.
 ACCEPTED_PROMPT_VERSIONS: dict[str, str] = {}
@@ -253,7 +254,7 @@ def call(
         RESPONSES_URL,
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json=payload,
-        timeout=timeout,
+        timeout=httpx.Timeout(timeout, connect=CONNECT_TIMEOUT),
     )
     response.raise_for_status()
     body = response.json()
