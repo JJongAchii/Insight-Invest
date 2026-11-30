@@ -504,6 +504,7 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
         "forecasts": [
             {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
             for forecast in result.get("forecasts") or []
+            if forecast.get("speaker") != "guest"  # not the institution's number, like guest views
         ],
         "korea_mentions": result.get("korea_mentions") or [],
     }

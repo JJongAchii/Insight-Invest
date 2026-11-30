@@ -115,3 +115,14 @@ def test_priority_comes_from_the_record_or_the_house_view():
 def test_acceptance_sample_is_twenty_distinct_documents():
     assert len(ACCEPTANCE_SAMPLE) == len(set(ACCEPTANCE_SAMPLE)) == 20
     assert all(re.fullmatch(r"[0-9a-f]{64}", doc_id) for doc_id in ACCEPTANCE_SAMPLE)
+
+
+def test_every_topic_defines_its_scope_and_what_each_stance_means():
+    for topic in TOPICS:
+        assert topic.scope and topic.scope == topic.scope.strip(), topic.id
+        assert len(topic.meanings) == 3 and all(topic.meanings), topic.id
+    meanings = {t.id: t.meanings for t in TOPICS}
+    scopes = {t.id: t.scope for t in TOPICS}
+    # Acceptance v1: easing inflation was read as '안정'; commodities as alternatives.
+    assert "falling" in meanings["inflation"][2] and "steady" in meanings["inflation"][1]
+    assert "not commodities" in scopes["alternatives"]

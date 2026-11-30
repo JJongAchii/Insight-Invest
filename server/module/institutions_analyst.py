@@ -43,8 +43,8 @@ RETRY_AFTER = timedelta(minutes=30)
 PROVIDER_PAUSE = timedelta(hours=1)
 # Up to 10,000 output tokens (reasoning included) at gpt-5-mini speeds needs about two minutes.
 EXTRACT_TIMEOUT = 150
-REVIEW_TIMEOUT = 75
-DOC_SECONDS = 240  # both calls and the writes: a document is started only with this much time left
+REVIEW_TIMEOUT = 90  # v2 reviews at medium effort; v1 (low) took at most 13 s for 1,162 tokens
+DOC_SECONDS = 245  # both calls and the writes: a document is started only with this much time left
 MAX_DOCS_PER_RUN = 4
 # Raise to retry held documents after fixing a limit or timeout; finished analyses are kept.
 CONTRACT_REVISION = 1

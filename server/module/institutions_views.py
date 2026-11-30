@@ -16,6 +16,8 @@ class Topic:
     id: str
     name_ko: str
     stances: tuple[str, str, str]
+    scope: str  # what the topic covers and what it does not, for the model and its reviewer
+    meanings: tuple[str, str, str]  # what each stance means, in the order of `stances`
 
 
 @dataclass(frozen=True)
@@ -25,22 +27,116 @@ class Variable:
     units: tuple[str, ...]
 
 
-# §7.2 topic list v1, in order; each topic has its own three stance names.
+# §7.2 topic list v1, in order; each topic has its own three stance names. The scope and stance
+# meanings are the builder's definitions (§7.2); acceptance v1 showed the names alone were read
+# loosely (easing inflation as 안정, commodities as alternatives).
+_ALLOCATION = ("favor, overweight or add", "neutral", "underweight, avoid or reduce")
 TOPICS: tuple[Topic, ...] = (
-    Topic("us_equities", "미국 주식", ("확대", "중립", "축소")),
-    Topic("dm_ex_us_equities", "미국 외 선진국 주식(유럽·일본)", ("확대", "중립", "축소")),
-    Topic("em_equities", "신흥국 주식(한국 포함)", ("확대", "중립", "축소")),
-    Topic("us_10y", "미국 장기금리(10년)", ("상승", "횡보", "하락")),
-    Topic("fed_policy", "연준 정책", ("인하 지속", "동결", "인상 쪽")),
-    Topic("inflation", "인플레이션", ("상방 위험", "안정", "하방")),
-    Topic("us_economy", "미국 경기", ("견조", "둔화", "침체 위험")),
-    Topic("usd", "달러", ("강세", "중립", "약세")),
-    Topic("credit", "크레딧", ("확대", "중립", "축소")),
-    Topic("gold", "금", ("강세", "중립", "약세")),
-    Topic("oil", "원유", ("강세", "중립", "약세")),
-    Topic("ai_cycle", "AI 투자 사이클", ("지속", "불확실", "조정 위험")),
-    Topic("china_economy", "중국 경제", ("개선", "정체", "악화")),
-    Topic("alternatives", "대체투자·사모", ("확대", "중립", "축소")),
+    Topic(
+        "us_equities",
+        "미국 주식",
+        ("확대", "중립", "축소"),
+        "the US stock market, named as such (US, American, S&P 500) in the sentences or their section",
+        _ALLOCATION,
+    ),
+    Topic(
+        "dm_ex_us_equities",
+        "미국 외 선진국 주식(유럽·일본)",
+        ("확대", "중립", "축소"),
+        "European, Japanese and other developed non-US stock markets, not their economies",
+        _ALLOCATION,
+    ),
+    Topic(
+        "em_equities",
+        "신흥국 주식(한국 포함)",
+        ("확대", "중립", "축소"),
+        "emerging-market stock markets, Korea included, not EM bonds or currencies",
+        _ALLOCATION,
+    ),
+    Topic(
+        "us_10y",
+        "미국 장기금리(10년)",
+        ("상승", "횡보", "하락"),
+        "the direction of US long-term Treasury yields; liking duration for its income is not a call"
+        " that yields fall",
+        ("yields rise", "yields stay in a range", "yields fall"),
+    ),
+    Topic(
+        "fed_policy",
+        "연준 정책",
+        ("인하 지속", "동결", "인상 쪽"),
+        "the Fed's policy-rate path over the horizon",
+        ("further cuts", "on hold", "further hikes or a tightening bias"),
+    ),
+    Topic(
+        "inflation",
+        "인플레이션",
+        ("상방 위험", "안정", "하방"),
+        "the path of inflation, US unless the text names another region",
+        (
+            "rising, or upside risks dominate",
+            "holding steady",
+            "falling or easing, toward target included",
+        ),
+    ),
+    Topic(
+        "us_economy",
+        "미국 경기",
+        ("견조", "둔화", "침체 위험"),
+        "US growth, jobs and consumers, not earnings, markets or the equity cycle",
+        ("solid growth", "slowing growth", "recession risk"),
+    ),
+    Topic(
+        "usd",
+        "달러",
+        ("강세", "중립", "약세"),
+        "the US dollar's direction",
+        ("stronger", "neutral or range-bound", "weaker"),
+    ),
+    Topic(
+        "credit",
+        "크레딧",
+        ("확대", "중립", "축소"),
+        "corporate credit as an asset class (investment grade, high yield, loans, private credit),"
+        " not the credit quality of a lender's book",
+        _ALLOCATION,
+    ),
+    Topic(
+        "gold",
+        "금",
+        ("강세", "중립", "약세"),
+        "the gold price, or holding gold",
+        ("expects gold to rise, or favors it", "neutral", "expects gold to fall, or avoids it"),
+    ),
+    Topic(
+        "oil",
+        "원유",
+        ("강세", "중립", "약세"),
+        "the oil price's direction, not energy-driven inflation",
+        ("expects oil to rise", "neutral or range-bound", "expects oil to fall"),
+    ),
+    Topic(
+        "ai_cycle",
+        "AI 투자 사이클",
+        ("지속", "불확실", "조정 위험"),
+        "AI capital spending and its payoff, as the speaker judges it",
+        ("continues", "uncertain", "at risk of a correction"),
+    ),
+    Topic(
+        "china_economy",
+        "중국 경제",
+        ("개선", "정체", "악화"),
+        "China's growth and economy, not Chinese bonds or markets",
+        ("improving", "stagnant", "worsening"),
+    ),
+    Topic(
+        "alternatives",
+        "대체투자·사모",
+        ("확대", "중립", "축소"),
+        "alternatives and private markets as a whole (private equity, real estate, infrastructure,"
+        " hedge funds), not commodities or natural resources",
+        _ALLOCATION,
+    ),
 )
 
 # §7.3 ④ forecast variables v1. The basis (year-end, average, ...) is separate from the variable.

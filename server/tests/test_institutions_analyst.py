@@ -106,6 +106,7 @@ RAW = {
             "value": 7400,
             "value_high": None,
             "unit": "index",
+            "speaker": "house",
             "evidence_ids": [1],
         }
     ],
@@ -528,3 +529,7 @@ def test_a_failed_call_that_reports_its_usage_is_settled_to_it():
     _run(s3, Model(s3, fail=cut))
 
     assert _ledger(s3)["reserved_nanousd"] == 500 * 250 + 9_000 * 2_000
+
+
+def test_a_started_document_has_time_for_both_calls_and_its_writes():
+    assert analyst.DOC_SECONDS >= analyst.EXTRACT_TIMEOUT + analyst.REVIEW_TIMEOUT + 5
