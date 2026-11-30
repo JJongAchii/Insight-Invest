@@ -139,3 +139,12 @@ def test_deploy_smoke_retries_a_throttled_poller_invoke():
     assert "for attempt in 1 2 3; do" in loop
     after = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[1]
     assert "sleep 60" in after.split("jq -e", 1)[0]
+
+
+def test_api_role_reads_and_writes_the_alert_settings():
+    read, writes = block("ApiRole", "ApiFunction").split(
+        "Action: [s3:PutObject, s3:DeleteObject]", 1
+    )
+
+    assert "app/*" in _resources(read)
+    assert "app/institutions_alerts.json" in _resources(writes)

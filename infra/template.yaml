@@ -153,6 +153,7 @@ Resources:
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal_reviews.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/institutions_read_state.parquet
+                  - !Sub arn:aws:s3:::${DataBucket}/app/institutions_alerts.json
 
   ApiFunction:
     Type: AWS::Lambda::Function
