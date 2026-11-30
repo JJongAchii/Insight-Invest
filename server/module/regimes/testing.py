@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from module.regimes.pit.calendar import kr_close_available, us_close_available
+from module.regimes.pit.loaders import market_series
 from module.regimes.pit.series import PitSeries
 
 SEED = 20261130
@@ -33,17 +34,10 @@ def synthetic_daily_prices(
 
 
 def as_market_series(series_id: str, prices: pd.Series, region: Literal["KR", "US"]) -> PitSeries:
+    if region not in ("KR", "US"):
+        raise ValueError(f"region은 KR 또는 US: {region!r}")
     avail = kr_close_available if region == "KR" else us_close_available
-    dates = pd.DatetimeIndex(prices.index)
-    obs = pd.DataFrame(
-        {
-            "ref_period": dates,
-            "available_at": avail(dates),
-            "value": prices.to_numpy(dtype="float64"),
-            "quality": "market",
-        }
-    )
-    return PitSeries(series_id, obs)
+    return market_series(series_id, prices, avail)
 
 
 def synthetic_monthly(
