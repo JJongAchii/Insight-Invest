@@ -19,6 +19,11 @@ def us_close_available(dates: pd.DatetimeIndex) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(dates) + pd.offsets.Hour(31)
 
 
+def fred_daily_available(dates: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    """FRED 일간(미국 날짜 d) — d + 2일 07:00 KST."""
+    return pd.DatetimeIndex(dates) + pd.offsets.Day(2) + pd.offsets.Hour(7)
+
+
 @dataclass(frozen=True)
 class MonthlyLag:
     day: int

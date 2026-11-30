@@ -45,3 +45,36 @@ def month_end_closes(series: PitSeries, region: str) -> pd.DataFrame:
     if session is None or pd.Timestamp(out["close_date"].iloc[-1]) < session:
         out = out.iloc[:-1].reset_index(drop=True)
     return out
+
+
+EXCESS_COLUMNS = ["ref_month", "ret", "rf", "excess", "decision_date"]
+
+
+def monthly_excess_returns(price: PitSeries, rf: PitSeries, region: str) -> pd.DataFrame:
+    """월 수익·무위험 수익·초과수익. 월 m의 rf는 전월(m-1) 평균 금리 ÷ 1200이다.
+
+    decision_date = m월 월말 종가의 available_at. 그 시각에 이미 공표된 전월 금리만 쓰고
+    (같은 ref_period에 빈티지가 여럿이면 그 시각까지 나온 마지막), 없으면 행을 만들지 않는다.
+    """
+    closes = month_end_closes(price, region)
+    if len(closes) < 2:
+        return pd.DataFrame(columns=EXCESS_COLUMNS)
+    rates = rf.obs.assign(rf_month=rf.obs["ref_period"].dt.to_period("M")).sort_values(
+        ["rf_month", "available_at"]
+    )
+    by_month = {m: g for m, g in rates.groupby("rf_month", sort=False)}
+    rows = []
+    for prev, cur in zip(closes.index[:-1], closes.index[1:]):
+        p, c = closes.loc[prev], closes.loc[cur]
+        if c["ref_month"] != p["ref_month"] + 1:
+            continue
+        g = by_month.get(p["ref_month"])
+        if g is None:
+            continue
+        known = g[g["available_at"] <= c["available_at"]]
+        if known.empty:
+            continue
+        ret = float(c["close"] / p["close"] - 1.0)
+        rf_m = float(known["value"].iloc[-1]) / 1200.0
+        rows.append((c["ref_month"], ret, rf_m, ret - rf_m, c["available_at"]))
+    return pd.DataFrame(rows, columns=EXCESS_COLUMNS)

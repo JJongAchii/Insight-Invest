@@ -7,7 +7,12 @@ from typing import Protocol
 
 import pandas as pd
 
-from module.regimes.pit.calendar import kr_close_available, us_close_available
+from module.regimes.pit.calendar import (
+    MonthlyLag,
+    fred_daily_available,
+    kr_close_available,
+    us_close_available,
+)
 from module.regimes.pit.series import PitSeries
 
 logger = logging.getLogger(__name__)
@@ -35,6 +40,21 @@ def market_series(series_id: str, close: pd.Series, available) -> PitSeries:
     return PitSeries(series_id, obs)
 
 
+def monthly_series(series_id: str, values: pd.Series, lag: MonthlyLag) -> PitSeries:
+    """월간 값(인덱스=참조월)을 월초 ref_period·lag_rule 공표시각의 PitSeries로 만든다."""
+    values = values.dropna()
+    months = pd.DatetimeIndex(values.index).to_period("M").to_timestamp()
+    obs = pd.DataFrame(
+        {
+            "ref_period": months,
+            "available_at": lag.available(months),
+            "value": values.to_numpy(dtype="float64"),
+            "quality": "lag_rule",
+        }
+    )
+    return PitSeries(series_id, obs)
+
+
 def _qdata(fn, *args, **kwargs):
     """qdata.api 호출만 KeyError·FileNotFoundError를 InputMissing으로 바꾼다."""
     try:
@@ -44,7 +64,19 @@ def _qdata(fn, *args, **kwargs):
 
 
 class QdataLoader:
-    KEYS = ("kospi_daily", "spx_daily")
+    KEYS = (
+        "kospi_daily",
+        "spx_daily",
+        "tb3ms_monthly",
+        "cd91_monthly",
+        "cli_usa_monthly",
+        "cpi_us_monthly",
+        "unrate_monthly",
+        "t10y2y_daily",
+        "vix_daily",
+        "hyg_daily",
+        "ief_daily",
+    )
 
     def __init__(self) -> None:
         self._cache: dict[str, PitSeries] = {}
@@ -82,3 +114,67 @@ class QdataLoader:
         if close.empty:
             raise InputMissing("spx_daily: ^GSPC 시세 없음")
         return market_series("spx_daily", close, us_close_available)
+
+    def _fred_column(self, key: str, fred_id: str) -> pd.Series:
+        from qdata import api as qdata_api
+
+        wide = _qdata(qdata_api.load_fred, [fred_id])
+        col = wide[fred_id].dropna()
+        if col.empty:
+            raise InputMissing(f"{key}: FRED {fred_id} 값 없음")
+        return col
+
+    def _fred_monthly(self, key: str, fred_id: str, day: int) -> PitSeries:
+        return monthly_series(key, self._fred_column(key, fred_id), MonthlyLag(day))
+
+    def _fred_daily(self, key: str, fred_id: str) -> PitSeries:
+        return market_series(key, self._fred_column(key, fred_id), fred_daily_available)
+
+    def _load_tb3ms_monthly(self) -> PitSeries:
+        return self._fred_monthly("tb3ms_monthly", "TB3MS", 5)
+
+    def _load_cpi_us_monthly(self) -> PitSeries:
+        return self._fred_monthly("cpi_us_monthly", "CPIAUCSL", 20)
+
+    def _load_unrate_monthly(self) -> PitSeries:
+        return self._fred_monthly("unrate_monthly", "UNRATE", 10)
+
+    def _load_t10y2y_daily(self) -> PitSeries:
+        return self._fred_daily("t10y2y_daily", "T10Y2Y")
+
+    def _load_vix_daily(self) -> PitSeries:
+        return self._fred_daily("vix_daily", "VIXCLS")
+
+    def _load_cd91_monthly(self) -> PitSeries:
+        from qdata import api as qdata_api
+
+        wide = _qdata(qdata_api.load_ecos, "cd_91d_m")
+        col = wide["cd_91d_m"].dropna()
+        if col.empty:
+            raise InputMissing("cd91_monthly: ECOS cd_91d_m 값 없음")
+        return monthly_series("cd91_monthly", col, MonthlyLag(15))
+
+    def _load_cli_usa_monthly(self) -> PitSeries:
+        from qdata import api as qdata_api
+
+        cli = _qdata(qdata_api.load_oecd_cli, "USA").dropna()
+        if cli.empty:
+            raise InputMissing("cli_usa_monthly: OECD CLI USA 값 없음")
+        return monthly_series("cli_usa_monthly", cli, MonthlyLag(20))
+
+    def _us_etf(self, key: str, ticker: str) -> PitSeries:
+        from datastore import prices as datastore_prices
+
+        wide = _qdata(datastore_prices.us_adj_close_wide, ["HYG", "IEF"])
+        if ticker not in wide.columns:
+            raise InputMissing(f"{key}: us_prices에 {ticker} 없음")
+        close = wide[ticker].dropna()
+        if close.empty:
+            raise InputMissing(f"{key}: {ticker} 시세 없음")
+        return market_series(key, close, us_close_available)
+
+    def _load_hyg_daily(self) -> PitSeries:
+        return self._us_etf("hyg_daily", "HYG")
+
+    def _load_ief_daily(self) -> PitSeries:
+        return self._us_etf("ief_daily", "IEF")
