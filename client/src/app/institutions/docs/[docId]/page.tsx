@@ -24,6 +24,7 @@ import {
   useUpdateInstitutionSeriesAlertMutation,
 } from "@/state/api";
 
+import AnalysisPanel from "../../AnalysisPanel";
 import DocumentRow from "../../DocumentRow";
 import {
   documentByline,
@@ -287,6 +288,8 @@ export default function InstitutionDocumentPage({
           </p>
         )}
       </article>
+
+      {readable && <AnalysisPanel docId={docId} format={doc.format} />}
 
       <section className="card space-y-3" aria-labelledby="institution-revisions">
         <h2 id="institution-revisions" className="text-sm font-semibold text-ink">
