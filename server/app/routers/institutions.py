@@ -455,6 +455,11 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
     version passes the quality acceptance (ADR-0040)."""
     item, _ = _find(doc_id)
     _require_full(item)
+    # A stored analysis is not shown once its document may no longer be read by a model (§7.3).
+    if item.get("ai_use") != "allowed":
+        return {"status": "not_allowed", **_NO_ANALYSIS}
+    if item.get("is_data"):
+        return {"status": "not_applicable", **_NO_ANALYSIS}
     revision = _revision(item, sha)
     expected = analysis_key({**item, "latest_sha": revision["sha256"]})
     result = store.load_views(revision["sha256"])

@@ -748,3 +748,13 @@ def test_analysis_status_without_a_file(views):
     assert body["status"] == "waiting_budget" and body["views"] == []
     assert untouched["status"] == "pending" and untouched["verified"] is False
     assert client.get(f"/institutions/docs/{LINK_ONLY}/analysis").status_code == 404
+
+
+def test_a_document_that_may_no_longer_be_read_hides_its_analysis(views):
+    doc = {**views["doc"], "ai_use": "metadata_only"}
+    views["store"]["payload"]["documents"]["documents"][0] = doc
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["status"] == "not_allowed" and body["views"] == [] and body["summary"] == []
