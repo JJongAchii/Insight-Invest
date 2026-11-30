@@ -39,4 +39,6 @@ def _market_close(region: str) -> dict[str, PitSeries]:
 
 GUARD_CASES: dict[str, GuardCase] = {
     "dm_bear": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=24),
+    # 일간 필터 — 합성 2000~2010이면 첫 판정 뒤 실시간 행이 2,000개를 넘는다(warmup_rows + 2 이상)
+    "lt_filter": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=60),
 }
