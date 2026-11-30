@@ -9,7 +9,7 @@ import { PublicationText, Sources, date, dayOf, refresh } from "./deskParts";
 import styles from "./marketDesk.module.css";
 
 // 장중 노트를 홈 맨 위에 올리는 스위치. 그림자 운영 동안은 /notes에서만 본다(스펙 2026-11-27 §10).
-export const NOTES_ON_HOME = false;
+export const NOTES_ON_HOME = true;
 const newestFirst = (a: DeskBrief, b: DeskBrief) => Date.parse(b.published_at) - Date.parse(a.published_at);
 
 function BriefBody({ entry }: { entry: DeskBrief }) {
@@ -72,7 +72,7 @@ export default function MarketDesk() {
   const notes = data?.notes ?? [];
   const latest = notes.at(-1);
   const today = data?.today ?? dayOf(new Date());
-  // Press reports that explained today's index path stay beside the map until notes take the top of the home.
+  // Press reports that explained today's index path stay with the map; the latest note takes the top of the home.
   const reports = (board?.market_reports ?? []).filter(src => dayOf(src.published_at) === today);
   return <>
     {NOTES_ON_HOME && latest ? <NoteCard note={latest} since={data?.since_note ?? null} earlier={notes.slice(0, -1)} />

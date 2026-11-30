@@ -134,7 +134,14 @@ try {
     await map.getByRole("link", { name: "코스피, 외국인 매도세에 장중 반락" }).waitFor();
     const home = await page.locator("main").innerText();
     assert.doesNotMatch(home, /두 시장의 전일 대비 방향이 갈렸습니다|업종 간 차이가 이어지는지|원인 미확인|시간대별 변동 기록/);
-    assert.doesNotMatch(home, /코스닥 5%대 급등, 10:22 매수 사이드카/, "Notes stay on the preview page until the home switch");
+    // The latest note leads the home, above the map, with what changed since it.
+    const latestNote = page.getByRole("region", { name: "장중 노트 · 오전" });
+    await latestNote.getByRole("heading", { name: "코스닥 5%대 급등, 10:22 매수 사이드카" }).waitFor();
+    await latestNote.getByText("노트 이후 · KRX 11:35", { exact: false }).waitFor();
+    const noteBox = await latestNote.boundingBox();
+    const mapBox = await map.boundingBox();
+    assert.ok(noteBox && mapBox && noteBox.y + noteBox.height <= mapBox.y, "The note comes before the map");
+    assert.equal(await page.getByRole("region", { name: /한국 증시 (장중|마감) 해설/ }).count(), 0, "The note replaces the reading");
     const briefs = page.getByRole("region", { name: "아침·마감 브리핑" });
     await briefs.locator("summary").filter({ hasText: "아침 브리핑" }).click();
     await briefs.getByText("브리핑 전문 읽기").click();
