@@ -19,8 +19,11 @@ class GuardCase:
     # 지역 → 모델 inputs(region) 키별 합성 입력(레이크·네트워크 없이 결정적)
     build_inputs: Callable[[str], dict[str, PitSeries]]
     regions: tuple[str, ...]
-    # 실시간 판정 행 기준 워밍업 길이 — decision_cuts가 그 안(warmup_rows // 2)에 절단점을 둔다
+    # 워밍업 길이 — 입력 관측 수가 아니라 실시간 판정 행 수로 센다. decision_cuts가 그 안(warmup_rows // 2)과
+    # 경계(warmup_rows, warmup_rows + 1)에 절단점을 두므로 합성 입력의 실시간 판정이 warmup_rows + 2개 이상이어야 한다
     warmup_rows: int
+    # 명세 지역 가운데 일부만 시험할 때의 사유(예: 추정형이라 무겁다). None이면 명세의 모든 지역을 시험한다
+    skip_regions_reason: str | None = None
 
     def __post_init__(self) -> None:
         # 지역이 비면 가드가 한 번도 돌지 않는데 등록 관문은 통과한다 — 그 구멍을 막는다

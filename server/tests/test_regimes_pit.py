@@ -246,6 +246,44 @@ def test_perturb_log_rejects_non_monotone_availability():
     PitSeries("v", obs).perturb_after(pd.Timestamp("2024-01-10"), log=False)
 
 
+def test_perturb_level_reflect_pinned_formula():
+    s = _series([1.0, 2.0, 4.0])
+    cut = pd.Timestamp("2024-01-01")
+    p = s.perturb_after(cut, factor=2.0, reflect=True)
+    # 축 a = 1(마지막 유지값): a − ([4,2] − a)·2 − max(1,4) — 오르던 꼬리가 내려간다
+    assert list(p.obs["value"]) == [1.0, -9.0, -5.0]
+    _check_prefix(s, p, cut)
+    # 유지값이 없으면 꼬리 첫 값(1)이 축이다: 1 − ([4,2,1] − 1)·2 − 4
+    q = s.perturb_after(pd.Timestamp("2023-01-01"), factor=2.0, reflect=True)
+    assert list(q.obs["value"]) == [-9.0, -5.0, -3.0]
+    # 기본은 수준 교란(log=False, reflect=False): [4,2]·2 + max(1,4)
+    assert list(s.perturb_after(cut, factor=2.0).obs["value"]) == [1.0, 12.0, 8.0]
+
+
+def test_perturb_reflect_anchor_is_last_kept_row_for_vintages():
+    # 1월분 개정판(4/20)이 꼬리이고 2월분(3/20)은 유지된다 — 행 순서로 유지 행과 꼬리 행이 섞인다
+    obs = pd.DataFrame(
+        {
+            "ref_period": pd.to_datetime(["2024-01-01", "2024-01-01", "2024-02-01"]),
+            "available_at": pd.to_datetime(["2024-02-20", "2024-04-20", "2024-03-20"]),
+            "value": [1.0, 1.5, 2.0],
+            "quality": "vintage",
+        }
+    )
+    p = PitSeries("v", obs).perturb_after(pd.Timestamp("2024-03-31"), factor=5.0, reflect=True)
+    # 축은 마지막 유지 행 값 2.0: 2 − (1.5 − 2)·5 − max(1, 1.5) = 3
+    assert list(p.obs["value"]) == [1.0, 3.0, 2.0]
+
+
+def test_perturb_reflect_rejects_log_and_unchanged_tail():
+    s = _series([7.0, 6.0])
+    cut = pd.Timestamp("2024-01-01")
+    with pytest.raises(ValueError, match="reflect"):
+        s.perturb_after(cut, log=True, reflect=True)
+    with pytest.raises(ValueError, match="바꾸지 못했다"):
+        s.perturb_after(cut, factor=5.0, reflect=True)  # 7 − (6 − 7)·5 − max(1, 6) = 6
+
+
 def test_truncate_and_asof_tie_at_d_is_kept():
     s = _series([1.0, 2.0, 3.0])
     d = pd.Timestamp("2024-01-02")

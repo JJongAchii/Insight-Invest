@@ -1,14 +1,21 @@
 """국면 모델 누수 가드 — 절단·교란 불변식(설계 §10.2의 1·2번).
 
 두 가드는 같은 절단점들에서 같은 비교를 한다. 절단점 c는 전체 실행의 실시간 판정 시각이다
-(`decision_cuts`).
+(`decision_cuts`). warmup_rows는 입력 관측 수가 아니라 실시간 판정 행 수를 센다.
 - 절단: 모든 입력을 `truncate(c)`(available_at ≤ c만 남김)해 다시 계산한다.
-- 교란: 모든 입력을 `perturb_after(c, factor)`로 바꿔 다시 계산한다. c 이하 관측은 그대로 두고, 꼬리는
-  뒤집고 부호를 바꾸고 배율을 곱한다. 가격 입력(명세 InputSpec.availability가 거래소 종가
-  `kr_close`·`us_close`)은 로그 수익률로(log=True), 그 밖의 금리·지수 수준은 값 그대로(log=False)
-  바꾼다.
-- 판정 비교: timeline의 realtime 행 중 decision_date ≤ c인 행. (decision_date, ref_period) 행 집합이
-  같아야 하고, state는 정확히, score는 rtol·atol 1e-12 안에서 같아야 한다(NaN끼리는 같다).
+- 교란: c 이하 관측은 그대로 두고 c 뒤 꼬리를 `perturb_after`로 바꿔 다시 계산한다. 꼬리는 뒤집고 부호를
+  바꾸고 배율을 곱한다.
+  - 가격 입력(명세 InputSpec.availability가 거래소 종가 `kr_close`·`us_close`)은 한 가지로 바꾼다.
+    로그 수익률을 뒤집고 부호를 바꾸고 배율을 곱한다(log=True).
+  - 그 밖의 금리·지수 수준 입력은 두 가지로 바꾼다. 수준 입력이 있으면 교란 실행을 두 번 돈다.
+    "교란": 수준은 뒤집고 배율을 곱해 위로 민다(reflect=False). 가격은 log=True.
+    "교란·반전": 수준만 마지막 유지값을 축으로 부호를 뒤집고 배율을 곱해 아래로 민다(reflect=True).
+    가격 입력은 "교란"에서 이미 바꿨으므로 그대로 둔다. 위로만 미는 교란은 다음 변화를 늘 오름으로
+    만들어 방향(부호)에 기대는 누수를 놓칠 수 있고, 반전이 그것을 잡는다.
+- 판정 비교: timeline과 `variants`의 각 표에서 realtime 행 중 decision_date ≤ c인 행을 비교한다. 변형 표도
+  timeline 계약(TIMELINE_COLUMNS)을 따른다. (decision_date, ref_period) 행 집합이 같아야 하고,
+  state·flags·vintage_quality는 정확히, score는 rtol·atol 1e-12 안에서 같아야 한다(NaN끼리는 같다).
+  variants는 이름 집합도 같아야 한다.
 - 지표 비교: indicators의 realtime 행 중 date ≤ B(c)인 행. B(c)는 decision_date ≤ c인 realtime 판정
   행들의 ref_period(기간) 끝 가운데 가장 늦은 것이다. 지표 date는 공표 시각이 아니라 참조일(예: 월말
   종가일)이다. 그래서 그 지표가 속한 판정 행의 ref_period를 거쳐 범위를 정한다. date를 c와 바로 비교하면
@@ -16,26 +23,25 @@
   같아야 하고, value는 score와 같은 허용오차로 비교한다.
 - 실패하면 AssertionError에 모델·지역·절단점·첫 차이 행을 적는다. 가드의 전제가 깨지면 누수가 아니라
   사용 오류라 AssertionError가 아닌 예외(ValueError 등)를 낸다. 엔진 계약 위반, 비교할 판정이나 바꿀
-  꼬리가 없는 절단점, 교란 방식을 정할 수 없는 입력이 여기에 든다. compute 자체가 실패하면 그 예외에
-  어느 실행이었는지 메모를 달아 그대로 올린다.
+  꼬리가 없는 절단점, 교란 방식을 정할 수 없는 입력이 여기에 든다. 입력을 자르거나 바꾸다 난 예외와
+  compute 예외는 모델·지역·가드·절단점(입력이면 입력 키도) 메모를 달아 그대로 올린다.
 
 가드 범위 메모:
 - 순위·부호·argmax 판정은 절단과 교란 둘 다로 시험하고, 여러 절단점을 쓴다. 절단은 교란의 상위
   집합이 아니고, 이런 판정의 누수는 두 가드가 함께 놓칠 수 있는 공통 사각지대다. 절단점 하나는 아무것도
   증명하지 않는다. 누수의 원천이 보존된 앞부분에 있으면 꼬리를 아무리 지워도 드러나지 않는다.
-- 절단점은 워밍업 안에서 시작한다. 워밍업에 원천이 있는 누수(예: 첫 창의 bfill)는 워밍업 뒤의
+- 절단점은 위치 1과 워밍업 안에서 시작한다. 워밍업에 원천이 있는 누수(예: 첫 창의 bfill)는 워밍업 뒤의
   절단점에서는 늘 보존된 앞부분에 있어 보이지 않는다.
 - 실시간 행만 본다. 연표 규칙(`ps_dating` 등)이 사후에 소급해 다시 쓰는 revised 행은 정의상 판정일 뒤의
   자료를 쓰므로 가드 대상이 아니다. 그런 규칙의 실시간 행이 판정일까지의 자료로 다시 돌린 결과인지를
   가드가 시험한다.
-- P0는 `ModelOutput.variants`(비기본 변형)와 timeline의 flags·vintage_quality를 비교하지 않는다.
-  변형을 내는 첫 모델(P1a `lt_filter`)이 변형 표 계약을 정하면서 비교를 넣는다.
 - 초록 가드는 누수가 없다는 증명이 아니다. 합성 입력에서 드러나지 않는 분기나 상수로 박은 미래 값은
   리뷰에서 따로 본다.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping
 
 import numpy as np
@@ -52,29 +58,33 @@ from module.regimes.pit.series import PitSeries
 
 TOL = 1e-12  # score·지표 value 비교의 rtol·atol
 _PRICE_AVAILABILITY = frozenset({"kr_close", "us_close"})  # 거래소 종가 — 로그 수익률로 교란
-_TIMELINE_KEYS = ["decision_date", "ref_period"]
+_DECISION_KEYS = ["decision_date", "ref_period"]
+_DECISION_EXACT = ["state", "flags", "vintage_quality"]
 _INDICATOR_KEYS = ["date", "indicator"]
+
+# (입력 키, 입력, 절단점) → 자르거나 바꾼 입력
+Change = Callable[[str, PitSeries, pd.Timestamp], PitSeries]
 
 
 def decision_cuts(timeline: pd.DataFrame, warmup_rows: int) -> list[pd.Timestamp]:
-    """실시간 판정 시각 가운데 [w//2, w, w+1, n//3, n//2, 2n//3, n-2]번째(0부터)를 유일·정렬해 고른다.
+    """실시간 판정 시각 가운데 [1, w//2, w, w+1, n//3, n//2, 2n//3, n-2]번째(0부터)를 유일·정렬해 고른다.
 
-    w = warmup_rows, n = 실시간 판정 수. 범위 밖 위치는 버린다. 워밍업 안 절단점(w//2)을 둘 수 없거나
-    절단점이 둘보다 적으면 ValueError를 낸다(합성 입력을 늘린다).
+    w = warmup_rows는 실시간 판정 행 수를 센다(입력 관측 수가 아니다). n은 실시간 판정 수다.
+    w + 1 ≥ n이면 워밍업 경계(위치 w, w+1)에 절단점을 둘 수 없어 ValueError를 낸다. 그렇지 않으면
+    n ≥ w + 2 ≥ 2라 모든 위치가 범위 안이다.
     """
     if isinstance(warmup_rows, bool) or not isinstance(warmup_rows, int) or warmup_rows < 0:
         raise ValueError(f"warmup_rows는 0 이상의 정수여야 한다: {warmup_rows!r}")
     realtime = timeline.loc[timeline["mode"] == "realtime", "decision_date"]
     decisions = pd.DatetimeIndex(pd.to_datetime(realtime)).unique().sort_values()
     n, w = len(decisions), warmup_rows
-    if w // 2 >= n:
+    if w + 1 >= n:
         raise ValueError(
-            f"워밍업 안 절단점(위치 {w // 2})을 둘 수 없다: 실시간 판정 {n}개 — 합성 입력을 늘린다"
+            f"warmup_rows={w}는 실시간 판정 행 수를 센다 — 실시간 판정 {n}개로는 워밍업 경계"
+            f"(위치 {w}·{w + 1})에 절단점을 둘 수 없다(warmup_rows + 1 < n이어야 한다). "
+            "warmup_rows를 판정 행 기준으로 다시 잡거나 합성 입력을 늘린다"
         )
-    picks = (w // 2, w, w + 1, n // 3, n // 2, 2 * n // 3, n - 2)
-    positions = sorted({p for p in picks if 0 <= p < n})
-    if len(positions) < 2:
-        raise ValueError(f"절단점이 {len(positions)}개뿐이다(실시간 판정 {n}개) — 둘 이상 필요하다")
+    positions = sorted({1, w // 2, w, w + 1, n // 3, n // 2, 2 * n // 3, n - 2})
     return [decisions[p] for p in positions]
 
 
@@ -85,9 +95,7 @@ def assert_truncation_invariant(
     cuts: Iterable[pd.Timestamp],
 ) -> None:
     """절단점 c마다 모든 입력을 truncate(c)해 다시 계산하고 c까지의 실시간 판정·지표를 전체 실행과 비교한다."""
-    _assert_invariant(
-        "절단", model, data, region, cuts, lambda c: {k: s.truncate(c) for k, s in data.items()}
-    )
+    _assert_invariant(model, data, region, cuts, [("절단", lambda key, s, c: s.truncate(c))])
 
 
 def assert_perturbation_invariant(
@@ -97,22 +105,29 @@ def assert_perturbation_invariant(
     cuts: Iterable[pd.Timestamp],
     factor: float = 5.0,
 ) -> None:
-    """절단점 c마다 모든 입력의 c 뒤 꼬리를 perturb_after(c, factor)로 바꿔 다시 계산하고 같은 비교를 한다.
+    """절단점 c마다 c 뒤 꼬리를 바꿔 다시 계산하고 같은 비교를 한다.
 
-    가격 입력(명세 availability kr_close·us_close)은 log=True, 그 밖(금리·지수 수준)은 log=False다.
+    가격 입력(명세 availability kr_close·us_close)은 log=True로 한 번 바꾼다. 수준 입력은
+    reflect=False("교란")와 reflect=True("교란·반전")로 두 번 바꾼다. 반전 실행에서 가격 입력은 그대로다.
     """
-    log = _log_perturbation(model, data)
-    _assert_invariant(
-        "교란",
-        model,
-        data,
-        region,
-        cuts,
-        lambda c: {k: s.perturb_after(c, factor=factor, log=log[k]) for k, s in data.items()},
-    )
+    price = _price_inputs(model, data)
+
+    def plain(key: str, series: PitSeries, cut: pd.Timestamp) -> PitSeries:
+        return series.perturb_after(cut, factor=factor, log=price[key])
+
+    def reflected(key: str, series: PitSeries, cut: pd.Timestamp) -> PitSeries:
+        if price[key]:
+            return series
+        return series.perturb_after(cut, factor=factor, log=False, reflect=True)
+
+    passes: list[tuple[str, Change]] = [("교란", plain)]
+    if not all(price.values()):
+        passes.append(("교란·반전", reflected))
+    _assert_invariant(model, data, region, cuts, passes)
 
 
-def _log_perturbation(model: RegimeModel, data: Mapping[str, PitSeries]) -> dict[str, bool]:
+def _price_inputs(model: RegimeModel, data: Mapping[str, PitSeries]) -> dict[str, bool]:
+    """입력 키 → 가격 입력인가(명세 availability가 거래소 종가)."""
     availability = {spec.id: spec.availability for spec in model.spec.inputs}
     unknown = sorted(set(data) - set(availability))
     if unknown:
@@ -122,36 +137,60 @@ def _log_perturbation(model: RegimeModel, data: Mapping[str, PitSeries]) -> dict
     return {key: availability[key] in _PRICE_AVAILABILITY for key in data}
 
 
+@dataclass(frozen=True)
+class _Realtime:
+    """한 실행의 비교 대상 — realtime 판정 행(timeline·variants)과 realtime 지표 행."""
+
+    decisions: pd.DataFrame
+    variants: dict[str, pd.DataFrame]
+    indicators: pd.DataFrame
+
+    @classmethod
+    def of(cls, out: ModelOutput) -> _Realtime:
+        return cls(
+            _realtime_decisions(out.timeline),
+            {name: _realtime_decisions(frame) for name, frame in out.variants.items()},
+            _realtime_indicators(out.indicators),
+        )
+
+
 def _assert_invariant(
-    guard: str,
     model: RegimeModel,
     data: Mapping[str, PitSeries],
     region: str,
     cuts: Iterable[pd.Timestamp],
-    alter: Callable[[pd.Timestamp], dict[str, PitSeries]],
+    passes: list[tuple[str, Change]],
 ) -> None:
     unit = f"{model.spec.id}/{region}"
     cuts = [pd.Timestamp(c) for c in cuts]
     if not cuts:
         raise ValueError(f"{unit}: 절단점이 없다")
-    full = _compute(model, data, region, f"{unit} 전체 실행")
-    full_decisions = _realtime_decisions(full.timeline)
-    full_indicators = _realtime_indicators(full.indicators)
-    ref_end = _period_ends(full_decisions["ref_period"], unit)
+    full = _Realtime.of(_compute(model, data, region, f"{unit} 전체 실행"))
+    ref_end = _period_ends(full.decisions["ref_period"], unit)
     for cut in cuts:
-        decided = (full_decisions["decision_date"] <= cut).to_numpy()
+        decided = (full.decisions["decision_date"] <= cut).to_numpy()
         if not decided.any():
             raise ValueError(
                 f"{unit}: 절단 {cut}까지 전체 실행의 실시간 판정이 없다 — 비교할 행이 없다"
             )
         if not any((s.obs["available_at"] > cut).any() for s in data.values()):
             raise ValueError(f"{unit}: 절단 {cut} 뒤에 입력 관측이 없다 — 바꿀 꼬리가 없다")
-        other = _compute(model, alter(cut), region, f"{unit} {guard} {cut}")
-        problem = _difference(
-            full_decisions, full_indicators, other, cut, ref_end[decided].max(), guard
-        )
-        if problem:
-            raise AssertionError(f"누수 가드({guard}) 실패 — {unit}, 절단 {cut}: {problem}")
+        bound = ref_end[decided].max()
+        for label, change in passes:
+            where = f"{unit} {label} 절단 {cut}"
+            altered = {key: _altered(change, key, s, cut, where) for key, s in data.items()}
+            other = _Realtime.of(_compute(model, altered, region, where))
+            problem = _difference(full, other, cut, bound, label)
+            if problem:
+                raise AssertionError(f"누수 가드({label}) 실패 — {unit}, 절단 {cut}: {problem}")
+
+
+def _altered(change: Change, key: str, series: PitSeries, cut: pd.Timestamp, where: str):
+    try:
+        return change(key, series, cut)
+    except Exception as exc:
+        exc.add_note(f"누수 가드: {where} — 입력 {key}을 자르거나 바꾸다 실패")
+        raise
 
 
 def _compute(model: RegimeModel, data: Mapping[str, PitSeries], region: str, what: str):
@@ -163,6 +202,12 @@ def _compute(model: RegimeModel, data: Mapping[str, PitSeries], region: str, wha
         if not isinstance(out, ModelOutput):
             raise TypeError(f"compute가 ModelOutput이 아닌 {type(out).__name__}을 돌려줬다")
         validate_timeline(out.timeline, model.spec)
+        for name, frame in out.variants.items():
+            try:
+                validate_timeline(frame, model.spec)
+            except ValueError as exc:
+                exc.add_note(f"variants[{name!r}]도 timeline 계약을 따라야 한다")
+                raise
         validate_indicators(out.indicators, model.spec)
     except Exception as exc:
         exc.add_note(f"누수 가드: {what}")
@@ -171,11 +216,13 @@ def _compute(model: RegimeModel, data: Mapping[str, PitSeries], region: str, wha
 
 
 def _realtime_decisions(timeline: pd.DataFrame) -> pd.DataFrame:
-    rows = timeline.loc[timeline["mode"] == "realtime", [*_TIMELINE_KEYS, "state", "score"]]
-    return rows.assign(
-        decision_date=pd.to_datetime(rows["decision_date"]),
-        ref_period=rows["ref_period"].astype(str),
-    ).reset_index(drop=True)
+    rows = timeline.loc[
+        timeline["mode"] == "realtime", [*_DECISION_KEYS, *_DECISION_EXACT, "score"]
+    ]
+    text = {col: rows[col].astype(str) for col in ["ref_period", *_DECISION_EXACT]}
+    return rows.assign(decision_date=pd.to_datetime(rows["decision_date"]), **text).reset_index(
+        drop=True
+    )
 
 
 def _realtime_indicators(indicators: pd.DataFrame) -> pd.DataFrame:
@@ -199,29 +246,22 @@ def _period_ends(refs: pd.Series, unit: str) -> pd.Series:
 
 
 def _difference(
-    full_decisions: pd.DataFrame,
-    full_indicators: pd.DataFrame,
-    other: ModelOutput,
-    cut: pd.Timestamp,
-    bound: pd.Timestamp,
-    label: str,
+    full: _Realtime, other: _Realtime, cut: pd.Timestamp, bound: pd.Timestamp, label: str
 ) -> str | None:
-    """첫 차이를 설명하는 문장. 판정을 먼저 보고, 같으면 지표를 본다. 차이가 없으면 None."""
-    decisions = _realtime_decisions(other.timeline)
-    problem = _first_difference(
-        full_decisions[full_decisions["decision_date"] <= cut],
-        decisions[decisions["decision_date"] <= cut],
-        _TIMELINE_KEYS,
-        exact=["state"],
-        approx=["score"],
-        label=label,
-    )
+    """첫 차이를 설명하는 문장. 판정 → 변형 → 지표 순으로 본다. 차이가 없으면 None."""
+    problem = _decision_difference(full.decisions, other.decisions, cut, label)
     if problem:
         return f"timeline realtime 행(decision_date ≤ 절단) {problem}"
-    indicators = _realtime_indicators(other.indicators)
+    names, other_names = sorted(full.variants), sorted(other.variants)
+    if names != other_names:
+        return f"variants 이름이 다르다 — 전체 {names} · {label} {other_names}"
+    for name in names:
+        problem = _decision_difference(full.variants[name], other.variants[name], cut, label)
+        if problem:
+            return f"variants[{name!r}] realtime 행(decision_date ≤ 절단) {problem}"
     problem = _first_difference(
-        full_indicators[full_indicators["date"] <= bound],
-        indicators[indicators["date"] <= bound],
+        full.indicators[full.indicators["date"] <= bound],
+        other.indicators[other.indicators["date"] <= bound],
         _INDICATOR_KEYS,
         exact=[],
         approx=["value"],
@@ -230,6 +270,19 @@ def _difference(
     if problem:
         return f"indicators realtime 행(date ≤ {bound}) {problem}"
     return None
+
+
+def _decision_difference(
+    expected: pd.DataFrame, actual: pd.DataFrame, cut: pd.Timestamp, label: str
+) -> str | None:
+    return _first_difference(
+        expected[expected["decision_date"] <= cut],
+        actual[actual["decision_date"] <= cut],
+        _DECISION_KEYS,
+        exact=_DECISION_EXACT,
+        approx=["score"],
+        label=label,
+    )
 
 
 def _first_difference(

@@ -64,13 +64,22 @@ class PitSeries:
     def truncate(self, d: pd.Timestamp) -> PitSeries:
         return PitSeries(self.series_id, self.obs[self.obs["available_at"] <= pd.Timestamp(d)])
 
-    def perturb_after(self, d: pd.Timestamp, factor: float = 5.0, log: bool = True) -> PitSeries:
+    def perturb_after(
+        self, d: pd.Timestamp, factor: float = 5.0, log: bool = False, reflect: bool = False
+    ) -> PitSeries:
         """available_at > d 값을 반드시 바꾼다. d 이하 관측은 그대로 둔다(누수 가드용).
 
-        level(log=False): new = reversed_tail * factor + max(1, max|tail|)
-        log=True: 로그 수익률 new = -factor * reversed_ret + 0.05, 마지막 유지값에서 다시 쌓는다.
-        log=True는 행 순서가 곧 공표 순서여야 한다(다중 빈티지 시계열은 log=False).
+        M = max(1, max|tail|), a = 행 순서로 마지막 유지값(유지값이 없으면 꼬리 첫 값)이다.
+        - 수준(log=False): new = reversed_tail * factor + M — 뒤집고 배율을 곱하고 위로 민다.
+        - 수준 반전(log=False, reflect=True): new = a − (reversed_tail − a) * factor − M — a를 축으로
+          부호를 뒤집고 배율을 곱하고 아래로 민다. 방향(다음 변화의 부호)에 기대는 누수를 드러낸다.
+        - 로그(log=True): 로그 수익률 new = -factor * reversed_ret + 0.05, 마지막 유지값에서 다시 쌓는다.
+          수익률 부호가 이미 뒤집히므로 reflect=True와 함께 쓰면 ValueError다. 행 순서가 곧 공표 순서여야
+          한다(다중 빈티지 시계열은 log=False).
+        꼬리가 바뀌지 않으면 ValueError다.
         """
+        if log and reflect:
+            raise ValueError(f"{self.series_id}: reflect=True는 수준 교란(log=False)에서만 쓴다")
         obs = self.obs.copy()
         tail = (obs["available_at"] > pd.Timestamp(d)).to_numpy()
         if not tail.any():
@@ -91,7 +100,13 @@ class PitSeries:
             new_rets = -factor * rets[::-1] + 0.05
             new_tail = base * np.exp(np.cumsum(new_rets))
         else:
-            new_tail = tail_vals[::-1] * factor + max(1.0, float(np.abs(tail_vals).max()))
+            shift = max(1.0, float(np.abs(tail_vals).max()))
+            if reflect:
+                # 다중 빈티지는 행 순서에서 유지 행과 꼬리 행이 섞일 수 있다 — 유지 행 가운데 마지막 값
+                anchor = values[~tail][-1] if head_n else tail_vals[0]
+                new_tail = anchor - (tail_vals[::-1] - anchor) * factor - shift
+            else:
+                new_tail = tail_vals[::-1] * factor + shift
         if np.array_equal(new_tail, tail_vals):
             raise ValueError(f"{self.series_id}: 교란이 꼬리를 바꾸지 못했다")
         values[tail] = new_tail
