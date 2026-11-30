@@ -32,7 +32,7 @@ def test_lt_filter_switches_on_trigger_and_backdates_revised():
 
 def test_lt_filter_variant_15_10():
     states = run_model("lt_filter", {"kospi_daily": PX}, "KR").variants["15-10"]["state"].tolist()
-    assert states == ["bull", "bull", "bear", "bear", "bear", "bull", "bull"]  # 01-03 ~ 01-11
+    assert states == ["bull", "bull", "bear", "bear", "bear", "bear", "bull"]  # 01-03 ~ 01-11
 
 
 def _realtime(out):
@@ -100,11 +100,29 @@ def test_lt_filter_bull_peak_is_tracked_from_its_own_start():
     assert frame["ref_period"].tolist() == ["2001-01-03", "2001-01-04", "2001-01-05"]
 
 
+def test_lt_filter_close_exactly_at_the_threshold_does_not_switch():
+    # 원문 식의 엄격 부등호: 임계와 꼭 같은 종가 — 시작 전 120 = 100 × 1.2, 강세 중 106.25 = 125 × 0.85,
+    # 약세 중 120 = 100 × 1.2 — 에서는 바꾸지 않고, 임계를 넘은 다음 종가에서 바꾼다
+    px = pd.Series(
+        [100, 120, 125, 106.25, 106.2, 100, 120, 120.5],
+        dtype=float,
+        index=pd.bdate_range("2001-01-01", periods=8),
+    )
+    out = run_model("lt_filter", {"kospi_daily": px}, "KR")
+    rt = _realtime(out)
+    assert rt["ref_period"].iloc[0] == "2001-01-03"  # 01-02의 120으로는 시작 상태를 정하지 않는다
+    assert rt["state"].tolist() == ["bull", "bull", "bear", "bear", "bear", "bull"]  # 01-03 ~ 01-10
+    wide = out.indicators.pivot(index="date", columns="indicator", values="value")
+    assert wide.loc["2001-01-04", "drawdown_pct"] == -15.0  # 임계와 같아 강세로 남는다
+    assert wide.loc["2001-01-09", "rise_pct"] == 20.0  # 임계와 같아 약세로 남는다
+
+
 def test_lt_filter_path_gives_both_lanes_for_any_filter():
-    # 변형 표에는 실시간 행만 담는다 — 변형의 사후 이력(재현 검증 등)은 lt_filter_path로 얻는다
+    # 변형 표에는 실시간 행만 담는다 — 변형의 사후 이력(재현 검증 등)은 lt_filter_path로 얻는다.
+    # 01-10의 115(= 100 × 1.15)에서는 바뀌지 않고 01-11에 강세가 되며, 사후는 01-10부터로 소급한다
     path = lt_filter_path(PX, rise_pct=15, fall_pct=10)
     up, down = "bull", "bear"
-    assert path["realtime"].tolist() == [None, None, up, up, down, down, down, up, up]
+    assert path["realtime"].tolist() == [None, None, up, up, down, down, down, down, up]
     assert path["revised"].tolist() == [None, up, up, up, down, down, down, up, up]
 
 
@@ -161,6 +179,8 @@ def test_lt_filter_spec():
     evidence = {s.url: s.evidence.value for s in spec.sources}
     assert evidence["https://doi.org/10.1198/073500104000000136"] == "원문"
     assert "원문(사본)" in evidence.values()  # 2002-07 작업 논문판 아카이브 사본
+    assert "종가 < 최고가 × (1 − λ₂)" in spec.rule_ko  # 원문 식의 엄격 부등호
+    assert "종가 > 최저가 × (1 + λ₁)" in spec.rule_ko
     limitations = " ".join(spec.limitations_ko)
     assert "설계 판단" in limitations
     assert "^GSPC·KOSPI는 배당 미포함 가격지수(원문은 배당 포함)" in limitations
