@@ -1,0 +1,89 @@
+"""국면 산출물 저장소 — APP_DATA/regimes/v1 아래 단위 파일. 원장은 덮어쓰지 않는다."""
+
+from datetime import date
+from pathlib import Path
+from typing import Sequence
+
+import pandas as pd
+
+from datastore import storage
+from module.regimes.output import ModelOutput
+from module.regimes.spec import ModelSpec
+
+ROOT = ("regimes", "v1")
+TIMELINE_COLUMNS = [
+    "decision_date",
+    "ref_period",
+    "mode",
+    "state",
+    "score",
+    "flags",
+    "vintage_quality",
+]
+INDICATOR_COLUMNS = ["date", "mode", "indicator", "value"]
+
+
+def _unit(model_id: str, region: str) -> tuple[str, ...]:
+    return (*ROOT, "models", model_id, region)
+
+
+def _list_json_names(*parts: str) -> list[str]:
+    """디렉터리 안 *.json 파일의 확장자 뗀 이름. 디렉터리가 없으면 빈 목록."""
+    target = storage.path(*parts)
+    if target.startswith("s3://"):
+        import s3fs
+
+        fs = s3fs.S3FileSystem()
+        if not fs.exists(target):
+            return []
+        names = [Path(p).name for p in fs.ls(target, detail=False)]
+    else:
+        d = Path(target)
+        names = [p.name for p in d.iterdir()] if d.is_dir() else []
+    return sorted(n[:-5] for n in names if n.endswith(".json"))
+
+
+class RegimeStore:
+    def read_run(self) -> dict | None:
+        try:
+            return storage.read_json(*ROOT, "run.json")
+        except (FileNotFoundError, OSError):
+            return None
+
+    def write_run(self, run: dict) -> None:
+        storage.write_json(run, *ROOT, "run.json")
+
+    def write_registry(self, specs: Sequence[ModelSpec]) -> None:
+        body = {"version": 1, "models": [s.to_json() for s in specs]}
+        storage.write_json(body, *ROOT, "registry.json")
+
+    def read_timeline(self, model_id: str, region: str) -> pd.DataFrame | None:
+        try:
+            return storage.read_parquet(*_unit(model_id, region), "timeline.parquet")
+        except (FileNotFoundError, OSError):
+            return None
+
+    def write_unit(self, model_id: str, region: str, output: ModelOutput) -> None:
+        unit = _unit(model_id, region)
+        if output.complete:
+            storage.write_parquet(output.timeline, *unit, "timeline.parquet")
+            storage.write_parquet(output.indicators, *unit, "indicators.parquet")
+            for name, df in output.variants.items():
+                storage.write_parquet(df, *unit, "variants", f"{name}.parquet")
+        for refit_date, params in output.params.items():
+            storage.write_json(params, *unit, "params", f"{refit_date}.json")
+
+    def read_params(self, model_id: str, region: str) -> dict[str, dict]:
+        unit = _unit(model_id, region)
+        return {
+            name: storage.read_json(*unit, "params", f"{name}.json")
+            for name in _list_json_names(*unit, "params")
+        }
+
+    def write_ledger(self, day: date, snapshot: dict) -> bool:
+        name = f"{day.isoformat()}.json"
+        parts = (*ROOT, "ledger", f"{day.year:04d}", name)
+        if storage.exists(*parts):
+            return False
+        storage.write_json(snapshot, *parts)
+        return True

@@ -1,0 +1,91 @@
+import json
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from module.regimes.output import ModelOutput
+from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS, RegimeStore
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    return RegimeStore()
+
+
+def _output(complete=True):
+    timeline = pd.DataFrame(
+        {
+            "decision_date": pd.to_datetime(["2008-11-01 07:00", "2008-12-01 07:00"]),
+            "ref_period": ["2008-10-31", "2008-11"],
+            "mode": ["realtime", "backfill"],
+            "state": ["bear", "bull"],
+            "score": [np.nan, 0.5],
+            "flags": ["", "x"],
+            "vintage_quality": ["exact", "revised"],
+        }
+    )[TIMELINE_COLUMNS]
+    indicators = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2008-10-31"]),
+            "mode": ["realtime"],
+            "indicator": ["ret"],
+            "value": [-0.1],
+        }
+    )[INDICATOR_COLUMNS]
+    return ModelOutput(
+        timeline=timeline,
+        indicators=indicators,
+        params={"2009-01-30": {"a": 1}},
+        variants={"alt": timeline.copy()},
+        complete=complete,
+    )
+
+
+def test_write_unit_then_read_timeline_round_trips(store):
+    out = _output()
+    store.write_unit("dm_bear", "us", out)
+    got = store.read_timeline("dm_bear", "us")
+    assert list(got.columns) == TIMELINE_COLUMNS
+    assert got["decision_date"].dtype == out.timeline["decision_date"].dtype
+    assert got["decision_date"].iloc[0] == pd.Timestamp("2008-11-01 07:00")
+    assert np.isnan(got["score"].iloc[0])
+    assert got["ref_period"].tolist() == ["2008-10-31", "2008-11"]
+    pd.testing.assert_frame_equal(got, out.timeline)
+    assert store.read_params("dm_bear", "us") == {"2009-01-30": {"a": 1}}
+
+
+def test_incomplete_output_writes_params_only(store, tmp_path):
+    store.write_unit("dm_bear", "us", _output(complete=False))
+    base = tmp_path / "regimes/v1/models/dm_bear/us"
+    assert (base / "params/2009-01-30.json").exists()
+    assert not (base / "timeline.parquet").exists()
+    assert not (base / "indicators.parquet").exists()
+    assert not (base / "variants").exists()
+    assert store.read_timeline("dm_bear", "us") is None
+
+
+def test_missing_reads_return_none_or_empty(store):
+    assert store.read_run() is None
+    assert store.read_timeline("x", "kr") is None
+    assert store.read_params("x", "kr") == {}
+
+
+def test_run_and_registry(store, tmp_path):
+    store.write_run({"status": "ok"})
+    assert store.read_run() == {"status": "ok"}
+    store.write_registry([])
+    reg = json.loads((tmp_path / "regimes/v1/registry.json").read_text())
+    assert reg == {"version": 1, "models": []}
+
+
+def test_ledger_never_overwrites(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    store = RegimeStore()
+    assert store.write_ledger(date(2026, 12, 1), {"rows": [1]}) is True
+    assert store.write_ledger(date(2026, 12, 1), {"rows": [2]}) is False
+    assert json.loads((tmp_path / "regimes/v1/ledger/2026/2026-12-01.json").read_text())[
+        "rows"
+    ] == [1]
