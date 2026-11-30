@@ -34,6 +34,9 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 - external_events: FRED·Federal Reserve 공식 일정과 추적 종목의 Finnhub/Massive
   Earnings·DART·SEC 실제 공시. 공급원별 실패는 상태표에 기록하고 마지막 정상
   행만 보존한다.
+- regime_lab: 국면 모델 랩 한 회차(증분·재구축·skip). `--only regime_lab`으로 고를 때만 돈다 —
+  --only 없는 기본 전체 실행에서는 빠진다. 증분은 오늘 날짜의 덧붙이기 전용 원장을 쓰고 APP_DATA
+  기본값은 운영 S3이기 때문이다.
 
 모든 테이블에 as_of(마지막 거래일 "YYYY-MM-DD") 컬럼 포함.
 
@@ -41,6 +44,7 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
     APP_DATA=... QDATA_LAKE=... python scripts/build_insights.py
     ... python scripts/build_insights.py --only us_prices --require us_prices
     ... python scripts/build_insights.py --exclude us_prices
+    ... python scripts/build_insights.py --only regime_lab --regime-mode incremental
 """
 
 import argparse
@@ -49,6 +53,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 import traceback
 import warnings
 from datetime import timedelta
@@ -2274,6 +2279,52 @@ def _regime_as_of(rows: list[dict]) -> str | None:
     return None
 
 
+# 요약 줄의 칸 → 그 칸에 세는 단위 상태 (skip 회차의 단위는 "skipped")
+_REGIME_SUMMARY = (
+    ("ok", ("ok",)),
+    ("pending", ("rebuild_pending", "checkpoint")),
+    ("failed", ("failed",)),
+    ("input_missing", ("input_missing",)),
+    ("skipped", ("skipped_budget", "skipped")),
+)
+
+
+def _log_regime_units(mode: str, rows: list[dict], started: float) -> None:
+    """파이프라인 로그에 단위마다 한 줄, 끝에 요약 한 줄. flush해서 회차가 끊겨도 앞줄이 남는다."""
+    for r in rows:
+        message = " ".join(str(r.get("message")).splitlines())  # 여러 줄 메시지도 한 줄로
+        print(
+            f"regime_lab {mode} {r.get('model_id')}/{r.get('region')} {r.get('status')} "
+            f"last_ref={r.get('last_ref_period')} msg={message}",
+            flush=True,
+        )
+    counts = " · ".join(
+        f"{label} {sum(1 for r in rows if r.get('status') in statuses)}"
+        for label, statuses in _REGIME_SUMMARY
+    )
+    print(f"regime_lab {mode}: {counts} · elapsed {time.monotonic() - started:.1f}s", flush=True)
+
+
+def _regime_skipped_rows(models, run: dict | None, reason: str | None) -> list[dict]:
+    """skip 회차의 단위별 로그 행 — 등록된 모델·지역마다 하나.
+
+    last_ref는 엔진이 보존하는 run.json 단위 기록의 값이다."""
+    units = (run or {}).get("units") or {}
+    return [
+        {
+            "model_id": model.spec.id,
+            "region": region,
+            "status": "skipped",
+            "message": reason,
+            "last_ref_period": (units.get(f"{model.spec.id}/{region}") or {}).get(
+                "last_ref_period"
+            ),
+        }
+        for model in sorted(models, key=lambda m: m.spec.id)
+        for region in sorted(set(model.spec.regions))
+    ]
+
+
 def build_regime_lab() -> pd.DataFrame | None:
     """국면 모델 랩 한 회차. 단위별 결과표(model_id·region·status·...·as_of)를 돌려준다.
 
@@ -2291,16 +2342,27 @@ def build_regime_lab() -> pd.DataFrame | None:
     - rebuild인데 대기 단위가 없어 엔진이 []를 돌려주면 이전 run.json 단위 기록으로 같은 모양의
       표를 만들어 ok·as_of를 유지한다(토요일 회차가 "이전 파일 보존" 경고를 남기지 않게).
       이전 run.json이 없으면 None.
+    - 어느 모드든 파이프라인 로그에 단위마다 `regime_lab {mode} {id}/{region} {status} last_ref=…
+      msg=…` 한 줄과 요약 `regime_lab {mode}: ok n · pending n · failed n · input_missing n ·
+      skipped n · elapsed …s`를 남긴다(None·RuntimeError로 끝나는 경로 포함).
     """
     from module.regimes.pit.loaders import QdataLoader
     from module.regimes.registry import all_models
     from module.regimes.store import RegimeStore
 
+    started = time.monotonic()
     options = _REGIME_OPTIONS or _regime_options("incremental", 240, None)
     store = RegimeStore()
-    results = _regime_run_engine(all_models(), QdataLoader(), store, options)
+    models = all_models()
     if options.mode == "skip":
+        # 로그의 last_ref는 엔진이 보존하는 단위 기록이다. 엔진보다 먼저 읽는다 — 엔진도 같은
+        # 파일을 먼저 읽어 실패 조건이 같다. 엔진 뒤에 다시 읽으면 skip을 기록하고도 로그용 읽기
+        # 하나 때문에 error가 될 수 있다
+        rows = _regime_skipped_rows(models, store.read_run(), options.reason)
+        _regime_run_engine(models, QdataLoader(), store, options)
+        _log_regime_units(options.mode, rows, started)
         return None
+    results = _regime_run_engine(models, QdataLoader(), store, options)
     rows = [{c: getattr(r, c) for c in _REGIME_RESULT_COLUMNS} for r in results]
     if not rows and options.mode == "rebuild":
         run = store.read_run() or {}
@@ -2308,6 +2370,7 @@ def build_regime_lab() -> pd.DataFrame | None:
             {c: rec.get(c) for c in _REGIME_RESULT_COLUMNS}
             for _, rec in sorted((run.get("units") or {}).items())
         ]
+    _log_regime_units(options.mode, rows, started)
     if not any(r.get("status") == "ok" for r in rows):
         failed = sum(1 for r in rows if r.get("status") == "failed")
         if failed:
@@ -2356,6 +2419,25 @@ def _builder_name(relpath: str) -> str:
     return relpath.rsplit("/", 1)[-1].removesuffix(".parquet")
 
 
+# --only로 직접 고를 때만 도는 빌더. --only 없는 기본 전체 실행(--exclude만 준 실행 포함)에서는
+# 빠진다. regime_lab 증분은 오늘 날짜의 덧붙이기 전용 원장을 쓰고 APP_DATA 기본값은 운영 S3라,
+# 맥북에서 무심코 돌린 전체 실행이 운영 원장(같은 날 다시 쓰지 않는다)을 먼저 써 버리면 안 된다.
+_EXPLICIT_ONLY = frozenset({"regime_lab"})
+
+
+def _selected_builders(only: set[str], excluded: set[str]) -> list:
+    """실행할 BUILDERS 항목.
+
+    --only가 있으면 그 이름만 고른다. 없으면 _EXPLICIT_ONLY를 뺀 전체에서 excluded를 뺀다."""
+    selected = []
+    for item in BUILDERS:
+        name = _builder_name(item[0])
+        chosen = name in only if only else name not in _EXPLICIT_ONLY
+        if chosen and name not in excluded:
+            selected.append(item)
+    return selected
+
+
 def _read_status() -> pd.DataFrame:
     columns = ["dataset", "status", "as_of", "built_at", "row_count", "message"]
     try:
@@ -2397,7 +2479,7 @@ def _parse_args(argv=None):
         action="append",
         choices=choices,
         default=[],
-        help="지정 빌더만 실행 (여러 번 지정 가능)",
+        help="지정 빌더만 실행 (여러 번 지정 가능). regime_lab은 이렇게 지정할 때만 돈다",
     )
     parser.add_argument(
         "--exclude",
@@ -2437,11 +2519,7 @@ def main(argv=None):
     required = set(args.require)
     if only and excluded:
         raise SystemExit("--only와 --exclude는 함께 사용할 수 없습니다")
-    selected = [
-        item
-        for item in BUILDERS
-        if (not only or _builder_name(item[0]) in only) and _builder_name(item[0]) not in excluded
-    ]
+    selected = _selected_builders(only, excluded)
     not_selected_required = required - {_builder_name(x[0]) for x in selected}
     if not_selected_required:
         raise SystemExit(f"필수 빌더가 실행 대상이 아님: {sorted(not_selected_required)}")

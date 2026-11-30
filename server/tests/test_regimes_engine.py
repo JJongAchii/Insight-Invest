@@ -279,8 +279,10 @@ def test_engine_rebuild_then_incremental_ok(store, tmp_path):
         "mode",
         "started_at",
         "finished_at",
+        "skipped_at",
         "host",
         "commit",
+        "libraries",
         "reason",
         "units",
     ]
@@ -290,6 +292,11 @@ def test_engine_rebuild_then_incremental_ok(store, tmp_path):
         "test-host",
         "abc123",
     )
+    assert run["skipped_at"] is None
+    # 결정성 기록(설계 §8.3): 배포판 버전, 알 수 없으면 None
+    assert set(run["libraries"]) == {"pandas", "numpy", "exchange_calendars", "qdata"}
+    assert run["libraries"]["pandas"] == pd.__version__
+    assert run["libraries"]["numpy"] == np.__version__
     assert list(run["units"]) == ["alpha/KR", "zeta/KR", "zeta/US"]
     unit = run["units"]["zeta/KR"]
     assert set(unit) == {f.name for f in fields(UnitResult)} | {
@@ -350,6 +357,8 @@ def test_engine_budget_stops_before_next_unit(store):
         ("a", "US", "ok"),  # 시작 시각 < deadline이면 계산한다(10초 경과)
         ("b", "KR", "skipped_budget"),  # 20초 ≥ 15초 — 시작하지 않는다
     ]
+    assert [r.elapsed_s for r in results] == [10.0, 10.0, 0.0]  # 단위마다 쓴 clock 시간
+    assert store.read_run()["units"]["a/US"]["elapsed_s"] == 10.0
     assert b.calls == 1
     pd.testing.assert_frame_equal(store.read_timeline("b", "KR"), timeline_before)
     assert results[2].last_decision_date == built[2].last_decision_date
@@ -673,10 +682,41 @@ def test_engine_skip_mode_records_reason(store):
     assert run["mode"] == "skip"
     assert run["reason"] == "time_budget"
     assert run["units"] == before["units"]
-    assert {k: v for k, v in run.items() if k not in ("mode", "reason")} == {
-        k: v for k, v in before.items() if k not in ("mode", "reason")
+    # started_at·finished_at은 마지막 계산 회차의 것이다 — skip 시각은 skipped_at에 따로 적는다
+    assert before["skipped_at"] is None
+    assert pd.Timestamp(run["skipped_at"]) >= pd.Timestamp(before["finished_at"])
+    assert (run["started_at"], run["finished_at"]) == (before["started_at"], before["finished_at"])
+    changed = ("mode", "reason", "skipped_at")
+    assert {k: v for k, v in run.items() if k not in changed} == {
+        k: v for k, v in before.items() if k not in changed
     }
     assert (model.calls, loader.calls) == (calls, loads)
+
+
+def test_engine_library_versions_are_best_effort(monkeypatch):
+    from importlib import metadata
+
+    from module.regimes import engine
+
+    real = metadata.version
+
+    def version(name):
+        if name == "qdata":
+            raise metadata.PackageNotFoundError(name)
+        return real(name)
+
+    monkeypatch.setattr(metadata, "version", version)
+    versions = engine._library_versions()
+    assert versions["qdata"] is None  # 설치 정보가 없으면 None — 실행은 막지 않는다
+    assert versions["pandas"] == pd.__version__
+
+
+def test_engine_skip_without_previous_run_writes_an_empty_record(store):
+    assert _run([_FakeRule("a")], _loader(), store, "skip", reason="time_budget") == []
+    run = store.read_run()
+    assert (run["mode"], run["reason"], run["units"]) == ("skip", "time_budget", {})
+    assert (run["started_at"], run["finished_at"]) == (None, None)
+    assert run["skipped_at"] and set(run["libraries"]) >= {"pandas", "numpy"}
 
 
 def test_engine_write_order(store, monkeypatch):

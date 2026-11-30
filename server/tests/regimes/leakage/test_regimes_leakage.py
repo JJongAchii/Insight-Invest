@@ -136,6 +136,37 @@ class _NextChangeSign:
         return ModelOutput(timeline=timeline, indicators=empty)
 
 
+class _UnfinishedMonth:
+    """진행 중인 달도 끝난 달로 보는 가짜 월간 모델(일부러 심은 누수) — 월말 완료 확인이 없어, 자료가 달 중간에
+    끝나면 그 달 마지막 관측으로 그 달을 판정한다. 판정 시각 절단은 자료를 늘 한 달이 끝난 자리에서 자르므로 이
+    누수를 못 본다."""
+
+    def __init__(self):
+        base = registry.get_model("dm_bear")
+        self.spec = dataclasses.replace(base.spec, id="leaky_unfinished_month")
+        self._base = base
+
+    def inputs(self, region):
+        return self._base.inputs(region)
+
+    def compute(self, data, ctx):
+        obs = data[self._base.inputs(ctx.region)[0]].obs
+        last = obs.groupby(obs["ref_period"].dt.to_period("M"), sort=True).tail(1)  # 완료 확인 없음
+        timeline = pd.DataFrame(
+            {
+                "decision_date": last["available_at"].to_numpy(),
+                "ref_period": last["ref_period"].dt.strftime("%Y-%m").to_numpy(),
+                "mode": "realtime",
+                "state": "normal",
+                "score": last["value"].to_numpy(),
+                "flags": "",
+                "vintage_quality": "market",
+            }
+        )
+        empty = pd.DataFrame({c: [] for c in INDICATOR_COLUMNS})
+        return ModelOutput(timeline=timeline, indicators=empty)
+
+
 def _rising_level():
     """오르기만 하는 월간 수준(참조월 다음 달 5일 공표)."""
     ref = pd.date_range("2000-01-01", periods=120, freq="MS")
@@ -304,6 +335,31 @@ def test_guard_reflects_level_inputs_to_catch_direction_leaks():
     # 수준이 오르기만 해 위로 미는 교란은 다음 변화의 부호를 못 바꾼다 — 부호를 뒤집는 반전 교란이 잡는다
     with pytest.raises(AssertionError, match=r"누수 가드\(교란·반전\) 실패 — leaky_next_change/US"):
         g.assert_perturbation_invariant(model, data, "US", cuts)
+
+
+def test_guard_cuts_between_decisions_to_catch_an_unfinished_month():
+    # 판정 시각 절단에서는 자료가 늘 그 달 마지막 관측에서 끝나 전체 실행과 같다 — 첫 판정 절단은 통과하고,
+    # 그 뒤 첫 중간 절단(자료가 달 중간에 끝난다)에서 진행 중인 달의 판정이 드러난다
+    model, data = _UnfinishedMonth(), _kr()
+    full = model.compute(data, _ctx("KR")).timeline
+    cuts = g.decision_cuts(full, GUARD_CASES["dm_bear"].warmup_rows)
+    decisions = pd.DatetimeIndex(full["decision_date"])
+    mid = g.mid_cut(decisions, cuts[0])
+    assert cuts[0] < mid < decisions[decisions > cuts[0]].min()
+    caught_at = rf"leaky_unfinished_month/KR, 중간 절단 {re.escape(str(mid))} .* 절단 실행에만 있다"
+    with pytest.raises(AssertionError, match=caught_at):
+        g.assert_truncation_invariant(model, data, "KR", cuts)
+    # 실제 dm_bear는 같은 자료의 판정·중간 절단점을 모두 통과한다(진행 중인 달을 판정하지 않는다)
+    dm_bear = registry.get_model("dm_bear")
+    for guard in GUARDS:
+        guard(dm_bear, data, "KR", _cuts(dm_bear, data, "KR"))
+
+
+def test_mid_cut_is_halfway_to_the_next_decision():
+    decisions = pd.DatetimeIndex(["2002-01-31 18:00", "2002-02-28 18:00", "2002-03-29 18:00"])
+    assert g.mid_cut(decisions, decisions[0]) == pd.Timestamp("2002-02-14 18:00")
+    assert g.mid_cut(decisions, pd.Timestamp("2002-03-01")) == pd.Timestamp("2002-03-15 09:00")
+    assert g.mid_cut(decisions, decisions[-1]) is None  # 다음 판정이 없으면 중간 절단을 건너뛴다
 
 
 def test_guard_names_the_input_when_altering_it_fails():

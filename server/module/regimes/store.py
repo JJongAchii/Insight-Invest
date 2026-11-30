@@ -68,14 +68,21 @@ class RegimeStore:
             return None
 
     def write_unit(self, model_id: str, region: str, output: ModelOutput) -> None:
+        """단위 파일을 쓴다. complete=False(체크포인트)면 params만 쓴다.
+
+        timeline은 맨 마지막에 쓴다. 엔진의 대기 판정과 화면이 timeline을 그 단위의 완결 표시로 보므로,
+        중간에 끊겨도 새 timeline 옆에 낡은 indicators·variants가 남지 않는다(끊기면 이전 timeline이 남고
+        run.json 기록도 그것을 설명한다).
+        """
         unit = _unit(model_id, region)
-        if output.complete:
-            storage.write_parquet(output.timeline, *unit, "timeline.parquet")
-            storage.write_parquet(output.indicators, *unit, "indicators.parquet")
-            for name, df in output.variants.items():
-                storage.write_parquet(df, *unit, "variants", f"{name}.parquet")
         for refit_date, params in output.params.items():
             storage.write_json(params, *unit, "params", f"{refit_date}.json")
+        if not output.complete:
+            return
+        storage.write_parquet(output.indicators, *unit, "indicators.parquet")
+        for name, df in output.variants.items():
+            storage.write_parquet(df, *unit, "variants", f"{name}.parquet")
+        storage.write_parquet(output.timeline, *unit, "timeline.parquet")
 
     def read_params(self, model_id: str, region: str) -> dict[str, dict]:
         unit = _unit(model_id, region)

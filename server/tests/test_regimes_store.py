@@ -67,6 +67,63 @@ def test_incomplete_output_writes_params_only(store, tmp_path):
     assert store.read_timeline("dm_bear", "us") is None
 
 
+def _spy_writes(monkeypatch):
+    from module.regimes import store as store_module
+
+    written = []
+    real_parquet, real_json = store_module.storage.write_parquet, store_module.storage.write_json
+
+    def parquet(df, *parts, **kwargs):
+        written.append("/".join(parts[-2:]) if parts[-2] == "variants" else parts[-1])
+        return real_parquet(df, *parts, **kwargs)
+
+    def write_json(obj, *parts):
+        written.append("/".join(parts[-2:]))
+        return real_json(obj, *parts)
+
+    monkeypatch.setattr(store_module.storage, "write_parquet", parquet)
+    monkeypatch.setattr(store_module.storage, "write_json", write_json)
+    return written
+
+
+def test_write_unit_writes_timeline_last(store, monkeypatch):
+    # 끊겨도 새 timeline 옆에 낡은 indicators·variants가 남지 않게 timeline을 맨 마지막에 쓴다
+    written = _spy_writes(monkeypatch)
+    store.write_unit("dm_bear", "us", _output())
+    assert written == [
+        "params/2009-01-30.json",
+        "indicators.parquet",
+        "variants/alt.parquet",
+        "timeline.parquet",
+    ]
+
+
+def test_write_unit_interrupted_before_timeline_keeps_previous_timeline(store, monkeypatch):
+    first = _output()
+    store.write_unit("dm_bear", "us", first)
+    from module.regimes import store as store_module
+
+    real_parquet = store_module.storage.write_parquet
+
+    def fail_on_timeline(df, *parts, **kwargs):
+        if parts[-1] == "timeline.parquet":
+            raise OSError("connection reset")
+        return real_parquet(df, *parts, **kwargs)
+
+    monkeypatch.setattr(store_module.storage, "write_parquet", fail_on_timeline)
+    second = _output()
+    second.timeline["state"] = ["bull", "bear"]
+    with pytest.raises(OSError):
+        store.write_unit("dm_bear", "us", second)
+    pd.testing.assert_frame_equal(store.read_timeline("dm_bear", "us"), first.timeline)
+
+
+def test_incomplete_output_write_order_is_params_only(store, monkeypatch):
+    written = _spy_writes(monkeypatch)
+    store.write_unit("dm_bear", "us", _output(complete=False))
+    assert written == ["params/2009-01-30.json"]
+
+
 def test_has_timeline_tracks_complete_writes(store):
     assert store.has_timeline("dm_bear", "us") is False
     store.write_unit("dm_bear", "us", _output(complete=False))

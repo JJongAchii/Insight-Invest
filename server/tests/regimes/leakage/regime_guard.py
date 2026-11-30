@@ -2,6 +2,10 @@
 
 두 가드는 같은 절단점들에서 같은 비교를 한다. 절단점 c는 전체 실행의 실시간 판정 시각이다
 (`decision_cuts`). warmup_rows는 입력 관측 수가 아니라 실시간 판정 행 수를 센다.
+- 중간 절단: 각 절단점 c 뒤에 전체 실행의 실시간 판정이 있으면 c와 그 다음 판정의 가운데 m(`mid_cut`)에서도
+  같은 비교를 한다. 판정 시각에서만 자르면 자료가 늘 한 판정이 끝난 자리에서 끝나, 진행 중인 기간(끝나지 않은
+  달 등)을 끝난 것으로 보고 판정하는 누수가 보이지 않는다. m의 비교 범위도 decision_date ≤ m인 행이다.
+  다음 판정이 없거나 m 뒤에 입력 관측이 없으면(그때 m의 비교는 전체 실행과 같다) m을 건너뛴다.
 - 절단: 모든 입력을 `truncate(c)`(available_at ≤ c만 남김)해 다시 계산한다.
 - 교란: c 이하 관측은 그대로 두고 c 뒤 꼬리를 `perturb_after`로 바꿔 다시 계산한다. 꼬리는 뒤집고 부호를
   바꾸고 배율을 곱한다.
@@ -88,6 +92,16 @@ def decision_cuts(timeline: pd.DataFrame, warmup_rows: int) -> list[pd.Timestamp
     return [decisions[p] for p in positions]
 
 
+def mid_cut(decisions: pd.DatetimeIndex, cut: pd.Timestamp) -> pd.Timestamp | None:
+    """cut과 그 뒤 첫 실시간 판정 시각의 가운데. cut 뒤에 판정이 없으면 None(중간 절단을 건너뛴다)."""
+    cut = pd.Timestamp(cut)
+    later = decisions[decisions > cut]
+    if len(later) == 0:
+        return None
+    mid = cut + (later.min() - cut) / 2
+    return mid if mid > cut else None
+
+
 def assert_truncation_invariant(
     model: RegimeModel,
     data: Mapping[str, PitSeries],
@@ -167,22 +181,34 @@ def _assert_invariant(
         raise ValueError(f"{unit}: 절단점이 없다")
     full = _Realtime.of(_compute(model, data, region, f"{unit} 전체 실행"))
     ref_end = _period_ends(full.decisions["ref_period"], unit)
+    decisions = pd.DatetimeIndex(full.decisions["decision_date"]).unique().sort_values()
     for cut in cuts:
         decided = (full.decisions["decision_date"] <= cut).to_numpy()
         if not decided.any():
             raise ValueError(
                 f"{unit}: 절단 {cut}까지 전체 실행의 실시간 판정이 없다 — 비교할 행이 없다"
             )
-        if not any((s.obs["available_at"] > cut).any() for s in data.values()):
+        if not _has_tail(data, cut):
             raise ValueError(f"{unit}: 절단 {cut} 뒤에 입력 관측이 없다 — 바꿀 꼬리가 없다")
-        bound = ref_end[decided].max()
-        for label, change in passes:
-            where = f"{unit} {label} 절단 {cut}"
-            altered = {key: _altered(change, key, s, cut, where) for key, s in data.items()}
-            other = _Realtime.of(_compute(model, altered, region, where))
-            problem = _difference(full, other, cut, bound, label)
-            if problem:
-                raise AssertionError(f"누수 가드({label}) 실패 — {unit}, 절단 {cut}: {problem}")
+        points = [(cut, f"절단 {cut}")]
+        mid = mid_cut(decisions, cut)
+        if mid is not None and _has_tail(data, mid):
+            points.append((mid, f"중간 절단 {mid} (판정 {cut}과 다음 판정의 가운데)"))
+        for point, at in points:
+            # 비교 범위는 decision_date ≤ point인 판정 행과 그 행들의 참조기간 끝까지의 지표다
+            bound = ref_end[(full.decisions["decision_date"] <= point).to_numpy()].max()
+            for label, change in passes:
+                where = f"{unit} {label} {at}"
+                altered = {key: _altered(change, key, s, point, where) for key, s in data.items()}
+                other = _Realtime.of(_compute(model, altered, region, where))
+                problem = _difference(full, other, point, bound, label)
+                if problem:
+                    raise AssertionError(f"누수 가드({label}) 실패 — {unit}, {at}: {problem}")
+
+
+def _has_tail(data: Mapping[str, PitSeries], cut: pd.Timestamp) -> bool:
+    """cut 뒤(available_at > cut)에 입력 관측이 하나라도 있나."""
+    return any((s.obs["available_at"] > cut).any() for s in data.values())
 
 
 def _altered(change: Change, key: str, series: PitSeries, cut: pd.Timestamp, where: str):

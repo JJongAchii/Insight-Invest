@@ -10,6 +10,12 @@ run.json 단위 기록의 규약:
 - 대기 여부는 timeline 파일이 있는지만 보고 정한다. 이전 timeline은 계산하는 단위만 읽는다.
 - 증분이 rebuild_pending으로 두는 단위는 직전 failed·input_missing 사유를 메시지에 남긴다(다음 재구축
   시도 전까지). checkpoint 기록은 재구축 대기열에 있으므로 증분이 진행 기록째 그대로 둔다.
+- `elapsed_s`는 그 기록의 상태를 정한 회차가 그 단위에 쓴 시간(clock 기준 초)이다. 손대지 않고 옮긴
+  기록은 이전 값을 그대로 둔다.
+
+run.json 머리는 `started_at`·`finished_at`(계산한 회차), `skipped_at`(skip 회차 시각, 계산한 회차는 None),
+`libraries`(결정성 기록용 라이브러리 버전, 설계 §8.3)를 가진다. skip은 마지막 계산 회차의 머리를 그대로 두고
+mode·reason·skipped_at만 바꾼다.
 
 params 파일은 `{"model_version", "engine_version", "params"}`로 감싸 쓰고, `prior.params`에는 현재
 모델·엔진 버전이 쓴 것만 싣는다. 저장소는 옛 params 파일을 지우지 않으므로, 이 표시가 있어야
@@ -54,6 +60,8 @@ _PENDING = ("rebuild_pending", "checkpoint")
 _TIMELINE_MODES = {"same": {"realtime"}, "separate": {"realtime", "revised"}}
 _QUALITIES = {q.value for q in VintageQuality}
 _CAUSE = " (직전: "  # rebuild_pending 메시지에 덧붙이는 직전 실패 사유의 머리
+# run.json `libraries`에 적는 배포판
+_LIBRARIES = ("pandas", "numpy", "exchange_calendars", "qdata")
 
 
 @dataclass(frozen=True)
@@ -166,6 +174,7 @@ class UnitResult:
     last_ref_period: str | None
     history_changed_rows: int
     inputs_as_of: dict[str, str]  # 입력 키 → 마지막 관측일
+    elapsed_s: float | None = None  # 이 상태를 정한 회차가 단위에 쓴 시간(초). 옛 기록이면 None
 
 
 _RESULT_FIELDS = tuple(f.name for f in dataclasses.fields(UnitResult))
@@ -183,7 +192,7 @@ def run_engine(
     - 증분: 기록이 없거나 버전이 다르거나 timeline이 없는 단위는 계산하지 않고 rebuild_pending.
     - 재구축: 증분이 대기로 둘 단위와 rebuild_pending·checkpoint 단위만 계산하고 나머지는 이전
       기록을 옮긴다. 대기 단위가 없으면 아무것도 쓰지 않고 []를 돌려준다. 원장은 쓰지 않는다.
-    - skip: 계산하지 않고 run.json의 mode·reason만 바꾼 뒤 []를 돌려준다.
+    - skip: 계산하지 않고 run.json의 mode·reason·skipped_at만 바꾼 뒤 []를 돌려준다.
     - 예산: 단위를 시작하기 전에 clock() ≥ deadline이면 시작하지 않는다(증분 skipped_budget,
       재구축은 대기 상태 유지).
     """
@@ -206,9 +215,12 @@ def run_engine(
     for model in ordered:
         for region in sorted(set(model.spec.regions)):
             key = f"{model.spec.id}/{region}"
+            began = clock()
             record, row, touched = _run_unit(
                 model, region, prev_units.get(key), options, store, inputs, deadline, clock
             )
+            if touched:  # 옮기기만 한 기록은 그 상태를 정한 회차의 시간을 그대로 둔다
+                record = {**record, "elapsed_s": round(clock() - began, 3)}
             records[key] = record
             acted = acted or touched
             if row is not None:
@@ -470,10 +482,12 @@ class _Inputs:
 
 
 def _skip_run(prev_run: dict | None, options: RunOptions) -> dict:
-    """skip: 이전 run.json의 mode·reason만 바꾼다(단위 기록 보존). 이전 기록이 없으면 빈 기록."""
+    """skip: 이전 run.json의 mode·reason·skipped_at만 바꾼다(단위 기록과 started_at·finished_at 등 마지막
+    계산 회차의 머리는 보존). 이전 기록이 없으면 빈 기록."""
     run = dict(prev_run) if prev_run else _run_json(options, None, None, {})
     run["mode"] = "skip"
     run["reason"] = options.reason
+    run["skipped_at"] = _now()
     return run
 
 
@@ -483,11 +497,27 @@ def _run_json(options: RunOptions, started_at, finished_at, units: dict) -> dict
         "mode": options.mode,
         "started_at": started_at,
         "finished_at": finished_at,
+        "skipped_at": None,
         "host": options.host,
         "commit": options.commit,
+        "libraries": _library_versions(),
         "reason": options.reason,
         "units": units,
     }
+
+
+def _library_versions() -> dict[str, str | None]:
+    """결정성 기록(설계 §8.3) — 배포판 버전. 알 수 없으면 None(기록용이라 실행을 막지 않는다)."""
+    from importlib import metadata
+
+    versions: dict[str, str | None] = {}
+    for name in _LIBRARIES:
+        try:
+            versions[name] = metadata.version(name)
+        except Exception:
+            # PackageNotFoundError·깨진 메타데이터 — 버전 기록 때문에 회차를 멈추지 않는다
+            versions[name] = None
+    return versions
 
 
 def _empty(columns: list[str]) -> pd.DataFrame:
