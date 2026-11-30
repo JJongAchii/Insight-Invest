@@ -3,6 +3,9 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
 import {
+  ANALYSIS_MARKUP,
+  ANALYSIS_NOT_ALLOWED,
+  ANALYSIS_PENDING,
   ARCHIVE_MISSING,
   ARCHIVE_NOTE,
   ARCHIVE_URL,
@@ -12,6 +15,7 @@ import {
   EPISODE,
   EPISODE_AUDIO,
   EPISODE_TITLE,
+  GS,
   GS_TITLE,
   HTML_EMPTY,
   LONG_PDF,
@@ -417,6 +421,60 @@ try {
     await page.waitForFunction(() =>
       /멈춤 1$/.test(document.querySelector('[data-testid="institutions-status"]')?.textContent ?? ""),
     );
+  });
+
+  await check("A document shows key points, views and forecasts with their evidence, marked unverified", async () => {
+    await page.goto(`/institutions/docs/${WMR_NEW}`);
+    const panel = page.getByTestId("analysis-panel");
+    await panel.waitFor();
+    assert.equal(await panel.getByTestId("analysis-unverified").innerText(), "검증 중");
+    assert.match(await panel.innerText(), /품질 확인 전입니다/);
+    assert.equal(await panel.getByTestId("analysis-scope").innerText(), "전문");
+    assert.match(await panel.getByTestId("analysis-summary").innerText(), /미국 주식 비중 확대를 유지한다/);
+    const house = panel.getByTestId("analysis-house-views");
+    assert.match(await house.innerText(), /미국 주식[\s\S]*확대[\s\S]*전술/);
+    assert.equal(await house.locator('svg[data-stance="0"]').count(), 1);
+    const individual = panel.getByTestId("analysis-individual-views");
+    assert.match(await individual.innerText(), /미국 장기금리\(10년\)[\s\S]*횡보[\s\S]*전략/);
+    assert.equal(await individual.locator('svg[data-stance="1"]').count(), 1);
+    assert.match(await panel.getByTestId("analysis-mentions").innerText(), /AI 투자 사이클/);
+    const forecasts = panel.getByTestId("analysis-forecasts");
+    assert.match(await forecasts.innerText(), /S&P 500 지수[\s\S]*2027[\s\S]*연말[\s\S]*7,400/);
+    assert.match(await forecasts.innerText(), /미국 10년 금리[\s\S]*기준 불명 · 비교 제외[\s\S]*4–4\.25%/);
+    assert.match(await panel.getByTestId("analysis-korea").innerText(), /Korean exporters benefit/);
+    const evidence = house.locator("details").first();
+    await evidence.locator("summary").click();
+    assert.match(await evidence.innerText(), /p\. 3[\s\S]*Earnings growth stays broad/);
+    await page.screenshot({ path: `${output}/desktop-analysis.png`, fullPage: true });
+  });
+
+  await check("Evidence that looks like markup stays text", async () => {
+    await page.goto(`/institutions/docs/${WMR_NEW}`);
+    const summary = page.getByTestId("analysis-summary");
+    await summary.waitFor();
+    const details = summary.locator("details").first();
+    await details.locator("summary").click();
+    assert.ok((await details.innerText()).includes(ANALYSIS_MARKUP));
+    assert.equal(await details.locator("i").count(), 0);
+  });
+
+  await check("An excerpted analysis says which pages it read", async () => {
+    await page.goto(`/institutions/docs/${LONG_PDF}`);
+    await page.getByTestId("analysis-panel").waitFor();
+    assert.equal(await page.getByTestId("analysis-scope").innerText(), "발췌 · p. 1–12");
+  });
+
+  await check("A document without analysis says why", async () => {
+    await page.goto(`/institutions/docs/${ARTICLE}`);
+    await page.getByTestId("analysis-panel").waitFor();
+    assert.ok((await page.getByTestId("analysis-panel").innerText()).includes(ANALYSIS_PENDING));
+    await page.goto(`/institutions/docs/${GS}`);
+    await page.getByTestId("analysis-panel").waitFor();
+    assert.ok((await page.getByTestId("analysis-panel").innerText()).includes(ANALYSIS_NOT_ALLOWED));
+    await page.goto(`/institutions/docs/${SPARK}`);
+    await page.getByTestId("institution-doc-title").waitFor();
+    await page.waitForTimeout(800); // the analysis request has answered by now
+    assert.equal(await page.getByTestId("analysis-panel").count(), 0);
   });
 
   const phone = watch(await context.newPage());

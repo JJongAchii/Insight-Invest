@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from module.institutions_text import Extracted, display_title, extract, parser_version
+from module.institutions_views import ANALYSIS_FIELDS, PRIORITIES
 
 DOCS_PREFIX = "institutions/docs/"
 HEALTH_PREFIX = "institutions/health/"
@@ -48,6 +49,7 @@ _CARRIED = (
     "source_pages",
     "media_url",
     "media_type",
+    *ANALYSIS_FIELDS,  # the analysis of this revision (ADR-0040)
 )
 
 
@@ -193,6 +195,8 @@ def _item(record: dict, *, etag: str, prior: dict | None) -> dict:
         "url": record.get("url") or "",
         "final_url": record.get("final_url") or "",
         "house_view": bool(record.get("house_view")),
+        # The collector's analysis priority when its record carries one (ADR-0040).
+        "priority": record.get("priority") if record.get("priority") in PRIORITIES else None,
         "display": rights.get("display", "full"),
         "ai_use": rights.get("ai_use", "metadata_only"),
         "revisions": revisions,

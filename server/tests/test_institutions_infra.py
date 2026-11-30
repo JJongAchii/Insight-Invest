@@ -138,7 +138,8 @@ def test_deploy_smoke_retries_a_throttled_poller_invoke():
     # A scheduled run can hold the single concurrency slot when the smoke invokes the poller.
     before = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[0]
     loop = before.rsplit("\n", 2)[-2]  # the line right above the invoke
-    assert "for attempt in 1 2 3; do" in loop
+    # A scheduled run with an analysis backlog holds the one concurrency slot for up to ~300 s.
+    assert "for attempt in 1 2 3 4 5 6; do" in loop
     after = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[1]
     assert "sleep 60" in after.split("jq -e", 1)[0]
 
@@ -150,3 +151,16 @@ def test_api_role_reads_and_writes_the_alert_settings():
 
     assert "app/*" in _resources(read)
     assert "app/institutions_alerts.json" in _resources(writes)
+
+
+def test_poller_function_gets_the_model_key_and_its_own_budget():
+    function = block("InstitutionsPollerFunction", "InstitutionsPollerSchedule")
+
+    assert "OPENAI_API_KEY: !Ref OpenAIApiKey" in function
+    assert 'INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD: "10.00"' in function
+
+
+def test_deploy_smoke_checks_the_analysis_step():
+    assert '(.analysis | has("error") | not)' in DEPLOY
+    assert '.analysis.reason != "missing_api_key"' in DEPLOY
+    assert ".analysis.provider_error == null" in DEPLOY  # a key, quota or schema refusal

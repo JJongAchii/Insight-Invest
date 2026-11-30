@@ -2214,6 +2214,62 @@ export interface InstitutionStateResponse {
   saved: boolean;
 }
 
+/** A sentence of the original, quoted verbatim as evidence; `page` is a PDF page or a text part. */
+export interface InstitutionEvidence {
+  page: number;
+  text: string;
+}
+
+export type InstitutionAnalysisStatus =
+  | "ok"
+  | "pending"
+  | "waiting_text"
+  | "waiting_budget"
+  | "failed"
+  | "held"
+  | "not_allowed"
+  | "not_applicable"
+  | "no_text";
+
+/** Key points, views and forecasts extracted from one revision (ADR-0040). */
+export interface InstitutionAnalysis {
+  status: InstitutionAnalysisStatus;
+  /** The prompt version passed the quality acceptance; until then the screen says '검증 중'. */
+  verified: boolean;
+  prompt_version: string | null;
+  scope: "full" | "excerpt" | null;
+  source_chars: number;
+  analyzed_chars: number;
+  pages: number[];
+  analyzed_at: string | null;
+  summary: { text: string; evidence: InstitutionEvidence[] }[];
+  views: {
+    topic: string;
+    topic_name: string;
+    stance: string;
+    /** 0, 1, 2: the topic's first, middle and last stance name (shown as shapes). */
+    stance_index: number;
+    horizon: "tactical" | "strategic";
+    speaker: "house" | "author" | "guest";
+    kind: "house" | "individual";
+    reason: string;
+    evidence: InstitutionEvidence[];
+  }[];
+  mentions: { topic: string; topic_name: string; evidence: InstitutionEvidence[] }[];
+  forecasts: {
+    variable: string;
+    variable_name: string;
+    period: string;
+    basis: string;
+    comparable: boolean;
+    value: number;
+    value_high: number | null;
+    unit: string;
+    evidence: InstitutionEvidence[];
+  }[];
+  korea_mentions: { evidence: InstitutionEvidence[] }[];
+}
+
 /** Institutional research alerts (ADR-0039): off until switched on. */
 export interface InstitutionAlertSettings {
   /** A stopped series or a silent collector. */
@@ -2630,6 +2686,10 @@ export const api = createApi({
       }),
       invalidatesTags: ["Institutions"],
     }),
+    fetchInstitutionAnalysis: builder.query<InstitutionAnalysis, string>({
+      query: (docId) => `/institutions/docs/${docId}/analysis`,
+      providesTags: ["Institutions"],
+    }),
     fetchInstitutionAlerts: builder.query<InstitutionAlertSettings, void>({
       query: () => "/institutions/alerts",
       providesTags: ["InstitutionAlerts"],
@@ -2964,6 +3024,7 @@ export const {
   useFetchInstitutionTextQuery,
   useUpdateInstitutionReadStateMutation,
   useUpdateInstitutionSavedStateMutation,
+  useFetchInstitutionAnalysisQuery,
   useFetchInstitutionAlertsQuery,
   useUpdateInstitutionCollectionAlertMutation,
   useUpdateInstitutionSeriesAlertMutation,

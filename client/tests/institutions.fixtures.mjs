@@ -16,6 +16,10 @@ export const LONG_PDF = "8".repeat(64);
 // A series with more than one page of documents, reached only through its series filter.
 export const PAGED_SERIES = "pimco-insights";
 export const PAGED_COUNT = 60;
+// Stage 2-A: extracted key points, views and forecasts (ADR-0040).
+export const ANALYSIS_MARKUP = "<i>overweight</i>";
+export const ANALYSIS_PENDING = "다음 정리(최대 10분) 뒤에 만듭니다.";
+export const ANALYSIS_NOT_ALLOWED = "AI 처리 불가 · 원문 보기";
 export const HTML_EMPTY =
   "이 페이지에서 본문을 찾지 못했습니다(화면을 스크립트로 그리는 페이지일 수 있습니다). 원문으로 보세요.";
 export const ARCHIVE_URL =
@@ -283,6 +287,66 @@ function text(docId, params) {
   };
 }
 
+const NO_ANALYSIS = {
+  verified: false,
+  prompt_version: null,
+  scope: null,
+  source_chars: 0,
+  analyzed_chars: 0,
+  pages: [],
+  analyzed_at: null,
+  summary: [],
+  views: [],
+  mentions: [],
+  forecasts: [],
+  korea_mentions: [],
+};
+const ev = (page, text) => [{ page, text }];
+
+function analysis(docId) {
+  if (docId === WMR_NEW) {
+    return {
+      ...NO_ANALYSIS,
+      status: "ok",
+      prompt_version: "institution-views-v1",
+      scope: "full",
+      source_chars: 14934,
+      analyzed_chars: 14934,
+      pages: [1, 6],
+      analyzed_at: "2026-12-01T09:05:00+00:00",
+      summary: [
+        { text: "미국 주식 비중 확대를 유지한다.", evidence: ev(3, `We stay ${ANALYSIS_MARKUP} U.S. equities over the next 12 months.`) },
+      ],
+      views: [
+        { topic: "us_equities", topic_name: "미국 주식", stance: "확대", stance_index: 0, horizon: "tactical", speaker: "house", kind: "house", reason: "이익 성장이 고르게 이어진다.", evidence: ev(3, "Earnings growth stays broad across sectors.") },
+        { topic: "us_10y", topic_name: "미국 장기금리(10년)", stance: "횡보", stance_index: 1, horizon: "strategic", speaker: "author", kind: "individual", reason: "재정 적자가 상단을 막지 못한다.", evidence: ev(4, "Ten-year yields should hold in a range.") },
+      ],
+      mentions: [{ topic: "ai_cycle", topic_name: "AI 투자 사이클", evidence: ev(5, "AI capex remains a theme for next year.") }],
+      forecasts: [
+        { variable: "sp500_level", variable_name: "S&P 500 지수", period: "2027", basis: "year_end", comparable: true, value: 7400, value_high: null, unit: "index", evidence: ev(2, "We expect the S&P 500 to end 2027 at 7,400.") },
+        { variable: "us_10y", variable_name: "미국 10년 금리", period: "2027", basis: "unclear", comparable: false, value: 4, value_high: 4.25, unit: "pct", evidence: ev(4, "We see 10-year yields between 4% and 4.25%.") },
+      ],
+      korea_mentions: [{ evidence: ev(5, "Korean exporters benefit from the AI build-out.") }],
+    };
+  }
+  if (docId === LONG_PDF) {
+    return {
+      ...NO_ANALYSIS,
+      status: "ok",
+      prompt_version: "institution-views-v1",
+      scope: "excerpt",
+      source_chars: 340000,
+      analyzed_chars: 48000,
+      pages: [1, 12],
+      analyzed_at: "2026-12-01T09:15:00+00:00",
+      summary: [{ text: "2027년 성장은 둔화하지만 침체는 피한다.", evidence: ev(2, "Growth slows in 2027 but a recession is avoided.") }],
+    };
+  }
+  if (docId === GS) return { ...NO_ANALYSIS, status: "not_allowed" };
+  if (docId === SPARK) return { ...NO_ANALYSIS, status: "no_text" };
+  return { ...NO_ANALYSIS, status: "pending" };
+}
+
 export function institutionsFixture(path, params, { method, body, state }) {
   if (path === "institutions/status") {
     return {
@@ -316,7 +380,7 @@ export function institutionsFixture(path, params, { method, body, state }) {
       : alertState.series.filter((s) => s !== seriesId);
     return { ...alertState, push_ready: false };
   }
-  const match = path.match(/^institutions\/docs\/([0-9a-f]{64})(?:\/(archive|text|read|saved))?$/);
+  const match = path.match(/^institutions\/docs\/([0-9a-f]{64})(?:\/(archive|text|read|saved|analysis))?$/);
   if (!match) return { __status: 404, detail: "unknown fixture path" };
   const [, docId, tail] = match;
   if (!tail) return detail(docId, state);
@@ -325,6 +389,7 @@ export function institutionsFixture(path, params, { method, body, state }) {
     return { url: ARCHIVE_URL, expires_at: "2026-11-30T07:43:00+00:00", filename: "fixture.pdf", content_type: "application/pdf" };
   }
   if (tail === "text") return text(docId, params);
+  if (tail === "analysis") return analysis(docId);
   if (method === "PUT") {
     const marks = state.get(docId) ?? { read: false, saved: false };
     if (tail === "read") marks.read = Boolean(body?.read);
