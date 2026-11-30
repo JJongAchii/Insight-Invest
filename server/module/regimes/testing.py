@@ -57,6 +57,19 @@ def synthetic_monthly(
     return pd.Series(level + np.cumsum(vol * rng.standard_normal(len(idx))), index=idx)
 
 
+def monthly_to_daily(levels: pd.Series) -> pd.Series:
+    """월 Period index 로그 수준을 일간 종가로 바꾼다 — 달마다 그 달 영업일 전체에 exp(level) × 100을 채운다.
+
+    월말 종가의 자연로그가 level + ln 100이 된다(월간 모델을 손으로 만든 로그 지수로 시험할 때 쓴다).
+    """
+    index = levels.index
+    if not isinstance(index, pd.PeriodIndex) or index.freqstr != "M":
+        raise ValueError("levels는 월 Period index(freq M)여야 한다")
+    days = pd.bdate_range(index.min().start_time, index.max().end_time.normalize())
+    values = levels.reindex(days.to_period("M")).to_numpy(dtype="float64")
+    return pd.Series(100.0 * np.exp(values), index=days, name="close")
+
+
 _CLOSE_AVAILABILITY = {"kr_close": kr_close_available, "us_close": us_close_available}
 _MONTHLY_LAG = "monthly_lag:"
 
