@@ -44,4 +44,7 @@ GUARD_CASES: dict[str, GuardCase] = {
     # 월간 연표 — 실시간 행은 매달 말 그달까지의 자료로 규칙을 다시 돌린 결과다. 합성 2000~2010(132개월)은
     # 2007-04 정점이 8개월 뒤(2007-12)에 처음 보여 실시간 행이 33개다(warmup_rows + 2 이상)
     "ps_dating": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=24),
+    # 일간 연표 — 실시간 행은 전환점 후보가 확정일(후보일 + k거래일)부터 보인다. 합성 2000~2010(2,870거래일)은
+    # 기본 τ65·k22의 첫 후보가 확정되는 2000-06-06부터 실시간 행이 2,759개다(warmup_rows + 2 이상)
+    "dd_proietti": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=130),
 }
