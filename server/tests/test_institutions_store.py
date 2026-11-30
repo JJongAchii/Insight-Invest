@@ -87,3 +87,12 @@ def test_alert_settings_live_in_one_file_and_a_damaged_one_reads_as_none(app_dat
     # the API and the poller reach the same object
     assert store.ALERTS_FILE == institutions_alerts.SETTINGS_FILE
     assert institutions_alerts.SETTINGS_KEY == f"app/{store.ALERTS_FILE}"
+
+
+def test_views_files_are_read_from_app_data(app_data):
+    (app_data / "institutions/views").mkdir(parents=True)
+    result = {"schema_version": 1, "key": "k", "views": []}
+    (app_data / f"institutions/views/{'e' * 64}.json").write_text(json.dumps(result))
+
+    assert store.load_views("e" * 64) == result
+    assert store.load_views("f" * 64) is None

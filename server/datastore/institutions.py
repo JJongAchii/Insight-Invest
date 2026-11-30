@@ -46,6 +46,12 @@ def load_text(sha256: str) -> dict | None:
     return storage.read_json(*parts) if storage.exists(*parts) else None
 
 
+def load_views(sha256: str) -> dict | None:
+    """The extracted key points, views and forecasts of one revision (ADR-0040)."""
+    parts = ("institutions", "views", f"{sha256}.json")
+    return storage.read_json(*parts) if storage.exists(*parts) else None
+
+
 def _state_frame(*, for_write: bool = False) -> pd.DataFrame:
     if not storage.exists(STATE_FILE):
         return pd.DataFrame(columns=STATE_COLUMNS)

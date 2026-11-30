@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.routers import institutions as router_module
+from module import institutions_analyst, institutions_extraction
 
 client = TestClient(app)
 
@@ -589,3 +590,161 @@ def test_a_series_gone_from_the_library_can_still_be_unfollowed(alert_store):
 
     assert response.status_code == 200
     assert response.json()["series"] == []
+
+
+EVIDENCE = [{"page": 3, "text": "We remain overweight U.S. equities over the next 12 months."}]
+
+
+def _views_file(item, **overrides):
+    result = {
+        "schema_version": 1,
+        "doc_id": item["doc_id"],
+        "sha256": item["latest_sha"],
+        "key": institutions_analyst.analysis_key(item),
+        "prompt_version": institutions_extraction.PROMPT_VERSION,
+        "scope": "excerpt",
+        "source_chars": 90_000,
+        "analyzed_chars": 48_000,
+        "pages": [1, 12],
+        "analyzed_at": "2026-12-01T09:05:00+00:00",
+        "summary": [{"text": "미국 주식 비중 확대를 유지한다.", "evidence": EVIDENCE}],
+        "views": [
+            {
+                "topic": "us_equities",
+                "stance": "확대",
+                "stance_index": 0,
+                "horizon": "tactical",
+                "speaker": "house",
+                "reason": "이익 성장이 이어진다.",
+                "evidence": EVIDENCE,
+            },
+            {
+                "topic": "credit",
+                "stance": "축소",
+                "stance_index": 2,
+                "horizon": "tactical",
+                "speaker": "guest",
+                "reason": "스프레드가 좁다.",
+                "evidence": EVIDENCE,
+            },
+        ],
+        "mentions": [{"topic": "ai_cycle", "evidence": EVIDENCE}],
+        "forecasts": [
+            {
+                "variable": "sp500_level",
+                "period": "2027",
+                "basis": "year_end",
+                "comparable": True,
+                "value": 7400,
+                "value_high": None,
+                "unit": "index",
+                "evidence": EVIDENCE,
+            }
+        ],
+        "korea_mentions": [{"evidence": EVIDENCE}],
+    }
+    result.update(overrides)
+    return result
+
+
+@pytest.fixture
+def views(store, monkeypatch):
+    files: dict[str, dict] = {}
+    monkeypatch.setattr(router_module.store, "load_views", lambda sha: files.get(sha))
+    house = {**DOCUMENTS[0], "house_view": True, "parser_version": "pypdf-6.18.0+1"}
+    store["payload"]["documents"]["documents"] = [house, *DOCUMENTS[1:]]
+    return {"files": files, "doc": house, "store": store}
+
+
+def test_analysis_is_served_with_names_kinds_and_evidence(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert (body["status"], body["verified"], body["scope"], body["pages"]) == (
+        "ok",
+        False,
+        "excerpt",
+        [1, 12],
+    )
+    assert body["summary"] == [{"text": "미국 주식 비중 확대를 유지한다.", "evidence": EVIDENCE}]
+    (view,) = body["views"]
+    assert view == {
+        "topic": "us_equities",
+        "topic_name": "미국 주식",
+        "stance": "확대",
+        "stance_index": 0,
+        "horizon": "tactical",
+        "speaker": "house",
+        "kind": "house",
+        "reason": "이익 성장이 이어진다.",
+        "evidence": EVIDENCE,
+    }
+    assert body["mentions"] == [
+        {"topic": "ai_cycle", "topic_name": "AI 투자 사이클", "evidence": EVIDENCE}
+    ]
+    (forecast,) = body["forecasts"]
+    assert (forecast["variable_name"], forecast["comparable"], forecast["value"]) == (
+        "S&P 500 지수",
+        True,
+        7400,
+    )
+    assert body["korea_mentions"] == [{"evidence": EVIDENCE}]
+
+
+def test_views_of_a_series_that_is_not_a_house_view_are_individual(views):
+    doc = {**views["doc"], "house_view": False}
+    views["store"]["payload"]["documents"]["documents"][0] = doc
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [v["kind"] for v in body["views"]] == ["individual"]
+
+
+def test_guest_views_are_not_served(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [v["speaker"] for v in body["views"]] == ["house"]
+
+
+def test_analysis_of_an_older_revision_is_not_shown(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc, key="older-sha:pypdf-6.18.0+1:v0:r0")
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["status"] == "pending"
+    assert body["summary"] == body["views"] == body["forecasts"] == []
+
+
+def test_unverified_until_the_prompt_version_is_accepted(views, monkeypatch):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+    monkeypatch.setattr(
+        institutions_extraction,
+        "ACCEPTED_PROMPT_VERSIONS",
+        {institutions_extraction.PROMPT_VERSION: "2026-12-05"},
+    )
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["verified"] is True
+
+
+def test_analysis_status_without_a_file(views):
+    doc = views["doc"]
+    waiting = {**doc, "analysis_status": "waiting_budget"}
+    views["store"]["payload"]["documents"]["documents"][0] = waiting
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+    views["store"]["payload"]["documents"]["documents"][0] = doc
+    untouched = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["status"] == "waiting_budget" and body["views"] == []
+    assert untouched["status"] == "pending" and untouched["verified"] is False
+    assert client.get(f"/institutions/docs/{LINK_ONLY}/analysis").status_code == 404

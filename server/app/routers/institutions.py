@@ -18,6 +18,9 @@ from datastore import institutions as store
 from datastore import notifications as notification_store
 from module import action_push
 from module import institutions_alerts as alerts
+from module import institutions_extraction as extraction
+from module.institutions_analyst import analysis_key
+from module.institutions_views import TOPICS, VARIABLES
 
 router = APIRouter(prefix="/institutions", tags=["Institutions"])
 
@@ -426,3 +429,76 @@ def update_series_alerts(series_id: str, body: InstitutionAlertRequest) -> dict:
     current = alerts.parse_settings(store.load_alert_settings())
     series = current.series | {series_id} if body.enabled else current.series - {series_id}
     return _save_alerts(alerts.AlertSettings(collection=current.collection, series=series))
+
+
+_TOPIC_NAMES = {t.id: t.name_ko for t in TOPICS}
+_VARIABLE_NAMES = {v.id: v.name_ko for v in VARIABLES}
+_NO_ANALYSIS = {
+    "verified": False,
+    "prompt_version": None,
+    "scope": None,
+    "source_chars": 0,
+    "analyzed_chars": 0,
+    "pages": [],
+    "analyzed_at": None,
+    "summary": [],
+    "views": [],
+    "mentions": [],
+    "forecasts": [],
+    "korea_mentions": [],
+}
+
+
+@router.get("/docs/{doc_id}/analysis")
+def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] = None) -> dict:
+    """Key points, views and forecasts extracted from this revision, '검증 중' until the prompt
+    version passes the quality acceptance (ADR-0040)."""
+    item, _ = _find(doc_id)
+    _require_full(item)
+    revision = _revision(item, sha)
+    expected = analysis_key({**item, "latest_sha": revision["sha256"]})
+    result = store.load_views(revision["sha256"])
+    if not isinstance(result, dict) or result.get("key") != expected:
+        # Another revision's or another prompt's analysis is never shown for this one.
+        status = item.get("analysis_status")
+        return {"status": status if status and status != "ok" else "pending", **_NO_ANALYSIS}
+    kind = "house" if item.get("house_view") else "individual"
+    return {
+        "status": "ok",
+        "verified": result.get("prompt_version") in extraction.ACCEPTED_PROMPT_VERSIONS,
+        "prompt_version": result.get("prompt_version"),
+        "scope": result.get("scope"),
+        "source_chars": result.get("source_chars", 0),
+        "analyzed_chars": result.get("analyzed_chars", 0),
+        "pages": result.get("pages") or [],
+        "analyzed_at": result.get("analyzed_at"),
+        "summary": result.get("summary") or [],
+        "views": [
+            {
+                "topic": view["topic"],
+                "topic_name": _TOPIC_NAMES.get(view["topic"], view["topic"]),
+                "stance": view["stance"],
+                "stance_index": view["stance_index"],
+                "horizon": view["horizon"],
+                "speaker": view["speaker"],
+                "kind": kind,
+                "reason": view["reason"],
+                "evidence": view["evidence"],
+            }
+            for view in result.get("views") or []
+            if view.get("speaker") != "guest"  # stored, never shown as a view (§8.8)
+        ],
+        "mentions": [
+            {
+                "topic": mention["topic"],
+                "topic_name": _TOPIC_NAMES.get(mention["topic"], mention["topic"]),
+                "evidence": mention["evidence"],
+            }
+            for mention in result.get("mentions") or []
+        ],
+        "forecasts": [
+            {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
+            for forecast in result.get("forecasts") or []
+        ],
+        "korea_mentions": result.get("korea_mentions") or [],
+    }
