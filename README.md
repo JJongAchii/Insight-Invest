@@ -51,11 +51,11 @@ canonical record는 변경하지 않는다.
 배치 EC2는 각 수집 회차에만 켜지고 완료 후 스스로 꺼진다.
 
 ```
-[배치 — 평일 09:00·19:00 KST]              [서빙 — 요청 시에만]
+[배치 — 평일 09:00·15:40·21:00 KST, 토 10:00]              [서빙 — 요청 시에만]
 
 EventBridge Scheduler                      S3  insight-invest-datalake/
- qdata-collector-start (Scheduler 2개)          ├─ qdata/      clean 미러 (KR·US·매크로)
-   cron(0 9 ...) + cron(0 19 ...) MON-FRI      ├─ qdata-raw/  raw 증분 + 파이프라인 로그
+ qdata-collector-start (Scheduler 시작 5개)     ├─ qdata/      clean 미러 (KR·US·매크로)
+   평일 09:00·15:40·21:00 + 토 10:00(예정)      ├─ qdata-raw/  raw 증분 + 파이프라인 로그
       │ ec2:startInstances                     └─ app/        meta·인사이트·포트폴리오 parquet
       ▼                                             ▲│ 읽기/저장 (pyarrow 푸시다운)
 EC2  qdata-collector (t4g.large, ARM)              ││
@@ -69,7 +69,7 @@ EC2  qdata-collector (t4g.large, ARM)              ││
  ExecStopPost: 로그 S3 업로드 + shutdown
 
  qdata-collector-failsafe-stop
-   10:40·20:40 KST — 파이프라인이 죽어도 인스턴스가 방치되지 않게 하는 보험
+   10:40·16:20·22:40 KST(+토 11:40 예정) — 파이프라인이 죽어도 인스턴스가 방치되지 않게 하는 보험
 ```
 
 디버깅용으로 EC2에 `touch /data/NOAUTO` 해두면 부팅해도 파이프라인·종료를 건너뛴다.
@@ -90,7 +90,19 @@ Insight-Invest 쪽 변경은 pull 이후 서브프로세스로 새로 호출되�
 | 저장 | 포트폴리오 기록 = `app/portfolio/*.parquet` read-modify-write | 단일 사용자 전제 |
 | 인증 | 앱 레벨 `X-API-Key` 미들웨어 (`API_TOKEN` 환경변수) | `/`·`/health`만 공개 |
 | 배포 | GitHub Actions → ECR → CloudFormation (`infra/template.yaml`) | 서빙 스택. 배치 EC2는 CFN 밖 (콘솔 생성) |
-| 배치 | EC2 `qdata-collector` + EventBridge Scheduler 2개 | 코드 갱신은 `git pull` — 배포 절차 없음 |
+| 배치 | EC2 `qdata-collector` + EventBridge Scheduler (시작·failsafe 정지 쌍 4개, 토요일 2개는 승인 후 생성 예정) | 코드 갱신은 `git pull` — 배포 절차 없음 |
+
+EC2 기동 일정(모두 Asia/Seoul):
+
+| 일정 | 시각 | 회차(mode) | failsafe 정지 |
+|------|------|-----------|---------------|
+| 평일 아침 | 09:00 | `us_morning` | 10:40 |
+| 평일 장 마감 | 15:40 | `krx_close` | 16:20 |
+| 평일 저녁 | 21:00 | `full` | 22:40 |
+| 토요일 국면 재구축 | 10:00 | `regime_rebuild` | 11:40 |
+
+토요일 두 일정(`qdata-collector-start-sat-regime`, `qdata-collector-failsafe-stop-sat-regime`)은
+승인 후 생성 예정이다 (quant-data `docs/requests/2026-11-30-regime-rebuild-schedule.md`).
 | 프론트 | Next.js 16 (Vercel) | PWA·iOS Home Screen·Web Push |
 | 리서치 피드 | Research Radar canonical S3 → 10분 투영 Lambda → `app/research_feed.json` | 원문은 공개 URL, 읽음·보관·미확인 상태만 별도 저장 |
 
