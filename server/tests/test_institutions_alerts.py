@@ -73,7 +73,11 @@ def test_a_stopped_series_alerts_once_per_stop():
         now=NOW + timedelta(minutes=10),
     )
     cleared, since = alert_events(
-        settings=ON, status=_status(), added=[], stopped_since=since, now=NOW + timedelta(minutes=20)
+        settings=ON,
+        status=_status(),
+        added=[],
+        stopped_since=since,
+        now=NOW + timedelta(minutes=20),
     )
     later, _ = alert_events(
         settings=ON,
