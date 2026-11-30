@@ -13,7 +13,7 @@
 있을 때 기존 구독 작성 한도에서 발행된다. 각 문단에서 근거 원문을 열 수 있다.
 대표 해설 아래 `지금 시장`은 10분 KRX 스냅샷으로 지수를 움직인 종목, 오르고 내린 종목 수, 같이 움직인 테마, 평소보다
 거래가 몰린 종목을 모델 없이 계산해 보여주고(`app/kr_intraday_map.json`), 종목 옆에 그날 기사 수를 잇는다.
-ai-company가 이 지도를 근거로 정시·급변 시 쓰는 장중 노트는 시험 운영 동안 `/notes`에서만 보인다
+ai-company가 이 지도를 근거로 정시·급변 시 쓰는 장중 노트가 홈 맨 위에서 대표 해설을 대신하고(2026-11-30부터), 그날 노트 전체는 `/notes`에서 본다
 ([ADR-0037](docs/adr/0037-intraday-market-map-notes-and-alerts.md)).
 기존 10분 KRX 폴러가 같은 시각의 자료로 해설을 만들어 `app/market_desk/input.json`에 저장한다.
 홈은 `GET /market-desk`로 저장된 글을 읽는다. 지수 배경을 다룬 보도는 원문과 보도 시각을 표시하고,
@@ -126,6 +126,10 @@ EventBridge의 `insight-invest-action-poller`가 데이터 배치 뒤 09:46·20:
 durable pending을 같은 delivery receipt로 발행한다. 일시 실패는 pending을 남겨 해당
 기기만 재시도하고, 404/410 구독은 비활성화한다. 활성 구독이 없을 때는 피드만
 갱신하며 나중에 과거 알림을 몰아 보내지 않는다.
+
+`insight-invest-institutions-poller`는 UTC `:08/:18/...`(quant-data 기관 수집기 5분 뒤)에 수집기의
+`institutions/docs/`를 읽어 '기관 리서치' 자료 목록(`app/institutions/documents.json`)과 수집 상태를 다시 쓰고,
+새 판의 PDF 본문을 `app/institutions/text/`에 뽑는다(ADR-0038). 알림은 보내지 않는다.
 
 ### Pull to refresh
 

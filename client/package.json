@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test:pull-refresh": "node --test tests/pullToRefresh.test.mjs",
-    "test:market-experience": "node tests/marketExperience.smoke.mjs"
+    "test:market-experience": "node tests/marketExperience.smoke.mjs",
+    "test:institutions": "node tests/institutions.smoke.mjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "2.12.0",

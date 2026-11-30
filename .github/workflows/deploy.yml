@@ -226,6 +226,16 @@ jobs:
             /tmp/news-poller.json >/dev/null
           jq -e '.ok == true and (.state == "ready" or .state == "stale" or .state == "awaiting")' \
             /tmp/news-poller.json
+          # 기관 리서치 폴러가 수집기 문서를 읽고 투영을 쓰는지 (첫 실행은 본문 추출로 1분을 넘을 수 있어 기다리고 다시 부르지 않는다.
+          # 스케줄 실행이 동시성 1칸을 쓰고 있으면 거절되므로 1분 간격으로 세 번까지 부른다)
+          for attempt in 1 2 3; do
+            AWS_MAX_ATTEMPTS=1 aws lambda invoke --function-name insight-invest-institutions-poller \
+              --cli-read-timeout 310 /tmp/institutions-poller.json >/dev/null && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 60
+          done
+          jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0' \
+            /tmp/institutions-poller.json
           URL=$(aws cloudformation describe-stacks --stack-name insight-invest-api \
             --query 'Stacks[0].Outputs[?OutputKey==`FunctionUrl`].OutputValue' --output text)
           curl -sf "$URL/health" | grep healthy
@@ -381,11 +391,17 @@ jobs:
                and (.generated_at | type) == "string"'
           curl -sf -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
+            "$URL/institutions/status" | jq -e \
+              '(.state == "ready" or .state == "awaiting") and (.documents | type) == "number"'
+          curl -sf -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
+            -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
             "$URL/openapi.json" | jq -e \
               '.paths["/research/{entry_id}/saved"].put
                and .paths["/research/read/all"].put
                and .paths["/research/status"].get
                and .paths["/research/seen"].put
+               and .paths["/institutions/docs"].get
+               and .paths["/institutions/docs/{doc_id}/archive"].get
                and (.paths["/intraday/market"].get.parameters | any(.name == "sector"))'
 
       - name: Record deployed action result summaries

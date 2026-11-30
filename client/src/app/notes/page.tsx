@@ -8,7 +8,7 @@ export default function NotesPage() {
     <header className={styles.masthead}>
       <div>
         <h1>장중 노트</h1>
-        <p>홈에 올리기 전 시험 운영 중인 노트입니다. 개장 40분 뒤, 11:00, 13:30, 마감 40분 전, 마감 25분 뒤와 급변할 때 씁니다.</p>
+        <p>오늘 쓴 장중 노트 전체입니다. 개장 40분 뒤, 11:00, 13:30, 마감 40분 전, 마감 35분 뒤와 급변할 때 씁니다.</p>
       </div>
     </header>
     <NotesPreview />

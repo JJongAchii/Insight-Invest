@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+
+import {
+  ARCHIVE_MISSING,
+  ARCHIVE_NOTE,
+  ARCHIVE_URL,
+  GS_TITLE,
+  SPARK,
+  SPARK_TITLE,
+  WMR_NEW,
+  WMR_OLD,
+  fixtureClock,
+  institutionsFixture,
+} from "./institutions.fixtures.mjs";
+import { fixtureFor as shellFixture } from "./marketExperience.fixtures.mjs";
+
+// Run a local Next production server built and started with
+// SITE_ACCESS_HASH = sha256("insight-local-ui-review"). Every backend request is intercepted.
+const baseURL = process.env.UI_BASE_URL || "http://127.0.0.1:3127";
+assert.ok(["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname));
+const output = process.env.UI_OUTPUT_DIR || "/tmp/insight-institutions-review";
+await mkdir(output, { recursive: true });
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({
+  baseURL,
+  viewport: { width: 1440, height: 1000 },
+  serviceWorkers: "block",
+  reducedMotion: "reduce",
+});
+context.setDefaultTimeout(12000);
+await context.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, "serviceWorker"));
+await context.addCookies([{ name: "ii_access", value: "insight-local-ui-review", url: baseURL }]);
+
+// The app shell's TradingView ticker is replaced by a local stand-in, as in stockFlows.smoke.mjs.
+await context.route("https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js", (route) =>
+  route.fulfill({
+    contentType: "application/javascript",
+    body: `(() => { const host=document.currentScript.parentElement; const frame=document.createElement('iframe'); frame.src='https://www.tradingview-widget.com/embed-widget/ticker-tape/'; frame.style.cssText='height:46px;width:100%;border:0;display:block';host.style.height='78px';host.prepend(frame);host.querySelector('.tradingview-widget-copyright').style.cssText='height:32px;text-align:center;font-size:12px;line-height:32px'; })();`,
+  }),
+);
+await context.route("https://www.tradingview-widget.com/embed-widget/ticker-tape/", (route) =>
+  route.fulfill({
+    contentType: "text/html; charset=utf-8",
+    body: '<html><body style="margin:0;background:#101726;color:#94a3b8;font:12px sans-serif;padding:14px">화면 검증용 시세 영역<script>parent.postMessage({name:"tv-widget-resize-iframe"},"*")</script></body></html>',
+  }),
+);
+
+const marks = new Map();
+const errors = [];
+await context.route("**/api/backend/**", async (route) => {
+  const request = route.request();
+  const url = new URL(request.url());
+  const path = url.pathname.split("/api/backend/")[1];
+  let body = null;
+  try {
+    body = request.postDataJSON();
+  } catch {
+    body = null;
+  }
+  const payload = path.startsWith("institutions")
+    ? institutionsFixture(path, url.searchParams, { method: request.method(), body, state: marks })
+    : shellFixture(path, url.searchParams, "normal");
+  const status = payload?.__status ?? 200;
+  await route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(status === 200 ? payload : { detail: payload.detail }),
+  });
+});
+
+const passed = [];
+async function check(name, callback) {
+  await callback();
+  passed.push(name);
+  console.log(`PASS ${name}`);
+}
+function watch(page) {
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().includes("Failed to load resource")) {
+      errors.push(message.text());
+    }
+  });
+  return page;
+}
+async function noOverflow(page) {
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  const viewport = page.viewportSize().width;
+  assert.ok(width <= viewport, `page is ${width}px wide in a ${viewport}px viewport`);
+}
+
+const page = watch(await context.newPage());
+try {
+  await check("List: publisher title first, firm second, data files hidden, status line", async () => {
+    await page.goto("/institutions");
+    const first = page.getByTestId("institution-row").first();
+    await first.waitFor();
+    assert.equal(await first.getByTestId("institution-row-title").innerText(), GS_TITLE);
+    assert.equal(
+      await first.getByTestId("institution-row-byline").innerText(),
+      "Goldman Sachs · Asset Management · Market Monitor",
+    );
+    assert.equal(await page.getByText("VIX index history (CSV)").count(), 0);
+    assert.match(await page.getByTestId("institutions-status").innerText(), /시리즈 38 · 정상 35 · 지연 2 · 멈춤 1/);
+    const bar = page.getByRole("navigation", { name: "기관 리서치 화면" });
+    assert.equal(await bar.getByRole("button", { name: "자료" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await bar.getByRole("button", { name: /한눈에/ }).isDisabled(), true);
+    await page.screenshot({ path: `${output}/desktop-list.png`, fullPage: true });
+  });
+
+  await check("Firm filter is kept in the URL; data files appear on request", async () => {
+    await page.getByTestId("institutions-firm").selectOption("J.P. Morgan");
+    await page.waitForURL(/firm=J\.P\.(\+|%20)Morgan/);
+    // RTK Query keeps the previous result on screen until the filtered one arrives.
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid="institution-row"]').length === 2,
+    );
+    await page.getByTestId("institutions-firm").selectOption("");
+    await page.getByRole("button", { name: "데이터 파일 포함" }).click();
+    await page
+      .getByTestId("institution-row-title")
+      .filter({ hasText: "VIX index history (CSV)" })
+      .waitFor();
+    assert.match(page.url(), /data=1/);
+  });
+
+  await check("An overwritten fixed address opens the archive first and says why", async () => {
+    await page.goto(`/institutions/docs/${WMR_OLD}`);
+    const archive = page.getByTestId("open-archive");
+    await archive.waitFor();
+    assert.equal(await archive.getAttribute("href"), ARCHIVE_URL);
+    assert.match(await archive.getAttribute("class"), /btn-primary/);
+    assert.match(await page.getByTestId("open-original").getAttribute("class"), /btn-secondary/);
+    assert.equal(await page.getByTestId("original-note").innerText(), ARCHIVE_NOTE);
+    await page.screenshot({ path: `${output}/desktop-doc-archive-first.png`, fullPage: true });
+  });
+
+  await check("The newest issue opens the original first and lists the earlier issue", async () => {
+    await page.goto(`/institutions/docs/${WMR_NEW}`);
+    await page.getByTestId("open-original").waitFor();
+    assert.match(await page.getByTestId("open-original").getAttribute("class"), /btn-primary/);
+    assert.equal(await page.getByTestId("original-note").count(), 0);
+    const previous = page.getByRole("region", { name: "같은 시리즈의 이전 호" });
+    assert.equal(await previous.getByTestId("institution-row").count(), 1);
+    await page.screenshot({ path: `${output}/desktop-doc.png`, fullPage: true });
+  });
+
+  await check("A missing archive says why instead of waiting", async () => {
+    fixtureClock.archiveMode = "missing";
+    await page.goto(`/institutions/docs/${WMR_NEW}`);
+    await page.getByTestId("archive-error").waitFor();
+    assert.equal(await page.getByTestId("archive-error").innerText(), ARCHIVE_MISSING);
+    assert.equal(await page.getByTestId("open-archive").count(), 0);
+    fixtureClock.archiveMode = "ok";
+  });
+
+  await check("The reader pages through text ten pages at a time", async () => {
+    await page.goto(`/institutions/docs/${WMR_NEW}/read`);
+    await page.getByText("p. 1", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("reader-page").count(), 10);
+    await page.getByRole("button", { name: "다음 10쪽" }).click();
+    await page.getByText("p. 11", { exact: true }).waitFor();
+    await page.screenshot({ path: `${output}/desktop-reader.png` });
+  });
+
+  await check("A stalled poller is called out in the header", async () => {
+    fixtureClock.statusMode = "stale";
+    await page.goto("/institutions");
+    const status = page.getByTestId("institutions-status");
+    await page.waitForFunction(
+      () => /화면 정리가 3시간째 멈춰 있습니다/.test(document.querySelector('[data-testid="institutions-status"]')?.textContent ?? ""),
+    );
+    assert.match(await status.innerText(), /목록이 갱신되지 않을 수 있습니다/);
+    fixtureClock.statusMode = "normal";
+  });
+
+  await check("Light mode keeps titles readable", async () => {
+    await page.goto("/institutions");
+    await page.getByTestId("institution-row").first().waitFor();
+    await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
+    const colors = await page.evaluate(() => {
+      const title = document.querySelector('[data-testid="institution-row-title"]');
+      return {
+        title: getComputedStyle(title).color,
+        background: getComputedStyle(document.body).backgroundColor,
+        light: document.documentElement.classList.contains("light"),
+      };
+    });
+    assert.equal(colors.light, true);
+    assert.notEqual(colors.title, colors.background);
+    await page.screenshot({ path: `${output}/desktop-light.png`, fullPage: true });
+    await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+  });
+
+  await check("A listing article from the first read is marked as already published", async () => {
+    await page.goto("/institutions");
+    const row = page.getByTestId("institution-row").filter({ hasText: SPARK_TITLE });
+    await row.waitFor();
+    assert.equal(await row.getByTestId("institution-row-backfill").innerText(), "지난 글");
+    assert.equal(await page.getByTestId("institution-row-backfill").count(), 1);
+    assert.equal(
+      await row.getByTestId("institution-row-byline").innerText(),
+      "Apollo · Apollo Academy · The Daily Spark",
+    );
+    await page.goto(`/institutions/docs/${SPARK}`);
+    await page.getByTestId("institution-doc-title").waitFor();
+    assert.match(await page.getByTestId("institution-doc-published").innerText(), /발행 2026\.11\.27 22:00/);
+  });
+
+  const phone = watch(await context.newPage());
+  await phone.setViewportSize({ width: 390, height: 844 });
+  await check("390px: list, document and reader fit the screen", async () => {
+    await phone.goto("/institutions");
+    await phone.getByTestId("institution-row").first().waitFor();
+    await noOverflow(phone);
+    // The current screen's tab must be on screen, not scrolled out of the bar.
+    const current = await phone
+      .getByRole("navigation", { name: "기관 리서치 화면" })
+      .getByRole("button", { name: "자료" })
+      .boundingBox();
+    assert.ok(current && current.x >= 0 && current.x + current.width <= 390, JSON.stringify(current));
+    await phone.screenshot({ path: `${output}/mobile-list.png`, fullPage: true });
+    await phone.goto(`/institutions/docs/${WMR_OLD}`);
+    await phone.getByTestId("open-archive").waitFor();
+    await noOverflow(phone);
+    await phone.screenshot({ path: `${output}/mobile-doc.png`, fullPage: true });
+    await phone.goto(`/institutions/docs/${WMR_NEW}/read`);
+    await phone.getByText("p. 1", { exact: true }).waitFor();
+    await noOverflow(phone);
+  });
+
+  assert.deepEqual(errors, []);
+  console.log(`${passed.length} checks passed; screenshots in ${output}`);
+} finally {
+  await browser.close();
+}

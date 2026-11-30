@@ -1,0 +1,456 @@
+import hashlib
+import io
+import json
+from datetime import UTC, datetime
+
+from botocore.exceptions import ClientError
+from institutions_pdf import make_pdf
+
+from module import institutions_projection as projection
+
+BUCKET = "insight-invest-datalake"
+NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+
+
+class FakeS3:
+    """list_objects_v2 / get_object / put_object over a dict, with injected read failures."""
+
+    def __init__(self, objects=None, fail_get=None):
+        self.objects: dict[str, bytes] = dict(objects or {})
+        self.fail_get = dict(fail_get or {})
+        self.reads: list[str] = []
+        self.puts: list[str] = []
+
+    def list_objects_v2(self, *, Bucket, Prefix, ContinuationToken=None):  # noqa: N803, ARG002
+        return {
+            "Contents": [
+                {"Key": key, "ETag": hashlib.sha256(body).hexdigest()}
+                for key, body in sorted(self.objects.items())
+                if key.startswith(Prefix)
+            ],
+            "IsTruncated": False,
+        }
+
+    def get_object(self, *, Bucket, Key):  # noqa: N803, ARG002
+        self.reads.append(Key)
+        if Key in self.fail_get:
+            raise ClientError({"Error": {"Code": self.fail_get[Key]}}, "GetObject")
+        if Key not in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}},
+                "GetObject",
+            )
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def put_object(self, *, Bucket, Key, Body, **kwargs):  # noqa: N803, ARG002
+        self.puts.append(Key)
+        self.objects[Key] = Body if isinstance(Body, bytes) else Body.encode()
+        return {}
+
+
+class Clock:
+    def __init__(self, step=0.0):
+        self.t = 0.0
+        self.step = step
+
+    def __call__(self):
+        self.t += self.step
+        return self.t
+
+
+def _sha(body: bytes) -> str:
+    return hashlib.sha256(body).hexdigest()
+
+
+def _add_doc(
+    s3,
+    *,
+    n: int,
+    series_id="jpm-am-weekly-market-recap",
+    firm="J.P. Morgan",
+    division="Asset Management",
+    title="Weekly Market Recap",
+    fmt="pdf",
+    channel="fixed_snapshot",
+    first_seen_at="2026-11-27T08:12:20+00:00",
+    issue_key=None,
+    raw: bytes | None = None,
+    display="full",
+    extra: dict | None = None,
+):
+    raw = raw if raw is not None else make_pdf([f"Document {n} body"])
+    sha = _sha(raw)
+    doc_id = hashlib.sha256(f"{series_id}\n{n}".encode()).hexdigest()
+    raw_key = f"institutions/raw/{series_id}/2026/11/{sha}.{fmt}"
+    record = {
+        "schema_version": 1,
+        "doc_id": doc_id,
+        "series_id": series_id,
+        "firm": firm,
+        "division": division,
+        "title": title,
+        "title_source": "series",
+        "format": fmt,
+        "channel": channel,
+        "url": f"https://example.com/{series_id}.{fmt}",
+        "final_url": f"https://example.com/{series_id}.{fmt}",
+        "first_seen_at": first_seen_at,
+        "issue_key": issue_key or f"sha:{sha[:16]}",
+        "house_view": False,
+        "rights": {"tier": "A", "ai_use": "allowed", "display": display, "retention": "raw"},
+        "revisions": [
+            {
+                "sha256": sha,
+                "raw_key": raw_key,
+                "seen_at": first_seen_at,
+                "bytes": len(raw),
+                "final_url": f"https://example.com/{series_id}.{fmt}",
+            }
+        ],
+    }
+    record.update(extra or {})
+    s3.objects[raw_key] = raw
+    s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+    return doc_id, record
+
+
+def _health(
+    s3, series_id, *, status="ok", overdue=False, last_attempt_at="2026-11-30T08:53:00+00:00"
+):
+    s3.objects[f"institutions/health/{series_id}.json"] = json.dumps(
+        {
+            "series_id": series_id,
+            "status": status,
+            "overdue": overdue,
+            "reason": "" if status == "ok" else f"{status} reason",
+            "last_attempt_at": last_attempt_at,
+        }
+    ).encode()
+
+
+def _run(s3, clock=None, budget=200.0):
+    return projection.reconcile(
+        s3=s3,
+        bucket=BUCKET,
+        now=NOW,
+        clock=clock or Clock(),
+        extract_budget_seconds=budget,
+    )
+
+
+def _documents(s3):
+    return json.loads(s3.objects[projection.DOCUMENTS_KEY])["documents"]
+
+
+def test_first_run_projects_every_document_newest_first():
+    s3 = FakeS3()
+    older, _ = _add_doc(s3, n=1, first_seen_at="2026-11-27T08:12:20+00:00")
+    newer, _ = _add_doc(
+        s3,
+        n=2,
+        series_id="ssga-chart-pack",
+        firm="State Street",
+        first_seen_at="2026-11-28T00:00:00+00:00",
+    )
+    data, _ = _add_doc(
+        s3,
+        n=3,
+        series_id="cboe-vix-history",
+        firm="Cboe",
+        fmt="csv",
+        raw=b"Date,Close\n11/25/2026,28.29\n",
+        first_seen_at="2026-11-26T00:00:00+00:00",
+    )
+
+    summary = _run(s3)
+
+    documents = _documents(s3)
+    assert [d["doc_id"] for d in documents] == [newer, older, data]
+    assert documents[2]["is_data"] is True and documents[0]["is_data"] is False
+    assert documents[0]["text_status"] == "ok"
+    assert documents[0]["latest_sha"] == documents[0]["revisions"][-1]["sha256"]
+    assert summary["documents"] == 3 and summary["extracted"] == 3 and summary["invalid"] == []
+
+
+def test_only_changed_etags_are_refetched():
+    s3 = FakeS3()
+    first, record = _add_doc(s3, n=1)
+    _add_doc(s3, n=2, series_id="ssga-chart-pack")
+    _run(s3)
+    record["house_view"] = True
+    s3.objects[f"institutions/docs/{first}.json"] = json.dumps(record).encode()
+    s3.reads.clear()
+
+    summary = _run(s3)
+
+    doc_reads = [key for key in s3.reads if key.startswith("institutions/docs/")]
+    assert doc_reads == [f"institutions/docs/{first}.json"]
+    assert summary["refetched"] == 1
+
+
+def test_new_revision_text_is_extracted_once_and_reused():
+    s3 = FakeS3()
+    doc_id, record = _add_doc(s3, n=1)
+    sha = record["revisions"][-1]["sha256"]
+    _run(s3)
+    assert f"{projection.TEXT_PREFIX}{sha}.json" in s3.objects
+    s3.objects.pop(projection.DOCUMENTS_KEY)  # rebuild the projection from scratch
+    s3.reads.clear()
+
+    summary = _run(s3)
+
+    assert record["revisions"][-1]["raw_key"] not in s3.reads
+    assert summary["extracted"] == 0
+    assert _documents(s3)[0]["text_status"] == "ok"
+
+
+def test_title_comes_from_good_pdf_metadata():
+    s3 = FakeS3()
+    _add_doc(s3, n=1, raw=make_pdf(["body"], title="Q4 2026 Equity Market Outlook"))
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert item["title"] == "Q4 2026 Equity Market Outlook"
+    assert item["title_source"] == "pdf_metadata"
+    assert item["series_title"] == "Weekly Market Recap"
+
+
+def test_unreadable_raw_marks_only_that_text_failed():
+    s3 = FakeS3()
+    broken, record = _add_doc(s3, n=1)
+    fine, _ = _add_doc(s3, n=2, series_id="ssga-chart-pack")
+    s3.fail_get[record["revisions"][-1]["raw_key"]] = "AccessDenied"
+
+    summary = _run(s3)
+
+    statuses = {d["doc_id"]: d["text_status"] for d in _documents(s3)}
+    assert statuses == {broken: "failed", fine: "ok"}
+    assert summary["text_failed"] == [broken]
+
+
+def test_extraction_stops_at_the_budget_and_leaves_pending():
+    s3 = FakeS3()
+    for n in range(3):
+        _add_doc(s3, n=n, series_id=f"series-{n}", first_seen_at=f"2026-11-2{n}T00:00:00+00:00")
+
+    summary = _run(s3, clock=Clock(step=150.0), budget=200.0)
+
+    statuses = [d["text_status"] for d in _documents(s3)]
+    assert statuses.count("pending") == summary["backlog"] > 0
+    assert statuses[0] == "ok"  # the newest document is extracted first
+
+
+def test_documents_are_rewritten_only_when_they_change_and_status_is_a_heartbeat():
+    s3 = FakeS3()
+    _add_doc(s3, n=1)
+    _health(s3, "jpm-am-weekly-market-recap")
+    _run(s3)
+    s3.puts.clear()
+
+    summary = _run(s3)
+
+    assert s3.puts == [projection.STATUS_KEY]
+    assert summary["wrote_documents"] is False and summary["wrote_status"] is True
+    assert json.loads(s3.objects[projection.STATUS_KEY])["checked_at"] == NOW.isoformat(
+        timespec="seconds"
+    )
+
+
+def test_invalid_record_is_reported_not_projected():
+    s3 = FakeS3()
+    good, _ = _add_doc(s3, n=1)
+    bad, record = _add_doc(s3, n=2, series_id="ssga-chart-pack")
+    record["schema_version"] = 2
+    s3.objects[f"institutions/docs/{bad}.json"] = json.dumps(record).encode()
+
+    summary = _run(s3)
+
+    assert [d["doc_id"] for d in _documents(s3)] == [good]
+    assert summary["invalid"][0]["key"] == f"institutions/docs/{bad}.json"
+
+
+def test_status_counts_from_health():
+    s3 = FakeS3()
+    _health(s3, "a", last_attempt_at="2026-11-30T08:43:00+00:00")
+    _health(s3, "b", overdue=True)
+    _health(s3, "c", status="blocked")
+    _health(s3, "d", status="failed", last_attempt_at="2026-11-30T08:58:00+00:00")
+
+    _run(s3)
+
+    status = json.loads(s3.objects[projection.STATUS_KEY])
+    assert status["series"] == {"total": 4, "ok": 1, "overdue": 1, "stopped": 1, "failed": 1}
+    assert status["last_collected_at"] == "2026-11-30T08:58:00+00:00"
+    assert status["stopped"] == [
+        {"series_id": "c", "status": "blocked", "reason": "blocked reason"}
+    ]
+    assert status["overdue"] == ["b"]
+
+
+class Killed(BaseException):
+    """Stands in for a Lambda timeout or out-of-memory kill in the middle of one extraction."""
+
+
+def test_a_document_whose_extraction_never_finishes_is_not_retried(monkeypatch):
+    s3 = FakeS3()
+    stuck, _ = _add_doc(s3, n=1, first_seen_at="2026-11-29T00:00:00+00:00")
+    fine, _ = _add_doc(
+        s3, n=2, series_id="ssga-chart-pack", first_seen_at="2026-11-28T00:00:00+00:00"
+    )
+    real_extract = projection.extract
+
+    def killed(raw, *, fmt, **kwargs):
+        raise Killed()
+
+    monkeypatch.setattr(projection, "extract", killed)
+    try:
+        _run(s3)
+    except Killed:
+        pass
+    monkeypatch.setattr(projection, "extract", real_extract)
+
+    _run(s3)
+
+    statuses = {d["doc_id"]: d["text_status"] for d in _documents(s3)}
+    assert statuses == {stuck: "failed", fine: "ok"}
+    stuck_item = next(d for d in _documents(s3) if d["doc_id"] == stuck)
+    assert stuck_item["text_error"] == projection.UNFINISHED
+
+
+def test_records_with_bad_timestamps_unsafe_addresses_or_no_rights_are_invalid():
+    s3 = FakeS3()
+    good, _ = _add_doc(s3, n=1)
+    broken = []
+    for n, change in enumerate(
+        [
+            {"first_seen_at": "yesterday"},
+            {"url": "javascript:alert(1)"},
+            {"rights": None},
+        ],
+        start=2,
+    ):
+        doc_id, record = _add_doc(s3, n=n, series_id=f"series-{n}")
+        record.update(change)
+        s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+        broken.append(doc_id)
+    raw_doc, raw_record = _add_doc(s3, n=9, series_id="series-9")
+    raw_record["revisions"][0]["raw_key"] = "app/watchlist.parquet"
+    s3.objects[f"institutions/docs/{raw_doc}.json"] = json.dumps(raw_record).encode()
+    broken.append(raw_doc)
+
+    summary = _run(s3)
+
+    assert [d["doc_id"] for d in _documents(s3)] == [good]
+    assert sorted(i["key"] for i in summary["invalid"]) == sorted(
+        f"institutions/docs/{doc_id}.json" for doc_id in broken
+    )
+
+
+def test_health_with_a_bad_timestamp_does_not_block_status():
+    s3 = FakeS3()
+    _health(s3, "a", last_attempt_at="2026-11-30T08:43:00+00:00")
+    _health(s3, "b", last_attempt_at="garbage")
+
+    _run(s3)
+
+    status = json.loads(s3.objects[projection.STATUS_KEY])
+    assert status["last_collected_at"] == "2026-11-30T08:43:00+00:00"
+    assert status["series"]["total"] == 2
+
+
+def test_text_with_lone_surrogates_is_saved(monkeypatch):
+    s3 = FakeS3()
+    _add_doc(s3, n=1)
+    monkeypatch.setattr(
+        projection,
+        "extract",
+        lambda raw, *, fmt, **kwargs: projection.Extracted("ok", ("bad \ud800 text",), "", ""),
+    )
+
+    summary = _run(s3)
+
+    assert summary["text_failed"] == []
+    assert _documents(s3)[0]["text_status"] == "ok"
+
+
+LISTING = {
+    "series_title": "The Daily Spark",
+    "title_source": "listing",
+    "published_at": "2026-11-27T13:00:00+00:00",
+    "backfill": True,
+}
+
+
+def test_listing_documents_keep_their_title_and_name_their_series():
+    s3 = FakeS3()
+    page = (
+        b"<html><head><title>Rates</title></head><body><p>Policy is restrictive.</p></body></html>"
+    )
+    _add_doc(
+        s3,
+        n=1,
+        series_id="apollo-daily-spark",
+        firm="Apollo",
+        division="Apollo Academy",
+        title="Rates Are Still Restrictive",
+        fmt="html",
+        channel="feed",
+        raw=page,
+        issue_key="item:0123456789abcdef",
+        extra=LISTING,
+    )
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert (item["title"], item["title_source"]) == ("Rates Are Still Restrictive", "listing")
+    assert item["series_title"] == "The Daily Spark"
+    assert (item["published_at"], item["backfill"]) == ("2026-11-27T13:00:00+00:00", True)
+    assert (item["text_status"], item["issue_date"]) == ("unsupported", None)
+
+
+def test_listing_titles_are_not_replaced_by_pdf_metadata():
+    s3 = FakeS3()
+    _add_doc(
+        s3,
+        n=1,
+        title="Sea Change Revisited",
+        channel="html_listing",
+        raw=make_pdf(["body"], title="Q4 2026 Equity Market Outlook"),
+        extra={**LISTING, "series_title": "Memos from Howard Marks"},
+    )
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert (item["title"], item["title_source"]) == ("Sea Change Revisited", "listing")
+    assert item["text_status"] == "ok"
+
+
+def test_records_without_a_series_title_still_use_the_title():
+    s3 = FakeS3()
+    _add_doc(s3, n=1)
+
+    _run(s3)
+
+    item = _documents(s3)[0]
+    assert item["series_title"] == item["title"] == "Weekly Market Recap"
+    assert (item["published_at"], item["backfill"]) == (None, False)
+
+
+def test_retired_series_are_left_out_of_the_status_counts():
+    s3 = FakeS3()
+    _health(s3, "a")
+    _health(
+        s3,
+        "merrill-cio-weekly-letter",
+        status="retired",
+        last_attempt_at="2026-11-20T00:00:00+00:00",
+    )
+
+    _run(s3)
+
+    status = json.loads(s3.objects[projection.STATUS_KEY])
+    assert status["series"] == {"total": 1, "ok": 1, "overdue": 0, "stopped": 0, "failed": 0}
+    assert (status["stopped"], status["overdue"]) == ([], [])

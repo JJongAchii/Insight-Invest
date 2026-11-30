@@ -221,7 +221,8 @@ export function fixtureFor(path, params, mode, seen) {
     open: [], history: [],
   };
   if (path === "market-desk") {
-    const notes = mode === "empty" || mode === "company" ? [] : [note];
+    // The representative reading is what the home shows on a day without notes.
+    const notes = mode === "empty" || mode === "company" || mode === "lead" ? [] : [note];
     const desk = { map: mode === "empty" || mode === "company" ? { state: "awaiting" } : { state: "latest", ...marketMap },
       notes, since_note: notes.length ? sinceNote : null };
     if (mode === "empty") return { ...desk, state: "awaiting", today: date, session: null, session_state: "awaiting", policy_coverage: [], board: null };
