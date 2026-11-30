@@ -78,7 +78,28 @@ CUE = re.compile(
     re.IGNORECASE,
 )
 # Filled by the acceptance sample (Task 2): analysed first, so a prompt change is re-checked early.
-ACCEPTANCE_SAMPLE: tuple[str, ...] = ()
+ACCEPTANCE_SAMPLE: tuple[str, ...] = (
+    "b9299b7cc99f6373e4bb2a504bdc82006cf7ba6b3cefd1680daa4a20eec4ef27",  # J.P. Morgan · jpm-am-outlook-2027 · house view, 2027 outlook, excerpt
+    "0a6bc7c8825b93dcc6726ab8eeb8f070ca2ea474f6b3e62797dc17c3669f3487",  # Franklin Templeton · franklin-global-investment-outlook-2027 · house view, 2027 outlook
+    "761f4be3810a57f36b51a0f76695a688b1993dd1658d0bef404f2d75e7a4764b",  # T. Rowe Price · trowe-global-market-outlook-2027 · house view, 2027 outlook, excerpt
+    "c58e68d05a76c83dae5eb8413996fbfd7af91e30a802ef9360b35ba8b87908f1",  # Citi · citi-macro-investment-view · house view, excerpt
+    "62bd312656b9e99cf392c2fcd68a235daa96b5d5e260ecc1a4a3635c45180bdd",  # Bank of America · bofa-capital-market-outlook · house view
+    "fc9dea6024769b84a5003b0783a1051ba437593d97c8b2f112c9f6e2ff6ddce9",  # BlackRock · blackrock-equity-market-outlook · house view
+    "9948490cf8e2f416d08acaa81cf112475ade7f0bc5ef2b1c19770d9f8681fb9d",  # BlackRock · blackrock-fixed-income-outlook · house view
+    "0f60d8418fcf6142903b16d367dfadc735a48512f9ac84b8e12f09277689c354",  # Wells Fargo · wf-investment-strategy · house view
+    "ccc513e7ab7063a4ff9b3a80a2707aa2d9c1ab6c031addda796f4649ebf499ad",  # T. Rowe Price · trowe-gaa-viewpoints · house view, allocation table
+    "702a1e2cc422b7ae5b2249dce967e4ace48face65e917b31953a5117b2dbcd94",  # State Street · ssga-weekly-economic-perspectives · weekly economics, forecasts
+    "a399c35f1a4a3e9e46d6c696727aabfc31ee64b70dd727aa6c41030c4d506855",  # J.P. Morgan · jpm-am-weekly-market-recap · weekly recap
+    "6588d2a306146c1f2165d0c4cbe53d47b9d25067d974bdb8fd007869f709eacc",  # FactSet · factset-earnings-insight · earnings estimates, excerpt
+    "a322b3b13e15ff87ee7559e4955942bb6759356322ab32c39f782a34621ccea9",  # Goldman Sachs · gs-insights · article, forecasts
+    "088b41ff27e3d9213fda2c356ab20055fffa6805f65baae3a46e59b8cedc1e4b",  # PIMCO · pimco-insights · article
+    "d7e3b2cf230c89ebd117a53763e48e82867eca726312fce0cd1df3e85821ae3b",  # Oaktree · oaktree-memos · article, author memo, excerpt
+    "761a75b872c3a3a8852876147c5a183fbb709690d441404f1153ae02d54e3048",  # J.P. Morgan · jpm-am-market-insights · article
+    "ba50854897a9472922f2ec464e9ec97e33ef7e1a9e6e4af699563afb1d5ddab7",  # Morgan Stanley · ms-thoughts-on-the-market · podcast
+    "dae559f6827ef460171198fc19d52d042a81c6a4f80fa89666aff1c21b1c7813",  # Goldman Sachs · gs-exchanges · podcast, 2027 outlook
+    "c5fe8be4c8a28bfedbe428ef9c94b4b5a40d436d92f207dfce4c697e6d8ac931",  # BlackRock · blackrock-market-take · podcast
+    "048077d3ad69c016cabc2285e5648fa055e0dfe4cb2abf4ace0205f76e88421b",  # Bank of America · bofa-research-unlocked · podcast
+)
 
 _SENTENCE_END = re.compile(r"""(?:\.(?!\d)|(?<!\d)\.\d{1,2}|[!?。！？])["'”’)\]]*(?=\s|$)""")
 _ABBREVIATION = re.compile(

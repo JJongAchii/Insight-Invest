@@ -1,4 +1,7 @@
+import re
+
 from module.institutions_views import (
+    ACCEPTANCE_SAMPLE,
     BASES,
     INPUT_CHARS,
     TOPICS,
@@ -107,3 +110,8 @@ def test_priority_comes_from_the_record_or_the_house_view():
     assert analysis_priority({"priority": None, "house_view": True}) == "flagship"
     assert analysis_priority({"house_view": False}) == "standard"
     assert analysis_priority({"priority": "urgent", "house_view": False}) == "standard"
+
+
+def test_acceptance_sample_is_twenty_distinct_documents():
+    assert len(ACCEPTANCE_SAMPLE) == len(set(ACCEPTANCE_SAMPLE)) == 20
+    assert all(re.fullmatch(r"[0-9a-f]{64}", doc_id) for doc_id in ACCEPTANCE_SAMPLE)
