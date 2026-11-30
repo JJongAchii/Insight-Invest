@@ -1,6 +1,7 @@
 """모델 레지스트리와 명세 검증."""
 
 import importlib
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from module.regimes.spec import QUESTION_SCALES, ModelSpec
@@ -10,6 +11,33 @@ if TYPE_CHECKING:
 
 _REGIONS = {"KR", "US"}
 _REGISTRY: dict[str, "RegimeModel"] = {}
+_loaded = False
+
+
+def _ensure_loaded() -> None:
+    """models 패키지를 한 번만 import해 모델 등록을 일으킨다."""
+    global _loaded
+    if _loaded:
+        return
+    _loaded = True
+    try:
+        importlib.import_module("module.regimes.models")
+    except BaseException:
+        _loaded = False
+        raise
+
+
+@contextmanager
+def isolated():
+    """테스트용: 실제 모델을 먼저 로드한 뒤 레지스트리를 비우고, 끝나면 복원한다."""
+    _ensure_loaded()
+    snapshot = dict(_REGISTRY)
+    _REGISTRY.clear()
+    try:
+        yield
+    finally:
+        _REGISTRY.clear()
+        _REGISTRY.update(snapshot)
 
 
 def validate_spec(spec: ModelSpec) -> None:
@@ -39,13 +67,15 @@ def register(model: "RegimeModel") -> "RegimeModel":
 
 
 def all_models() -> list["RegimeModel"]:
-    importlib.import_module("module.regimes.models")
+    _ensure_loaded()
     return sorted(_REGISTRY.values(), key=lambda m: m.spec.id)
 
 
 def get_model(model_id: str) -> "RegimeModel":
+    _ensure_loaded()
     return _REGISTRY[model_id]
 
 
 def model_ids() -> list[str]:
+    _ensure_loaded()
     return sorted(_REGISTRY)

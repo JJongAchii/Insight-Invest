@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from module.regimes import registry
@@ -108,26 +110,35 @@ def test_to_json_round_trips_enums(make_spec):
     assert js["fidelity"] == "F1"
 
 
-def test_register_rejects_duplicates_and_get_model(make_spec, monkeypatch):
-    monkeypatch.setattr(registry, "_REGISTRY", {})
-    model = type("M", (), {"spec": make_spec()})()
-    assert registry.register(model) is model
-    with pytest.raises(ValueError, match="t_model"):
-        registry.register(model)
-    assert registry.get_model("t_model") is model
-    assert registry.model_ids() == ["t_model"]
-    with pytest.raises(KeyError):
-        registry.get_model("nope")
+def test_register_rejects_duplicates_and_get_model(make_spec):
+    with registry.isolated():
+        model = type("M", (), {"spec": make_spec()})()
+        assert registry.register(model) is model
+        with pytest.raises(ValueError, match="t_model"):
+            registry.register(model)
+        assert registry.get_model("t_model") is model
+        assert registry.model_ids() == ["t_model"]
+        with pytest.raises(KeyError):
+            registry.get_model("nope")
 
 
-def test_register_validates(make_spec, monkeypatch):
-    monkeypatch.setattr(registry, "_REGISTRY", {})
-    bad = type("M", (), {"spec": make_spec(version="")})()
-    with pytest.raises(ValueError):
-        registry.register(bad)
-    assert registry.model_ids() == []
+def test_register_validates(make_spec):
+    with registry.isolated():
+        bad = type("M", (), {"spec": make_spec(version="")})()
+        with pytest.raises(ValueError):
+            registry.register(bad)
+        assert registry.model_ids() == []
 
 
-def test_all_models_imports_models_package(monkeypatch):
-    monkeypatch.setattr(registry, "_REGISTRY", {})
-    assert registry.all_models() == []
+def test_isolated_restores_registry(make_spec):
+    before = registry.model_ids()
+    with registry.isolated():
+        registry.register(type("M", (), {"spec": make_spec(id="zz_tmp")})())
+    assert registry.model_ids() == before
+
+
+def test_all_models_imports_models_package_sorted():
+    models = registry.all_models()
+    assert "module.regimes.models" in sys.modules
+    ids = [m.spec.id for m in models]
+    assert isinstance(models, list) and ids == sorted(ids)
