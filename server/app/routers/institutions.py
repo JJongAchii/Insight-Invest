@@ -45,6 +45,7 @@ PUBLIC_FIELDS = (
     "is_data",
     "first_seen_at",
     "issue_date",
+    "published_at",
     "url",
     "text_status",
     "text_error",
@@ -114,6 +115,8 @@ def _public(item: dict, states: dict) -> dict:
     state = states.get(item["doc_id"], {})
     return {
         **{field: item.get(field) for field in PUBLIC_FIELDS},
+        # Items projected before listing channels existed carry no flag.
+        "backfill": bool(item.get("backfill")),
         "revision_count": len(item.get("revisions") or []),
         "read": bool(state.get("read")),
         "saved": bool(state.get("saved")),

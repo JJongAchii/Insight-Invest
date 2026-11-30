@@ -134,6 +134,14 @@ export default function InstitutionDocumentPage({
                 </time>
               </span>
             )}
+            {doc.published_at && (
+              <span data-testid="institution-doc-published">
+                · 발행{" "}
+                <time className="num font-mono" dateTime={doc.published_at}>
+                  {formatKst(doc.published_at, "full")}
+                </time>
+              </span>
+            )}
             <span>
               · {formatLabel(doc.format)}
               {doc.pages ? ` · ${doc.pages}쪽` : ""}

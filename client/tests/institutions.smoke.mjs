@@ -7,6 +7,8 @@ import {
   ARCHIVE_NOTE,
   ARCHIVE_URL,
   GS_TITLE,
+  SPARK,
+  SPARK_TITLE,
   WMR_NEW,
   WMR_OLD,
   fixtureClock,
@@ -191,6 +193,21 @@ try {
     assert.notEqual(colors.title, colors.background);
     await page.screenshot({ path: `${output}/desktop-light.png`, fullPage: true });
     await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+  });
+
+  await check("A listing article from the first read is marked as already published", async () => {
+    await page.goto("/institutions");
+    const row = page.getByTestId("institution-row").filter({ hasText: SPARK_TITLE });
+    await row.waitFor();
+    assert.equal(await row.getByTestId("institution-row-backfill").innerText(), "지난 글");
+    assert.equal(await page.getByTestId("institution-row-backfill").count(), 1);
+    assert.equal(
+      await row.getByTestId("institution-row-byline").innerText(),
+      "Apollo · Apollo Academy · The Daily Spark",
+    );
+    await page.goto(`/institutions/docs/${SPARK}`);
+    await page.getByTestId("institution-doc-title").waitFor();
+    assert.match(await page.getByTestId("institution-doc-published").innerText(), /발행 2026\.11\.27 22:00/);
   });
 
   const phone = watch(await context.newPage());
