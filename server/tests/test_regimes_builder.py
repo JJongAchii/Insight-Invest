@@ -20,6 +20,11 @@ def _isolated_app_data(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_DATA", str(tmp_path))
 
 
+@pytest.fixture(autouse=True)
+def _restore_regime_options(monkeypatch):
+    monkeypatch.setattr(bi, "_REGIME_OPTIONS", None)  # main()이 바꿔도 teardown에서 복원
+
+
 def _unit(model_id, cadence, last_ref, status="ok"):
     return UnitResult(
         model_id=model_id,
@@ -73,12 +78,75 @@ def test_build_regime_lab_as_of_falls_back_to_max_ok_without_daily(monkeypatch):
     assert set(bi.build_regime_lab()["as_of"]) == {"2026-10"}
 
 
-def test_build_regime_lab_as_of_none_without_ok_units(monkeypatch):
-    units = [_unit("a", "monthly", None, status="rebuild_pending")]
+def test_build_regime_lab_no_ok_no_failed_returns_none(monkeypatch):
+    units = [
+        _unit("a", "monthly", None, status="rebuild_pending"),
+        _unit("b", "monthly", None, status="input_missing"),
+    ]
     monkeypatch.setattr(bi, "_regime_run_engine", lambda *a, **k: units)
     monkeypatch.setattr(bi, "_REGIME_OPTIONS", bi._regime_options("incremental", 240, None))
-    df = bi.build_regime_lab()
-    assert len(df) == 1 and df["as_of"].isna().all()
+    assert bi.build_regime_lab() is None
+
+
+def test_build_regime_lab_no_ok_with_failed_raises(monkeypatch):
+    units = [_unit("a", "monthly", None, status="failed"), _unit("b", "daily", None, "failed")]
+    monkeypatch.setattr(bi, "_regime_run_engine", lambda *a, **k: units)
+    monkeypatch.setattr(bi, "_REGIME_OPTIONS", bi._regime_options("incremental", 240, None))
+    with pytest.raises(RuntimeError, match="실패 2개"):
+        bi.build_regime_lab()
+
+
+def _main_with_units(monkeypatch, units):
+    written = []
+    monkeypatch.setattr(bi, "_regime_run_engine", lambda *a, **k: units)
+    monkeypatch.setattr(bi.storage, "write_parquet", lambda df, *parts, **kw: "/tmp/out")
+    monkeypatch.setattr(bi, "_write_status", lambda rows: written.extend(rows))
+    monkeypatch.setattr(bi, "_git_head", lambda: None)
+    return written
+
+
+def test_main_no_ok_no_failed_is_preserved(monkeypatch):
+    written = _main_with_units(monkeypatch, [_unit("a", "monthly", None, "rebuild_pending")])
+    bi.main(["--only", "regime_lab"])
+    assert (written[0]["dataset"], written[0]["status"], written[0]["as_of"]) == (
+        "regime_lab",
+        "preserved",
+        None,
+    )
+
+
+def test_main_no_ok_with_failed_is_error_exit_1(monkeypatch):
+    written = _main_with_units(monkeypatch, [_unit("a", "monthly", None, "failed")])
+    with pytest.raises(SystemExit) as exc:
+        bi.main(["--only", "regime_lab"])
+    assert exc.value.code == 1
+    assert written[0]["status"] == "error"
+    assert "실패 1개" in written[0]["message"]
+
+
+def test_main_partial_failure_is_ok_with_real_as_of(monkeypatch):
+    written = _main_with_units(
+        monkeypatch,
+        [_unit("a", "daily", "2026-11-27"), _unit("b", "monthly", None, "failed")],
+    )
+    bi.main(["--only", "regime_lab"])
+    assert (written[0]["status"], written[0]["as_of"]) == ("ok", "2026-11-27")
+
+
+def test_regime_options_not_built_for_other_builders(monkeypatch):
+    def boom():
+        raise AssertionError("_git_head 호출됨")
+
+    monkeypatch.setattr(bi, "_git_head", boom)
+    monkeypatch.setattr(bi, "BUILDERS", [("other.parquet", lambda: None, {})])
+    monkeypatch.setattr(bi, "_write_status", lambda rows: None)
+    bi.main(["--only", "other"])
+    assert bi._REGIME_OPTIONS is None
+
+
+def test_regime_budget_rejects_negative():
+    with pytest.raises(SystemExit):
+        bi._parse_args(["--only", "regime_lab", "--regime-budget-seconds", "-1"])
 
 
 def test_build_regime_lab_skip_returns_none(monkeypatch):

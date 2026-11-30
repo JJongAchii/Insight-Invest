@@ -2285,6 +2285,8 @@ def build_regime_lab() -> pd.DataFrame | None:
     기준월(예: 2026-10)을 섞으면 Data Trust의 세션 경과 판정이 상시 경고가 되기 때문이다.
     월간 입력의 기준월은 run.json·API가 단위별로 보인다.
 
+    - 정상(ok) 단위가 하나도 없으면: 실패(failed)가 없으면 None(preserved), 있으면 RuntimeError
+      (main이 error로 기록하고 종료 코드 1). 일부만 실패해도 ok가 있으면 정상 표를 돌려준다.
     - skip: 엔진만 호출(사유를 run.json에 남김)하고 None → data_status는 preserved.
     - rebuild인데 대기 단위가 없어 엔진이 []를 돌려주면 이전 run.json 단위 기록으로 같은 모양의
       표를 만들어 ok·as_of를 유지한다(토요일 회차가 "이전 파일 보존" 경고를 남기지 않게).
@@ -2306,8 +2308,11 @@ def build_regime_lab() -> pd.DataFrame | None:
             {c: rec.get(c) for c in _REGIME_RESULT_COLUMNS}
             for _, rec in sorted((run.get("units") or {}).items())
         ]
-    if not rows:
-        return None
+    if not any(r.get("status") == "ok" for r in rows):
+        failed = sum(1 for r in rows if r.get("status") == "failed")
+        if failed:
+            raise RuntimeError(f"regime_lab: 정상 단위 없음 — 실패 {failed}개")
+        return None  # 정상 단위가 없으면 data_status를 ok로 만들지 않고 이전 파일을 보존한다
     df = pd.DataFrame(rows, columns=_REGIME_RESULT_COLUMNS)
     df["inputs_as_of"] = df["inputs_as_of"].map(lambda d: json.dumps(d or {}, sort_keys=True))
     df["as_of"] = _regime_as_of(rows)
@@ -2377,6 +2382,13 @@ def _write_status(updates: list[dict]) -> None:
     storage.write_parquet(out, "data_status.parquet")
 
 
+def _non_negative_int(value: str) -> int:
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"0 이상이어야 합니다: {value}")
+    return n
+
+
 def _parse_args(argv=None):
     choices = [_builder_name(path) for path, _, _ in BUILDERS]
     parser = argparse.ArgumentParser(description=__doc__)
@@ -2409,7 +2421,7 @@ def _parse_args(argv=None):
     )
     parser.add_argument(
         "--regime-budget-seconds",
-        type=int,
+        type=_non_negative_int,
         default=240,
         help="regime_lab 시간 예산(초). 끝나면 새 단위를 시작하지 않는다",
     )
@@ -2420,9 +2432,6 @@ def _parse_args(argv=None):
 def main(argv=None):
     global _REGIME_OPTIONS
     args = _parse_args(argv)
-    _REGIME_OPTIONS = _regime_options(
-        args.regime_mode, args.regime_budget_seconds, args.regime_reason
-    )
     only = set(args.only)
     excluded = set(args.exclude)
     required = set(args.require)
@@ -2436,6 +2445,11 @@ def main(argv=None):
     not_selected_required = required - {_builder_name(x[0]) for x in selected}
     if not_selected_required:
         raise SystemExit(f"필수 빌더가 실행 대상이 아님: {sorted(not_selected_required)}")
+
+    if any(_builder_name(item[0]) == "regime_lab" for item in selected):
+        _REGIME_OPTIONS = _regime_options(
+            args.regime_mode, args.regime_budget_seconds, args.regime_reason
+        )
 
     failed = []
     status_updates = []
