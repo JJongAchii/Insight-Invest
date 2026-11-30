@@ -9,7 +9,6 @@ import LoadingState from "@/components/ui/LoadingState";
 import {
   InstitutionDocState,
   useFetchInstitutionDocsQuery,
-  useFetchInstitutionsStatusQuery,
 } from "@/state/api";
 
 import DocumentRow from "./DocumentRow";
@@ -68,10 +67,6 @@ export default function InstitutionsPage() {
     return () => window.clearTimeout(timer);
   }, [initialized, query, searchInput]);
 
-  const { data: status, isError: statusFailed } = useFetchInstitutionsStatusQuery(undefined, {
-    pollingInterval: 60_000,
-    refetchOnFocus: true,
-  });
   const { data, isLoading, error, refetch, isFetching } = useFetchInstitutionDocsQuery(
     {
       firm: firm || undefined,
@@ -128,8 +123,6 @@ export default function InstitutionsPage() {
   return (
     <div className="flex flex-col gap-6 pb-20">
       <InstitutionsHeader
-        status={status}
-        statusFailed={statusFailed}
         active="library"
         actions={
           <button

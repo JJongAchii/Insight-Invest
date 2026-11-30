@@ -6,7 +6,13 @@ import {
   ARCHIVE_MISSING,
   ARCHIVE_NOTE,
   ARCHIVE_URL,
+  ARTICLE,
+  ARTICLE_MARKUP,
+  EPISODE,
+  EPISODE_AUDIO,
   GS_TITLE,
+  HTML_EMPTY,
+  LONG_PDF,
   SPARK,
   SPARK_TITLE,
   WMR_NEW,
@@ -50,10 +56,12 @@ await context.route("https://www.tradingview-widget.com/embed-widget/ticker-tape
 
 const marks = new Map();
 const errors = [];
+const requests = []; // "METHOD path" of every backend call, for checks on what was (not) asked
 await context.route("**/api/backend/**", async (route) => {
   const request = route.request();
   const url = new URL(request.url());
   const path = url.pathname.split("/api/backend/")[1];
+  requests.push(`${request.method()} ${path}`);
   let body = null;
   try {
     body = request.postDataJSON();
@@ -72,10 +80,20 @@ await context.route("**/api/backend/**", async (route) => {
 });
 
 const passed = [];
+const failed = [];
+// Every check runs even after one fails, so a run lists all failures; fixture modes reset between.
 async function check(name, callback) {
-  await callback();
-  passed.push(name);
-  console.log(`PASS ${name}`);
+  try {
+    await callback();
+    passed.push(name);
+    console.log(`PASS ${name}`);
+  } catch (error) {
+    failed.push(name);
+    console.log(`FAIL ${name}\n  ${String(error?.message ?? error).split("\n").join("\n  ")}`);
+  } finally {
+    fixtureClock.statusMode = "normal";
+    fixtureClock.archiveMode = "ok";
+  }
 }
 function watch(page) {
   page.on("pageerror", (error) => errors.push(error.message));
@@ -85,6 +103,13 @@ function watch(page) {
     }
   });
   return page;
+}
+async function until(predicate, describe, timeout = 5000) {
+  const deadline = Date.now() + timeout;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(describe());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 async function noOverflow(page) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -210,6 +235,84 @@ try {
     assert.match(await page.getByTestId("institution-doc-published").innerText(), /발행 2026\.11\.27 22:00/);
   });
 
+  await check("An article reads as text parts, with no archive download", async () => {
+    requests.length = 0;
+    await page.goto(`/institutions/docs/${ARTICLE}`);
+    await page.getByTestId("institution-doc-title").waitFor();
+    await page.getByTestId("open-reader").waitFor();
+    assert.equal(await page.getByTestId("open-archive").count(), 0);
+    assert.equal(await page.getByRole("button", { name: /수집본/ }).count(), 0);
+    assert.match(await page.getByTestId("open-reader").getAttribute("class"), /btn-primary/);
+    assert.match(await page.getByTestId("open-original").getAttribute("class"), /btn-secondary/);
+    await page.getByTestId("open-reader").click();
+    await page.getByText("부분 1", { exact: true }).waitFor();
+    assert.equal(await page.getByText("p. 1", { exact: true }).count(), 0);
+    assert.equal(await page.getByTestId("reader-page").count(), 2);
+    assert.match(await page.getByTestId("reader-page").first().innerText(), new RegExp(ARTICLE_MARKUP));
+    assert.equal(await page.locator('[data-testid="reader-page"] b').count(), 0);
+    await until(
+      () => requests.includes(`PUT institutions/docs/${ARTICLE}/read`),
+      () => `no read mark: ${requests.join(", ")}`,
+    );
+    assert.equal(requests.filter((r) => r.includes(`${ARTICLE}/archive`)).length, 0);
+    await page.screenshot({ path: `${output}/desktop-article-reader.png`, fullPage: true });
+  });
+
+  await check("A podcast episode shows its notes and an audio player", async () => {
+    requests.length = 0;
+    await page.goto(`/institutions/docs/${EPISODE}`);
+    const audio = page.locator("audio");
+    await audio.waitFor();
+    assert.equal(await audio.getAttribute("src"), EPISODE_AUDIO);
+    assert.equal(await audio.getAttribute("preload"), "none");
+    assert.notEqual(await audio.getAttribute("controls"), null);
+    assert.equal(
+      await page.getByRole("link", { name: "음성 파일 열기" }).getAttribute("href"),
+      EPISODE_AUDIO,
+    );
+    assert.equal(await page.getByTestId("open-archive").count(), 0);
+    await page.screenshot({ path: `${output}/desktop-episode.png`, fullPage: true });
+    await page.goto(`/institutions/docs/${EPISODE}/read`);
+    await page.getByText("부분 1", { exact: true }).waitFor();
+    assert.match(await page.getByTestId("reader-page").first().innerText(), /bumpy year for rates/);
+    assert.equal(requests.filter((r) => r.includes(`${EPISODE}/archive`)).length, 0);
+  });
+
+  await check("A long PDF says where extraction stopped", async () => {
+    await page.goto(`/institutions/docs/${LONG_PDF}/read`);
+    await page.getByText("p. 1", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByTestId("reader-truncated").innerText(),
+      "원문 340쪽 가운데 앞 300쪽만 뽑았습니다.",
+    );
+    await page.goto(`/institutions/docs/${WMR_NEW}/read`);
+    await page.getByText("p. 1", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("reader-truncated").count(), 0);
+  });
+
+  await check("The document and reader screens show the collection status", async () => {
+    await page.goto(`/institutions/docs/${WMR_NEW}`);
+    await page.getByTestId("institution-doc-title").waitFor();
+    await page.waitForFunction(() =>
+      /시리즈 38/.test(document.querySelector('[data-testid="institutions-status"]')?.textContent ?? ""),
+    );
+    await page.goto(`/institutions/docs/${WMR_NEW}/read`);
+    await page.getByText("p. 1", { exact: true }).waitFor();
+    await page.waitForFunction(() =>
+      /시리즈 38/.test(document.querySelector('[data-testid="institutions-status"]')?.textContent ?? ""),
+    );
+  });
+
+  await check("An article without text says so and stays unread", async () => {
+    requests.length = 0;
+    await page.goto(`/institutions/docs/${SPARK}/read`);
+    await page.getByTestId("reader-status").waitFor();
+    const message = await page.getByTestId("reader-status").innerText();
+    assert.ok(message.includes(HTML_EMPTY), message);
+    await page.waitForTimeout(800); // the reader would mark it read right after the text arrives
+    assert.equal(requests.filter((r) => r === `PUT institutions/docs/${SPARK}/read`).length, 0);
+  });
+
   const phone = watch(await context.newPage());
   await phone.setViewportSize({ width: 390, height: 844 });
   await check("390px: list, document and reader fit the screen", async () => {
@@ -232,6 +335,7 @@ try {
     await noOverflow(phone);
   });
 
+  assert.deepEqual(failed, [], `failed checks: ${failed.join(" | ")}`);
   assert.deepEqual(errors, []);
   console.log(`${passed.length} checks passed; screenshots in ${output}`);
 } finally {

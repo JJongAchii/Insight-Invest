@@ -5,6 +5,16 @@ export const WMR_NEW = "3".repeat(64);
 export const VIX = "4".repeat(64);
 export const SPARK = "5".repeat(64);
 export const SPARK_TITLE = "Rates Are Still Restrictive";
+// Stage 1-C: an article and a podcast episode read as text parts, and a PDF cut at the page cap.
+export const ARTICLE = "6".repeat(64);
+export const ARTICLE_TITLE = "Why Bonds Still Diversify";
+export const ARTICLE_MARKUP = "<b>not bold</b>"; // text that looks like markup stays text
+export const EPISODE = "7".repeat(64);
+export const EPISODE_TITLE = "Giving Thanks After a Bumpy Year in Markets";
+export const EPISODE_AUDIO = "https://cdn.example.com/the-markets/ep-1.mp3";
+export const LONG_PDF = "8".repeat(64);
+export const HTML_EMPTY =
+  "이 페이지에서 본문을 찾지 못했습니다(화면을 스크립트로 그리는 페이지일 수 있습니다). 원문으로 보세요.";
 export const ARCHIVE_URL =
   "https://insight-invest-datalake.s3.ap-northeast-2.amazonaws.com/institutions/raw/jpm-am-weekly-market-recap/2026/11/fixture.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=fixture";
 export const GS_TITLE =
@@ -54,6 +64,47 @@ const ITEMS = [
     first_seen_at: "2026-11-30T07:25:00+00:00",
     channel: "fixed_snapshot",
   }),
+  item(EPISODE, {
+    series_id: "gs-the-markets",
+    firm: "Goldman Sachs",
+    division: "Goldman Sachs",
+    series_title: "The Markets",
+    title: EPISODE_TITLE,
+    title_source: "listing",
+    format: "podcast",
+    pages: 1,
+    published_at: "2026-11-29T15:00:00+00:00",
+    first_seen_at: "2026-11-29T16:00:00+00:00",
+    url: "https://www.goldmansachs.com/insights/the-markets/giving-thanks",
+    channel: "podcast",
+    media_url: EPISODE_AUDIO,
+    media_type: "audio/mpeg",
+  }),
+  item(ARTICLE, {
+    series_id: "aqr-perspectives",
+    firm: "AQR",
+    division: "AQR",
+    series_title: "Perspectives",
+    title: ARTICLE_TITLE,
+    title_source: "listing",
+    format: "html",
+    pages: 2,
+    published_at: "2026-11-29T13:00:00+00:00",
+    first_seen_at: "2026-11-29T14:00:00+00:00",
+    url: "https://www.aqr.com/Insights/Perspectives/why-bonds-still-diversify",
+    channel: "sitemap",
+  }),
+  item(LONG_PDF, {
+    series_id: "bofa-year-ahead",
+    firm: "Bank of America",
+    division: "Global Research",
+    series_title: "Year Ahead",
+    title: "Year Ahead 2027",
+    pages: 300,
+    first_seen_at: "2026-11-29T12:00:00+00:00",
+    url: "https://business.bofa.com/year-ahead-2027.pdf",
+    channel: "dated_url",
+  }),
   item(VIX, {
     series_id: "cboe-vix-history",
     firm: "Cboe",
@@ -75,7 +126,7 @@ const ITEMS = [
     title: SPARK_TITLE,
     title_source: "listing",
     format: "html",
-    text_status: "unsupported",
+    text_status: "empty", // a page drawn by scripts: no article text
     pages: null,
     published_at: "2026-11-27T13:00:00+00:00",
     backfill: true,
@@ -153,15 +204,38 @@ function detail(docId, state) {
   };
 }
 
-function text(params) {
+function pdfPages(n) {
+  return Array.from({ length: n }, (_, i) => `Page ${i + 1} text.\nMarkets rose on softer inflation.`);
+}
+
+const TEXTS = {
+  [ARTICLE]: {
+    parser_version: "trafilatura-2.0.0+1",
+    pages: [
+      `Bonds and stocks moved together in 2022, and ${ARTICLE_MARKUP} is how it was typed.`,
+      "Over longer horizons the correlation has been negative more often than not.",
+    ],
+  },
+  [EPISODE]: {
+    parser_version: "podcast+1",
+    pages: ["The hosts look back on a bumpy year for rates, credit and equities."],
+  },
+  [LONG_PDF]: { parser_version: "pypdf-6.18.0+1", pages: pdfPages(300), source_pages: 340 },
+};
+
+function text(docId, params) {
   const start = Number(params.get("start") ?? 1);
   const count = Number(params.get("count") ?? 10);
-  const pages = Array.from({ length: 25 }, (_, i) => `Page ${i + 1} text.\nMarkets rose on softer inflation.`);
+  if (docId === SPARK) {
+    return { status: "empty", error: "", parser_version: "trafilatura-2.0.0+1", total_pages: 0, source_pages: 0, start, pages: [] };
+  }
+  const { parser_version, pages, source_pages } = TEXTS[docId] ?? { parser_version: "pypdf-6.18.0+1", pages: pdfPages(25) };
   return {
     status: "ok",
     error: "",
-    parser_version: "pypdf-6.18.0+1",
+    parser_version,
     total_pages: pages.length,
+    source_pages: source_pages ?? pages.length,
     start,
     pages: pages.slice(start - 1, start - 1 + count).map((t, i) => ({ n: start + i, text: t })),
   };
@@ -188,7 +262,7 @@ export function institutionsFixture(path, params, { method, body, state }) {
     if (fixtureClock.archiveMode === "missing") return { __status: 404, detail: ARCHIVE_MISSING };
     return { url: ARCHIVE_URL, expires_at: "2026-11-30T07:43:00+00:00", filename: "fixture.pdf", content_type: "application/pdf" };
   }
-  if (tail === "text") return text(params);
+  if (tail === "text") return text(docId, params);
   if (method === "PUT") {
     const marks = state.get(docId) ?? { read: false, saved: false };
     if (tail === "read") marks.read = Boolean(body?.read);

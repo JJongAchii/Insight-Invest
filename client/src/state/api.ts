@@ -2144,6 +2144,9 @@ export interface InstitutionDocItem {
   text_status: InstitutionTextStatus;
   text_error: string;
   pages: number | null;
+  /** Podcast episodes: the audio file named by the feed (http(s) only); absent before 1-C. */
+  media_url?: string | null;
+  media_type?: string | null;
   revision_count: number;
   read: boolean;
   saved: boolean;
@@ -2195,6 +2198,8 @@ export interface InstitutionTextResponse {
   error: string;
   parser_version: string | null;
   total_pages: number;
+  /** Pages of the original: more than total_pages when a long PDF was cut at the page cap. */
+  source_pages: number;
   start: number;
   pages: { n: number; text: string }[];
 }

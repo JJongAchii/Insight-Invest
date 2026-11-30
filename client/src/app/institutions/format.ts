@@ -43,11 +43,41 @@ export const TEXT_STATUS_COPY: Record<Exclude<InstitutionTextStatus, "ok">, stri
   unsupported: "이 형식은 아직 본문을 뽑지 않습니다. 원문이나 수집본으로 보세요.",
 };
 
+// Articles and episodes have no archived file to open, so their copy points at the original.
+const WEB_TEXT_STATUS_COPY: Record<Exclude<InstitutionTextStatus, "ok">, string> = {
+  pending:
+    "본문을 아직 뽑지 않았습니다. 다음 정리(최대 10분) 뒤에 다시 확인하세요. 원문은 지금 열 수 있습니다.",
+  encrypted: "본문을 읽을 수 없게 막혀 있습니다. 원문으로 보세요.",
+  empty:
+    "이 페이지에서 본문을 찾지 못했습니다(화면을 스크립트로 그리는 페이지일 수 있습니다). 원문으로 보세요.",
+  failed: "본문을 뽑다가 실패했습니다({error}). 원문으로 보세요.",
+  unsupported: "이 형식은 아직 본문을 뽑지 않습니다. 원문으로 보세요.",
+};
+const EPISODE_WITHOUT_NOTES =
+  "이 회차에는 소개 글이 없습니다. 문서 화면의 음성이나 원문으로 들어 보세요.";
+
+/** Articles (html) and podcast episodes: read as text parts, with no archived file to open. */
+export function isWebFormat(format: string | null | undefined): boolean {
+  return format === "html" || format === "podcast";
+}
+
+/** How the reader numbers text: pages of a PDF, parts of an article's or episode's text. */
+export function partLabel(format: string | null | undefined): string {
+  return isWebFormat(format) ? "부분" : "p.";
+}
+
 export function textStatusMessage(
   status: Exclude<InstitutionTextStatus, "ok">,
   error?: string,
+  format?: string | null,
 ): string {
-  return TEXT_STATUS_COPY[status].replace("{error}", error?.trim() || "원인 미상");
+  const copy =
+    format === "podcast" && status === "empty"
+      ? EPISODE_WITHOUT_NOTES
+      : isWebFormat(format)
+        ? WEB_TEXT_STATUS_COPY[status]
+        : TEXT_STATUS_COPY[status];
+  return copy.replace("{error}", error?.trim() || "원인 미상");
 }
 
 /** Second line of a document: firm · division · series, without repeating the same name. */

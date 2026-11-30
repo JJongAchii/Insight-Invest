@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, ExternalLink, FileArchive, SearchX } from "lucide-react";
+import { ArrowLeft, BookOpen, ExternalLink, FileArchive, Headphones, SearchX } from "lucide-react";
 import Link from "next/link";
 import { use } from "react";
 
@@ -21,8 +21,10 @@ import {
   formatKst,
   formatLabel,
   isNotFound,
+  isWebFormat,
   textStatusMessage,
 } from "../../format";
+import { InstitutionsStatusStrip } from "../../InstitutionsStatusLine";
 
 function archiveErrorMessage(error: unknown): string {
   const detail =
@@ -36,12 +38,15 @@ function archiveErrorMessage(error: unknown): string {
 
 function BackLink() {
   return (
-    <Link
-      href="/institutions"
-      className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink"
-    >
-      <ArrowLeft size={15} aria-hidden /> 자료 목록
-    </Link>
+    <div className="flex flex-col gap-2">
+      <Link
+        href="/institutions"
+        className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink"
+      >
+        <ArrowLeft size={15} aria-hidden /> 자료 목록
+      </Link>
+      <InstitutionsStatusStrip />
+    </div>
   );
 }
 
@@ -50,7 +55,9 @@ export default function InstitutionDocumentPage({
 }: PageProps<"/institutions/docs/[docId]">) {
   const { docId } = use(params);
   const { data: doc, isLoading, error, refetch } = useFetchInstitutionDocQuery(docId);
-  const archiveAllowed = doc?.display === "full";
+  // Articles and episodes are read as text here; their saved page is never opened in the app.
+  const web = isWebFormat(doc?.format);
+  const archiveAllowed = doc?.display === "full" && !web;
   // 서명 링크는 300초짜리 — 만료 전에 다시 받는다.
   const { data: archive, error: archiveError } = useFetchInstitutionArchiveLinkQuery(
     { docId },
@@ -104,8 +111,9 @@ export default function InstitutionDocumentPage({
   const markRead = () => {
     if (!doc.read) void updateRead({ docId, read: true });
   };
-  const primary = (kind: "original" | "archive") =>
-    doc.open_default === kind ? "btn-primary" : "btn-secondary";
+  const readable = doc.display === "full";
+  const primary = (kind: "original" | "archive" | "reader") =>
+    (web ? kind === "reader" : doc.open_default === kind) ? "btn-primary" : "btn-secondary";
 
   return (
     <div className="flex flex-col gap-5 pb-20">
@@ -144,7 +152,7 @@ export default function InstitutionDocumentPage({
             )}
             <span>
               · {formatLabel(doc.format)}
-              {doc.pages ? ` · ${doc.pages}쪽` : ""}
+              {doc.pages && !web ? ` · ${doc.pages}쪽` : ""}
             </span>
           </p>
         </header>
@@ -189,11 +197,33 @@ export default function InstitutionDocumentPage({
             {doc.original_note}
           </p>
         )}
+        {doc.format === "podcast" && doc.media_url && (
+          <div className="space-y-2">
+            {/* preload="none": nothing is fetched from the host until the reader presses play. */}
+            <audio
+              controls
+              preload="none"
+              src={doc.media_url}
+              className="w-full"
+              data-testid="episode-audio"
+            >
+              이 브라우저는 음성 재생을 지원하지 않습니다.
+            </audio>
+            <a
+              href={doc.media_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-1.5 text-sm text-primary-300 hover:underline"
+            >
+              <Headphones size={15} aria-hidden /> 음성 파일 열기
+            </a>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
-          {archiveAllowed && (
+          {readable && (
             <Link
               href={`/institutions/docs/${docId}/read`}
-              className="btn-secondary inline-flex items-center gap-1.5"
+              className={`${primary("reader")} inline-flex items-center gap-1.5`}
               data-testid="open-reader"
             >
               <BookOpen size={15} aria-hidden /> 본문 읽기
@@ -216,9 +246,9 @@ export default function InstitutionDocumentPage({
             {doc.saved ? "보관 해제" : "보관"}
           </button>
         </div>
-        {archiveAllowed && doc.text_status !== "ok" && (
+        {readable && doc.text_status !== "ok" && (
           <p className="text-xs leading-5 text-ink-muted">
-            {textStatusMessage(doc.text_status, doc.text_error)}
+            {textStatusMessage(doc.text_status, doc.text_error, doc.format)}
           </p>
         )}
       </article>
