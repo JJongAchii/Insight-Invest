@@ -164,13 +164,15 @@ def _html(raw: bytes) -> Extracted:
     try:
         import trafilatura  # imported here: the API serves text and never extracts it
 
+        # Balanced mode: precision mode dropped whole article bodies on production pages.
+        # deduplicate stays off: its cache lives for the whole process, so a warm poller
+        # reading a page again would lose the paragraphs it had already seen.
         text = trafilatura.extract(
             raw,
             output_format="txt",
             include_comments=False,
             include_tables=True,
-            favor_precision=True,
-            deduplicate=True,
+            deduplicate=False,
         )
     except Exception as exc:  # a page the parser cannot read
         return Extracted("failed", (), "", _failure(exc))

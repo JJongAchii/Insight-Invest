@@ -202,6 +202,52 @@ def test_html_page_without_article_text_is_empty():
     assert extract(shell, fmt="html").status == "empty"
 
 
+def test_html_body_wrapped_in_a_span_is_kept():
+    # HubSpot blogs wrap the post body in a span whose class names a "meta_field". trafilatura
+    # prunes "meta" classes and recovers the body from an unpruned copy; precision mode prunes
+    # that copy too, and once the disclaimer alone is long enough it kept only the disclaimer
+    # (production FactSet pages)
+    body = "".join(f"<p>{paragraph}</p>" for paragraph in ARTICLE)
+    page = (
+        '<!DOCTYPE html><html><head><title>Rates note</title></head><body><div class="post">'
+        "<h1>Rates are still restrictive</h1>"
+        '<span id="hs_cos_wrapper_post_body" class="hs_cos_wrapper hs_cos_wrapper_meta_field '
+        f'hs_cos_wrapper_type_rich_text">{body}</span>'
+        '<div class="disclaimer"><p>This blog post is for informational purposes only. The '
+        "information contained in this blog post is not legal, tax, or investment advice.</p>"
+        "</div></div></body></html>"
+    ).encode()
+
+    result = extract(page, fmt="html")
+
+    assert result.status == "ok"
+    text = "\n".join(result.pages)
+    for paragraph in ARTICLE:
+        assert paragraph in text
+
+
+def test_html_text_is_the_same_on_every_extraction():
+    # trafilatura's deduplicate keeps one cache for the whole process, so a warm poller that
+    # read the same page again lost paragraphs it had already seen
+    paragraphs = [
+        "Earnings revisions for small caps turned positive in October for the first time in "
+        "two years, led by industrials and regional banks rather than technology.",
+        "Small-cap valuations remain near a twenty-year discount to large caps even after the "
+        "rally, which leaves room for further gains if rates keep easing next year.",
+    ]
+    page = _page(
+        "<article><h1>Small caps are waking up</h1>"
+        + "".join(f"<p>{paragraph}</p>" for paragraph in paragraphs)
+        + "</article>"
+    )
+
+    first = extract(page, fmt="html")
+
+    assert first.status == "ok"
+    for _ in range(5):
+        assert extract(page, fmt="html").pages == first.pages
+
+
 def test_long_text_is_paged_at_paragraph_and_sentence_boundaries():
     words = [f"w{n:04d}" for n in range(1800)]
     paragraphs = [" ".join(words[i : i + 60]) + "." for i in range(0, 1200, 60)]
