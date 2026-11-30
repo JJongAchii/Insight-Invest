@@ -46,6 +46,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 import argparse
 import json
 import os
+import socket
+import subprocess
 import sys
 import traceback
 import warnings
@@ -2207,6 +2209,111 @@ def build_ipo_signals():
     return ipo_signals.build(qdata_api)
 
 
+_REGIME_OPTIONS = None  # main()이 CLI 옵션으로 채운다. 빌더는 인자를 받지 않으므로 전역으로 넘긴다.
+
+
+def _regime_run_engine(*args, **kwargs):
+    """엔진 진입점 별칭(테스트가 바꿔 끼운다). import는 호출 시점에 한다."""
+    from module.regimes import engine
+
+    return engine.run_engine(*args, **kwargs)
+
+
+def _git_head() -> str | None:
+    """레포 루트의 git HEAD. 어떤 이유로든 알 수 없으면 None."""
+    try:
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        sha = out.stdout.strip()
+        return sha if out.returncode == 0 and sha else None
+    except Exception:
+        return None
+
+
+def _regime_options(mode: str, budget_s: int, reason: str | None):
+    from module.regimes.engine import RunOptions
+
+    return RunOptions(
+        mode=mode,
+        budget_s=budget_s,
+        reason=reason,
+        now=None,
+        host=socket.gethostname(),
+        commit=_git_head(),
+    )
+
+
+_REGIME_RESULT_COLUMNS = [
+    "model_id",
+    "region",
+    "model_version",
+    "cadence",
+    "status",
+    "message",
+    "last_decision_date",
+    "last_ref_period",
+    "history_changed_rows",
+    "inputs_as_of",
+]
+
+
+def _regime_as_of(rows: list[dict]) -> str | None:
+    """Data Trust as_of. 일간 단위 중 ok인 것의 last_ref_period 최솟값, 없으면 ok 전체의 최댓값."""
+    ok = [r for r in rows if r.get("status") == "ok" and r.get("last_ref_period")]
+    daily = [r["last_ref_period"] for r in ok if r.get("cadence") == "daily"]
+    if daily:
+        return min(daily)
+    if ok:
+        return max(r["last_ref_period"] for r in ok)
+    return None
+
+
+def build_regime_lab() -> pd.DataFrame | None:
+    """국면 모델 랩 한 회차. 단위별 결과표(model_id·region·status·...·as_of)를 돌려준다.
+
+    산출물 본체(타임라인·run.json·원장)는 엔진이 APP_DATA/regimes/v1/에 직접 쓴다. 이 함수의
+    반환값은 data_status 행과 운영 상태표를 위한 것이다.
+
+    as_of는 설계 §8.6의 "가장 느린 입력" 문구를 좁힌 것이다: 일간 명세 단위 중 ok인 것의
+    last_ref_period 최솟값(일간이 없으면 ok 전체의 최댓값, 그것도 없으면 None). 월간 입력의
+    기준월(예: 2026-10)을 섞으면 Data Trust의 세션 경과 판정이 상시 경고가 되기 때문이다.
+    월간 입력의 기준월은 run.json·API가 단위별로 보인다.
+
+    - skip: 엔진만 호출(사유를 run.json에 남김)하고 None → data_status는 preserved.
+    - rebuild인데 대기 단위가 없어 엔진이 []를 돌려주면 이전 run.json 단위 기록으로 같은 모양의
+      표를 만들어 ok·as_of를 유지한다(토요일 회차가 "이전 파일 보존" 경고를 남기지 않게).
+      이전 run.json이 없으면 None.
+    """
+    from module.regimes.pit.loaders import QdataLoader
+    from module.regimes.registry import all_models
+    from module.regimes.store import RegimeStore
+
+    options = _REGIME_OPTIONS or _regime_options("incremental", 240, None)
+    store = RegimeStore()
+    results = _regime_run_engine(all_models(), QdataLoader(), store, options)
+    if options.mode == "skip":
+        return None
+    rows = [{c: getattr(r, c) for c in _REGIME_RESULT_COLUMNS} for r in results]
+    if not rows and options.mode == "rebuild":
+        run = store.read_run() or {}
+        rows = [
+            {c: rec.get(c) for c in _REGIME_RESULT_COLUMNS}
+            for _, rec in sorted((run.get("units") or {}).items())
+        ]
+    if not rows:
+        return None
+    df = pd.DataFrame(rows, columns=_REGIME_RESULT_COLUMNS)
+    df["inputs_as_of"] = df["inputs_as_of"].map(lambda d: json.dumps(d or {}, sort_keys=True))
+    df["as_of"] = _regime_as_of(rows)
+    return df
+
+
 BUILDERS = [
     ("asset_master.parquet", build_asset_master, {}),  # qdata 유일 원천 + 안정 ID
     ("us_prices.parquet", build_us_prices, {"row_group_size": 100_000}),  # P0: US 가격 앱 추출
@@ -2236,6 +2343,7 @@ BUILDERS = [
     ("portfolio/rebal_signals.parquet", build_rebal_signals, {}),  # active 전략 리밸 전일 신호
     ("asset_coverage.parquet", build_asset_coverage, {}),  # 모든 링크·사용자 상태 무결성
     ("ipo/ipo_signals.parquet", build_ipo_signals, {}),  # 공모주 t01 신호·보유 (ipo-live-ops)
+    ("regimes/v1/regime_lab.parquet", build_regime_lab, {}),  # 국면 모델 랩 (엔진이 본체를 직접 씀)
 ]
 
 
@@ -2293,11 +2401,28 @@ def _parse_args(argv=None):
         default=[],
         help="None/예외를 허용하지 않을 필수 빌더 (여러 번 지정 가능)",
     )
+    parser.add_argument(
+        "--regime-mode",
+        choices=["incremental", "rebuild", "skip"],
+        default="incremental",
+        help="regime_lab 실행 모드",
+    )
+    parser.add_argument(
+        "--regime-budget-seconds",
+        type=int,
+        default=240,
+        help="regime_lab 시간 예산(초). 끝나면 새 단위를 시작하지 않는다",
+    )
+    parser.add_argument("--regime-reason", default=None, help="regime_lab skip 사유")
     return parser.parse_args(argv)
 
 
 def main(argv=None):
+    global _REGIME_OPTIONS
     args = _parse_args(argv)
+    _REGIME_OPTIONS = _regime_options(
+        args.regime_mode, args.regime_budget_seconds, args.regime_reason
+    )
     only = set(args.only)
     excluded = set(args.exclude)
     required = set(args.require)
