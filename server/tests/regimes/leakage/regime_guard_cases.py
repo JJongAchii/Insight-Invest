@@ -1,0 +1,39 @@
+"""누수 가드 케이스 — 등록된 모델마다 하나씩 둔다(등록 관문).
+
+모델을 등록하는 커밋에 그 모델의 케이스를 같이 넣는다. 빠지면 test_regimes_leakage.py가 수집 단계에서
+KeyError로 멈추고 test_regimes_guard_registration.py가 실패한다.
+"""
+
+from dataclasses import dataclass
+from typing import Callable
+
+from module.regimes.pit.series import PitSeries
+from module.regimes.testing import as_market_series, synthetic_daily_prices
+
+_REGIONS = {"KR", "US"}
+_MARKET_KEYS = {"KR": "kospi_daily", "US": "spx_daily"}
+
+
+@dataclass(frozen=True)
+class GuardCase:
+    # 지역 → 모델 inputs(region) 키별 합성 입력(레이크·네트워크 없이 결정적)
+    build_inputs: Callable[[str], dict[str, PitSeries]]
+    regions: tuple[str, ...]
+    # 실시간 판정 행 기준 워밍업 길이 — decision_cuts가 그 안(warmup_rows // 2)에 절단점을 둔다
+    warmup_rows: int
+
+    def __post_init__(self) -> None:
+        # 지역이 비면 가드가 한 번도 돌지 않는데 등록 관문은 통과한다 — 그 구멍을 막는다
+        if not self.regions or not set(self.regions) <= _REGIONS:
+            raise ValueError(f"regions는 KR·US 중 하나 이상이어야 한다: {self.regions!r}")
+
+
+def _market_close(region: str) -> dict[str, PitSeries]:
+    """지역 지수 종가 하나(KR kospi_daily, US spx_daily) — 합성 2000~2010 영업일, 2008 급락 포함."""
+    key = _MARKET_KEYS[region]
+    return {key: as_market_series(key, synthetic_daily_prices(), region)}
+
+
+GUARD_CASES: dict[str, GuardCase] = {
+    "dm_bear": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=24),
+}
