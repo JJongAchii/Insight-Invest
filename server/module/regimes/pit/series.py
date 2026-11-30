@@ -65,7 +65,7 @@ class PitSeries:
         return PitSeries(self.series_id, self.obs[self.obs["available_at"] <= pd.Timestamp(d)])
 
     def perturb_after(
-        self, d: pd.Timestamp, factor: float = 5.0, log: bool = False, reflect: bool = False
+        self, d: pd.Timestamp, factor: float = 5.0, log: bool = True, reflect: bool = False
     ) -> PitSeries:
         """available_at > d 값을 반드시 바꾼다. d 이하 관측은 그대로 둔다(누수 가드용).
 
@@ -73,9 +73,9 @@ class PitSeries:
         - 수준(log=False): new = reversed_tail * factor + M — 뒤집고 배율을 곱하고 위로 민다.
         - 수준 반전(log=False, reflect=True): new = a − (reversed_tail − a) * factor − M — a를 축으로
           부호를 뒤집고 배율을 곱하고 아래로 민다. 방향(다음 변화의 부호)에 기대는 누수를 드러낸다.
-        - 로그(log=True): 로그 수익률 new = -factor * reversed_ret + 0.05, 마지막 유지값에서 다시 쌓는다.
-          수익률 부호가 이미 뒤집히므로 reflect=True와 함께 쓰면 ValueError다. 행 순서가 곧 공표 순서여야
-          한다(다중 빈티지 시계열은 log=False).
+        - 로그(log=True, 기본값): 로그 수익률 new = -factor * reversed_ret + 0.05, 마지막 유지값에서 다시
+          쌓는다. 수익률 부호가 이미 뒤집히므로 reflect=True와 함께 쓰면 ValueError다 — 반전은 log=False를
+          명시해 쓴다. 행 순서가 곧 공표 순서여야 한다(다중 빈티지 시계열은 log=False).
         꼬리가 바뀌지 않으면 ValueError다.
         """
         if log and reflect:
