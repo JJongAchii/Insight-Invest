@@ -771,7 +771,9 @@ def _ghm2023_shares(ctx: ReproContext, target: FidelityTarget, expected: Any) ->
 
 @_reproducer("ghm2023_sharpe", GHM_SHARPE_EXPECTED)
 def _ghm2023_sharpe(ctx: ReproContext, target: FidelityTarget, expected: Any) -> TargetResult:
-    """MED 전략(t월 국면 → t+1월 초과수익)과 시장의 연율 Sharpe — 관문 뒤 qualitative."""
+    """MED 전략(t월 국면 → t+1월 초과수익)과 시장의 연율 Sharpe — 관문 뒤 qualitative. 입력이 원문 표본을 덮는데
+    지표 fast_excess_1m의 실시간 행이 없으면 배선 결함이라 ValueError다(cgh2004_down_months의 변형처럼 — 표본
+    미보유로 읽히지 않게, R59)."""
     gap = _months_missing(ctx.inputs.get("spx_daily"), *_GHM_MONTHS)
     if gap is not None:
         return _result(target, "unmeasured", expected=expected, note=gap)
@@ -782,6 +784,8 @@ def _ghm2023_sharpe(ctx: ReproContext, target: FidelityTarget, expected: Any) ->
     if unknown:
         raise ValueError(f"ghm2023_sharpe: MED 비중이 없는 국면 {unknown}")
     fast = _monthly_indicator(ctx.indicators, "fast_excess_1m")
+    if fast.empty:
+        raise ValueError("ghm2023_sharpe: 지표 fast_excess_1m의 실시간 행(ctx.indicators)이 없다")
     first, last = _GHM_MONTHS
     returns = fast[(fast.index >= first) & (fast.index <= last)]
     weights = states.reindex(returns.index - 1).map(_MED_WEIGHT)  # t월 국면 → t+1월 수익

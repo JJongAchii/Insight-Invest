@@ -790,6 +790,31 @@ def test_ghm2023_sharpe_med_strategy_after_audit():
     assert ORIGINAL_TIMING in result["note"]
 
 
+def test_ghm2023_sharpe_without_the_fast_indicator_raises():
+    # R59 — 입력이 원문 표본을 덮는데 지표 fast_excess_1m의 실시간 행이 없으면 배선 결함이다. cgh2004_down_months의
+    # 변형 "12"처럼 오류를 내고(실행기가 그 단위를 failed로 남긴다) 표본 미보유(unmeasured)로 읽히지 않는다
+    months, states = _ghm_lane()
+    ends = pd.PeriodIndex(months, freq="M").to_timestamp(how="end").normalize()
+    slow_only = pd.DataFrame(
+        {"date": ends, "mode": "realtime", "indicator": "slow_mean_excess_12m", "value": 0.5}
+    )[INDICATOR_COLUMNS]
+    revised_only = pd.DataFrame(
+        {"date": ends, "mode": "revised", "indicator": "fast_excess_1m", "value": 0.5}
+    )[INDICATOR_COLUMNS]
+    empty = pd.DataFrame({column: [] for column in INDICATOR_COLUMNS})
+    for indicators in (None, empty, slow_only, revised_only):
+        ctx = _bare(
+            "ghm_cycle",
+            "US",
+            {"spx_daily": _ghm_spx()},
+            timeline=_monthly_rows(months, states),
+            audits=(_audit("ghm_cycle"),),
+            indicators=indicators,
+        )
+        with pytest.raises(ValueError, match="fast_excess_1m"):
+            REPRODUCERS["ghm2023_sharpe"](ctx)
+
+
 # ---- jpm2017_risk: 월말 판정(refit 행)으로 한 달 보유 — 매수 보유 대비 변동성·최대낙폭 ----------------------
 
 
