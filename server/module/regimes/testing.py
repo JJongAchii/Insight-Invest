@@ -15,7 +15,12 @@ from module.regimes.engine import (
     validate_timeline,
     validate_variants,
 )
-from module.regimes.pit.calendar import MonthlyLag, kr_close_available, us_close_available
+from module.regimes.pit.calendar import (
+    MonthlyLag,
+    fred_daily_available,
+    kr_close_available,
+    us_close_available,
+)
 from module.regimes.pit.loaders import market_series, monthly_series
 from module.regimes.pit.series import PitSeries
 
@@ -104,6 +109,8 @@ def monthly_to_daily(levels: pd.Series) -> pd.Series:
 
 
 _CLOSE_AVAILABILITY = {"kr_close": kr_close_available, "us_close": us_close_available}
+# 시장 자료(quality market)로 바꾸는 공표 규칙 — 거래소 종가와 FRED 일간
+_MARKET_AVAILABILITY = {**_CLOSE_AVAILABILITY, "fred_daily": fred_daily_available}
 _MONTHLY_LAG = "monthly_lag:"
 
 
@@ -117,6 +124,7 @@ def run_model(
     입력 키는 model.inputs(region)과 같아야 한다(엔진이 넘기는 입력과 같다). 값이 PitSeries면 그대로
     넘기고, pd.Series면 명세 InputSpec.availability로 PitSeries를 만든다.
     - kr_close·us_close: 그 거래소 종가의 공표 시각(market_series, quality market)
+    - fred_daily: FRED 일간 — 미국 날짜 d + 2일 07:00 KST(market_series, quality market)
     - monthly_lag:<d>: 참조월 다음 달 d일 공표(monthly_series — 월초 ref_period, quality lag_rule)
     - 그 밖(vintage 등): Series 하나로는 만들 수 없어 ValueError — PitSeries로 넘긴다
     산출물은 엔진 계약(validate_timeline·validate_indicators·validate_variants)으로 검사한다.
@@ -186,8 +194,8 @@ def _as_input(key: str, value: pd.Series | PitSeries, availability: str) -> PitS
         return value
     if not isinstance(value, pd.Series):
         raise TypeError(f"{key}: pd.Series 또는 PitSeries여야 한다: {type(value).__name__}")
-    if availability in _CLOSE_AVAILABILITY:
-        return market_series(key, value, _CLOSE_AVAILABILITY[availability])
+    if availability in _MARKET_AVAILABILITY:
+        return market_series(key, value, _MARKET_AVAILABILITY[availability])
     if availability.startswith(_MONTHLY_LAG):
         return monthly_series(key, value, MonthlyLag(int(availability[len(_MONTHLY_LAG) :])))
     raise ValueError(

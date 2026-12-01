@@ -7,8 +7,8 @@ KeyError로 멈추고 test_regimes_guard_registration.py가 실패한다.
 from dataclasses import dataclass
 from typing import Callable
 
-from module.regimes.pit.calendar import MonthlyLag
-from module.regimes.pit.loaders import monthly_series
+from module.regimes.pit.calendar import MonthlyLag, fred_daily_available
+from module.regimes.pit.loaders import market_series, monthly_series
 from module.regimes.pit.series import PitSeries
 from module.regimes.testing import (
     as_market_series,
@@ -76,6 +76,28 @@ def _regime_switching_close(region: str) -> dict[str, PitSeries]:
     return {key: as_market_series(key, synthetic_regime_prices("1990-01-03", 1600), region)}
 
 
+def _risk_gauge_inputs(region: str) -> dict[str, PitSeries]:
+    """미국 리스크오프 게이지 입력 다섯 개(합성 2000~2003 영업일, 실업률은 1998-01~2003-11 월간).
+    - HYG·IEF: 종가, 공표 다음 날 07:00 — 가격 입력이라 로그 교란 한 번
+    - T10Y2Y·VIX: FRED 일간 수준, 미국 날짜 + 2일 07:00
+    - 실업률: 다음 달 10일, lag_rule
+    금리차·VIX·실업률은 수준 입력이라 가드가 두 번(교란·반전) 바꾼다."""
+    days = ("2000-01-03", "2003-12-31")
+    hyg = synthetic_daily_prices(*days, seed=51)
+    ief = synthetic_daily_prices(*days, seed=52, drift=0.0001, vol=0.004, crash=None)
+    # 수준 입력: 금리차는 1%p 근처, VIX는 20 근처
+    curve = synthetic_daily_prices(*days, seed=53, drift=0.0, vol=0.01, crash=None) / 50.0 - 1.0
+    vix = synthetic_daily_prices(*days, seed=54, drift=0.0, vol=0.03, crash=None) / 5.0
+    unrate = synthetic_monthly("1998-01-01", "2003-11-01", seed=55, level=5.0, vol=0.15)
+    return {
+        "t10y2y_daily": market_series("t10y2y_daily", curve, fred_daily_available),
+        "hyg_daily": as_market_series("hyg_daily", hyg, region),
+        "ief_daily": as_market_series("ief_daily", ief, region),
+        "vix_daily": market_series("vix_daily", vix, fred_daily_available),
+        "unrate_monthly": monthly_series("unrate_monthly", unrate, MonthlyLag(10)),
+    }
+
+
 GUARD_CASES: dict[str, GuardCase] = {
     "dm_bear": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=24),
     # 일간 필터 — 합성 2000~2010이면 첫 판정 뒤 실시간 행이 2,000개를 넘는다(warmup_rows + 2 이상)
@@ -106,4 +128,7 @@ GUARD_CASES: dict[str, GuardCase] = {
     # 월간 성장×물가 국면 — 두 월간 입력 모두 있는 달마다 한 행. 합성 2000-01~2010-12면 CPI YoY 3개월 변화가
     # 2001-04부터라 실시간 행이 117개다(warmup_rows + 2 이상)
     "insight_phase": GuardCase(build_inputs=_cli_and_cpi, regions=("US",), warmup_rows=6),
+    # 일간 게이지 — 구성요소 하나라도 새 값이 생긴 07:00마다 한 행(KST 화~일 + 실업률 공표일). 합성 2000~2003은
+    # HYG−IEF 상대수익이 252개 쌓이는 2001-06-14부터 실시간 행이 806개다(warmup_rows + 2 이상)
+    "insight_gauge": GuardCase(build_inputs=_risk_gauge_inputs, regions=("US",), warmup_rows=300),
 }

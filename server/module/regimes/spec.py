@@ -195,7 +195,7 @@ class ScoreDef:
 class InputSpec:
     id: str
     source: str
-    # "kr_close" | "us_close" | "monthly_lag:<day>" | "vintage"
+    # "kr_close" | "us_close" | "fred_daily" | "monthly_lag:<day>" | "vintage"
     availability: str
     transform_ko: str
 
