@@ -393,7 +393,9 @@ def build_regime_asset_perf() -> pd.DataFrame:
 
     long = rets.stack().rename("ret").reset_index()
     long.columns = ["month", "ticker", "ret"]
-    long["phase"] = long["month"].map(phases)
+    # 라벨 M은 M월 중순에야 알려진다 — 월 r의 수익은 r월 초에 알려져 있던 r-1 라벨에 귀속한다.
+    known_next_month = pd.Series(phases.values, index=phases.index + 1)
+    long["phase"] = long["month"].map(known_next_month)
     long = long.dropna(subset=["phase", "ret"])
 
     rows = []
@@ -410,7 +412,8 @@ def build_regime_asset_perf() -> pd.DataFrame:
             }
         )
     df = pd.DataFrame(rows).sort_values(["phase", "ticker"]).reset_index(drop=True)
-    df["as_of"] = pd.Timestamp.today().strftime("%Y-%m-%d")
+    # 관측시점 = 귀속된 마지막 수익 달의 말일 (빌드일이 아니다).
+    df["as_of"] = long["month"].max().to_timestamp(how="end").strftime("%Y-%m-%d")
     return df
 
 
