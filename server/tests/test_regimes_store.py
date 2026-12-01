@@ -237,3 +237,30 @@ def test_read_params_fallback_listing_never_counts_the_index_as_a_refit_date(
 
     monkeypatch.setattr(store_module.storage, "read_json", index_unreadable)
     assert store.read_params("est", "us") == {"2009-01-30": {"a": 1}}
+
+
+def test_evaluation_round_trips_and_missing_is_none(store, tmp_path):
+    assert store.read_evaluation("dm_bear", "us") is None
+    body = {"protocol": "ADR-0039", "e2": {"bull": {"21": {"mean": 1.5, "ci90": [0.5, 2.5]}}}}
+    store.write_evaluation("dm_bear", "us", body)
+    assert store.read_evaluation("dm_bear", "us") == body
+    path = tmp_path / "regimes/v1/models/dm_bear/us/evaluation.json"
+    assert json.loads(path.read_text()) == body
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), np.int64(1)])
+def test_write_evaluation_rejects_non_standard_json_and_writes_nothing(store, tmp_path, bad):
+    # NaN·무한대는 표준 JSON이 아니고 numpy 정수는 JSON 형이 아니다 — 쓰기 전에 거른다
+    with pytest.raises((ValueError, TypeError)):
+        store.write_evaluation("dm_bear", "us", {"e1": {"rcm": bad}})
+    assert not (tmp_path / "regimes/v1/models/dm_bear/us/evaluation.json").exists()
+
+
+def test_read_indicators_and_variant(store):
+    out = _output()
+    assert store.read_indicators("dm_bear", "us") is None
+    assert store.read_variant("dm_bear", "us", "alt") is None
+    store.write_unit("dm_bear", "us", out)
+    pd.testing.assert_frame_equal(store.read_indicators("dm_bear", "us"), out.indicators)
+    pd.testing.assert_frame_equal(store.read_variant("dm_bear", "us", "alt"), out.variants["alt"])
+    assert store.read_variant("dm_bear", "us", "missing") is None

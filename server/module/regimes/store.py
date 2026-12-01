@@ -1,5 +1,6 @@
 """국면 산출물 저장소 — APP_DATA/regimes/v1 아래 단위 파일. 원장은 덮어쓰지 않는다."""
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -66,6 +67,33 @@ class RegimeStore:
     def read_timeline(self, model_id: str, region: str) -> pd.DataFrame | None:
         try:
             return storage.read_parquet(*_unit(model_id, region), "timeline.parquet")
+        except FileNotFoundError:
+            return None
+
+    def read_indicators(self, model_id: str, region: str) -> pd.DataFrame | None:
+        try:
+            return storage.read_parquet(*_unit(model_id, region), "indicators.parquet")
+        except FileNotFoundError:
+            return None
+
+    def read_variant(self, model_id: str, region: str, name: str) -> pd.DataFrame | None:
+        """비기본 변형 name의 실시간 행(variants/{name}.parquet). 없으면 None."""
+        try:
+            return storage.read_parquet(*_unit(model_id, region), "variants", f"{name}.parquet")
+        except FileNotFoundError:
+            return None
+
+    def write_evaluation(self, model_id: str, region: str, evaluation: dict) -> None:
+        """models/{id}/{region}/evaluation.json(평가 실행기의 EvaluationJson)을 통째로 쓴다.
+
+        표준 JSON만 쓴다 — NaN·무한대는 ValueError, JSON 형이 아닌 값(numpy 정수 등)은 TypeError로 쓰기 전에
+        멈춘다(storage.write_json은 NaN을 JSON이 아닌 토큰으로 쓴다)."""
+        json.dumps(evaluation, allow_nan=False)
+        storage.write_json(evaluation, *_unit(model_id, region), "evaluation.json")
+
+    def read_evaluation(self, model_id: str, region: str) -> dict | None:
+        try:
+            return storage.read_json(*_unit(model_id, region), "evaluation.json")
         except FileNotFoundError:
             return None
 
