@@ -20,6 +20,10 @@ API 계약 모양 그대로라 읽기 전용 API(Task 17)가 고치지 않고 �
 일간 상태(build_states_daily) — date·model_id·state·scale_value·score, 실시간 행(기본 변형)만:
 - 판정의 상태는 판정일 다음 날부터 그 단위의 다음 판정일까지(그날 포함) 이어진다 — 날짜 d의 상태 = d 0시에 알던 판정.
   앞으로만 채우고 판정 전 날짜에는 행이 없다. as_of(회차 시각)의 날짜까지 채운다.
+- 갱신이 멈춘 단위(run.json 단위 상태가 ok가 아닌 단위 — 실패·입력 없음·예산 소진·재계산 대기·기록 없음)의 마지막
+  행은 그 단위 산출물을 쓴 날(built_at의 KST 날짜 — API 마지막 레인과 같은 상한)까지만 잇는다. 마지막 상태를 회차
+  날짜까지 새 값처럼 칠하지 않는다(설계 §8.3). 기록이나 built_at이 없으면 마지막 판정일에서 멈춘다. ok 단위는 회차
+  날짜까지다 — 토요일 재구축은 대기 단위만 계산하고 ok 단위를 직전 증분의 built_at째 옮기는데, 그 산출물이 최신이다.
 - 월간 모델의 상태는 다음 달 판정이 나와야 하는 시각까지만 버틴다(R50) — 시장 종가 입력이 있으면 다음 달 마지막 세션
   종가의 공표 시각, 공표 시차 입력만 쓰면 다음 달 값의 공표 시각이다. 그래서 행이 없는 달은 상태가 없다. 일간과 그 밖의
   주기는 다음 행까지 채운다.
@@ -277,9 +281,14 @@ def build_states_daily(
     timelines: Mapping[str, pd.DataFrame],
     *,
     as_of: Optional[pd.Timestamp] = None,
+    run: Optional[dict] = None,
 ) -> pd.DataFrame:
     """그 지역 모델의 날짜별 상태(model_id → date 순). as_of(회차 시각, naive면 KST)의 날짜까지 채운다 — None이면
-    가장 늦은 판정의 다음 날까지다."""
+    가장 늦은 판정의 다음 날까지다.
+
+    run(run.json)을 주면 단위 상태가 ok가 아닌 단위의 마지막 행은 그 단위 산출물을 쓴 날(built_day)까지만 잇고,
+    기록이나 built_at이 없으면 마지막 판정일에서 멈춘다(_tail_end). run이 None이면 이 상한을 두지 않는다 — 빌더는 늘
+    run.json을 넘긴다."""
     units = []
     for spec in sorted((s for s in specs if region in s.regions), key=lambda s: s.id):
         realtime = _realtime(timelines.get(spec.id))
@@ -291,7 +300,11 @@ def build_states_daily(
         end = max(realtime["decision_date"].max() for _, realtime in units).normalize() + _DAY
     else:
         end = input_cap(as_of).normalize()
-    frames = [_unit_days(spec, region, realtime, end) for spec, realtime in units]
+    records = None if run is None else (run.get("units") or {})
+    frames = [
+        _unit_days(spec, region, realtime, end, _tail_end(records, spec, region, realtime))
+        for spec, realtime in units
+    ]
     frames = [frame for frame in frames if len(frame)]  # 날짜가 하나도 없는 단위(명세 밖 상태 등)
     if not frames:
         return _empty_states()
@@ -306,11 +319,50 @@ def _empty_states() -> pd.DataFrame:
     )
 
 
-def _unit_days(spec: ModelSpec, region: str, realtime: pd.DataFrame, end: pd.Timestamp):
-    """한 단위의 날짜별 상태. 행 i는 [판정일 + 1일, min(다음 판정일, 월간이면 다음 달 판정 기한, end)]를 덮는다."""
+def built_day(record: Optional[Mapping]) -> Optional[pd.Timestamp]:
+    """run.json 단위 기록의 built_at(그 단위 산출물을 쓴 시각)의 KST 날짜(자정). naive면 KST로 본다. 기록이 없거나
+    비었거나 읽을 수 없으면 None. 일간 상태와 API 마지막 레인(api_view)이 같은 상한으로 쓴다."""
+    value = (record or {}).get("built_at")
+    if not value:
+        return None
+    try:
+        stamp = pd.Timestamp(value)
+    except (TypeError, ValueError):
+        return None
+    if stamp.tzinfo is not None:
+        stamp = stamp.tz_convert(KST).tz_localize(None)
+    return stamp.normalize()
+
+
+def _tail_end(
+    records: Optional[Mapping], spec: ModelSpec, region: str, realtime: pd.DataFrame
+) -> Optional[pd.Timestamp]:
+    """마지막 행 상태의 끝 상한. records(run.json 단위 기록들)가 None이거나 단위 상태가 ok면 None(상한 없음) — ok는
+    마지막 시도가 산출물을 새로 쓴 단위다(토요일 재구축이 손대지 않고 옮긴 ok 단위도 직전 증분 산출물이 최신이다).
+    ok가 아니면(실패·입력 없음·예산 소진·재계산 대기·기록 없음) 그 단위 산출물을 쓴 날(built_day), built_at이 없으면
+    마지막 판정일이다(그 행은 날짜를 만들지 않는다)."""
+    if records is None:
+        return None
+    record = records.get(f"{spec.id}/{region}")
+    if (record or {}).get("status") == "ok":
+        return None
+    day = built_day(record)
+    return day if day is not None else pd.Timestamp(realtime["decision_date"].iloc[-1]).normalize()
+
+
+def _unit_days(
+    spec: ModelSpec,
+    region: str,
+    realtime: pd.DataFrame,
+    end: pd.Timestamp,
+    tail_end: Optional[pd.Timestamp] = None,
+):
+    """한 단위의 날짜별 상태. 행 i는 [판정일 + 1일, min(다음 판정일, 월간이면 다음 달 판정 기한, end)]를 덮고, 마지막
+    행의 끝은 tail_end(단위 산출물을 쓴 날 등, None이면 상한 없음)도 넘지 않는다."""
     decided = pd.DatetimeIndex(realtime["decision_date"]).normalize()
     starts = (decided + _DAY).to_numpy()
-    ends = np.append(decided[1:].to_numpy(), end.to_datetime64())
+    tail = end if tail_end is None else min(end, tail_end)
+    ends = np.append(decided[1:].to_numpy(), tail.to_datetime64())
     ends = np.minimum(ends, end.to_datetime64())
     if spec.cadence == Cadence.MONTHLY:
         due = next_month_due(spec, region, realtime["ref_period"]).normalize().to_numpy()

@@ -2456,7 +2456,7 @@ def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now)
     board = synthesis.build_board(
         region, specs, run, timelines, evaluations, built_at=now.isoformat()
     )
-    states = synthesis.build_states_daily(region, specs, timelines, as_of=now)
+    states = synthesis.build_states_daily(region, specs, timelines, as_of=now, run=run)
     maps = synthesis.build_map(region, states, specs, official, as_of=now)
     prices = synthesis.build_prices(price) if price is not None else None
     if prices is not None:

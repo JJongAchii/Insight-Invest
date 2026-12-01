@@ -445,6 +445,71 @@ def test_states_daily_daily_model_fills_through_missing_rows():
     assert out["state"].tolist() == ["bull"] * 10 + ["bear"] * 2
 
 
+def test_states_daily_stale_unit_stops_at_its_built_at_and_map_shows_null():
+    # 갱신이 멈춘 단위(1/31 판정을 2/5 밤에 쓴 뒤로 실패)의 마지막 상태를 회차 날짜까지 칠하지 않는다 — 산출물을 쓴
+    # 날(run.json built_at의 KST 날짜, API 마지막 레인과 같은 상한)에서 멈추고 그 뒤 지도 칸은 null이다(설계 §8.3).
+    # 행 사이(R50)는 그대로다
+    specs = [_spec(model_id, regions=("KR",)) for model_id in ("fresh", "orphan", "stale")]
+    timelines = {
+        "fresh": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-04-30", "bear")]),
+        "stale": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-31", "bear")]),
+        # run.json에 기록이 없는 단위 — 언제 쓴 산출물인지 몰라 마지막 판정일에서 멈춘다(API 레인과 같다)
+        "orphan": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-10", "bear")]),
+    }
+    run = _run_json({"fresh": "ok", "stale": "failed"})
+    run["units"]["fresh/KR"]["built_at"] = "2024-05-10T21:35:00+09:00"
+    run["units"]["stale/KR"]["built_at"] = "2024-02-05T12:35:00+00:00"  # KST 2024-02-05 21:35
+    as_of = D("2024-05-10 21:30")
+
+    out = build_states_daily("KR", specs, timelines, as_of=as_of, run=run)
+
+    days = {
+        model_id: group.set_index("date")["state"] for model_id, group in out.groupby("model_id")
+    }
+    assert days["stale"].index.tolist() == _days("2024-01-03", "2024-02-05")
+    assert days["stale"]["2024-02-01":].unique().tolist() == ["bear"]
+    assert days["orphan"].index.tolist() == _days("2024-01-03", "2024-01-10")
+    assert set(days["orphan"]) == {"bull"}
+    assert days["fresh"].index.max() == D("2024-05-10")  # 이번 회차에 쓴 단위는 회차 날짜까지
+    maps = build_map("KR", out, specs, {"recessions": [], "bear_markets": []}, as_of=as_of)
+    values = {model["model_id"]: model["values"] for model in maps["market"]["models"]}
+    assert maps["market"]["months"] == ["2024-01", "2024-02", "2024-03", "2024-04"]
+    assert values["stale"] == ["bear", None, None, None]
+    assert values["orphan"] == [None] * 4
+    assert values["fresh"] == ["bull", "bull", "bull", "bear"]
+    # run.json 없이 조립하면(단위 기록을 보지 않는 시험용 호출) 상한이 없다 — 빌더는 늘 run.json을 넘긴다
+    bare = build_states_daily("KR", specs, timelines, as_of=as_of)
+    assert bare.loc[bare["model_id"] == "stale", "date"].max() == D("2024-05-10")
+
+
+def test_states_daily_ok_unit_carried_by_saturday_rebuild_fills_the_month_end_cell():
+    # 토요일 재구축은 대기 단위만 계산하고 ok 단위는 금요일 밤 증분의 기록(built_at)째 옮긴다. 그 산출물이 최신이라
+    # 상한을 두지 않는다 — 5월 마지막 세션(5/31 금) 다음 날인 토요일 6/1이 5월 칸이고, 재구축 회차가 그 칸을 채운다.
+    # 같은 회차의 실패 단위는 built_at(4/16)에서 멈춘다
+    specs = [_spec("carried", regions=("KR",)), _spec("stale", regions=("KR",))]
+    timelines = {
+        "carried": _timeline([_kr_day("2024-03-04", "bull"), _kr_day("2024-05-31", "bear")]),
+        "stale": _timeline([_kr_day("2024-03-04", "bull"), _kr_day("2024-04-15", "bear")]),
+    }
+    run = _run_json({"carried": "ok", "stale": "failed"})
+    run["units"]["carried/KR"]["built_at"] = "2024-05-31T21:05:00+09:00"
+    run["units"]["stale/KR"]["built_at"] = "2024-04-16T21:05:00+09:00"
+    as_of = D("2024-06-01 10:00")  # 토요일 재구축 회차
+
+    out = build_states_daily("KR", specs, timelines, as_of=as_of, run=run)
+
+    days = {
+        model_id: group.set_index("date")["state"] for model_id, group in out.groupby("model_id")
+    }
+    assert days["carried"].index.max() == D("2024-06-01")
+    assert days["carried"][D("2024-06-01")] == "bear"
+    assert days["stale"].index.max() == D("2024-04-16")
+    maps = build_map("KR", out, specs, {"recessions": [], "bear_markets": []}, as_of=as_of)
+    values = {model["model_id"]: model["values"] for model in maps["market"]["models"]}
+    assert maps["market"]["months"] == ["2024-03", "2024-04", "2024-05"]
+    assert values == {"carried": ["bull", "bull", "bear"], "stale": ["bull", None, None]}
+
+
 def test_states_daily_monthly_gap_month_is_null_and_map_shows_null():
     # 월간 모델의 상태는 다음 달 판정 시각(그달 마지막 세션 종가 공표)까지만 버틴다 — 빈 달은 null (R50)
     spec = _spec("p", cadence=Cadence.MONTHLY, regions=("KR",))
@@ -808,6 +873,27 @@ def test_build_regime_lab_index_missing_after_good_run_marks_bear_markets_undete
         )
     us = store.read_map("US")["market"]["shading"]  # 지수를 읽은 지역은 그대로 판정했다
     assert us["bear_markets"] and us["bear_markets_available"] is True
+
+
+def test_build_regime_lab_states_of_a_unit_that_stopped_updating_end_at_its_built_at(
+    lab, monkeypatch
+):
+    # 11/25 밤에 쓴 KR 단위가 12/1에는 입력이 없어 갱신되지 않았다 — 일간 상태는 run.json built_at(11/25)에서 멈춘다.
+    # 월간 기한(R50)만 보면 11월 판정 기한(11/30 종가)까지 이어 칠했을 것이다
+    from module.regimes import engine
+
+    store = RegimeStore()
+    monkeypatch.setattr(engine, "_now", lambda: "2026-11-25T21:35:00+09:00")
+    lab("rebuild", now=D("2026-11-25 21:30"), loader=_SyntheticLoader(end="2026-11-25"))
+    monkeypatch.setattr(engine, "_now", lambda: "2026-12-01T21:35:00+09:00")
+    lab("incremental", loader=_SyntheticLoader(end="2026-12-01", missing=("kospi_daily",)))
+
+    units = store.read_run()["units"]
+    assert units["dm_bear/KR"]["status"] == "input_missing"
+    assert units["dm_bear/KR"]["built_at"] == "2026-11-25T21:35:00+09:00"
+    assert store.read_states_daily("KR")["date"].max() == D("2026-11-25")
+    assert units["dm_bear/US"]["status"] == "ok"  # 이번 회차에 쓴 지역은 회차 날짜까지
+    assert store.read_states_daily("US")["date"].max() == D("2026-12-01")
 
 
 # ---- 빌더 단계 실패(R52): 무엇을 쓰고 무엇을 멈추며, 모든 단계 뒤에 RuntimeError(main은 error·종료 코드 1) --------

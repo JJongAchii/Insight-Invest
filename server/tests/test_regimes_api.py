@@ -427,6 +427,34 @@ def test_monthly_gap_ends_lane_before_gap(store):
     assert pd.Timestamp("2024-04-30") not in held and pd.Timestamp("2024-05-01") in held
 
 
+def test_stale_unit_last_lane_and_daily_states_stop_on_the_same_day(store):
+    # 갱신이 멈춘 단위(산출물은 1/10에 쓰고 그 뒤 실패): 마지막 레인과 일간 상태가 같은 날(run.json built_at의 KST
+    # 날짜)에서 멈춘다 — 두 화면이 낡은 상태를 서로 다르게 이어 칠하지 않는다(설계 §8.3)
+    timeline = _timeline(
+        [
+            _kr_day("realtime", "2020-01-03", "bull", -1.0),
+            _kr_day("realtime", "2020-01-08", "bear", 2.0),
+        ]
+    )
+    _write_unit(store, "lt_filter", "KR", timeline)
+    record = _record(
+        "lt_filter", "KR", "failed", message="갱신 실패", built_at="2020-01-10T21:00:00+09:00"
+    )
+    _write_run(store, record)
+
+    lanes = _series("lt_filter")["lanes"]["realtime"]
+    states = synthesis.build_states_daily(
+        "KR",
+        [_spec("lt_filter")],
+        {"lt_filter": timeline},
+        as_of=pd.Timestamp("2020-03-02 21:00"),
+        run={"engine_version": "1", "units": {"lt_filter/KR": record}},
+    )
+
+    assert lanes[-1] == _lane("2020-01-08", "2020-01-10", "bear")
+    assert states["date"].max() == pd.Timestamp(lanes[-1]["end"])
+
+
 def test_lane_flags_split_on_comma_and_break_lanes(store):
     # flags는 쉼표로 이은 토큰 목록이다(R13) — 레인은 상태와 flags가 같은 행끼리 잇는다
     timeline = _timeline(

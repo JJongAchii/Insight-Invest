@@ -26,7 +26,8 @@ input_missing·unknown_region이다(unit_block).
   - 시작은 첫 행의 판정일이다.
   - 이어진 다음 행이 있으면 끝은 그 판정일이다. 그래서 레인이 빈틈 없이 잇닿는다.
   - 없으면 그 행의 상태가 버티는 기한이 끝이다. 월간은 다음 달 판정 기한(R50, synthesis.next_month_due — 일간
-    상태·지도와 같은 기한)이고, 마지막 행은 단위 산출물을 쓴 시각(run.json built_at의 KST 날짜)에서 멈춘다.
+    상태·지도와 같은 기한)이고, 마지막 행은 단위 산출물을 쓴 시각(run.json built_at의 KST 날짜,
+    synthesis.built_day — 일간 상태와 같은 상한)에서 멈춘다.
   - 끝은 시작보다 앞서지 않는다.
 - 두 레인은 늘 담는다. revised_policy="same"이면 사후 레인 = 실시간 레인이고 revised_same_as_realtime은 모드와
   관계없이 True다(모델의 성질). mode는 지표·점수·vintage_segments가 따를 이력을 정한다. revised면 지표마다 사후
@@ -67,9 +68,8 @@ import pandas as pd
 from module.regimes.evaluate.signals import NO_RECORD
 from module.regimes.reference import load_cycles, recession_spans
 from module.regimes.spec import Cadence, ModelSpec, Question, scale_json
-from module.regimes.synthesis import UNRECORDED_STATUS, next_month_due, official_spans
+from module.regimes.synthesis import UNRECORDED_STATUS, built_day, next_month_due, official_spans
 
-KST = "Asia/Seoul"
 # prices/{region}.parquet에 든 지역 평가 지수(R8)
 REGION_INDEX = {"KR": "KOSPI", "US": "S&P 500"}
 SCORE = "score"  # 점수(timeline score)를 지표처럼 보일 때의 id
@@ -348,7 +348,7 @@ def series_view(
 ) -> dict:
     """RegimeSeries. start·end는 창(날짜, 포함)이고 None이면 열린 끝이다. record는 run.json 단위 기록이다(built_at)."""
     same = spec.revised_policy == "same"
-    cap = _kst_day((record or {}).get("built_at"))
+    cap = built_day(record)
     window = (start, end)
     realtime = _history(spec, region, timeline, "realtime", cap)
     revised = realtime if same else _history(spec, region, timeline, "revised", cap)
@@ -591,19 +591,6 @@ def _official(region: str, maps: Optional[dict]) -> dict:
         "bear_markets": list(shading.get("bear_markets") or []),
         "bear_markets_available": bool(shading.get("bear_markets_available", False)),
     }
-
-
-def _kst_day(value) -> Optional[pd.Timestamp]:
-    """ISO 시각의 KST 날짜(자정). naive면 KST로 본다. 비었거나 읽을 수 없으면 None."""
-    if not value:
-        return None
-    try:
-        stamp = pd.Timestamp(value)
-    except (TypeError, ValueError):
-        return None
-    if stamp.tzinfo is not None:
-        stamp = stamp.tz_convert(KST).tz_localize(None)
-    return stamp.normalize()
 
 
 def _day(value) -> str:
