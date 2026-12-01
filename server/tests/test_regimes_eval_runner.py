@@ -487,6 +487,38 @@ def test_runner_mixed_unit_splits_rows_by_quality(store, tmp_path):
     assert block["e3"]["events_outside_sample"] == 1
 
 
+def test_runner_gates_the_lag_rule_block_without_audit(store):
+    # 관문(E0.6)은 lag_rule 블록("사후값 기반" 표, R47)에도 걸린다 — 감사 기록이 없으면 그 e2와 e3(Q4일 때)도
+    # 미측정이다. E1은 수익형이 아니라 관문 밖이고, Q2의 e3는 감사와 무관하게 대상 아님이다
+    mixed = _Model(_spec("mixed", regions=("KR",)))
+    timeline = _timeline("KR", quality=lambda m: "lag_rule" if m < P("2002-01") else "market")
+    _write_unit(store, "mixed", "KR", timeline)
+    gauge_like = _Model(
+        _spec("gauge_like", question=Question.STRESS, regions=("US",), states=STRESS_STATES),
+        inputs=("vix_daily",),
+    )
+    rows = _timeline("US", states=("calm", "tense"), quality="lag_rule")
+    _write_unit(store, "gauge_like", "US", rows)
+    _write_run(store, {("mixed", "KR"): ("ok", "1"), ("gauge_like", "US"): ("ok", "1")})
+    loader = _Loader({"kospi_daily": PRICES["KR"], "spx_daily": PRICES["US"], "vix_daily": VIX})
+
+    out = _run(store, [mixed, gauge_like], loader=loader)
+
+    assert [(r["model_id"], r["status"], r["guard"]) for r in out] == [
+        ("gauge_like", "ok", "unmeasured"),
+        ("mixed", "ok", "unmeasured"),
+    ]
+    ev = store.read_evaluation("mixed", "KR")
+    lagged = timeline[timeline["vintage_quality"] == "lag_rule"].reset_index(drop=True)
+    assert ev["e2"] == ev["e3"] == UNMEASURED
+    assert ev["lag_rule"]["e2"] == ev["lag_rule"]["e3"] == UNMEASURED
+    assert ev["lag_rule"]["e1"] == state_stats(lagged, "daily", states=["bull", "bear"])
+    gauge = store.read_evaluation("gauge_like", "US")
+    assert gauge["lag_rule"]["e2"] == UNMEASURED
+    assert gauge["lag_rule"]["e3"] == NOT_APPLICABLE
+    assert gauge["lag_rule"]["e1"]["n"] == len(rows)
+
+
 def test_runner_e3_counts_only_events_overlapping_the_sample(store, tmp_path):
     model = _Model(_spec("late"))
     # KR은 포착 창(2002-04~2003-10)이 열린 뒤 2002-05부터, US는 저점 뒤 2004-01부터 판정한다
