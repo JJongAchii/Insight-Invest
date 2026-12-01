@@ -6,6 +6,7 @@ TestClient로 본다.
 """
 
 import asyncio
+import json
 import os
 import sys
 from datetime import date
@@ -21,6 +22,7 @@ from app.routers import regimes
 from module.regimes import api_view, registry, synthesis
 from module.regimes.catalog import load_unimplemented
 from module.regimes.engine import ComputeContext
+from module.regimes.evaluate import gate
 from module.regimes.output import ModelOutput
 from module.regimes.reference import load_cycles, recession_spans
 from module.regimes.spec import Question, scale_json
@@ -109,6 +111,7 @@ def _fresh():
     """읽기 캐시를 비운다 — 같은 5분 버킷 안에서 산출물을 다시 쓴 뒤 새 파일을 읽게 한다."""
     regimes._json_for_bucket.cache_clear()
     regimes._frame_for_bucket.cache_clear()
+    regimes._audits_for_bucket.cache_clear()
 
 
 def _call(coro):
@@ -204,6 +207,26 @@ def _official(region, bear_markets=()):
 def _prices(days, start=100.0):
     days = pd.DatetimeIndex(days)
     return pd.DataFrame({"date": days, "close": start + 0.123456 * np.arange(len(days))})
+
+
+def _audit_file(monkeypatch, tmp_path, *records):
+    """누수 감사 기록 파일(gate.load_audits의 기본 경로를 바꾼다). records = (모델 id, verdict, date), 버전 1."""
+    path = tmp_path / "leak_audits.json"
+    audits = [
+        {
+            "model_id": model_id,
+            "model_version": "1",
+            "verdict": verdict,
+            "audited_commit": "abc1234",
+            "date": day,
+            "report": "docs/reviews/test.md",
+        }
+        for model_id, verdict, day in records
+    ]
+    path.write_text(json.dumps({"audits": audits}))
+    monkeypatch.setattr(gate, "DEFAULT_PATH", path)
+    _fresh()
+    return path
 
 
 # ---- 보드 ------------------------------------------------------------------------------------------
@@ -1079,10 +1102,13 @@ def _evaluation(model_id, region, version="1"):
     }
 
 
-def test_evaluation_served_as_is_with_returns_rounded(store):
+def test_evaluation_served_as_is_with_returns_rounded(store, monkeypatch, tmp_path):
     evaluation = _evaluation("dm_bear", "KR")
     store.write_evaluation("dm_bear", "KR", evaluation)
     _write_run(store, _record("dm_bear", "KR"))
+    _audit_file(
+        monkeypatch, tmp_path, ("dm_bear", "pass", "2026-12-01")
+    )  # 측정값은 감사 pass 뒤에만 보인다
 
     body = _call(regimes.get_evaluation("dm_bear", "kr"))
 
@@ -1137,6 +1163,146 @@ def test_evaluation_missing_or_other_version(store):
     _fresh()
     stale = _call(regimes.get_evaluation("dm_bear", "kr"))
     assert (stale["available"], stale["reason"]) == (False, "rebuild_pending")
+
+
+# ---- 누수 감사 관문의 표시(ADR-0039 E0.6 "계산·표시", R59) ---------------------------------------------
+
+UNMEASURED_E = {"status": "unmeasured", "reason": "leak_audit_pending"}
+UNMEASURED_BADGE = {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}
+MEASURED_E3 = {
+    "status": "measured",
+    "n_events": 2,
+    "caught": 1,
+    "missed": 1,
+    "false_alarms": 0,
+    "mean_delay": 1.0,
+    "start": "2000-01",
+    "end": "2024-02",
+    "n_episodes": 3,
+}
+
+
+def _measured_evaluation(model_id, region):
+    """감사 pass 뒤에 계산한 evaluation.json — 관문·E2·E3·lag_rule·E6(기술·수익형)이 모두 측정값이다."""
+    base = _evaluation(model_id, region)
+    return {
+        **base,
+        "guard": {"status": "measured", "reason": None},
+        "e3": dict(MEASURED_E3),
+        "lag_rule": {"e1": {"n": 3}, "e2": base["e2"], "e3": dict(MEASURED_E3)},
+        "e6": [
+            {
+                "target_id": "ghm2023_shares",
+                "status": "qualitative",
+                "computed": {"bull_pct": 50.1},
+                "expected": {"bull_pct": 48.3},
+                "tolerance_ko": "정성 일치",
+                "note": "기술 목표",
+            },
+            {
+                "target_id": "ghm2023_sharpe",
+                "status": "qualitative",
+                "computed": {"market_sharpe": 0.4, "med_sharpe": 0.6},
+                "expected": {"market_sharpe": 0.38, "med_sharpe": 0.51},
+                "tolerance_ko": "정성 일치",
+                "note": "원문 방식(같은 종가 진입, 실행 불가)",
+            },
+        ],
+    }
+
+
+def test_evaluation_hides_measured_values_after_a_later_fail_audit(store, monkeypatch, tmp_path):
+    # 계산 때 pass였어도 같은 (id, 버전)의 가장 최근 감사가 fail이면, 다음 토요일 평가가 돌기 전에도 저장된 측정값을
+    # 보이지 않는다 — 관문·E2·E3(머리와 lag_rule 블록)·수익형 E6. E1과 기술 목표는 수익형이 아니라 그대로다
+    evaluation = _measured_evaluation("ghm_cycle", "US")
+    store.write_evaluation("ghm_cycle", "US", evaluation)
+    _write_run(store, _record("ghm_cycle", "US"))
+    _audit_file(monkeypatch, tmp_path, ("ghm_cycle", "pass", "2026-12-01"))
+    passed = _call(regimes.get_evaluation("ghm_cycle", "us"))
+    assert passed["guard"] == evaluation["guard"] and passed["e3"] == evaluation["e3"]
+    assert passed["e6"] == evaluation["e6"]
+
+    _audit_file(
+        monkeypatch,
+        tmp_path,
+        ("ghm_cycle", "pass", "2026-12-01"),
+        ("ghm_cycle", "fail", "2026-12-03"),
+    )
+    body = _call(regimes.get_evaluation("ghm_cycle", "us"))
+
+    assert list(body) == ["available", *evaluation]
+    assert body["guard"] == UNMEASURED_E
+    assert body["e2"] == body["e3"] == UNMEASURED_E
+    assert body["lag_rule"] == {"e1": {"n": 3}, "e2": UNMEASURED_E, "e3": UNMEASURED_E}
+    assert body["e1"] == evaluation["e1"] and body["sample"] == evaluation["sample"]
+    shares, sharpe = body["e6"]
+    assert shares == evaluation["e6"][0]
+    assert sharpe == {
+        **evaluation["e6"][1],
+        "status": "unmeasured",
+        "computed": None,
+        "note": "leak_audit_pending",
+    }
+    # 캐시된 산출물(메모리의 dict)은 고치지 않는다
+    assert regimes._read("read_evaluation", "ghm_cycle", "US")["e3"]["status"] == "measured"
+
+
+def test_board_and_model_detail_badges_follow_the_latest_audit(store, monkeypatch, tmp_path):
+    # 보드 파일은 종합 때 감사 기록(pass)으로 만든 것이다 — 그 뒤 fail 기록이 들어오면 API가 보일 때 다시 보고 측정
+    # 배지를 미측정으로 바꾼다(보드·모델 상세 모두). 배지 밖의 행 값은 그대로다
+    timeline = _timeline(
+        [
+            _kr_month("realtime", "2024-01", "normal", 5.0),
+            _kr_month("realtime", "2024-02", "bear", -1.0),
+        ]
+    )
+    record = _record("dm_bear", "KR", built_at="2024-03-01T21:00")
+    _write_run(store, record)
+    evaluation = {**_evaluation("dm_bear", "KR"), "e3": dict(MEASURED_E3)}
+    store.write_evaluation("dm_bear", "KR", evaluation)
+    board = synthesis.build_board(
+        "KR",
+        [_spec("dm_bear")],
+        {"engine_version": "1", "units": {"dm_bear/KR": record}},
+        {"dm_bear": timeline},
+        {"dm_bear": evaluation},
+        built_at="2024-03-01T21:00:00+09:00",
+        audits=[gate.AuditRecord("dm_bear", "1", "pass", "abc1234", "2026-12-01", "r")],
+    )
+    row = board["rows"][0]
+    assert row["badge"]["kind"] == "measured"
+    store.write_board("KR", board)
+    _audit_file(monkeypatch, tmp_path, ("dm_bear", "pass", "2026-12-01"))
+    assert _call(regimes.get_board("kr"))["rows"] == [row]
+    detail = _call(regimes.get_model("dm_bear", "kr"))
+    assert detail["current"] == row and detail["evaluation_summary"]["e3_badge"] == row["badge"]
+
+    _audit_file(
+        monkeypatch, tmp_path, ("dm_bear", "pass", "2026-12-01"), ("dm_bear", "fail", "2026-12-03")
+    )
+
+    assert _call(regimes.get_board("kr"))["rows"] == [{**row, "badge": UNMEASURED_BADGE}]
+    detail = _call(regimes.get_model("dm_bear", "kr"))
+    assert detail["current"] == {**row, "badge": UNMEASURED_BADGE}
+    assert detail["evaluation_summary"] == {"e1": evaluation["e1"], "e3_badge": UNMEASURED_BADGE}
+    # 캐시된 보드(메모리의 dict)는 고치지 않는다
+    assert regimes._read("read_board", "KR")["rows"][0]["badge"]["kind"] == "measured"
+
+
+def test_unreadable_audits_show_no_measured_value(store, monkeypatch, tmp_path):
+    # 감사 기록을 읽지 못하면 닫힌 쪽 — 응답은 200이고 어느 측정값도 보이지 않는다
+    evaluation = _measured_evaluation("ghm_cycle", "US")
+    store.write_evaluation("ghm_cycle", "US", evaluation)
+    _write_run(store, _record("ghm_cycle", "US"))
+    path = _audit_file(monkeypatch, tmp_path, ("ghm_cycle", "pass", "2026-12-01"))
+    path.write_text("{not json")
+    _fresh()
+
+    body = _call(regimes.get_evaluation("ghm_cycle", "us"))
+
+    assert body["available"] is True
+    assert body["guard"] == body["e2"] == body["e3"] == UNMEASURED_E
+    assert body["e6"][1]["status"] == "unmeasured"
 
 
 def test_map_filters_question(store):

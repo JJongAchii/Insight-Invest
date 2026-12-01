@@ -15,6 +15,16 @@ input_missing·unknown_region이다(unit_block).
 보드는 파일 그대로 돌려준다. summaries[q].counts만 질문 척도의 모든 값을 척도 순서로 싣는다(0 포함). 산출물은 0인
 값을 싣지 않는다.
 
+누수 감사 관문의 표시(ADR-0039 E0.6 "계산·표시", R59): 라우터가 보일 때마다 감사 기록으로 모델이 관문을 지나는지
+(명세 (id, 버전)의 가장 최근 감사가 pass인지) 보고 넘긴다. 지나지 못하면 저장된 산출물에 측정값이 있어도 —
+평가를 pass 때 계산했고 그 뒤 fail 기록이 들어와 다음 토요일 평가가 아직 돌지 않았어도 — 보이지 않는다.
+- 보드 행·모델 상세의 측정 배지(kind measured)는 "누수 감사 전 — 미측정" 배지가 된다. 보드 파일은 종합 때 만든
+  것이라 그 뒤의 기록을 모른다.
+- 평가는 guard와, 머리·lag_rule 블록의 e2·e3 가운데 수치가 있는 값(미측정·대상 아님·null이 아닌 것)이
+  {"status": "unmeasured", "reason": "leak_audit_pending"}가 되고, kind="performance" E6 목표의 결과(대상 아님
+  no_target 제외)는 재현 함수의 관문 결과와 같은 모양(status unmeasured, computed null, note leak_audit_pending)이
+  된다. E1·기술 목표·표본 등 수익형이 아닌 값은 그대로다.
+
 시계열(series_view):
 - 레인: 행을 판정 순으로 보고 상태와 보일 flags 토큰이 같고 이어진 행을 한 레인으로 묶는다(구간 압축, 줄이지
   않는다). 보일 토큰은 timeline flags를 쉼표로 나눈 토큰("" → [], R13) 가운데 key=value 기록 토큰(refit=YYYY-MM-DD
@@ -65,10 +75,18 @@ from typing import Mapping, NamedTuple, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from module.regimes.evaluate.reproduce import GATE_NOTE
+from module.regimes.evaluate.runner import UNMEASURED
 from module.regimes.evaluate.signals import NO_RECORD
 from module.regimes.reference import load_cycles, recession_spans
 from module.regimes.spec import Cadence, ModelSpec, Question, scale_json
-from module.regimes.synthesis import UNRECORDED_STATUS, built_day, next_month_due, official_spans
+from module.regimes.synthesis import (
+    UNMEASURED_TEXT,
+    UNRECORDED_STATUS,
+    built_day,
+    next_month_due,
+    official_spans,
+)
 
 # prices/{region}.parquet에 든 지역 평가 지수(R8)
 REGION_INDEX = {"KR": "KOSPI", "US": "S&P 500"}
@@ -80,6 +98,9 @@ DOWNSAMPLE_AFTER = pd.DateOffset(years=5)
 # e2 칸에서 수익률(%)인 값 — 2자리로 반올림한다
 RETURN_FIELDS = frozenset({"mean", "median", "std", "diff_vs_all", "ci90"})
 NO_RECORD_BADGE = {"kind": "no_record", "text_ko": NO_RECORD}
+UNMEASURED_BADGE = {"kind": "unmeasured", "text_ko": UNMEASURED_TEXT}
+# e2·e3 값 가운데 수치가 없는 상태 — 관문이 닫혀도 그대로 둔다
+_NO_FIGURES = frozenset({"unmeasured", "not_applicable"})
 UNRECORDED_MESSAGE = "계산 기록 없음 — 재구축 대기"
 _DATE_FORMAT = "%Y-%m-%d"
 _QUESTION_ORDER = {question: i for i, question in enumerate(Question)}
@@ -245,8 +266,9 @@ def _status_detail(status: str, message: Optional[str]) -> str:
 # ---- 보드·카탈로그·상세 ---------------------------------------------------------------------------------
 
 
-def board_view(board: dict) -> dict:
-    """보드 파일 그대로. summaries[q].counts는 척도의 모든 값을 척도 순서로(0 포함) — 척도 밖 값도 잃지 않는다."""
+def board_view(board: dict, measured: frozenset[str] = frozenset()) -> dict:
+    """보드 파일 그대로. summaries[q].counts는 척도의 모든 값을 척도 순서로(0 포함) — 척도 밖 값도 잃지 않는다.
+    measured는 지금 감사 관문을 지나는 모델 id다 — 그 밖 모델 행의 측정 배지는 미측정 배지로 바꾼다."""
     scales = board.get("scales") or {}
     summaries = {}
     for question, summary in (board.get("summaries") or {}).items():
@@ -255,7 +277,8 @@ def board_view(board: dict) -> dict:
         filled = {level["code"]: int(counts.get(level["code"], 0)) for level in scale["levels"]}
         filled.update({code: n for code, n in counts.items() if code not in filled})
         summaries[question] = {**summary, "counts": filled}
-    return {**board, "summaries": summaries}
+    rows = [_gated_badge(row, row.get("model_id") in measured) for row in board.get("rows") or []]
+    return {**board, "summaries": summaries, "rows": rows}
 
 
 def catalog_view(
@@ -294,11 +317,14 @@ def model_detail(
     run: Optional[dict],
     board: Optional[dict],
     evaluation: Optional[dict],
+    *,
+    measured: bool = False,
 ) -> dict:
     """RegimeModelDetail — 명세와 단위 상태는 늘 보인다. current는 보드 행(없으면 None), 평가 요약은 단위 산출물과
-    버전이 같은 evaluation.json의 e1과 보드 행의 배지다(행이 없으면 "실시간 기록 없음")."""
+    버전이 같은 evaluation.json의 e1과 보드 행의 배지다(행이 없으면 "실시간 기록 없음"). measured는 지금 감사 관문을
+    지나는지다 — 아니면 측정 배지를 미측정 배지로 바꾼다(e1은 수익형이 아니라 그대로)."""
     status, record = unit_record(run, spec.id, region)
-    current = _board_row(board, spec.id)
+    current = _gated_badge(_board_row(board, spec.id), measured)
     version = (record or {}).get("model_version", spec.version)
     same_version = isinstance(evaluation, dict) and evaluation.get("model_version") == version
     return {
@@ -319,6 +345,13 @@ def model_detail(
 def _board_row(board: Optional[dict], model_id: str) -> Optional[dict]:
     rows = (board or {}).get("rows") or []
     return next((row for row in rows if row.get("model_id") == model_id), None)
+
+
+def _gated_badge(row: Optional[dict], measured: bool) -> Optional[dict]:
+    """measured가 아니면 측정 배지를 미측정 배지로 바꾼 새 행. 받은 행(캐시된 산출물)은 고치지 않는다."""
+    if row is None or measured or (row.get("badge") or {}).get("kind") != "measured":
+        return row
+    return {**row, "badge": dict(UNMEASURED_BADGE)}
 
 
 # ---- 시계열 -----------------------------------------------------------------------------------------
@@ -600,8 +633,9 @@ def _day(value) -> str:
 # ---- 평가·지도 ---------------------------------------------------------------------------------------
 
 
-def evaluation_view(spec: ModelSpec, evaluation: dict) -> dict:
-    """RegimeEvaluation — evaluation.json 그대로, e2 칸의 수익률만 2자리. 명세 버전과 다른 평가는 보이지 않는다."""
+def evaluation_view(spec: ModelSpec, evaluation: dict, *, measured: bool = False) -> dict:
+    """RegimeEvaluation — evaluation.json 그대로, e2 칸의 수익률만 2자리. 명세 버전과 다른 평가는 보이지 않는다.
+    measured는 지금 감사 관문을 지나는지다 — 아니면 수익형 수치를 미측정으로 바꾼다(_gated_evaluation)."""
     stored = evaluation.get("model_version")
     if stored != spec.version:
         return unavailable(
@@ -610,12 +644,52 @@ def evaluation_view(spec: ModelSpec, evaluation: dict) -> dict:
             "평가한다",
         )
     body = {"available": True, **evaluation}
+    if not measured:
+        body = _gated_evaluation(spec, body)
     if "e2" in body:
         body["e2"] = _round_e2(body["e2"])
     lag_rule = body.get("lag_rule")
     if isinstance(lag_rule, dict) and "e2" in lag_rule:
         body["lag_rule"] = {**lag_rule, "e2": _round_e2(lag_rule["e2"])}
     return body
+
+
+def _gated_evaluation(spec: ModelSpec, body: dict) -> dict:
+    """관문을 지나지 못한 평가의 표시 — guard, 머리·lag_rule 블록의 e2·e3, 수익형 E6 결과를 미측정으로 바꾼 새 dict."""
+    gated = dict(body)
+    if "guard" in gated:
+        gated["guard"] = dict(UNMEASURED)
+    for key in ("e2", "e3"):
+        if key in gated:
+            gated[key] = _gated_block(gated[key])
+    lag_rule = gated.get("lag_rule")
+    if isinstance(lag_rule, dict):
+        gated["lag_rule"] = {
+            key: _gated_block(value) if key in ("e2", "e3") else value
+            for key, value in lag_rule.items()
+        }
+    if isinstance(gated.get("e6"), list):
+        performance = {t.id for t in spec.fidelity_targets if t.kind == "performance"}
+        gated["e6"] = [_gated_target(result, performance) for result in gated["e6"]]
+    return gated
+
+
+def _gated_block(value):
+    """수치가 있는 e2·e3 값(dict, 상태가 미측정·대상 아님이 아닌 것)은 미측정, 그 밖(null 등)은 그대로."""
+    if isinstance(value, dict) and value.get("status") not in _NO_FIGURES:
+        return dict(UNMEASURED)
+    return value
+
+
+def _gated_target(result, performance: set[str]):
+    """수익형 E6 목표의 결과 — 재현 함수의 관문 결과와 같은 모양(원문값·허용 오차는 그대로). 대상 아님은 그대로."""
+    if (
+        not isinstance(result, dict)
+        or result.get("target_id") not in performance
+        or result.get("status") == "no_target"
+    ):
+        return result
+    return {**result, "status": "unmeasured", "computed": None, "note": GATE_NOTE}
 
 
 def _round_e2(e2):

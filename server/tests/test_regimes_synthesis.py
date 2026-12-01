@@ -197,6 +197,11 @@ def _rows(board):
     return {row["model_id"]: row for row in board["rows"]}
 
 
+def _audit(model_id, verdict, day, version="1"):
+    """누수 감사 기록(gate.AuditRecord) 하나."""
+    return gate.AuditRecord(model_id, version, verdict, "abc1234", day, "docs/reviews/test.md")
+
+
 def _days(start, end):
     return list(pd.date_range(start, end, freq="D"))
 
@@ -394,7 +399,11 @@ def test_board_badge_follows_e3_status():
     specs = [_spec(model_id) for model_id in ids]
     timelines = {model_id: _timeline([_kr_day("2024-01-02", "bull")]) for model_id in ids}
     run = _run_json({model_id: "ok" for model_id in ids})
-    rows = _rows(build_board("KR", specs, run, timelines, evaluations, built_at=BUILT_AT))
+    # 모두 감사를 통과한 (id, 버전) — 배지는 e3 상태를 따른다(관문은 아래 시험)
+    audits = [_audit(model_id, "pass", "2026-12-01") for model_id in ids]
+    rows = _rows(
+        build_board("KR", specs, run, timelines, evaluations, built_at=BUILT_AT, audits=audits)
+    )
 
     # 배지에 근거 구간의 기간과 에피소드 수를 함께 적는다(ADR-0039 E0.5, R51) — signals.badge_text 뒤에 붙인다
     assert rows["m"]["badge"] == {
@@ -409,6 +418,40 @@ def test_board_badge_follows_e3_status():
     assert rows["u"]["badge"] == {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}
     for model_id in ("n", "z", "old", "g", "x"):
         assert rows[model_id]["badge"] == NO_RECORD, model_id
+
+
+def test_board_badge_hides_a_stored_measured_evaluation_after_a_later_fail_audit():
+    # E0.6 "계산·표시"(R59) — 평가를 계산할 때 pass였어도 같은 (id, 버전)의 가장 최근 감사가 fail(또는 기록 없음·
+    # 다른 버전의 pass)이면 저장된 측정 평가로 배지를 내지 않는다. 다음 토요일 평가가 건너뛰거나 실패해도 그렇다
+    measured = {
+        "status": "measured",
+        "n_events": 2,
+        "caught": 2,
+        "missed": 0,
+        "false_alarms": 1,
+        "mean_delay": 1.5,
+        "start": "1990-01",
+        "end": "2026-11",
+        "n_episodes": 3,
+    }
+    specs = [_spec("m")]
+    timelines = {"m": _timeline([_kr_day("2024-01-02", "bull")])}
+    run = _run_json({"m": "ok"})
+    evaluations = {"m": {"model_version": "1", "e3": measured}}
+    unmeasured = {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}
+
+    def badge(audits):
+        board = build_board(
+            "KR", specs, run, timelines, evaluations, built_at=BUILT_AT, audits=audits
+        )
+        return board["rows"][0]["badge"]
+
+    passed = _audit("m", "pass", "2026-12-01")
+    assert badge([passed])["kind"] == "measured"
+    assert badge([passed, _audit("m", "fail", "2026-12-03")]) == unmeasured
+    assert badge([passed, _audit("m", "unverified", "2026-12-03")]) == unmeasured
+    assert badge([_audit("m", "pass", "2026-12-01", version="0")]) == unmeasured
+    assert badge([]) == unmeasured
 
 
 # ---- 일간 상태 -------------------------------------------------------------------------------------
@@ -896,6 +939,79 @@ def test_build_regime_lab_states_of_a_unit_that_stopped_updating_end_at_its_buil
     assert store.read_states_daily("US")["date"].max() == D("2026-12-01")
 
 
+def _audits_file(path, *records):
+    """leak_audits.json — records = (verdict, date)마다 dm_bear 버전 1의 기록."""
+    path.write_text(
+        json.dumps(
+            {
+                "audits": [
+                    {
+                        "model_id": "dm_bear",
+                        "model_version": "1",
+                        "verdict": verdict,
+                        "audited_commit": "abc1234",
+                        "date": day,
+                        "report": "docs/reviews/test.md",
+                    }
+                    for verdict, day in records
+                ]
+            }
+        )
+    )
+
+
+def test_build_regime_lab_board_badge_follows_a_fail_audit_recorded_after_the_evaluation(
+    lab, monkeypatch, tmp_path
+):
+    # R59 — 토요일 평가는 pass 기록으로 측정값을 썼다. 그 뒤 같은 버전에 fail 기록이 들어오면 다음 증분이 평가를 다시
+    # 하지 않아도 보드 배지와 그날 원장(보드 스냅샷)은 미측정이다. 저장된 evaluation.json은 측정값 그대로 남는다
+    audits = tmp_path / "leak_audits.json"
+    monkeypatch.setattr(gate, "DEFAULT_PATH", audits)
+    _audits_file(audits, ("pass", "2026-11-28"))
+    store = RegimeStore()
+    lab("rebuild", now=D("2026-11-28 10:00"))
+    for region in ("KR", "US"):
+        assert store.read_evaluation("dm_bear", region)["e3"]["status"] == "measured"
+        assert store.read_board(region)["rows"][0]["badge"]["kind"] == "measured"
+
+    _audits_file(audits, ("pass", "2026-11-28"), ("fail", "2026-11-30"))
+    lab("incremental")  # 2026-12-01 21:30
+
+    unmeasured = {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}
+    snapshot = store.read_ledger(date(2026, 12, 1))
+    for region in ("KR", "US"):
+        assert store.read_evaluation("dm_bear", region)["e3"]["status"] == "measured"
+        assert store.read_board(region)["rows"][0]["badge"] == unmeasured
+        assert snapshot["boards"][region]["rows"][0]["badge"] == unmeasured
+
+
+def test_build_regime_lab_unreadable_audits_show_no_measured_badge_and_fail_the_run(
+    lab, monkeypatch, tmp_path, capsys
+):
+    # 감사 기록을 읽지 못하면 관문은 닫힌 쪽으로 실패한다 — 보드는 쓰되 측정 배지를 하나도 내지 않고(원장도 그 보드),
+    # 회차는 모든 단계 뒤에 실패로 낸다(R52)
+    audits = tmp_path / "leak_audits.json"
+    monkeypatch.setattr(gate, "DEFAULT_PATH", audits)
+    _audits_file(audits, ("pass", "2026-11-28"))
+    store = RegimeStore()
+    lab("rebuild", now=D("2026-11-28 10:00"))
+    audits.write_text("{not json")
+    capsys.readouterr()
+
+    with pytest.raises(RuntimeError, match=r"^regime_lab: 감사 기록 실패 — ValueError: "):
+        lab("incremental")
+
+    lines = _log_lines(capsys)
+    assert any(line.startswith("regime_lab audits failed msg=ValueError: ") for line in lines)
+    assert lines[-1] == "regime_lab ledger 2026-12-01 written"
+    snapshot = store.read_ledger(date(2026, 12, 1))
+    for region in ("KR", "US"):
+        board = store.read_board(region)
+        assert board["built_at"] == BUILT_AT
+        assert board["rows"][0]["badge"]["kind"] == "unmeasured"
+        assert snapshot["boards"][region] == board
+
+
 # ---- 빌더 단계 실패(R52): 무엇을 쓰고 무엇을 멈추며, 모든 단계 뒤에 RuntimeError(main은 error·종료 코드 1) --------
 
 
@@ -916,6 +1032,8 @@ def test_build_regime_lab_evaluation_crash_still_synthesises_then_raises(lab, mo
         "regime_lab evaluate failed msg=ValueError: leak_audits.json: invalid JSON"
     )
     assert [line.split(" rows=")[0] for line in lines[failed + 1 :]] == [
+        # 보드 배지가 볼 감사 기록도 읽지 못했다 — 배지는 닫힌 쪽(미측정)으로 두고 종합은 이어 간다(R59)
+        "regime_lab audits failed msg=ValueError: leak_audits.json: invalid JSON",
         "regime_lab synthesis KR",
         "regime_lab synthesis US",
     ]  # 평가 실패 뒤에도 종합은 두 지역 모두 했고 RuntimeError는 그다음이다
@@ -944,6 +1062,7 @@ def test_main_records_regime_lab_error_and_exits_1_when_a_step_fails(lab, monkey
     )
     assert row["message"] == (
         "RuntimeError: regime_lab: 평가 실패 — ValueError: leak_audits.json: invalid JSON"
+        " · 감사 기록 실패 — ValueError: leak_audits.json: invalid JSON"
     )
     root = tmp_path / "regimes" / "v1"
     assert not (root / "regime_lab.parquet").exists()  # 결과표는 쓰지 않는다

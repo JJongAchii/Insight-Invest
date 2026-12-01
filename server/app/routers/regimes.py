@@ -9,12 +9,18 @@
 - 읽기 캐시: module/regime.py처럼 5분 버킷 lru_cache다. 키는 (APP_DATA 아래 산출물 경로 = 저장소 읽기 함수와 인자,
   int(time.time() // 300))이다. 그래서 새 회차 산출물은 늦어도 5분 뒤에 보인다. 캐시한 dict·DataFrame은 고치지
   않는다.
+- 누수 감사 관문의 표시(ADR-0039 E0.6 "계산·표시", R59): 보드·모델 상세·평가는 보일 때마다 감사 기록
+  (gate.load_audits, 코드에 든 audits/leak_audits.json — 같은 5분 버킷 캐시, 키는 파일 경로)으로 명세 (id, 버전)의
+  가장 최근 감사가 pass인지 본다. 아니면 저장된 측정값을 미측정으로 보인다(api_view). 감사 기록을 읽지 못하면
+  어느 모델도 지나지 못한다 — 닫힌 쪽으로 실패하고 응답은 200이다.
 """
 
+import logging
 import re
 import time
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Optional
 
 import pandas as pd
@@ -23,10 +29,12 @@ from fastapi import APIRouter, HTTPException, Query
 from datastore import storage
 from module.regimes import api_view, registry
 from module.regimes.catalog import load_unimplemented
+from module.regimes.evaluate import gate
 from module.regimes.spec import ModelSpec, Question
 from module.regimes.store import RegimeStore
 
 router = APIRouter(prefix="/regimes", tags=["Regimes"])
+logger = logging.getLogger(__name__)
 
 CACHE_SECONDS = 300
 _REGIONS = {"kr": "KR", "us": "US"}
@@ -54,6 +62,22 @@ def _read(read: str, *args):
     """RegimeStore.{read}(*args) — 없는 파일은 None. 5분 버킷마다 한 번 읽는다(키에 APP_DATA 루트를 넣는다)."""
     cached = _frame_for_bucket if read in _FRAME_READS else _json_for_bucket
     return cached(storage.app_data_root(), read, args, int(time.time() // CACHE_SECONDS))
+
+
+@lru_cache(maxsize=4)
+def _audits_for_bucket(path: str, _bucket: int) -> tuple:
+    return tuple(gate.load_audits(Path(path)))
+
+
+def _measured(specs) -> frozenset[str]:
+    """지금 누수 감사 관문을 지나는 모델 id — 명세 (id, 버전)의 가장 최근 감사가 pass인 모델(E0.6 표시, R59).
+    감사 기록은 5분 버킷마다 한 번 읽는다. 읽지 못하면 빈 집합 — 어느 측정값도 보이지 않는다(닫힌 쪽)."""
+    try:
+        audits = _audits_for_bucket(str(gate.DEFAULT_PATH), int(time.time() // CACHE_SECONDS))
+    except Exception:
+        logger.exception("누수 감사 기록을 읽지 못했다 — 수익형 수치를 모두 미측정으로 보인다")
+        return frozenset()
+    return frozenset(spec.id for spec in specs if gate.is_measured(spec.id, spec.version, audits))
 
 
 @lru_cache(maxsize=1)
@@ -124,7 +148,8 @@ async def get_board(region: str):
         return api_view.unavailable(
             "missing", "국면 보드를 아직 만들지 않았다 — 다음 국면 회차가 만든다"
         )
-    return api_view.board_view(board)
+    specs = [model.spec for model in registry.all_models()]
+    return api_view.board_view(board, _measured(specs))
 
 
 @router.get("/catalog")
@@ -149,6 +174,7 @@ async def get_model(model_id: str, region: str):
         _read("read_run"),
         _read("read_board", code),
         _read("read_evaluation", model_id, code),
+        measured=spec.id in _measured([spec]),
     )
 
 
@@ -207,7 +233,7 @@ async def get_evaluation(model_id: str, region: str):
     )
     if block is not None:
         return block
-    return api_view.evaluation_view(spec, evaluation)
+    return api_view.evaluation_view(spec, evaluation, measured=spec.id in _measured([spec]))
 
 
 @router.get("/map")

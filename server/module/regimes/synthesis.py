@@ -12,6 +12,9 @@ API 계약 모양 그대로라 읽기 전용 API(Task 17)가 고치지 않고 �
     badge_text 뒤에 " · 근거 {start}~{end} · 신호 {n_episodes}회"(ADR-0039 E0.5, R51 — 사건이 없어 badge_text가
     "실시간 기록 없음"이면 그대로), unmeasured면 "누수 감사 전 — 미측정", 그 밖(E3 대상 아님·e3 null·평가 파일
     없음·버전이 다른 평가)은 no_record "실시간 기록 없음".
+  - 관문의 표시(ADR-0039 E0.6 "계산·표시", R59): measured e3도 명세 (id, 버전)의 가장 최근 감사(받은 audits)가
+    pass가 아니면 "누수 감사 전 — 미측정"이다 — 평가를 pass 때 계산했어도 그 뒤 fail 기록이 들어오면 다음 평가
+    회차를 기다리지 않는다. 원장은 이 보드의 스냅샷이고, API는 보일 때 같은 관문을 다시 본다.
   - evidence: 출처 가운데 가장 강한 증거 태그(R15). score: 명세 decimals로 반올림한 값, 명세에 점수가 없으면 None.
 - 요약(S1): 그 지역에 모델이 있는 질문마다, unit_status가 ok이고 행이 있는 단위만 센다. 나머지는 excluded에 사유와 함께
   둔다 — 사유는 단위 상태 코드이고, ok인데 실시간 행이 없으면 "no_decision", 마지막 상태가 명세에 없으면 "unknown_state"다.
@@ -42,12 +45,13 @@ API 계약 모양 그대로라 읽기 전용 API(Task 17)가 고치지 않고 �
 from __future__ import annotations
 
 from datetime import date
-from typing import Mapping, Optional, Sequence
+from typing import Iterable, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
 
 from module.regimes.engine import ENGINE_VERSION
+from module.regimes.evaluate.gate import AuditRecord, is_measured
 from module.regimes.evaluate.signals import NO_RECORD, badge_text
 from module.regimes.pit.calendar import (
     MonthlyLag,
@@ -97,9 +101,12 @@ def build_board(
     evaluations: Mapping[str, dict],
     *,
     built_at: Optional[str] = None,
+    audits: Iterable[AuditRecord] = (),
 ) -> dict:
     """RegimeBoard. timelines·evaluations는 이 지역의 모델 id → 저장된 timeline·evaluation.json(없으면 키 없음).
-    built_at은 회차 시각(KST ISO), None이면 지금이다."""
+    built_at은 회차 시각(KST ISO), None이면 지금이다. audits는 누수 감사 기록(gate.load_audits)이다 — 측정 배지는
+    명세 (id, 버전)의 가장 최근 감사가 pass일 때만 낸다(비우면 측정 배지가 없다)."""
+    audits = tuple(audits)  # 모델마다 다시 본다 — 한 번만 도는 반복자도 받게
     units = (run or {}).get("units") or {}
     rows: list[dict] = []
     summaries: dict[str, dict] = {}
@@ -112,7 +119,10 @@ def build_board(
             row = None
             if len(realtime):
                 version = record.get("model_version", spec.version)
-                row = _board_row(spec, realtime, status, evaluations.get(spec.id), version)
+                measured = is_measured(spec.id, spec.version, audits)
+                row = _board_row(
+                    spec, realtime, status, evaluations.get(spec.id), version, measured
+                )
             if row is not None:
                 rows.append(row)
             if row is not None and status == "ok":
@@ -182,8 +192,9 @@ def _board_row(
     status: str,
     evaluation: Optional[dict],
     version: str,
+    measured: bool,
 ) -> dict | None:
-    """마지막 실시간 행의 보드 행. 그 상태가 명세에 없으면 None."""
+    """마지막 실시간 행의 보드 행. 그 상태가 명세에 없으면 None. measured는 감사 관문을 지금 지나는지다(배지)."""
     last = realtime.iloc[-1]
     state = next((s for s in spec.states if s.code == str(last["state"])), None)
     if state is None:
@@ -206,7 +217,7 @@ def _board_row(
         "ref_period": str(last["ref_period"]),
         "vintage_quality": str(last["vintage_quality"]),
         "last_change": _last_change(realtime),
-        "badge": _badge(evaluation, version),
+        "badge": _badge(evaluation, version, measured),
         "fidelity": spec.fidelity.value,
         "evidence": _evidence(spec),
         "unit_status": status,
@@ -238,11 +249,14 @@ def _last_change(realtime: pd.DataFrame) -> dict | None:
     }
 
 
-def _badge(evaluation: Optional[dict], version: str) -> dict:
-    """E3 요약 배지. 단위 산출물과 버전이 다른 평가는 근거가 아니다(평가 파일은 timeline보다 늦을 수 있다)."""
+def _badge(evaluation: Optional[dict], version: str, measured: bool) -> dict:
+    """E3 요약 배지. 단위 산출물과 버전이 다른 평가는 근거가 아니다(평가 파일은 timeline보다 늦을 수 있다). 측정값도
+    감사 관문을 지금 지나지 못하면(measured가 아니면 — 계산 뒤에 fail 기록이 들어온 경우 등) 미측정이다(E0.6, R59)."""
     current = isinstance(evaluation, dict) and evaluation.get("model_version") == version
     e3 = evaluation.get("e3") if current else None
     status = e3.get("status") if isinstance(e3, dict) else None
+    if status == "measured" and not measured:
+        status = "unmeasured"
     if status == "measured":
         text = badge_text(e3)
         if text != NO_RECORD:  # 사건이 없으면 "실시간 기록 없음" 그대로 — 근거를 붙이지 않는다

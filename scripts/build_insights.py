@@ -2402,11 +2402,27 @@ def _regime_evaluation(models, loader, store, deadline: float, now) -> list[str]
     return []
 
 
-def _regime_synthesis(models, loader, store, now) -> tuple[dict | None, list[str]]:
+def _regime_badge_audits() -> tuple[list | None, list[str]]:
+    """보드 배지가 볼 누수 감사 기록(E0.6 표시, R59 — 평가 뒤에 들어온 fail 기록도 그날 보드·원장에 반영한다).
+
+    (기록, 실패 사유 목록)을 돌려준다. 읽지 못하면 (None, [사유]) — 종합은 측정 배지를 하나도 내지 않고(관문은 닫힌
+    쪽으로 실패한다) 이어 가며, 회차는 모든 단계 뒤에 실패로 낸다. 원장은 그 보드로 쓴다."""
+    from module.regimes.evaluate.gate import load_audits
+
+    try:
+        return load_audits(), []
+    except Exception as exc:
+        traceback.print_exc()
+        message = f"{type(exc).__name__}: {exc}"
+        print(f"regime_lab audits failed msg={_one_line(message)}", flush=True)
+        return None, [f"감사 기록 실패 — {message}"]
+
+
+def _regime_synthesis(models, loader, store, now, audits=()) -> tuple[dict | None, list[str]]:
     """지역마다 보드·일간 상태·국면 지도·지수 종가를 쓴다(증분·재구축 모두, R7·R8).
 
     ({지역: 보드} 또는 None, 실패 사유 목록)을 돌려준다. run.json이 없으면 보일 단위 기록이 없어 건너뛴다(None).
-    한 지역이 실패해도 다른 지역은 쓴다 — 실패한 지역은 이전 파일이 그대로 남는다."""
+    한 지역이 실패해도 다른 지역은 쓴다 — 실패한 지역은 이전 파일이 그대로 남는다. audits는 보드 배지의 감사 기록이다."""
     run = store.read_run()
     if run is None:
         print("regime_lab synthesis skipped — run.json 없음", flush=True)
@@ -2415,7 +2431,9 @@ def _regime_synthesis(models, loader, store, now) -> tuple[dict | None, list[str
     boards, problems = {}, []
     for region in sorted({region for spec in specs for region in spec.regions}):
         try:
-            boards[region] = _regime_synthesize_region(region, specs, run, loader, store, now)
+            boards[region] = _regime_synthesize_region(
+                region, specs, run, loader, store, now, audits
+            )
         except Exception as exc:
             traceback.print_exc()
             message = f"{type(exc).__name__}: {exc}"
@@ -2424,7 +2442,7 @@ def _regime_synthesis(models, loader, store, now) -> tuple[dict | None, list[str
     return boards, problems
 
 
-def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now) -> dict:
+def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now, audits=()) -> dict:
     """한 지역의 종합 산출물을 모두 만든 뒤 쓴다(지수 종가 → 일간 상태 → 지도 → 보드). 보드를 돌려준다.
 
     지역 지수는 엔진과 같은 시점 상한 로더로 읽는다(R8·R36). 없으면(InputMissing) 종가 파일을 쓰지 않고 약세장 음영도
@@ -2454,7 +2472,7 @@ def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now)
         q4_events(price, region) if price is not None else None,
     )
     board = synthesis.build_board(
-        region, specs, run, timelines, evaluations, built_at=now.isoformat()
+        region, specs, run, timelines, evaluations, built_at=now.isoformat(), audits=audits
     )
     states = synthesis.build_states_daily(region, specs, timelines, as_of=now, run=run)
     maps = synthesis.build_map(region, states, specs, official, as_of=now)
@@ -2522,6 +2540,8 @@ def build_regime_lab() -> pd.DataFrame | None:
     - 재구축에 대기 단위가 없어 엔진이 []를 돌려줘도 평가와 종합은 돈다(R7).
     - 평가 실행기·종합·원장 쓰기가 실패하면 나머지 단계를 마친 뒤 RuntimeError(main이 error로 기록하고 종료
       코드 1). 종합은 지역마다 따로라, 실패한 지역은 이전 파일이 남고 그날 원장은 쓰지 않는다.
+    - 보드 배지는 종합 때 읽은 누수 감사 기록으로 관문을 다시 본다(R59). 그 기록을 읽지 못하면 측정 배지 없이
+      종합·원장을 마친 뒤 RuntimeError다.
 
     as_of는 설계 §8.6의 "가장 느린 입력" 문구를 좁힌 것이다: 일간 명세 단위 중 ok인 것의
     last_ref_period 최솟값(일간이 없으면 ok 전체의 최댓값, 그것도 없으면 None). 월간 입력의
@@ -2581,7 +2601,9 @@ def build_regime_lab() -> pd.DataFrame | None:
     problems = []
     if options.mode == "rebuild":  # 보드 배지가 방금 계산한 평가를 읽게 종합 앞에 둔다
         problems += _regime_evaluation(models, loader, store, deadline, now)
-    boards, failures = _regime_synthesis(models, loader, store, now)
+    audits, audit_problems = _regime_badge_audits()
+    problems += audit_problems
+    boards, failures = _regime_synthesis(models, loader, store, now, audits or ())
     problems += failures
     if options.mode == "incremental":
         problems += _regime_ledger(store, boards, not failures, now, options)
