@@ -42,7 +42,9 @@ def _raw(**overrides):
                 "evidence_ids": [3],
             }
         ],
-        "korea_mentions": [{"evidence_ids": [5]}],
+        "korea_mentions": [
+            {"text_ko": "한국 수출 기업이 AI 투자의 수혜를 본다.", "evidence_ids": [5]}
+        ],
     }
     raw.update(overrides)
     return raw
@@ -125,7 +127,12 @@ def test_evidence_comes_back_as_the_original_sentences_with_their_pages():
         0,
         "이익 성장이 고르게 이어진다.",
     )
-    assert result["korea_mentions"] == [{"evidence": [{"page": 2, "text": NUMBERED[5].text}]}]
+    assert result["korea_mentions"] == [
+        {
+            "text": "한국 수출 기업이 AI 투자의 수혜를 본다.",
+            "evidence": [{"page": 2, "text": NUMBERED[5].text}],
+        }
+    ]
 
 
 def test_items_with_bad_evidence_or_values_are_dropped_one_by_one():
@@ -575,3 +582,29 @@ def test_risk_stances_overall_positions_and_named_members_are_views():
     assert "European stocks" in system and "sports investing" in system
     us = next(t for t in TOPICS if t.id == "us_equities")
     assert "cited sentences" in us.scope and "section" not in us.scope  # the review sees no section
+
+
+def test_korea_mentions_carry_a_korean_line():
+    korea = _payload()["text"]["format"]["schema"]["properties"]["korea_mentions"]["items"]
+    assert korea["properties"]["text_ko"]["maxLength"] == 160
+    line = "한국 수출 기업이 AI 투자의 수혜를 본다."
+    result = extraction.ground(
+        _raw(
+            korea_mentions=[
+                {"text_ko": line, "evidence_ids": [5]},
+                {"text_ko": " ", "evidence_ids": [5]},
+            ]
+        ),
+        NUMBERED,
+    )
+    assert result["korea_mentions"] == [
+        {"text": line, "evidence": [{"page": 2, "text": NUMBERED[5].text}]}
+    ]
+    assert result["dropped"]["korea_mentions"] == 1
+
+
+def test_the_contract_asks_for_the_conclusion_first_in_plain_korean():
+    system = " ".join(_payload()["instructions"].split())
+    assert "The first point is the document's main conclusion" in system
+    assert "natural, concise Korean" in system and "not a word-for-word translation" in system
+    assert "no English in parentheses" in system

@@ -111,7 +111,7 @@ RAW = {
             "evidence_ids": [1],
         }
     ],
-    "korea_mentions": [{"evidence_ids": [2]}],
+    "korea_mentions": [{"text_ko": "한국 기업이 수혜를 본다.", "evidence_ids": [2]}],
 }
 EXTRACT_USAGE = {"input_tokens": 1_000, "output_tokens": 500}  # 1,250,000 nanoUSD
 REVIEW_USAGE = {"input_tokens": 200, "output_tokens": 50}  # 150,000 nanoUSD
