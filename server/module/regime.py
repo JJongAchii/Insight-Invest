@@ -75,21 +75,18 @@ def _ecos() -> pd.DataFrame:
 # ── 4국면 (성장 × 물가) ──────────────────────────────────────────────────────
 
 
-def phase_history() -> pd.DataFrame:
-    """월간 국면 히스토리 (1998-01~).
+def phase_frame(cli: pd.Series, cpi: pd.Series) -> pd.DataFrame:
+    """성장(CLI 3개월 변화) × 물가(CPI YoY 3개월 변화) 국면 — 참조월 기준, 시프트하지 않는다.
 
     컬럼: cli, cli_delta, cpi_yoy, cpi_yoy_delta, growth_up, inflation_up, phase.
-    인덱스: 월간 Period. CLI·CPI 모두 참조월 다음 달 중순 발표라 인덱스를
-    1개월 앞으로 시프트해 '알려진 시점' 기준으로 정렬한다 (look-ahead 방지).
-    2026-08 이전에는 CPI만 시차가 빠져 있어 국면이 실제 발표보다 2~6주 먼저
-    바뀌어 보였다 — test_regime_lag가 회귀를 막는다.
+    인덱스: 참조월 Period. 두 입력 모두 값과 변화율이 있는 달만 남긴다(dropna).
+    변화·YoY는 위치 기준(diff(3)·pct_change(12))이라 빠진 달이 있으면 그만큼 어긋난다.
     """
-    cli = _cli("USA").copy()
-    cli.index = pd.PeriodIndex(cli.index, freq="M") + 1  # 발표 시차 1개월
+    cli = cli.copy()
+    cli.index = pd.PeriodIndex(cli.index, freq="M")
     cli_delta = cli.diff(3)
 
-    cpi = _cpi()
-    cpi = cpi.set_axis(pd.PeriodIndex(cpi.index, freq="M") + 1)  # 발표 시차 1개월
+    cpi = cpi.set_axis(pd.PeriodIndex(cpi.index, freq="M"))
     cpi_yoy = cpi.pct_change(12) * 100
     cpi_yoy_delta = cpi_yoy.diff(3)
 
@@ -101,11 +98,24 @@ def phase_history() -> pd.DataFrame:
             "cpi_yoy_delta": cpi_yoy_delta,
         }
     ).dropna()
-    df = df.loc[pd.Period(PHASE_START, freq="M") :]
     df["growth_up"] = df["cli_delta"] > 0
     df["inflation_up"] = df["cpi_yoy_delta"] > 0
     df["phase"] = [_PHASES[(g, i)] for g, i in zip(df["growth_up"], df["inflation_up"])]
     return df
+
+
+def phase_history() -> pd.DataFrame:
+    """월간 국면 히스토리 (1998-01~).
+
+    컬럼: cli, cli_delta, cpi_yoy, cpi_yoy_delta, growth_up, inflation_up, phase.
+    인덱스: 월간 Period. CLI·CPI 모두 참조월 다음 달 중순 발표라 phase_frame의
+    참조월 인덱스를 1개월 앞으로 시프트해 '알려진 시점' 기준으로 정렬한다 (look-ahead 방지).
+    2026-08 이전에는 CPI만 시차가 빠져 있어 국면이 실제 발표보다 2~6주 먼저
+    바뀌어 보였다 — test_regime_lag가 회귀를 막는다.
+    """
+    df = phase_frame(_cli("USA"), _cpi())
+    df.index = df.index + 1  # 발표 시차 1개월
+    return df.loc[pd.Period(PHASE_START, freq="M") :]
 
 
 def current_phase() -> dict:
@@ -154,7 +164,9 @@ def risk_gauge() -> dict:
 
     # 2) 하이일드 상대강도 (HYG−IEF 126일 상대수익) — 낮을수록 크레딧 스트레스
     px = _hyg_ief().dropna()
-    rel = (px["HYG"] / px["HYG"].shift(126) - 1) - (px["IEF"] / px["IEF"].shift(126) - 1)
+    rel = (px["HYG"] / px["HYG"].shift(126) - 1) - (
+        px["IEF"] / px["IEF"].shift(126) - 1
+    )
     rel = rel.dropna()
     rel_latest = float(rel.iloc[-1])
     try:
