@@ -125,9 +125,7 @@ class InsightPhase:
     def inputs(self, region: str) -> tuple[str, ...]:
         return (_CLI, _CPI)
 
-    def compute(
-        self, data: Mapping[str, PitSeries], ctx: ComputeContext
-    ) -> ModelOutput:
+    def compute(self, data: Mapping[str, PitSeries], ctx: ComputeContext) -> ModelOutput:
         cli, cpi = data[_CLI], data[_CPI]
         # 개정이 없는 입력(빈티지 P1b 전) — ref_period마다 한 행. 판정일은 두 공표 중 늦은 쪽이다
         avail = {
@@ -136,9 +134,9 @@ class InsightPhase:
         }
         frame = regime.phase_frame(cli.latest(), cpi.latest())
         months = frame.index.to_timestamp()
-        decided = pd.concat(
-            [avail[_CLI].reindex(months), avail[_CPI].reindex(months)], axis=1
-        ).max(axis=1)
+        decided = pd.concat([avail[_CLI].reindex(months), avail[_CPI].reindex(months)], axis=1).max(
+            axis=1
+        )
         timeline = pd.DataFrame(
             {
                 "decision_date": decided.to_numpy(),
