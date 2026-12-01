@@ -43,14 +43,9 @@ PHASE_SPEC = ModelSpec(
     year=2026,
     sources=(
         SourceRef(
-            "OECD Composite Leading Indicators (미국 CLI) — 입력 자료 출처",
-            "https://www.oecd.org/en/data/indicators/composite-leading-indicator-cli.html",
-            Evidence.UNVERIFIED,
-        ),
-        SourceRef(
-            "FRED CPIAUCSL — Consumer Price Index for All Urban Consumers (입력 자료 출처)",
-            "https://fred.stlouisfed.org/series/CPIAUCSL",
-            Evidence.UNVERIFIED,
+            "Insight Invest 현행 성장×물가 국면 판정 (module/regime.py phase_frame · /regime/phase)",
+            "server/module/regime.py#phase_frame",
+            Evidence.ORIGINAL,
         ),
     ),
     fidelity=Fidelity.F5,

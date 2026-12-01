@@ -5,6 +5,7 @@ import pytest
 
 from module import regime
 from module.regimes import registry
+from module.regimes.spec import Evidence
 from module.regimes.testing import run_model, synthetic_monthly
 
 CLI = synthetic_monthly("1990-01-01", "2012-12-01", seed=11, level=100.0, vol=0.6)
@@ -113,3 +114,8 @@ def test_insight_phase_spec():
         "stagflation",
         "deflation",
     }
+    # F5 자체 규칙: 출처는 규칙 자체이고 증거가 미확인으로 읽히면 안 된다(입력 자료 출처는 InputSpec에 둔다)
+    assert [(r.url, r.evidence) for r in spec.sources] == [
+        ("server/module/regime.py#phase_frame", Evidence.ORIGINAL)
+    ]
+    assert {i.id for i in spec.inputs} == {"cli_usa_monthly", "cpi_us_monthly"}
