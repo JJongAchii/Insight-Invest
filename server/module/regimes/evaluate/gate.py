@@ -1,12 +1,14 @@
 """누수 감사 관문: (모델, 버전)별 가장 최근 감사가 pass일 때만 수익형 수치를 계산한다."""
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date as _date
 from pathlib import Path
 from typing import Literal, Optional
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "audits" / "leak_audits.json"
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VERDICTS = ("pass", "fail", "unverified")
 
 
@@ -35,6 +37,8 @@ def _parse(raw: object, index: int) -> AuditRecord:
     if raw["verdict"] not in VERDICTS:
         raise ValueError(f"audit #{index}: unknown verdict '{raw['verdict']}'")
     try:
+        if not _ISO_DATE.fullmatch(raw["date"]):
+            raise ValueError
         _date.fromisoformat(raw["date"])
     except ValueError:
         raise ValueError(f"audit #{index}: date '{raw['date']}' is not YYYY-MM-DD") from None
@@ -57,6 +61,6 @@ def is_measured(model_id: str, model_version: str, audits: list[AuditRecord]) ->
     latest = None
     for a in audits:
         if a.model_id == model_id and a.model_version == model_version:
-            if latest is None or a.date >= latest.date:
+            if latest is None or _date.fromisoformat(a.date) >= _date.fromisoformat(latest.date):
                 latest = a
     return latest is not None and latest.verdict == "pass"

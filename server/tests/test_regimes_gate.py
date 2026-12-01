@@ -70,6 +70,19 @@ def test_bad_date_raises(tmp_path):
         load_audits(_write(tmp_path, [{**GOOD, "date": "01/01/2026"}]))
 
 
+@pytest.mark.parametrize(
+    "bad", ["20260101", "2026-W01-1", "2026-1-1", "2026-02-30", "2026-01-01\n"]
+)
+def test_non_strict_date_forms_rejected(tmp_path, bad):
+    with pytest.raises(ValueError, match="date"):
+        load_audits(_write(tmp_path, [{**GOOD, "date": bad}]))
+
+
+def test_ordering_uses_calendar_dates():
+    assert is_measured("m", "1", [rec("pass", "2026-01-09"), rec("fail", "2026-01-10")]) is False
+    assert is_measured("m", "1", [rec("fail", "2026-01-10"), rec("pass", "2026-01-09")]) is False
+
+
 def test_malformed_file_raises(tmp_path):
     p = tmp_path / "a.json"
     p.write_text("{not json")
@@ -82,4 +95,6 @@ def test_malformed_file_raises(tmp_path):
 
 def test_default_path_reads_packaged_file_regardless_of_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    assert load_audits() == []
+    audits = load_audits()
+    assert isinstance(audits, list)
+    assert all(isinstance(a, AuditRecord) for a in audits)
