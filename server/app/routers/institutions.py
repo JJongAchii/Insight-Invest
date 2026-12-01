@@ -432,7 +432,10 @@ def update_series_alerts(series_id: str, body: InstitutionAlertRequest) -> dict:
 
 
 _TOPIC_NAMES = {t.id: t.name_ko for t in TOPICS}
+_TOPIC_STANCES = {t.id: list(t.stances) for t in TOPICS}
+_TOPIC_ORDER = {t.id: n for n, t in enumerate(TOPICS)}
 _VARIABLE_NAMES = {v.id: v.name_ko for v in VARIABLES}
+_FORECAST_FIELDS = ("variable", "period", "basis", "comparable", "value", "value_high", "unit")
 _NO_ANALYSIS = {
     "verified": False,
     "prompt_version": None,
@@ -452,7 +455,8 @@ _NO_ANALYSIS = {
 @router.get("/docs/{doc_id}/analysis")
 def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] = None) -> dict:
     """Key points, views and forecasts extracted from this revision, '검증 중' until the prompt
-    version passes the quality acceptance (ADR-0040)."""
+    version passes the quality acceptance (ADR-0040). Served as text for the reading aid: the
+    quoted evidence stays in the stored result for the review and the acceptance."""
     item, _ = _find(doc_id)
     _require_full(item)
     # A stored analysis is not shown once its document may no longer be read by a model (§7.3).
@@ -477,34 +481,44 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
         "analyzed_chars": result.get("analyzed_chars", 0),
         "pages": result.get("pages") or [],
         "analyzed_at": result.get("analyzed_at"),
-        "summary": result.get("summary") or [],
+        "summary": [{"text": point["text"]} for point in result.get("summary") or []],
         "views": [
             {
                 "topic": view["topic"],
                 "topic_name": _TOPIC_NAMES.get(view["topic"], view["topic"]),
+                "stances": _TOPIC_STANCES.get(view["topic"], []),
                 "stance": view["stance"],
                 "stance_index": view["stance_index"],
                 "horizon": view["horizon"],
                 "speaker": view["speaker"],
                 "kind": kind,
                 "reason": view["reason"],
-                "evidence": view["evidence"],
             }
-            for view in result.get("views") or []
+            for view in sorted(
+                result.get("views") or [],
+                key=lambda view: _TOPIC_ORDER.get(view["topic"], len(_TOPIC_ORDER)),
+            )
             if view.get("speaker") != "guest"  # stored, never shown as a view (§8.8)
         ],
         "mentions": [
             {
                 "topic": mention["topic"],
                 "topic_name": _TOPIC_NAMES.get(mention["topic"], mention["topic"]),
-                "evidence": mention["evidence"],
             }
             for mention in result.get("mentions") or []
         ],
         "forecasts": [
-            {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
+            {
+                **{name: forecast.get(name) for name in _FORECAST_FIELDS},
+                "variable_name": _VARIABLE_NAMES.get(forecast["variable"], ""),
+            }
             for forecast in result.get("forecasts") or []
             if forecast.get("speaker") != "guest"  # not the institution's number, like guest views
         ],
-        "korea_mentions": result.get("korea_mentions") or [],
+        # v1 results carry only the quoted sentences; without a Korean line there is nothing to show.
+        "korea_mentions": [
+            {"text": mention["text"]}
+            for mention in result.get("korea_mentions") or []
+            if isinstance(mention.get("text"), str) and mention["text"].strip()
+        ],
     }
