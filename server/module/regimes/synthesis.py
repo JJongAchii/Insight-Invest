@@ -311,7 +311,7 @@ def _unit_days(spec: ModelSpec, region: str, realtime: pd.DataFrame, end: pd.Tim
     ends = np.append(decided[1:].to_numpy(), end.to_datetime64())
     ends = np.minimum(ends, end.to_datetime64())
     if spec.cadence == Cadence.MONTHLY:
-        due = _next_month_due(spec, region, realtime["ref_period"]).normalize().to_numpy()
+        due = next_month_due(spec, region, realtime["ref_period"]).normalize().to_numpy()
         ends = np.minimum(
             ends, np.where(np.isnat(due), ends, due)
         )  # 기한을 모르면(NaT) 자르지 않는다
@@ -334,8 +334,9 @@ def _unit_days(spec: ModelSpec, region: str, realtime: pd.DataFrame, end: pd.Tim
     )
 
 
-def _next_month_due(spec: ModelSpec, region: str, refs: pd.Series) -> pd.DatetimeIndex:
+def next_month_due(spec: ModelSpec, region: str, refs: pd.Series) -> pd.DatetimeIndex:
     """월간 행(참조월 m)마다 m+1월 판정이 나와야 하는 시각(R50). 정할 수 없는 입력만 쓰면 NaT(다음 행까지 채운다).
+    일간 상태와 API 레인(api_view)이 같은 기한을 쓴다.
 
     - 시장 종가 입력이 있는 모델(월말 종가로 판정): m+1월 마지막 세션 종가의 공표 시각(지역 거래소).
     - 공표 시차 입력만 쓰는 모델(insight_phase 등): m+1월 값의 공표 시각(MonthlyLag, 입력 가운데 가장 늦은 날).

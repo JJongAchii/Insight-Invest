@@ -17,7 +17,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .access import valid_site_access
-
 from .routers import (
     actions,
     attention,
@@ -36,8 +35,9 @@ from .routers import (
     overview,
     portfolio_ledger,
     price,
-    research,
     regime,
+    regimes,
+    research,
     watchlist,
 )
 
@@ -85,6 +85,7 @@ app.include_router(price.router)
 app.include_router(backtest.router)
 app.include_router(earnings.router)
 app.include_router(regime.router)
+app.include_router(regimes.router)
 app.include_router(insight.router)
 app.include_router(optimization.router)
 app.include_router(watchlist.router)
