@@ -259,7 +259,8 @@ def run_engine(
     - 예산: 단위를 시작하기 전에 clock() ≥ deadline이면 시작하지 않는다(증분 skipped_budget,
       재구축은 대기 상태 유지).
     - 입력 시점 상한(R36): 모든 입력을 available_at ≤ options.now까지 잘라(CappedLoader) 계산한다 — 회차 시각
-      뒤에 공표되는 값을 쓰지 않으므로 그 뒤 판정일의 행도 내지 않는다. 자른 뒤 관측이 없으면 input_missing.
+      뒤에 공표되는 값을 쓰지 않는다. 자른 뒤 관측이 없으면 input_missing. 계산한 timeline·variants에서 판정일이
+      now 뒤인 행은 버린다(R53) — 판정 시각을 공표 뒤 첫 07:00처럼 올려 잡는 모델도 회차 뒤 판정을 쓰지 않는다.
     """
     ordered = sorted(models, key=lambda m: m.spec.id)
     ids = [m.spec.id for m in ordered]
@@ -273,7 +274,7 @@ def run_engine(
     started_at = _now()
     deadline = clock() + options.budget_s
     prev_units = (prev_run or {}).get("units", {})
-    inputs = _Inputs(CappedLoader(loader, options.now))
+    inputs = _Inputs(loader, options.now)
     records: dict[str, dict] = {}
     ledger_rows: list[dict] = []
     acted = False
@@ -393,6 +394,7 @@ def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
         validate_timeline(output.timeline, spec)
         validate_indicators(output.indicators, spec)
         validate_variants(output.variants, spec)
+        output = _decided_by(output, inputs.cap)
         record, row = _ok_record(spec, region, output.timeline, old, inputs, data, options)
         fresh = _stamped(output, spec.version, known=params)
         store.write_unit(
@@ -406,6 +408,26 @@ def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
         return _record(spec, region, prev, "failed", _describe(exc)), None
     record["built_at"] = _now()
     return record, row
+
+
+def _decided_by(output: ModelOutput, cap: pd.Timestamp) -> ModelOutput:
+    """판정일이 회차 시각 cap 뒤인 timeline(실시간·사후)·variants 행을 뺀다(R53).
+
+    입력을 cap까지 잘라도(R36) 판정 시각을 공표 뒤 첫 07:00처럼 올려 잡는 모델(insight_gauge)은 cap 뒤 판정일의 행을
+    낼 수 있다 — 00:00~07:00 KST에 돈 회차가 그날 07:00 판정을 쓰지 않게 한다. 지표(indicators)는 판정 행이 아니라
+    그대로 둔다. 남는 행의 순서는 바꾸지 않으므로 timeline 계약은 그대로다."""
+
+    def until(frame: pd.DataFrame) -> pd.DataFrame:
+        if frame.empty:
+            return frame
+        keep = (frame["decision_date"] <= cap).to_numpy()
+        return frame if keep.all() else frame[keep].reset_index(drop=True)
+
+    return dataclasses.replace(
+        output,
+        timeline=until(output.timeline),
+        variants={name: until(frame) for name, frame in output.variants.items()},
+    )
 
 
 def _checkpoint(store, spec, region, prev, exc: BudgetExceeded, known: Mapping) -> dict:
@@ -544,10 +566,15 @@ def _params_index(fresh: ModelOutput, model_version: str, known: Mapping) -> dic
 
 
 class _Inputs:
-    """한 실행에서 키마다 한 번만 로드한다(실패도 기억한다). 단위마다 obs 사본을 준다."""
+    """한 실행에서 키마다 한 번만 로드한다(실패도 기억한다). 단위마다 obs 사본을 준다.
 
-    def __init__(self, loader: InputLoader) -> None:
-        self._loader = loader
+    입력은 회차 시각 now까지 공표된 관측만 읽는다(CappedLoader, R36). cap은 그 상한(KST naive)이고 계산한 행의
+    판정일 상한으로도 쓴다(R53)."""
+
+    def __init__(self, loader: InputLoader, now: pd.Timestamp | None) -> None:
+        capped = CappedLoader(loader, now)
+        self._loader = capped
+        self.cap = capped.cap
         self._series: dict[str, PitSeries] = {}
         self._errors: dict[str, Exception] = {}
 

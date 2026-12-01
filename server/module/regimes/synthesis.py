@@ -9,8 +9,9 @@ API 계약 모양 그대로라 읽기 전용 API(Task 17)가 고치지 않고 �
   (run.json 단위 기록의 status, 기록이 없으면 엔진처럼 rebuild_pending). 실시간 행이 없는 단위는 행이 없다. 질문 → 모델 id 순.
   - last_change: 마지막 상태가 시작된 판정일과 그 전 상태 — 실제 행으로 본다(빈 달·뒤집힘, R19). 바뀐 적이 없으면 None.
   - badge: 단위 산출물 버전(run.json 기록의 model_version)의 evaluation.json e3가 measured면
-    badge_text, unmeasured면 "누수 감사 전 — 미측정", 그 밖(E3 대상 아님·e3 null·평가 파일 없음·버전이
-    다른 평가)은 no_record "실시간 기록 없음".
+    badge_text 뒤에 " · 근거 {start}~{end} · 신호 {n_episodes}회"(ADR-0039 E0.5, R51 — 사건이 없어 badge_text가
+    "실시간 기록 없음"이면 그대로), unmeasured면 "누수 감사 전 — 미측정", 그 밖(E3 대상 아님·e3 null·평가 파일
+    없음·버전이 다른 평가)은 no_record "실시간 기록 없음".
   - evidence: 출처 가운데 가장 강한 증거 태그(R15). score: 명세 decimals로 반올림한 값, 명세에 점수가 없으면 None.
 - 요약(S1): 그 지역에 모델이 있는 질문마다, unit_status가 ok이고 행이 있는 단위만 센다. 나머지는 excluded에 사유와 함께
   둔다 — 사유는 단위 상태 코드이고, ok인데 실시간 행이 없으면 "no_decision", 마지막 상태가 명세에 없으면 "unknown_state"다.
@@ -237,7 +238,11 @@ def _badge(evaluation: Optional[dict], version: str) -> dict:
     e3 = evaluation.get("e3") if current else None
     status = e3.get("status") if isinstance(e3, dict) else None
     if status == "measured":
-        return {"kind": "measured", "text_ko": badge_text(e3)}
+        text = badge_text(e3)
+        if text != NO_RECORD:  # 사건이 없으면 "실시간 기록 없음" 그대로 — 근거를 붙이지 않는다
+            # 근거 구간의 기간과 신호 에피소드 수(ADR-0039 E0.5, R51)
+            text += f" · 근거 {e3['start']}~{e3['end']} · 신호 {e3['n_episodes']}회"
+        return {"kind": "measured", "text_ko": text}
     if status == "unmeasured":
         return {"kind": "unmeasured", "text_ko": UNMEASURED_TEXT}
     return {"kind": "no_record", "text_ko": NO_RECORD}

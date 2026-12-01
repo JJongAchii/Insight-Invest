@@ -633,6 +633,38 @@ def test_jpm_hmm_engine_checkpoint_resume_then_incremental(tmp_path, monkeypatch
     _assert_same(stored, _compute(late), check_dtype=False)
 
 
+def test_jpm_hmm_engine_run_time_cap_keeps_prior_rows_and_stored_refits(tmp_path, monkeypatch):
+    # R36·R53 — 레이크에 회차 시각 뒤 종가가 있어도 엔진은 회차 시각까지 잘라 계산하고 그 뒤 판정 행을 내지 않는다.
+    # 증분이 이어받는 실시간 행(R5)과 저장된 재추정의 n_obs 검사(R30b)는 잘린 자료의 재추정일(≤ 회차 시각)이라 그대로
+    # 맞는다 — 결과가 그 시각까지 자른 자료로 한 번에 계산한 것과 같다
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    store, model = RegimeStore(), registry.get_model("jpm_hmm")
+    prices = _prices()  # ~1994-03-22까지 — 두 회차 시각 뒤 종가도 레이크에 있다
+    loader = _Loader({"kospi_daily": as_market_series("kospi_daily", prices, "KR")})
+    index_path = tmp_path / "regimes/v1/models/jpm_hmm/KR/params/_all.json"
+
+    def run(mode, now):
+        options = RunOptions(mode=mode, now=pd.Timestamp(now))
+        return {r.region: r for r in run_engine([model], loader, store, options)}["KR"]
+
+    def stored():
+        index = json.loads(index_path.read_text())
+        return ModelOutput(
+            store.read_timeline("jpm_hmm", "KR"),
+            store.read_indicators("jpm_hmm", "KR"),
+            {refit: body["params"] for refit, body in index.items()},
+        )
+
+    first = run("rebuild", "1993-12-22 20:00")  # KRX 12/22 종가(18:00)까지
+    assert (first.status, first.last_ref_period) == ("ok", "1993-12-22")
+    _assert_same(stored(), _compute(prices[:"1993-12-22"]), check_dtype=False)
+
+    second = run("incremental", "1994-01-05 20:00")  # 12월 마지막 거래일 1회 적합 + 새 날
+    assert (second.status, second.last_ref_period) == ("ok", "1994-01-05")
+    assert second.history_changed_rows == 0  # 이어받은 실시간 행은 그대로다(R5)
+    _assert_same(stored(), _compute(prices[:"1994-01-05"]), check_dtype=False)
+
+
 # ---- 명세 ------------------------------------------------------------------------------------------
 
 

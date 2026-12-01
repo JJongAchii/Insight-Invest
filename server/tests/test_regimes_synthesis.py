@@ -20,8 +20,9 @@ if _SCRIPTS_DIR not in sys.path:
 
 import build_insights as bi  # noqa: E402
 
-from module.regimes import registry  # noqa: E402
+from module.regimes import registry, synthesis  # noqa: E402
 from module.regimes.engine import RunOptions  # noqa: E402
+from module.regimes.evaluate import gate  # noqa: E402
 from module.regimes.evaluate.signals import badge_text  # noqa: E402
 from module.regimes.pit import loaders  # noqa: E402
 from module.regimes.pit.loaders import InputMissing  # noqa: E402
@@ -361,23 +362,25 @@ def test_board_last_change_uses_actual_rows():
 
 
 def test_board_badge_follows_e3_status():
-    measured = {
+    measured = {  # 평가 실행기 e3 모양 — score_signals 결과 + 근거 구간(start·end)·신호 에피소드 수
         "status": "measured",
         "n_events": 7,
         "caught": 7,
         "missed": 0,
         "false_alarms": 2,
         "mean_delay": 3.4,
+        "start": "1990-01",
+        "end": "2026-11",
+        "n_episodes": 9,
     }
     quiet = {**measured, "n_events": 0, "caught": 0, "false_alarms": 0, "mean_delay": None}
-    lag_only = (
-        {  # insight_phase·insight_gauge 모양 — 머리 e2는 감사 전 unmeasured, e3는 not_applicable
-            "model_version": "1",
-            "e2": {"status": "unmeasured", "reason": "leak_audit_pending"},
-            "e3": {"status": "not_applicable"},
-            "lag_rule": {"e2": {"status": "unmeasured", "reason": "leak_audit_pending"}},
-        }
-    )
+    # insight_phase·insight_gauge 모양 — 머리 e2는 감사 전 unmeasured, e3는 not_applicable
+    lag_only = {
+        "model_version": "1",
+        "e2": {"status": "unmeasured", "reason": "leak_audit_pending"},
+        "e3": {"status": "not_applicable"},
+        "lag_rule": {"e2": {"status": "unmeasured", "reason": "leak_audit_pending"}},
+    }
     evaluations = {
         "m": {"model_version": "1", "e3": measured},
         "q": {"model_version": "1", "e3": quiet},
@@ -393,8 +396,15 @@ def test_board_badge_follows_e3_status():
     run = _run_json({model_id: "ok" for model_id in ids})
     rows = _rows(build_board("KR", specs, run, timelines, evaluations, built_at=BUILT_AT))
 
-    assert rows["m"]["badge"] == {"kind": "measured", "text_ko": badge_text(measured)}
-    assert rows["m"]["badge"]["text_ko"] == "약세장 7/7 포착 · 오경보 2 · 평균 지연 3.4개월"
+    # 배지에 근거 구간의 기간과 에피소드 수를 함께 적는다(ADR-0039 E0.5, R51) — signals.badge_text 뒤에 붙인다
+    assert rows["m"]["badge"] == {
+        "kind": "measured",
+        "text_ko": f"{badge_text(measured)} · 근거 1990-01~2026-11 · 신호 9회",
+    }
+    assert rows["m"]["badge"]["text_ko"] == (
+        "약세장 7/7 포착 · 오경보 2 · 평균 지연 3.4개월 · 근거 1990-01~2026-11 · 신호 9회"
+    )
+    # 사건이 없으면 badge_text의 "실시간 기록 없음" 그대로 — 근거를 붙이지 않는다
     assert rows["q"]["badge"] == {"kind": "measured", "text_ko": "실시간 기록 없음"}
     assert rows["u"]["badge"] == {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}
     for model_id in ("n", "z", "old", "g", "x"):
@@ -759,3 +769,120 @@ def test_build_regime_lab_writes_capped_index_closes(lab, tmp_path):
     assert store.read_map("KR")["market"]["shading"]["bear_markets"]
     states = store.read_states_daily("KR")
     assert states["date"].max() <= D("2026-12-01")
+
+
+# ---- 빌더 단계 실패(R52): 무엇을 쓰고 무엇을 멈추며, 모든 단계 뒤에 RuntimeError(main은 error·종료 코드 1) --------
+
+
+def _broken_audits(*args, **kwargs):
+    raise ValueError("leak_audits.json: invalid JSON")
+
+
+def test_build_regime_lab_evaluation_crash_still_synthesises_then_raises(lab, monkeypatch, capsys):
+    # 평가 실행기가 통째로 실패해도(감사 파일을 못 읽는 등) 종합은 끝까지 하고, 그 뒤에 회차를 실패로 낸다
+    store = RegimeStore()
+    monkeypatch.setattr(gate, "load_audits", _broken_audits)
+    with pytest.raises(
+        RuntimeError, match=r"^regime_lab: 평가 실패 — ValueError: leak_audits.json"
+    ):
+        lab("rebuild")
+    lines = _log_lines(capsys)
+    failed = lines.index(
+        "regime_lab evaluate failed msg=ValueError: leak_audits.json: invalid JSON"
+    )
+    assert [line.split(" rows=")[0] for line in lines[failed + 1 :]] == [
+        "regime_lab synthesis KR",
+        "regime_lab synthesis US",
+    ]  # 평가 실패 뒤에도 종합은 두 지역 모두 했고 RuntimeError는 그다음이다
+    for region in ("KR", "US"):
+        assert store.read_board(region)["built_at"] == BUILT_AT
+        assert store.read_evaluation("dm_bear", region) is None  # 평가 파일은 쓰지 않았다
+    assert store.read_board("KR")["rows"][0]["badge"] == NO_RECORD  # 그래서 배지 근거도 없다
+
+
+def test_main_records_regime_lab_error_and_exits_1_when_a_step_fails(lab, monkeypatch, tmp_path):
+    # main 경로 — 단계 실패는 data_status의 regime_lab error 행과 종료 코드 1이 되고 결과표는 쓰지 않는다
+    written = []
+    monkeypatch.setattr(bi, "_write_status", lambda rows: written.extend(rows))
+    monkeypatch.setattr(bi, "_git_head", lambda: None)
+    monkeypatch.setattr(loaders, "QdataLoader", _SyntheticLoader)
+    monkeypatch.setattr(gate, "load_audits", _broken_audits)
+    with pytest.raises(SystemExit) as exc:
+        bi.main(["--only", "regime_lab", "--regime-mode", "rebuild"])
+    assert exc.value.code == 1
+    [row] = written
+    assert (row["dataset"], row["status"], row["as_of"], row["row_count"]) == (
+        "regime_lab",
+        "error",
+        None,
+        None,
+    )
+    assert row["message"] == (
+        "RuntimeError: regime_lab: 평가 실패 — ValueError: leak_audits.json: invalid JSON"
+    )
+    root = tmp_path / "regimes" / "v1"
+    assert not (root / "regime_lab.parquet").exists()  # 결과표는 쓰지 않는다
+    assert (root / "board" / "kr.json").exists() and (root / "board" / "us.json").exists()
+
+
+def test_build_regime_lab_region_failure_keeps_other_region_and_withholds_ledger(
+    lab, monkeypatch, tmp_path, capsys
+):
+    # 한 지역의 종합이 실패해도 다른 지역은 쓴다. 실패한 지역은 산출물을 모두 만든 뒤에 쓰므로 이전 파일이 그대로
+    # 남고, 원장은 그날 한 번만 쓰므로 일부 지역만 담은 스냅샷을 남기지 않는다
+    store = RegimeStore()
+    lab("rebuild", now=D("2026-11-28 10:00"))
+    kr_board, kr_map = store.read_board("KR"), store.read_map("KR")
+    assert kr_map["market"]["months"][-1] == "2026-10"  # 11/28에는 11월 월말 종가가 아직이다
+    real_map = synthesis.build_map
+
+    def broken_kr(region, *args, **kwargs):
+        if region == "KR":
+            raise RuntimeError("지도 조립 실패")
+        return real_map(region, *args, **kwargs)
+
+    monkeypatch.setattr(synthesis, "build_map", broken_kr)
+    capsys.readouterr()
+    with pytest.raises(
+        RuntimeError, match=r"^regime_lab: 종합 KR 실패 — RuntimeError: 지도 조립 실패$"
+    ):
+        lab("incremental")  # 2026-12-01 21:30
+    lines = _log_lines(capsys)
+    assert "regime_lab synthesis KR failed msg=RuntimeError: 지도 조립 실패" in lines
+    assert any(line.startswith("regime_lab synthesis US rows=1 ") for line in lines)
+    assert lines[-1] == "regime_lab ledger 2026-12-01 not written — 종합하지 못한 지역이 있다"
+    assert store.read_board("KR") == kr_board  # 실패한 지역은 이전 보드·지도 그대로
+    assert store.read_map("KR") == kr_map
+    assert store.read_board("US")["built_at"] == BUILT_AT  # 다른 지역은 이번 회차로
+    assert not (tmp_path / "regimes" / "v1" / "ledger").exists()
+
+    # 고친 뒤 같은 날 다시 돌리면 그날 원장을 쓴다
+    monkeypatch.setattr(synthesis, "build_map", real_map)
+    lab("incremental", now=D("2026-12-01 22:30"))
+    snapshot = store.read_ledger(date(2026, 12, 1))
+    assert {region: board["built_at"] for region, board in snapshot["boards"].items()} == {
+        "KR": "2026-12-01T22:30:00+09:00",
+        "US": "2026-12-01T22:30:00+09:00",
+    }
+    assert store.read_map("KR")["market"]["months"][-1] == "2026-11"
+
+
+def test_build_regime_lab_ledger_write_failure_raises_after_boards(
+    lab, monkeypatch, tmp_path, capsys
+):
+    # 원장 쓰기가 실패하면 보드는 이미 쓴 채로 회차를 실패로 낸다 — 다음 회차(같은 날)가 그날 원장을 다시 시도한다
+    store = RegimeStore()
+    lab("rebuild", now=D("2026-11-28 10:00"))
+
+    def broken(self, day, snapshot):
+        raise OSError("S3 PutObject 실패")
+
+    monkeypatch.setattr(RegimeStore, "write_ledger", broken)
+    capsys.readouterr()
+    with pytest.raises(RuntimeError, match=r"^regime_lab: 원장 실패 — OSError: S3 PutObject 실패$"):
+        lab("incremental")
+    lines = _log_lines(capsys)
+    assert lines[-1] == "regime_lab ledger 2026-12-01 failed msg=OSError: S3 PutObject 실패"
+    for region in ("KR", "US"):
+        assert store.read_board(region)["built_at"] == BUILT_AT
+    assert not (tmp_path / "regimes" / "v1" / "ledger").exists()

@@ -570,6 +570,84 @@ def test_engine_caps_inputs_at_run_time(store):
     assert "kospi_daily" in missing.message and "2020-01-01 17:59" in missing.message
 
 
+class _GaugeLikeRule(_FakeRule):
+    """insight_gauge처럼 판정 시각을 공표 시각 이후 첫 07:00으로 올려 잡는다. 사후 이력은 따로 내고(separate) 비기본
+    변형 "alt"도 같은 판정일에 낸다."""
+
+    def __init__(self, model_id):
+        super().__init__(model_id, regions=("KR",))
+        self.spec = _spec(
+            model_id, regions=("KR",), revised_policy="separate", variants=("base", "alt")
+        )
+
+    def compute(self, data, ctx):
+        self.calls += 1
+        obs = data["kospi_daily"].obs
+        seven = obs["available_at"].dt.normalize() + pd.offsets.Hour(7)
+        decided = seven.where(seven >= obs["available_at"], seven + pd.offsets.Day(1))
+        realtime = pd.DataFrame(
+            {
+                "decision_date": decided,
+                "ref_period": obs["ref_period"].dt.strftime("%Y-%m-%d"),
+                "mode": "realtime",
+                "state": np.where(obs["value"] > 0, "bull", "bear"),
+                "score": obs["value"],
+                "flags": "",
+                "vintage_quality": obs["quality"],
+            }
+        )[TIMELINE_COLUMNS]
+        timeline = pd.concat([realtime, realtime.assign(mode="revised")], ignore_index=True)
+        indicators = pd.DataFrame(
+            {
+                "date": obs["ref_period"],
+                "mode": "realtime",
+                "indicator": "value",
+                "value": obs["value"],
+            }
+        )[INDICATOR_COLUMNS]
+        return ModelOutput(timeline, indicators, variants={"alt": realtime.copy()})
+
+
+def test_engine_drops_rows_decided_after_run_time(store):
+    # 입력을 회차 시각까지 잘라도(R36) 판정을 공표 뒤 첫 07:00으로 올리는 모델은 회차 뒤 판정을 낸다 — 엔진이
+    # 실시간·사후 행과 변형 행에서 그것을 버린다(R53). 00:00~07:00 KST에 수동으로 돌린 회차가 그 예다
+    days = pd.bdate_range("2020-01-06", "2020-01-17")
+    obs = pd.DataFrame(
+        {
+            "ref_period": days,
+            "available_at": days,  # 그날 00:00 공표(MonthlyLag처럼)
+            "value": np.linspace(-1.0, 1.0, len(days)),
+            "quality": "market",
+        }
+    )
+    loader = _DictLoader({"kospi_daily": PitSeries("kospi_daily", obs)})
+    model = _GaugeLikeRule("gauge")
+    [night] = _run([model], loader, store, "rebuild", now=pd.Timestamp("2020-01-15 03:00"))
+    assert night.status == "ok"
+    timeline = store.read_timeline("gauge", "KR")
+    seventh = pd.Timestamp("2020-01-14 07:00")  # 1/15 00:00 값의 판정(1/15 07:00)은 아직이다
+    for mode in ("realtime", "revised"):
+        lane = timeline[timeline["mode"] == mode]
+        assert (len(lane), lane["decision_date"].max()) == (7, seventh)  # 1/6~1/14 영업일
+    assert store.read_variant("gauge", "KR", "alt")["decision_date"].max() == seventh
+    assert night.last_decision_date == "2020-01-14T07:00:00"
+    # 1/15 값은 읽었다 — 판정 행만 아직이다. 지표는 판정 행이 아니라 그대로 둔다
+    assert night.inputs_as_of == {"kospi_daily": "2020-01-15"}
+    assert store.read_indicators("gauge", "KR")["date"].max() == pd.Timestamp("2020-01-15")
+
+    # 07:00이 지난 회차는 그 판정을 쓴다
+    [morning] = _run([model], loader, store, "incremental", now=pd.Timestamp("2020-01-15 08:00"))
+    assert (morning.status, morning.last_decision_date) == ("ok", "2020-01-15T07:00:00")
+    later = store.read_timeline("gauge", "KR")
+    assert (later["decision_date"] <= pd.Timestamp("2020-01-15 08:00")).all()
+    last_by_mode = later.groupby("mode")["decision_date"].max()
+    assert last_by_mode.tolist() == [pd.Timestamp("2020-01-15 07:00")] * 2  # realtime·revised
+
+    # 판정일이 회차 시각과 같으면 회차 뒤가 아니다 — 그 행을 쓴다
+    [sharp] = _run([model], loader, store, "incremental", now=pd.Timestamp("2020-01-16 07:00"))
+    assert (sharp.status, sharp.last_decision_date) == ("ok", "2020-01-16T07:00:00")
+
+
 def test_engine_failure_keeps_previous_files(store):
     loader = _loader()
     models = [_FakeRule(m, regions=("KR",)) for m in ("a", "b", "c", "d")]
