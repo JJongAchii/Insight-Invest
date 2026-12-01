@@ -164,9 +164,7 @@ def risk_gauge() -> dict:
 
     # 2) 하이일드 상대강도 (HYG−IEF 126일 상대수익) — 낮을수록 크레딧 스트레스
     px = _hyg_ief().dropna()
-    rel = (px["HYG"] / px["HYG"].shift(126) - 1) - (
-        px["IEF"] / px["IEF"].shift(126) - 1
-    )
+    rel = (px["HYG"] / px["HYG"].shift(126) - 1) - (px["IEF"] / px["IEF"].shift(126) - 1)
     rel = rel.dropna()
     rel_latest = float(rel.iloc[-1])
     try:

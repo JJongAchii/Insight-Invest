@@ -35,9 +35,7 @@ def _old_phase_history(cli_raw: pd.Series, cpi_raw: pd.Series) -> pd.DataFrame:
     df = df.loc[pd.Period(regime.PHASE_START, freq="M") :]
     df["growth_up"] = df["cli_delta"] > 0
     df["inflation_up"] = df["cpi_yoy_delta"] > 0
-    df["phase"] = [
-        regime._PHASES[(g, i)] for g, i in zip(df["growth_up"], df["inflation_up"])
-    ]
+    df["phase"] = [regime._PHASES[(g, i)] for g, i in zip(df["growth_up"], df["inflation_up"])]
     return df
 
 
@@ -61,9 +59,7 @@ def test_phase_frame_is_reference_month_and_unshifted():
 
 
 def test_insight_phase_matches_current_screen():
-    out = run_model(
-        "insight_phase", {"cli_usa_monthly": CLI, "cpi_us_monthly": CPI}, "US"
-    )
+    out = run_model("insight_phase", {"cli_usa_monthly": CLI, "cpi_us_monthly": CPI}, "US")
     ours = out.timeline.set_index("ref_period")["state"]
     theirs = regime.phase_frame(CLI, CPI)["phase"].str.lower()
     assert len(ours) == len(theirs)
@@ -73,9 +69,7 @@ def test_insight_phase_matches_current_screen():
 
 def test_insight_phase_matches_with_missing_months():
     cli, cpi = CLI.drop(CLI.index[100]), CPI.drop(CPI.index[150])
-    out = run_model(
-        "insight_phase", {"cli_usa_monthly": cli, "cpi_us_monthly": cpi}, "US"
-    )
+    out = run_model("insight_phase", {"cli_usa_monthly": cli, "cpi_us_monthly": cpi}, "US")
     ours = out.timeline.set_index("ref_period")["state"]
     theirs = regime.phase_frame(cli, cpi)["phase"].str.lower().rename(index=str)
     assert list(ours.index) == list(theirs.index)
@@ -83,9 +77,7 @@ def test_insight_phase_matches_with_missing_months():
 
 
 def test_insight_phase_row_contract():
-    out = run_model(
-        "insight_phase", {"cli_usa_monthly": CLI, "cpi_us_monthly": CPI}, "US"
-    )
+    out = run_model("insight_phase", {"cli_usa_monthly": CLI, "cpi_us_monthly": CPI}, "US")
     t = out.timeline
     assert set(t["mode"]) == {"realtime"}
     assert set(t["vintage_quality"]) == {"lag_rule"}
@@ -93,9 +85,7 @@ def test_insight_phase_row_contract():
     assert t["score"].isna().all()
     # 판정일 = 참조월 다음 달 20일
     ref = pd.PeriodIndex(t["ref_period"], freq="M")
-    assert (
-        t["decision_date"] == ref.to_timestamp() + pd.DateOffset(months=1, days=19)
-    ).all()
+    assert (t["decision_date"] == ref.to_timestamp() + pd.DateOffset(months=1, days=19)).all()
     ind = out.indicators
     assert set(ind["indicator"]) == {"cli_delta", "cpi_yoy_delta"}
     frame = regime.phase_frame(CLI, CPI)
