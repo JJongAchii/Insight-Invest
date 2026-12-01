@@ -520,6 +520,56 @@ def test_engine_gives_each_unit_its_own_inputs(store):
     assert set(expected["state"]) == {"bull", "bear"}
 
 
+class _SpyRule(_FakeRule):
+    """받은 입력의 마지막 공표 시각을 지역마다 적어 둔다."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.last_available = {}
+
+    def compute(self, data, ctx):
+        self.last_available[ctx.region] = max(s.obs["available_at"].max() for s in data.values())
+        return super().compute(data, ctx)
+
+
+def test_engine_caps_inputs_at_run_time(store):
+    # 회차 시각 now 뒤에 공표되는 관측은 쓰지 않는다 — now 뒤 판정일의 행도 없다 (R36)
+    loader = _loader()  # 2020-01-01~2020-06-30 영업일 — 레이크에는 now 뒤 공표값까지 있다
+    # KST naive — KRX 3/31 종가(18:00)는 공표됐고 미국 3/31 종가(4/1 07:00)는 아직이다
+    now = pd.Timestamp("2020-03-31 20:00")
+    model = _SpyRule("a")
+    by = {r.region: r for r in _run([model], loader, store, "rebuild", now=now)}
+    assert {r.status for r in by.values()} == {"ok"}
+    assert model.last_available == {
+        "KR": pd.Timestamp("2020-03-31 18:00"),
+        "US": pd.Timestamp("2020-03-31 07:00"),  # 3/30 종가
+    }
+    for region in ("KR", "US"):
+        assert store.read_timeline("a", region)["decision_date"].max() <= now
+    assert (by["KR"].last_decision_date, by["US"].last_decision_date) == (
+        "2020-03-31T18:00:00",
+        "2020-03-31T07:00:00",
+    )
+    assert by["KR"].inputs_as_of == {"kospi_daily": "2020-03-31"}  # 자른 입력의 마지막 관측일
+    assert by["US"].inputs_as_of == {"spx_daily": "2020-03-30"}
+    assert loader.series["kospi_daily"].obs["available_at"].max() > now  # 로더 원본은 그대로다
+
+    # tz가 있는 now는 KST로 바꿔 자른다 — UTC 11:00 = KST 20:00
+    utc = _SpyRule("b")
+    _run([utc], loader, store, "rebuild", now=pd.Timestamp("2020-03-31 11:00", tz="UTC"))
+    assert utc.last_available == model.last_available
+    for region in ("KR", "US"):
+        pd.testing.assert_frame_equal(
+            store.read_timeline("b", region), store.read_timeline("a", region)
+        )
+
+    # now 앞에 공표된 관측이 없으면 입력이 없는 것이다
+    early = _SpyRule("c", regions=("KR",))
+    [missing] = _run([early], loader, store, "rebuild", now=pd.Timestamp("2020-01-01 17:59"))
+    assert (missing.status, early.calls) == ("input_missing", 0)
+    assert "kospi_daily" in missing.message and "2020-01-01 17:59" in missing.message
+
+
 def test_engine_failure_keeps_previous_files(store):
     loader = _loader()
     models = [_FakeRule(m, regions=("KR",)) for m in ("a", "b", "c", "d")]

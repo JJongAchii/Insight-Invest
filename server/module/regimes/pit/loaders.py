@@ -17,6 +17,8 @@ from module.regimes.pit.series import PitSeries
 
 logger = logging.getLogger(__name__)
 
+KST = "Asia/Seoul"
+
 
 class InputMissing(Exception):
     """레이크에 입력이 없거나 비어 있다."""
@@ -24,6 +26,35 @@ class InputMissing(Exception):
 
 class InputLoader(Protocol):
     def load(self, key: str) -> PitSeries: ...
+
+
+def input_cap(now: pd.Timestamp | None = None) -> pd.Timestamp:
+    """회차 시각 now의 입력 상한(KST naive, R36). tz가 있으면 KST로 바꿔 tz를 떼고, naive면 KST로 본다.
+    None이면 지금이다."""
+    stamp = pd.Timestamp.now(tz=KST) if now is None else pd.Timestamp(now)
+    return stamp if stamp.tzinfo is None else stamp.tz_convert(KST).tz_localize(None)
+
+
+class CappedLoader:
+    """다른 로더가 주는 시계열을 available_at ≤ cap인 관측만 남겨 돌려준다(PitSeries.truncate, R36).
+
+    레이크에는 공표 시차 규칙상 아직 공표되지 않은 값이 있을 수 있다(fred_daily d+2일 07:00, MonthlyLag 등은
+    보수적이다). 한 회차의 엔진·평가·종합이 같은 시점 보기를 쓰게 빌더가 하나를 만들어 넘기고, 엔진도 받은 로더를
+    이것으로 감싼다. 자른 뒤 관측이 없으면 InputMissing이다. 받은 시계열은 바꾸지 않는다(truncate는 새 객체).
+    """
+
+    def __init__(self, loader: InputLoader, now: pd.Timestamp | None) -> None:
+        self._loader = loader
+        self.cap = input_cap(now)
+
+    def load(self, key: str) -> PitSeries:
+        series = self._loader.load(key)
+        if series.obs.empty:
+            raise InputMissing(f"{key}: 관측이 없다")
+        capped = series.truncate(self.cap)
+        if capped.obs.empty:
+            raise InputMissing(f"{key}: {self.cap:%Y-%m-%d %H:%M}까지 공표된 관측이 없다")
+        return capped
 
 
 def market_series(series_id: str, close: pd.Series, available) -> PitSeries:

@@ -36,7 +36,7 @@ from typing import Callable, Literal, Mapping, Protocol, Sequence
 import pandas as pd
 
 from module.regimes.output import ModelOutput
-from module.regimes.pit.loaders import InputLoader, InputMissing
+from module.regimes.pit.loaders import CappedLoader, InputLoader, InputMissing
 from module.regimes.pit.series import PitSeries
 from module.regimes.spec import Cadence, ModelSpec, VintageQuality
 from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS, RegimeStore
@@ -211,7 +211,9 @@ class RunOptions:
     mode: Literal["incremental", "rebuild", "skip"]
     budget_s: float = 240.0
     reason: str | None = None
-    now: pd.Timestamp | None = None  # 원장 날짜(KST)를 정한다. None이면 지금
+    # 회차 시각 — 입력 상한(available_at ≤ now인 관측만 쓴다, R36)과 원장 날짜(KST)를 정한다. naive면 KST로
+    # 보고, None이면 지금이다
+    now: pd.Timestamp | None = None
     host: str | None = None
     commit: str | None = None
     write_ledger: bool = True  # False면 엔진이 원장을 쓰지 않는다(P1a는 빌더가 보드 스냅샷을 쓴다)
@@ -256,6 +258,8 @@ def run_engine(
     - skip: 계산하지 않고 run.json의 mode·reason·skipped_at만 바꾼 뒤 []를 돌려준다.
     - 예산: 단위를 시작하기 전에 clock() ≥ deadline이면 시작하지 않는다(증분 skipped_budget,
       재구축은 대기 상태 유지).
+    - 입력 시점 상한(R36): 모든 입력을 available_at ≤ options.now까지 잘라(CappedLoader) 계산한다 — 회차 시각
+      뒤에 공표되는 값을 쓰지 않으므로 그 뒤 판정일의 행도 내지 않는다. 자른 뒤 관측이 없으면 input_missing.
     """
     ordered = sorted(models, key=lambda m: m.spec.id)
     ids = [m.spec.id for m in ordered]
@@ -269,7 +273,7 @@ def run_engine(
     started_at = _now()
     deadline = clock() + options.budget_s
     prev_units = (prev_run or {}).get("units", {})
-    inputs = _Inputs(loader)
+    inputs = _Inputs(CappedLoader(loader, options.now))
     records: dict[str, dict] = {}
     ledger_rows: list[dict] = []
     acted = False
