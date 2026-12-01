@@ -88,7 +88,7 @@ def test_ghm_cycle_rows_and_indicators():
     assert tl["ref_period"].tolist() == ["2002-01", "2002-02"]
     assert tl["state"].tolist() == ["bull_phase", "correction"]
     assert tl["score"].isna().all()  # 두 부호가 함께 정해 점수가 없다
-    assert (tl["vintage_quality"] == "lag_rule").all() and (tl["flags"] == "").all()
+    assert (tl["vintage_quality"] == "market").all() and (tl["flags"] == "").all()
     wide = out.indicators.pivot(index="date", columns="indicator", values="value")
     assert list(wide.index) == [pd.Timestamp("2002-01-31"), pd.Timestamp("2002-02-28")]
     assert wide["slow_mean_excess_12m"].tolist() == pytest.approx([2.0, (11 * 2.0 - 3.0) / 12])
@@ -130,6 +130,15 @@ def test_tsmom_compounds_monthly_excess_over_the_previous_month_rate():
     assert set(wide["threshold"]) == {0.0}
 
 
+@pytest.mark.parametrize("model_id", ["tsmom", "ghm_cycle"])
+@pytest.mark.parametrize("region", ["KR", "US"])
+def test_rate_rule_rows_are_market_quality(model_id, region):
+    # R38: 지수(market) + 무위험 금리(market) → 행 품질 market(R21 약한 쪽) — 배지 대상 구간이다
+    tl = run_monthly(model_id, region)
+    assert len(tl.timeline) > 0
+    assert set(tl.timeline["vintage_quality"]) == {"market"}
+
+
 def test_tsmom_rows_decide_at_the_month_end_close_publication():
     closes, rates = _closes([100.0] * 13 + [101.0]), _rates([0.0] * 13)
     kr = run_model("tsmom", _with_rate("KR", closes, rates), "KR").timeline
@@ -146,7 +155,7 @@ def test_tsmom_rows_decide_at_the_month_end_close_publication():
     for tl in (kr, us):
         assert list(tl.columns) == TIMELINE_COLUMNS
         assert (tl["mode"] == "realtime").all() and (tl["flags"] == "").all()
-        assert (tl["vintage_quality"] == "lag_rule").all()  # 지수 market + 금리 lag_rule → 약한 쪽
+        assert (tl["vintage_quality"] == "market").all()  # 지수 market + 금리 market(R38) → market
 
 
 @pytest.mark.parametrize("model_id", RATE_RULES)
@@ -282,7 +291,10 @@ def test_monthly_rule_specs():
     }
     # 입력: 지역 지수 + 무위험 금리(KR CD 91일 15일 공표, US TB3MS 5일 공표)
     index_inputs = [("kospi_daily", "kr_close"), ("spx_daily", "us_close")]
-    rate_inputs = [("cd91_monthly", "monthly_lag:15"), ("tb3ms_monthly", "monthly_lag:5")]
+    rate_inputs = [
+        ("cd91_monthly", "monthly_lag_market:15"),
+        ("tb3ms_monthly", "monthly_lag_market:5"),
+    ]
     for model_id in RATE_RULES:
         assert [
             (i.id, i.availability) for i in specs[model_id].inputs

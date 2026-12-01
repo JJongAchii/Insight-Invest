@@ -80,7 +80,6 @@ def _fred_wide(col, start="2020-01-01", n=4, freq="MS"):
 @pytest.mark.parametrize(
     "key,fred_id,day",
     [
-        ("tb3ms_monthly", "TB3MS", 5),
         ("cpi_us_monthly", "CPIAUCSL", 20),
         ("unrate_monthly", "UNRATE", 10),
     ],
@@ -93,6 +92,17 @@ def test_fred_monthly_keys(monkeypatch, key, fred_id, day):
     assert (s.obs["quality"] == "lag_rule").all()
     assert s.obs["ref_period"].iloc[0] == pd.Timestamp("2020-01-01")
     assert s.obs["available_at"].iloc[0] == pd.Timestamp(f"2020-02-{day:02d}")
+
+
+def test_tb3ms_monthly_is_market_quality_with_the_same_lag(monkeypatch):
+    # R38: 무위험 금리는 수정 없는 시장 금리 — quality market, 공표 시각은 그대로(다음 달 5일)
+    from qdata import api as qdata_api
+
+    monkeypatch.setattr(qdata_api, "load_fred", lambda ids, **k: _fred_wide(ids[0]))
+    s = QdataLoader().load("tb3ms_monthly")
+    assert (s.obs["quality"] == "market").all()
+    assert s.obs["ref_period"].iloc[0] == pd.Timestamp("2020-01-01")
+    assert s.obs["available_at"].iloc[0] == pd.Timestamp("2020-02-05")
 
 
 @pytest.mark.parametrize("key,fred_id", [("t10y2y_daily", "T10Y2Y"), ("vix_daily", "VIXCLS")])
@@ -124,9 +134,10 @@ def test_cd91_and_cli_keys(monkeypatch):
     )
     cd = QdataLoader().load("cd91_monthly")
     assert cd.obs["available_at"].iloc[0] == pd.Timestamp("2020-02-15")
-    assert (cd.obs["quality"] == "lag_rule").all()
+    assert (cd.obs["quality"] == "market").all()  # R38
     cli = QdataLoader().load("cli_usa_monthly")
     assert cli.obs["available_at"].iloc[0] == pd.Timestamp("2020-02-20")
+    assert (cli.obs["quality"] == "lag_rule").all()
 
 
 def test_hyg_ief_from_us_prices(monkeypatch):

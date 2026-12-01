@@ -433,13 +433,13 @@ _RATE_INPUTS = (
     InputSpec(
         "cd91_monthly",
         "ECOS CD 91일 금리 월평균(cd_91d_m, 연 %)",
-        "monthly_lag:15",
+        "monthly_lag_market:15",
         "전월(m−1) 평균 금리 ÷ 1200 = m월 무위험 수익",
     ),
     InputSpec(
         "tb3ms_monthly",
         "FRED TB3MS 3개월 T-bill 금리 월평균(연 %)",
-        "monthly_lag:5",
+        "monthly_lag_market:5",
         "전월(m−1) 평균 금리 ÷ 1200 = m월 무위험 수익",
     ),
 )
@@ -451,9 +451,9 @@ _RF_LIMITATION = (
     "판정 시각까지 전월 금리가 공표되지 않은 달은 초과수익이 없고, 그 달을 품은 12개월 창은 판정하지 않는다"
     "(설계 판단 — 0으로 채우거나 앞의 달로 창을 늘이지 않는다)."
 )
-_LAG_RULE_LIMITATION = (
-    "금리는 빈티지 없이 공표 시차 규칙만 적용한 최신 수정본이다. 그래서 판정 행의 시점 품질은 지수(market)보다 "
-    "약한 lag_rule이다."
+_MARKET_RATE_LIMITATION = (
+    "금리는 수정 없는 시장 금리라 공표 시차 규칙(미국 다음 달 5일, 한국 다음 달 15일)만 적용한다. 그래서 지수와 "
+    "금리 모두 market이고 판정 행의 시점 품질도 market이다."
 )
 
 
@@ -616,7 +616,7 @@ TSMOM_SPEC = ModelSpec(
         "거의 같다고 적는다 — 선물 가격에는 배당이 반영돼 배당 포함 수익에 가깝다(추론). 여기서는 초과수익이 "
         "배당수익률만큼(연 2%면 12개월 누적이 약 2%p) 낮게 잡혀 하락 추세가 원문 자료보다 잦을 수 있다.",
         _RF_LIMITATION,
-        _LAG_RULE_LIMITATION,
+        _MARKET_RATE_LIMITATION,
     ),
     fidelity_targets=(),
     revised_policy="same",
@@ -638,7 +638,7 @@ class Tsmom:
         score = 100.0 * cum
         return ModelOutput(
             timeline=_rule_timeline(
-                closes, ends, np.where(cum > 0.0, "up", "down"), score, "lag_rule"
+                closes, ends, np.where(cum > 0.0, "up", "down"), score, "market"
             ),
             indicators=_rule_indicators(
                 closes, ends, {"cum_excess_12m": score, "threshold": np.zeros(len(ends))}
@@ -724,7 +724,7 @@ GHM_SPEC = ModelSpec(
         "월 약 0.17%p) 낮게 잡혀, 12개월 평균이나 당월 수익이 0 근처인 달은 원문 자료와 국면이 갈릴 수 있다 — "
         "강세가 줄고 약세가 느는 쪽이다.",
         _RF_LIMITATION,
-        _LAG_RULE_LIMITATION,
+        _MARKET_RATE_LIMITATION,
     ),
     fidelity_targets=(
         FidelityTarget(
@@ -780,7 +780,7 @@ class GhmCycle:
         ends = signals.index
         no_score = np.full(len(ends), np.nan)
         return ModelOutput(
-            timeline=_rule_timeline(closes, ends, signals["state"], no_score, "lag_rule"),
+            timeline=_rule_timeline(closes, ends, signals["state"], no_score, "market"),
             indicators=_rule_indicators(
                 closes,
                 ends,

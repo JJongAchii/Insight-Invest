@@ -40,8 +40,14 @@ def market_series(series_id: str, close: pd.Series, available) -> PitSeries:
     return PitSeries(series_id, obs)
 
 
-def monthly_series(series_id: str, values: pd.Series, lag: MonthlyLag) -> PitSeries:
-    """월간 값(인덱스=참조월)을 월초 ref_period·lag_rule 공표시각의 PitSeries로 만든다."""
+def monthly_series(
+    series_id: str, values: pd.Series, lag: MonthlyLag, quality: str = "lag_rule"
+) -> PitSeries:
+    """월간 값(인덱스=참조월)을 월초 ref_period·공표 시차 규칙 공표시각의 PitSeries로 만든다.
+
+    quality는 기본 lag_rule(빈티지 없는 개정 통계 — 최신 수정본)이다. 수정 없는 시장 금리(TB3MS·CD 91일,
+    R38)는 "market"으로 만든다.
+    """
     values = values.dropna()
     months = pd.DatetimeIndex(values.index).to_period("M").to_timestamp()
     obs = pd.DataFrame(
@@ -49,7 +55,7 @@ def monthly_series(series_id: str, values: pd.Series, lag: MonthlyLag) -> PitSer
             "ref_period": months,
             "available_at": lag.available(months),
             "value": values.to_numpy(dtype="float64"),
-            "quality": "lag_rule",
+            "quality": quality,
         }
     )
     return PitSeries(series_id, obs)
@@ -124,14 +130,16 @@ class QdataLoader:
             raise InputMissing(f"{key}: FRED {fred_id} 값 없음")
         return col
 
-    def _fred_monthly(self, key: str, fred_id: str, day: int) -> PitSeries:
-        return monthly_series(key, self._fred_column(key, fred_id), MonthlyLag(day))
+    def _fred_monthly(
+        self, key: str, fred_id: str, day: int, quality: str = "lag_rule"
+    ) -> PitSeries:
+        return monthly_series(key, self._fred_column(key, fred_id), MonthlyLag(day), quality)
 
     def _fred_daily(self, key: str, fred_id: str) -> PitSeries:
         return market_series(key, self._fred_column(key, fred_id), fred_daily_available)
 
     def _load_tb3ms_monthly(self) -> PitSeries:
-        return self._fred_monthly("tb3ms_monthly", "TB3MS", 5)
+        return self._fred_monthly("tb3ms_monthly", "TB3MS", 5, "market")
 
     def _load_cpi_us_monthly(self) -> PitSeries:
         return self._fred_monthly("cpi_us_monthly", "CPIAUCSL", 20)
@@ -152,7 +160,7 @@ class QdataLoader:
         col = wide["cd_91d_m"].dropna()
         if col.empty:
             raise InputMissing("cd91_monthly: ECOS cd_91d_m 값 없음")
-        return monthly_series("cd91_monthly", col, MonthlyLag(15))
+        return monthly_series("cd91_monthly", col, MonthlyLag(15), "market")
 
     def _load_cli_usa_monthly(self) -> PitSeries:
         from qdata import api as qdata_api

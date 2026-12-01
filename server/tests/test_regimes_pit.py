@@ -437,6 +437,8 @@ def _run_echo(model, inputs, region="US"):
         ("fred_daily", "2024-08-02", "2024-08-02", "2024-08-04 07:00", "market"),
         # 월간: 참조월 월초 ref_period, 다음 달 day일 00:00 공표
         ("monthly_lag:15", "2024-07-31", "2024-07-01", "2024-08-15", "lag_rule"),
+        # 시장 금리 월간(R38): 같은 공표 규칙, quality market
+        ("monthly_lag_market:15", "2024-07-31", "2024-07-01", "2024-08-15", "market"),
     ],
 )
 def test_run_model_converts_series_by_the_input_availability(

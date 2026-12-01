@@ -112,6 +112,8 @@ _CLOSE_AVAILABILITY = {"kr_close": kr_close_available, "us_close": us_close_avai
 # 시장 자료(quality market)로 바꾸는 공표 규칙 — 거래소 종가와 FRED 일간
 _MARKET_AVAILABILITY = {**_CLOSE_AVAILABILITY, "fred_daily": fred_daily_available}
 _MONTHLY_LAG = "monthly_lag:"
+# 수정 없는 시장 금리의 월간 공표(R38) — 공표 규칙은 monthly_lag와 같고 quality만 market
+_MONTHLY_LAG_MARKET = "monthly_lag_market:"
 
 
 def run_model(
@@ -126,6 +128,7 @@ def run_model(
     - kr_close·us_close: 그 거래소 종가의 공표 시각(market_series, quality market)
     - fred_daily: FRED 일간 — 미국 날짜 d + 2일 07:00 KST(market_series, quality market)
     - monthly_lag:<d>: 참조월 다음 달 d일 공표(monthly_series — 월초 ref_period, quality lag_rule)
+    - monthly_lag_market:<d>: 위와 같은 공표 규칙, quality market(수정 없는 시장 금리 — R38)
     - 그 밖(vintage 등): Series 하나로는 만들 수 없어 ValueError — PitSeries로 넘긴다
     산출물은 엔진 계약(validate_timeline·validate_indicators·validate_variants)으로 검사한다.
     """
@@ -180,7 +183,7 @@ def run_monthly(
         kind = availability.get(key, "")
         if kind in _CLOSE_AVAILABILITY:
             inputs[key] = synthetic_daily_prices(px_start, end, seed)
-        elif kind.startswith(_MONTHLY_LAG):
+        elif kind.startswith((_MONTHLY_LAG, _MONTHLY_LAG_MARKET)):
             inputs[key] = synthetic_monthly(rf_start, end, seed, level=4.0, vol=0.1)
         else:
             raise ValueError(
@@ -198,6 +201,10 @@ def _as_input(key: str, value: pd.Series | PitSeries, availability: str) -> PitS
         return market_series(key, value, _MARKET_AVAILABILITY[availability])
     if availability.startswith(_MONTHLY_LAG):
         return monthly_series(key, value, MonthlyLag(int(availability[len(_MONTHLY_LAG) :])))
+    if availability.startswith(_MONTHLY_LAG_MARKET):
+        return monthly_series(
+            key, value, MonthlyLag(int(availability[len(_MONTHLY_LAG_MARKET) :])), "market"
+        )
     raise ValueError(
         f"{key}: availability {availability!r} 입력은 Series 하나로 만들 수 없다 — PitSeries로 넘긴다"
     )

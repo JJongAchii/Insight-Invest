@@ -50,11 +50,11 @@ def _market_close(region: str) -> dict[str, PitSeries]:
 
 
 def _market_close_and_rate(region: str) -> dict[str, PitSeries]:
-    """지역 지수 종가와 무위험 금리(연 %, 합성 2000-01~2010-12 월간, quality lag_rule). 금리는 수준 입력이라
+    """지역 지수 종가와 무위험 금리(연 %, 합성 2000-01~2010-12 월간, quality market — R38). 금리는 수준 입력이라
     가드가 두 번(교란·반전) 바꾼다."""
     key, lag = _RATE_KEYS[region]
     rate = synthetic_monthly("2000-01-01", "2010-12-01", level=4.0, vol=0.2)
-    return {**_market_close(region), key: monthly_series(key, rate, lag)}
+    return {**_market_close(region), key: monthly_series(key, rate, lag, "market")}
 
 
 def _cli_and_cpi(region: str) -> dict[str, PitSeries]:
