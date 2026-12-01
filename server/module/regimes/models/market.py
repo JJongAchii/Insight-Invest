@@ -576,7 +576,7 @@ TSMOM_SPEC = ModelSpec(
             "Time series momentum (Journal of Financial Economics 104(2), 228–250) — 저자(Pedersen) "
             "페이지 게재본",
             "https://pages.stern.nyu.edu/~lpederse/papers/TimeSeriesMomentum.pdf",
-            Evidence.ORIGINAL_COPY,
+            Evidence.ORIGINAL,  # R24: 저자가 올린 게재본은 원문(원문(사본)은 WP·아카이브·추출본)
         ),
     ),
     fidelity=Fidelity.F1,
@@ -842,8 +842,9 @@ CGH_SPEC = ModelSpec(
     score=ScoreDef("과거 36개월 누적수익", "%", 2, _ZERO_THRESHOLD),
     inputs=_MONTH_END_INPUTS,
     rule_ko=(
-        "매월 말, 그달까지 36개월(m−35 … m)의 지수 누적수익 ∏(1 + 월 가격수익) − 1(월말 종가 기준, 무위험 "
-        "수익을 빼지 않는다)이 0 이상이면 UP, 음이면 DOWN이다. 원문(§I.A·표 I)은 t월 초에 t−36 … t−1월 CRSP "
+        "매월 말, 그달까지 36개월(m−35 … m)의 지수 누적수익 = m월 월말 종가 ÷ m−36월 월말 종가 − 1(월 가격수익 "
+        "36개를 복리로 쌓은 값과 같고 두 종가가 같으면 정확히 0이다. 무위험 수익은 빼지 않는다)이 0 이상이면 UP, "
+        "음이면 DOWN이다. 원문(§I.A·표 I)은 t월 초에 t−36 … t−1월 CRSP "
         "가치가중 지수(배당 포함) 수익이 0 이상이면 UP으로 그달의 시장 상태를 정한다 — 여기의 m월 행은 원문 "
         "표기로 m+1월의 상태다. 변형 12는 원문 §II.B·표 IV의 12개월 정의(t−12 … t−1)다. 원문의 24개월 정의는 "
         "dm_bear와 같은 창이라 따로 두지 않는다."
@@ -879,10 +880,13 @@ class CghState:
     def compute(self, data: Mapping[str, PitSeries], ctx: ComputeContext) -> ModelOutput:
         closes = _month_end(data[_INPUT[ctx.region]], ctx.region)
         returns = _price_returns(closes)
+        close = closes["close"].astype("float64")
         lanes: dict[str, tuple[pd.DataFrame, pd.PeriodIndex, np.ndarray]] = {}
         for name, months in CGH_WINDOWS.items():
-            ends, windows = _trailing_windows(returns, months)
-            cum = _compound(windows)
+            # 창의 월 수익이 모두 있는 끝 달만 판정한다(빠진 달이 있으면 판정 없음). 누적수익은 두 끝 월말 종가의
+            # 비로 잰다 — 월 수익을 곱해 쌓으면 같은 종가로 돌아온 동률이 반올림 잔차로 음이 되어 DOWN이 된다
+            ends, _ = _trailing_windows(returns, months)
+            cum = close.reindex(ends).to_numpy() / close.reindex(ends - months).to_numpy() - 1.0
             states = np.where(cum >= 0.0, "up", "down")  # 원문: 0 이상이면 UP
             score = 100.0 * cum
             lanes[name] = (_rule_timeline(closes, ends, states, score, "market"), ends, score)

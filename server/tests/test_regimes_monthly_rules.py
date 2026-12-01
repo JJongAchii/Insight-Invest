@@ -198,6 +198,18 @@ def test_cgh_state_uses_36_month_price_return_ge_zero(region):
     assert set(wide["threshold"]) == {0.0}
 
 
+def test_cgh_state_tie_after_a_moving_path_is_exactly_zero_and_up():
+    # 오르내린 뒤 같은 종가로 돌아오면(2001-01·2003-01·2004-01 모두 17.66) 36개월·12개월 수익은 정확히 0 → UP.
+    # 월 수익을 곱해 쌓으면 반올림 잔차(±1e−16)가 남아 DOWN이 될 수 있다 — 두 끝 종가의 비로 잰다
+    path = np.round(17.66 * np.exp(0.05 * np.sin(1.1 * np.arange(37))), 2)
+    path[[0, 24, 36]] = 17.66
+    assert len(set(path)) > 10  # 평탄하지 않은 경로
+    out = run_model("cgh_state", {"kospi_daily": _closes(path)}, "KR")
+    for frame in (out.timeline, out.variants["12"]):
+        row = frame.set_index("ref_period").loc["2004-01"]
+        assert row["state"] == "up" and row["score"] == 0.0
+
+
 def test_cgh_state_variant_12_uses_the_one_year_window():
     # 2001-01 100 → 2001-02부터 150 → 2003-02부터 105. 2004-01은 36개월 +5%라 UP, 12개월(2003-01의 150
     # 대비) −30%라 변형 12에서는 DOWN이다
@@ -301,8 +313,9 @@ def test_monthly_rule_specs():
     assert "124" in cgh_text and "798" in cgh_text and "219" in cgh_text
     # 증거 등급(조사 노트 태그·계획)
     evidence = {m: {s.url: s.evidence.value for s in spec.sources} for m, spec in specs.items()}
+    # R24: 저자가 올린 게재본은 원문이다(원문(사본)은 WP·아카이브·추출본)
     assert evidence["tsmom"] == {
-        "https://pages.stern.nyu.edu/~lpederse/papers/TimeSeriesMomentum.pdf": "원문(사본)"
+        "https://pages.stern.nyu.edu/~lpederse/papers/TimeSeriesMomentum.pdf": "원문"
     }
     assert evidence["ghm_cycle"] == {
         "https://people.duke.edu/~charvey/Research/Published_Papers/"
