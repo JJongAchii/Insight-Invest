@@ -939,6 +939,48 @@ def test_build_regime_lab_states_of_a_unit_that_stopped_updating_end_at_its_buil
     assert store.read_states_daily("US")["date"].max() == D("2026-12-01")
 
 
+def test_build_regime_lab_bear_market_shading_failure_keeps_the_region(lab, monkeypatch, capsys):
+    # 약세장 연표(q4_events)가 실패해도(지수 달이 빠지면 ValueError) 그 지역의 보드·일간 상태·지도·종가는 이번 회차로
+    # 쓴다 — 음영만 판정 못함(bear_markets_available False, R57)으로 두고 추적을 남긴다. 그 때문에 회차가 실패하거나
+    # 그날 원장이 빠지지 않는다
+    from module.regimes.evaluate import signals
+
+    store = RegimeStore()
+    lab("rebuild", now=D("2026-11-28 10:00"))
+    real = signals.q4_events
+
+    def broken(price, region):
+        if region == "KR":
+            raise ValueError("월말 종가가 빠진 달: 2003-04")
+        return real(price, region)
+
+    monkeypatch.setattr(signals, "q4_events", broken)
+    capsys.readouterr()
+
+    lab("incremental")  # 2026-12-01 21:30 — 예외 없이 끝난다
+
+    out = capsys.readouterr()
+    lines = [line for line in out.out.splitlines() if line.startswith("regime_lab ")]
+    assert (
+        "regime_lab synthesis KR bear_markets failed msg=ValueError: 월말 종가가 빠진 달: 2003-04"
+        in (lines)
+    )
+    assert "Traceback" in out.err  # 추적을 남긴다
+    assert any(line.startswith("regime_lab synthesis KR rows=1 ") for line in lines)
+    assert lines[-1] == "regime_lab ledger 2026-12-01 written"
+    kr_maps = store.read_map("KR")
+    for entry in kr_maps.values():
+        shading = entry["shading"]
+        assert (shading["bear_markets"], shading["bear_markets_available"]) == ([], False)
+        assert (
+            shading["recessions"]
+            == official_spans(recession_spans("KR"), load_cycles("KR"), None)["recessions"]
+        )
+    assert store.read_map("US")["market"]["shading"]["bear_markets_available"] is True
+    assert store.read_board("KR")["built_at"] == BUILT_AT  # 지역 종합은 이번 회차로 끝났다
+    assert len(store.read_states_daily("KR")) and store.read_prices("KR") is not None
+
+
 def _audits_file(path, *records):
     """leak_audits.json — records = (verdict, date)마다 dm_bear 버전 1의 기록."""
     path.write_text(
