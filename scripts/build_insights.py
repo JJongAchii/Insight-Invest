@@ -374,8 +374,22 @@ def build_us_prices():
     return df
 
 
+def _last_complete_month(days, region: str) -> pd.Period:
+    """관측일의 마지막 완결 달. 마지막 관측이 그 달 마지막 거래 세션(지역 거래소) 전이면 그 달은 진행 중이라 전달이다
+    — 국면 모델의 month_end_closes와 같은 규칙(달력이 그 해를 모르면 진행 중으로 본다)."""
+    from module.regimes.pit.calendar import last_session_of_month
+
+    last = pd.Timestamp(pd.DatetimeIndex(days).max())
+    month = last.to_period("M")
+    session = last_session_of_month(region, month)
+    return month if session is not None and last >= session else month - 1
+
+
 def _monthly_returns() -> pd.DataFrame:
-    """자산별 월간 수익률(%) — 월말 종가 기준, 인덱스는 월간 Period."""
+    """자산별 월간 수익률(%) — 월말 종가 기준, 인덱스는 월간 Period.
+
+    완결 달만 싣는다 — 미국 ETF(XNYS)와 KOSPI(XKRX)가 모두 그 달 마지막 거래 세션 종가까지 있는 달이다. 진행 중인
+    달의 수익은 월간 수익이 아니고, 표의 as_of 하나가 모든 행에 맞아야 한다."""
     px = prices.us_adj_close_wide(ETF_TICKERS)
     rets = px.resample("ME").last().pct_change() * 100
 
@@ -384,7 +398,8 @@ def _monthly_returns() -> pd.DataFrame:
     rets["KOSPI"] = kospi.resample("ME").last().pct_change() * 100
 
     rets.index = pd.PeriodIndex(rets.index, freq="M")
-    return rets
+    complete = min(_last_complete_month(px.index, "US"), _last_complete_month(kospi.index, "KR"))
+    return rets[rets.index <= complete]
 
 
 def build_regime_asset_perf() -> pd.DataFrame:
