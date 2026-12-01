@@ -38,6 +38,7 @@ from module.regimes.testing import (
 
 P = lambda s: pd.Period(s, "M")  # noqa: E731
 SPAN_NOTE = re.compile(r"^표본 미보유: \d{4}-\d{2}~\d{4}-\d{2} 필요$")
+ORIGINAL_TIMING = "원문 방식(같은 종가 진입, 실행 불가)"  # 수익형 재현의 시점 문구(R45)
 EMPTY = pd.DataFrame({column: [] for column in TIMELINE_COLUMNS})
 # 미국 원문만 다루는 목표(모델, 목표)
 US_ONLY = (
@@ -297,8 +298,8 @@ def test_window_starting_before_first_observation_is_unmeasured():
     result = REPRODUCERS["proietti2024_sp500"](_bare("dd_proietti", "US", {"spx_daily": late}))
     _check(result, "proietti2024_sp500", "unmeasured")
     assert result["note"] == "표본 미보유: 2000-01~2023-08 필요"
-    # 끝이 모자라도 같다
-    short = _spx("1999-06-01", "2023-08-30")
+    # 끝(2023-08-30)이 모자라도 같다
+    short = _spx("1999-06-01", "2023-08-29")
     result = REPRODUCERS["proietti2024_sp500"](_bare("dd_proietti", "US", {"spx_daily": short}))
     assert result["status"] == "unmeasured"
     # 한국 연표 목표는 레이크 범위(1990-01~2001-01)를 덮어야 한다
@@ -312,7 +313,7 @@ def test_window_starting_before_first_observation_is_unmeasured():
 
 # ---- proietti2024_sp500: WP 표본만으로 τ65·k22 연표 → 약세 비중·조건부 확률, ±0.5%p ----------------------
 
-PROIETTI_DAYS = ("2000-01-03", "2023-08-31")
+PROIETTI_DAYS = ("2000-01-03", "2023-08-30")  # WP 본문·표 1·표 3의 표본(그림 1만 08-31) — R46
 PROIETTI_KEYS = ("bear_share_pct", "p_drawup_given_bear_pct", "p_drawdown_given_bull_pct")
 TAU = 65
 
@@ -338,6 +339,8 @@ def test_proietti_target_computes_three_shares_on_synthetic(proietti):
         assert 0.0 <= result["computed"][key] <= 100.0
     assert [result["expected"][key] for key in PROIETTI_KEYS] == [31.66, 90.34, 80.91]
     assert result["tolerance_ko"] == _tolerance("dd_proietti", "proietti2024_sp500")
+    assert "2000-01-03~2023-08-30" in result["computed"]["sample"]
+    assert "2000-01-03~2023-08-30" in result["expected"]["sample"]
     # 판정: 세 값이 모두 ±0.5%p 안이면 pass
     statuses = [
         compare_numeric(result["computed"][key], result["expected"][key], 0.5)
@@ -372,12 +375,32 @@ def test_proietti_follows_wp_definitions_and_model_revised_lane(proietti, proiet
 
 def test_proietti_runs_on_the_wp_sample_alone(proietti, proietti_close):
     _, inside = proietti
-    # 표본 밖 자료(앞 5년·뒤 10개월)를 붙여도 결과가 같다 — 전 표본 사후 이력을 자른 것이 아니다
+    # 표본 밖 자료(앞 5년, 뒤는 2023-08-31부터 10개월)를 붙여도 결과가 같다 — 전 표본 사후 이력을 자른 것이 아니고,
+    # 표본 끝은 2023-08-31이 아니라 2023-08-30이다(R46)
     before = synthetic_daily_prices("1995-01-02", "1999-12-31", seed=42, crash=None)
-    after = synthetic_daily_prices("2023-09-01", "2024-06-28", seed=43, crash=None)
+    after = synthetic_daily_prices("2023-08-31", "2024-06-28", seed=43, crash=None)
     longer = as_market_series("spx_daily", pd.concat([before, proietti_close, after]), "US")
     outside = REPRODUCERS["proietti2024_sp500"](_bare("dd_proietti", "US", {"spx_daily": longer}))
     assert outside == inside
+
+
+def test_proietti_denominator_is_nyse_sessions_from_tau():
+    # NYSE 거래일 2000-01-03~2023-08-30은 5,953일 — t = τ부터 세면 분모 5,888일이고 WP의 약세 1,864일(§4)이
+    # 31.66%가 된다(R46). 입력에 08-31이 있어도 표본은 08-30에서 끝난다
+    import exchange_calendars as xcals
+
+    sessions = xcals.get_calendar("XNYS", start="1999-01-04", end="2024-12-31").sessions_in_range(
+        "2000-01-03", "2023-08-31"
+    )
+    days = pd.DatetimeIndex(sessions).tz_localize(None)
+    close = pd.Series(
+        100.0 * np.exp(np.cumsum(np.random.default_rng(44).normal(0.0002, 0.012, len(days)))),
+        index=days,
+    )
+    spx = as_market_series("spx_daily", close, "US")
+    result = REPRODUCERS["proietti2024_sp500"](_bare("dd_proietti", "US", {"spx_daily": spx}))
+    assert len(days) == 5_954 and result["computed"]["days"] == 5_953 - TAU == 5_888
+    assert round(100.0 * 1_864 / result["computed"]["days"], 2) == 31.66
 
 
 def test_proietti_status_is_pass_only_when_all_three_are_within_half_a_point(proietti, monkeypatch):
@@ -759,6 +782,8 @@ def test_ghm2023_sharpe_med_strategy_after_audit():
     assert computed["med_sharpe"] == pytest.approx(sharpe(med))
     assert computed["market_sharpe"] == pytest.approx(sharpe(market))
     assert (result["expected"]["market_sharpe"], result["expected"]["med_sharpe"]) == (0.38, 0.51)
+    # 수익형 재현은 원문의 백테스트 시점(t월 말 종가 진입)이고 실행 가능한 시점이 아님을 적는다(R45)
+    assert ORIGINAL_TIMING in result["note"]
 
 
 # ---- jpm2017_risk: 월말 판정(refit 행)으로 한 달 보유 — 매수 보유 대비 변동성·최대낙폭 ----------------------
@@ -791,10 +816,10 @@ def test_jpm2017_risk_monthly_timing_strategy_after_audit():
     result = REPRODUCERS["jpm2017_risk"](ctx)
     _check(result, "jpm2017_risk", "qualitative")
 
-    # 판정 1975-01 … 2017-04 월말. E2 진입: 판정 시각(s 다음 날 07:00) 뒤 첫 공표 종가 = s 다음 영업일 종가.
-    # 보유는 다음 판정의 진입 종가까지, Down이면 수익 0
+    # 판정 1975-01 … 2017-04 월말. 원문 방식(R45): 판정일(그달 마지막 거래일 s) 종가에 들어가 다음 판정일 종가까지
+    # 보유한다 — 다음 영업일의 반대 상태 행은 쓰지 않는다. Down이면 수익 0
     decisions = [(m, s) for m, s in month_end.items() if P("1975-01") <= m <= P("2017-04")]
-    entries = [days.get_loc(s) + 1 for _, s in decisions]
+    entries = [days.get_loc(s) for _, s in decisions]
     px = closes.to_numpy()
     ret = px[1:] / px[:-1] - 1.0
     spans = list(zip(entries[:-1], entries[1:]))
@@ -816,9 +841,25 @@ def test_jpm2017_risk_monthly_timing_strategy_after_audit():
     assert computed["timing"] == risk(timing)
     assert computed["months"] == len(spans) == 507
     assert computed["up_months"] == sum(_jpm_up(m) for m, _ in decisions[:-1])
+    assert computed["window"] == "1975-01-31~2017-04-28"
     assert computed["window"] == f"{days[entries[0]]:%Y-%m-%d}~{days[entries[-1]]:%Y-%m-%d}"
     assert result["expected"]["long_only"] == {"volatility_pct": 16.8, "max_drawdown_pct": 56.8}
     assert result["expected"]["timing"] == {"volatility_pct": 11, "max_drawdown_pct": 38.4}
+    assert ORIGINAL_TIMING in result["note"]
+
+
+def test_jpm2017_risk_rejects_a_decision_day_without_a_close():
+    # 판정 행의 날짜에 종가가 없으면 입력과 timeline이 어긋난 것이다 — 조용히 다른 날로 옮기지 않는다
+    closes = synthetic_daily_prices("1975-01-02", "2017-06-30", seed=62, crash=None)
+    days = closes.index
+    month_end = pd.Series(days, index=days).groupby(days.to_period("M")).max()
+    refs = pd.DatetimeIndex([s for m, s in month_end.items() if m <= P("2017-05")])
+    timeline = _rows(refs.strftime("%Y-%m-%d"), ["up"] * len(refs), us_close_available(refs))
+    timeline["flags"] = [f"refit={s:%Y-%m-%d}" for s in refs]
+    spx = as_market_series("spx_daily", closes.drop(month_end[P("1990-06")]), "US")
+    ctx = _bare("jpm_hmm", "US", {"spx_daily": spx}, timeline=timeline, audits=(_audit("jpm_hmm"),))
+    with pytest.raises(ValueError, match="1990-06-29"):
+        REPRODUCERS["jpm2017_risk"](ctx)
 
 
 # ---- current_regime_phase: 같은 입력의 phase_frame과 월별 국면이 모두 같으면 pass ------------------------
@@ -884,11 +925,28 @@ def _gauge_inputs():
     }
 
 
-def test_current_risk_gauge_pass_mismatch_and_restores_screen_sources():
-    sources = (regime._fred, regime._hyg_ief)
+def test_current_risk_gauge_pass_and_mismatch_through_the_pure_screen_function(monkeypatch):
     ctx = _ctx("insight_gauge", "US", _gauge_inputs())
+
+    # 현행 화면의 원천 읽기(_fred·_hyg_ief)와 risk_gauge()는 부르지도 바꾸지도 않는다 — 같은 입력을 순수 함수
+    # risk_gauge_from에 넘긴다(R44)
+    def forbidden(*args, **kwargs):
+        raise AssertionError("E6는 현행 화면의 원천을 읽지 않는다")
+
+    for name in ("_fred", "_hyg_ief", "risk_gauge"):
+        monkeypatch.setattr(regime, name, forbidden)
+    pure, calls = regime.risk_gauge_from, []
+    monkeypatch.setattr(
+        regime,
+        "risk_gauge_from",
+        lambda *args, **kwargs: calls.append(args) or pure(*args, **kwargs),
+    )
+    loaders = (regime._fred, regime._hyg_ief)
     result = REPRODUCERS["current_risk_gauge"](ctx)
     _check(result, "current_risk_gauge", "pass")
+    assert (regime._fred, regime._hyg_ief) == loaders
+    # 마지막 사후 점수 한 번 + 대조한 실시간 행마다 한 번
+    assert len(calls) == 1 + result["computed"]["realtime_checked"]
     revised = ctx.timeline[ctx.timeline["mode"] == "revised"]
     assert result["computed"]["last_score"] == revised["score"].iloc[-1]
     assert result["expected"]["last_score"] == pytest.approx(revised["score"].iloc[-1], rel=1e-9)
@@ -896,8 +954,6 @@ def test_current_risk_gauge_pass_mismatch_and_restores_screen_sources():
     assert (
         result["computed"]["realtime_mismatches"] == result["expected"]["realtime_mismatches"] == 0
     )
-    # 현행 화면의 원천(_fred·_hyg_ief)은 계산 뒤 그대로다
-    assert (regime._fred, regime._hyg_ief) == sources
     # 마지막 사후 점수를 1e-6만큼 바꾸면 mismatch
     timeline = ctx.timeline.copy()
     last = timeline.index[timeline["mode"] == "revised"][-1]
@@ -910,4 +966,3 @@ def test_current_risk_gauge_pass_mismatch_and_restores_screen_sources():
     timeline.loc[first, "score"] += 1.0
     tampered = REPRODUCERS["current_risk_gauge"](dataclasses.replace(ctx, timeline=timeline))
     assert tampered["status"] == "mismatch" and tampered["computed"]["realtime_mismatches"] == 1
-    assert (regime._fred, regime._hyg_ief) == sources

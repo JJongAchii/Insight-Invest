@@ -18,6 +18,10 @@
 사후 연표 목표(lt2002_table1·ps_edwards2003·proietti2024_sp500)는 원문 표본 구간의 입력만으로 규칙을 다시 돌린다 —
 전 표본 사후 이력을 자르면 표본 앞쪽 이력과 끝(마지막 구간의 소급)이 원문 표본과 달라진다. 나머지 목표는 단위
 산출물(실시간 행·지표·변형)을 읽는다.
+
+수익형 목표(jpm2017_risk·ghm2023_sharpe)는 원문의 백테스트 시점을 그대로 따른다 — 기간 말 종가의 신호로 그 종가에
+들어가 다음 기간을 보유하는 원문 방식(같은 종가 진입, 실행 불가)이라 원문 수치와 같은 조건으로 견준다. 실행 가능한
+시점(판정 뒤 첫 공표 종가)의 성과는 E4(P2) 몫이다(R45).
 """
 
 from __future__ import annotations
@@ -26,9 +30,8 @@ import functools
 import itertools
 import math
 import re
-from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterator, Literal, Mapping, Optional, Sequence, TypedDict
+from typing import Any, Callable, Literal, Mapping, Optional, Sequence, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -437,23 +440,24 @@ def _nearest_turn(turns: list[tuple[str, pd.Period]], kind: str, month: pd.Perio
 
 PROIETTI_EXPECTED: dict[str, Any] = {
     "US": {
-        "sample": "S&P 500 일간 종가(Yahoo Finance) 2000-01-03~2023-08-30/31, τ = 65·k = 22",
+        "sample": "S&P 500 일간 종가(Yahoo Finance) 2000-01-03~2023-08-30, τ = 65·k = 22",
         "bear_share_pct": 31.66,
         "p_drawup_given_bear_pct": 90.34,
         "p_drawdown_given_bull_pct": 80.91,
     }
 }
-_PROIETTI_DAYS = (pd.Timestamp("2000-01-03"), pd.Timestamp("2023-08-31"))
+# WP 본문·표 1·표 3의 표본(그림 1만 2023-08-31) — t = τ부터 세면 31.66%가 그대로 나온다(R46)
+_PROIETTI_DAYS = (pd.Timestamp("2000-01-03"), pd.Timestamp("2023-08-30"))
 _PROIETTI_TAU, _PROIETTI_K = DD_VARIANTS["65-22"]  # 원문 τ = 65·k = 22(dd_proietti 기본 변형)
 _PROIETTI_TOL = 0.5  # %p
 _PROIETTI_KEYS = ("bear_share_pct", "p_drawup_given_bear_pct", "p_drawdown_given_bull_pct")
 _PROIETTI_NOTE = (
-    "WP 표본 2000-01-03~2023-08-31의 ^GSPC 일간 종가만으로 τ = 65·k = 22 연표를 다시 돌린다(전 표본 사후 이력을 "
-    "자르지 않는다). 국면은 모델 사후 이력과 같게 정점 다음 날부터 저점까지 약세, 저점 다음 날부터 정점까지 강세이고 "
-    "첫 전환점 앞은 반대 국면이다. 낙폭 D_t = max{P_t…P_{t−τ}} − P_t, 상승폭 U_t = P_t − min{P_t…P_{t−τ}}(WP 정의 "
-    "1·2, P는 로그 종가)이고, 분모는 둘이 정의되는 t = τ…n의 모든 날이다 — WP는 분모를 적지 않았으나 약세 1,864일"
-    "(WP §4 '4 cases out of 1864') ÷ 31.66% ≈ 5,888 ≈ 표본 거래일 − τ라 t = τ부터 센 것으로 본다(설계 판단). 세 "
-    "값이 모두 ±0.5%p 안이면 pass다."
+    "WP 표본 2000-01-03~2023-08-30(WP 본문·표 1·표 3의 날짜, 그림 1만 08-31)의 ^GSPC 일간 종가만으로 τ = 65·k = 22 "
+    "연표를 다시 돌린다(전 표본 사후 이력을 자르지 않는다). 국면은 모델 사후 이력과 같게 정점 다음 날부터 저점까지 약세, "
+    "저점 다음 날부터 정점까지 강세이고 첫 전환점 앞은 반대 국면이다. 낙폭 D_t = max{P_t…P_{t−τ}} − P_t, 상승폭 "
+    "U_t = P_t − min{P_t…P_{t−τ}}(WP 정의 1·2, P는 로그 종가)이고, 분모는 둘이 정의되는 t = τ…n의 모든 날이다 — WP는 "
+    "분모를 적지 않았으나 이 표본의 NYSE 거래일 5,953 − τ = 5,888일로 약세 1,864일(WP §4 '4 cases out of 1864')을 "
+    "나누면 31.66%가 그대로 나온다(설계 판단). 세 값이 모두 ±0.5%p 안이면 pass다."
 )
 
 
@@ -521,18 +525,19 @@ _REFIT = re.compile(r"(?:^|,)refit=(\d{4}-\d{2}-\d{2})(?:,|$)")
 _TRADING_DAYS = 252
 _JPM_NOTE = (
     "원문 그림 74(pp.91–92): 매달 마지막 거래일에 다시 추정한 HMM으로 시장 상태를 정해 Up이면 S&P 500을 사고 Down이면 "
-    "투자하지 않는다(수익 0). 여기서는 재추정이 처음 쓰인 실시간 행(flags refit=)의 상태를 그 달의 판정으로 두고, E2 "
-    "진입 규칙대로 판정 시각 뒤 첫 공표 종가에 들어가 다음 판정의 진입 종가까지 보유한다(원문은 체결 시점을 적지 "
-    "않았다). 판정은 1975-01~2017-04 월말이고 마지막 판정은 앞 보유를 끝내는 데만 쓴다 — 원문 표본 끝은 미기재라 "
-    "보고서 발간(2017-05-18) 전 마지막 완결 월까지 둔다(설계 판단). 매수 보유는 같은 날들의 지수 수익이다. 변동성·"
-    "최대낙폭은 일간 단순 수익률로 잰다 — 원문 매수 보유 최대낙폭 56.8%가 S&P 500의 2007-10-09~2009-03-09 일간 종가 "
-    "낙폭과 같다(추론). 배당 제외 가격지수, 비용·현금 수익 없음."
+    "투자하지 않는다(수익 0). 여기서는 재추정이 처음 쓰인 실시간 행(flags refit=, 그달 마지막 거래일)의 상태로 그날 "
+    "종가에 들어가 다음 판정일 종가까지 한 달 보유한다 — 원문 방식(같은 종가 진입, 실행 불가)이고, 실행 가능한 시점의 "
+    "성과는 E4 몫이다. 판정은 1975-01~2017-04 월말이고 마지막 판정은 앞 보유를 끝내는 데만 쓴다 — 원문 표본 끝은 "
+    "미기재라 보고서 발간(2017-05-18) 전 마지막 완결 월까지 둔다(설계 판단). 매수 보유는 같은 날들의 지수 수익이다. "
+    "변동성·최대낙폭은 일간 단순 수익률로 잰다 — 원문 매수 보유 최대낙폭 56.8%가 S&P 500의 2007-10-09~2009-03-09 "
+    "일간 종가 낙폭과 같다(추론). 배당 제외 가격지수, 비용·현금 수익 없음."
 )
 
 
 @_reproducer("jpm2017_risk", JPM_EXPECTED)
 def _jpm2017_risk(ctx: ReproContext, target: FidelityTarget, expected: Any) -> TargetResult:
-    """월말 판정(refit 행)으로 한 달 보유한 시점 전략과 매수 보유의 일간 변동성·최대낙폭 — 관문 뒤 qualitative."""
+    """월말 판정일(refit 행) 종가부터 다음 판정일 종가까지 한 달 보유한 시점 전략과 매수 보유의 일간 변동성·최대낙폭
+    — 원문 방식(같은 종가 진입, 실행 불가, R45), 관문 뒤 qualitative."""
     gap = _span_note(*_JPM_MONTHS)
     series = ctx.inputs.get("spx_daily")
     decisions = _refit_decisions(ctx.timeline)
@@ -548,17 +553,16 @@ def _jpm2017_risk(ctx: ReproContext, target: FidelityTarget, expected: Any) -> T
         return _result(target, "unmeasured", expected=expected, note=gap)
     obs = single_vintage_obs(series)
     close = obs["value"].to_numpy(dtype="float64")
-    available = obs["available_at"].to_numpy(dtype="datetime64[ns]")
     if not (np.isfinite(close) & (close > 0)).all():
         raise ValueError(f"{series.series_id}: 종가는 양수여야 한다")
-    if (np.diff(available) <= np.timedelta64(0, "ns")).any():
-        raise ValueError(f"{series.series_id}: 세션 순서와 공표 시각 순서가 다르다")
-    # E2 진입: 판정 시각보다 늦게(>) 공표된 첫 종가
-    entries = np.searchsorted(
-        available, decisions["decision_date"].to_numpy(dtype="datetime64[ns]"), side="right"
-    )
-    if entries[-1] >= len(close):
-        return _result(target, "unmeasured", expected=expected, note=gap)
+    days = pd.DatetimeIndex(obs["ref_period"])
+    # 원문 방식(R45): 판정일(그달 마지막 거래일) 종가에 들어가 다음 판정일 종가까지 보유한다
+    entries = days.get_indexer(decisions["day"])
+    if (entries < 0).any():
+        missing = [f"{day:%Y-%m-%d}" for day in decisions["day"][entries < 0]]
+        raise ValueError(
+            f"jpm2017_risk: 판정일 {missing}의 종가가 입력에 없다 — 입력과 timeline이 다르다"
+        )
     returns = close[1:] / close[:-1] - 1.0  # returns[j] = 종가 j → j + 1
     up = (decisions["state"] == "up").to_numpy()
     held = [returns[lo:hi] for lo, hi in zip(entries[:-1], entries[1:])]
@@ -566,7 +570,6 @@ def _jpm2017_risk(ctx: ReproContext, target: FidelityTarget, expected: Any) -> T
     timing = np.concatenate(
         [part if is_up else np.zeros_like(part) for part, is_up in zip(held, up)]
     )
-    days = pd.DatetimeIndex(obs["ref_period"])
     window = f"{days[entries[0]]:%Y-%m-%d}~{days[entries[-1]]:%Y-%m-%d}"
     computed = {
         "sample": f"^GSPC 일간 종가 {window}, 월말 판정 {first}~{last}, 배당 제외",
@@ -580,8 +583,8 @@ def _jpm2017_risk(ctx: ReproContext, target: FidelityTarget, expected: Any) -> T
 
 
 def _refit_decisions(timeline: pd.DataFrame) -> pd.DataFrame:
-    """재추정마다 그 모수가 처음 쓰인 실시간 행(원문의 월말 판정) — 열 month(재추정일의 달)·decision_date·state.
-    refit= 표시가 없는 실시간 행이 있으면 ValueError."""
+    """재추정마다 그 모수가 처음 쓰인 실시간 행(원문의 월말 판정) — 열 month(재추정일의 달)·day(그 행의 거래일 =
+    ref_period, 보통 재추정일 자체)·state. refit= 표시가 없는 실시간 행이 있으면 ValueError."""
     rows = _realtime(timeline)
     labels = rows["flags"].astype(str).str.extract(_REFIT, expand=False)
     if labels.isna().any():
@@ -590,7 +593,7 @@ def _refit_decisions(timeline: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(
         {
             "month": pd.PeriodIndex(labels[first].str[:7].tolist(), freq="M"),
-            "decision_date": pd.to_datetime(rows.loc[first, "decision_date"]).to_numpy(),
+            "day": pd.to_datetime(rows.loc[first, "ref_period"].astype(str).tolist()),
             "state": rows.loc[first, "state"].astype(str).to_numpy(dtype=object),
         }
     )
@@ -731,8 +734,8 @@ _GHM_SHARES_NOTE = (
 _GHM_SHARPE_NOTE = (
     "원문 §2.3 식 (13)·표 2: MED = ½·SLOW + ½·FAST — t월 국면이 강세면 +1, 약세면 −1, 조정·반등이면 0을 t+1월 초과"
     "수익에 곱한다(r_{t+1} = w_t·r_{t+1}, 비용 전). 여기서는 실시간 국면과 지표 fast_excess_1m(^GSPC − TB3MS 월 "
-    "초과수익)으로 같은 식을 쓴다 — 원문처럼 t월 말 종가에 들어가 t+1월 말 종가까지 보유한다(신호 종가 체결이라 "
-    "실행 가능한 전략 수익이 아니다 — 그것은 E4 몫). 창은 수익 달 기준 1969-01~2018-12이고 시장 Sharpe는 같은 달들의 "
+    "초과수익)으로 같은 식을 쓴다 — t월 말 종가에 들어가 t+1월 말 종가까지 보유하는 원문 방식(같은 종가 진입, 실행 "
+    "불가)이고, 실행 가능한 시점의 성과는 E4 몫이다. 창은 수익 달 기준 1969-01~2018-12이고 시장 Sharpe는 같은 달들의 "
     "초과수익이다. Sharpe = 월 평균 ÷ 월 표준편차(ddof = 1) × √12."
 )
 
@@ -855,9 +858,10 @@ _GAUGE_INPUTS = ("t10y2y_daily", "hyg_daily", "ief_daily", "vix_daily", "unrate_
 _GAUGE_CHECKPOINTS = 12  # 실시간 행 가운데 현행 화면과 견주는 판정 시각 수(처음·끝 포함, 고르게)
 _GAUGE_REL_TOL = 1e-9
 _GAUGE_NOTE = (
-    "같은 입력으로 현행 화면 regime.risk_gauge()를 돌린 점수와 견준다. 마지막 사후 점수는 전체 입력으로, 실시간 행은 "
-    "처음·끝을 포함해 고르게 떨어진 최대 12개 판정 시각에서 그 시각까지 공표된 입력으로 돌린 화면 점수와 견준다(행마다 "
-    "화면을 다시 돌리면 O(n²)이라 표본으로 본다 — 설계 판단). 상대오차 1e-9 안이면 같다."
+    "같은 입력으로 현행 화면 게이지(regime.risk_gauge()의 순수 계산 risk_gauge_from)를 돌린 점수와 견준다. 마지막 "
+    "사후 점수는 전체 입력으로, 실시간 행은 처음·끝을 포함해 고르게 떨어진 최대 12개 판정 시각에서 그 시각까지 공표된 "
+    "입력으로 돌린 화면 점수와 견준다(행마다 화면을 다시 돌리면 O(n²)이라 표본으로 본다 — 설계 판단). 상대오차 1e-9 "
+    "안이면 같다."
 )
 
 
@@ -896,28 +900,11 @@ def _current_risk_gauge(ctx: ReproContext, target: FidelityTarget, _: Any) -> Ta
 
 
 def _screen_score(values: Mapping[str, pd.Series]) -> float:
-    """현행 화면 regime.risk_gauge()를 이 값들로 돌린 점수.
-
-    화면은 원천을 인자로 받지 않고 모듈 함수 _fred·_hyg_ief로 읽으므로, 계산하는 동안만 두 함수를 이 값을 돌려주는
-    함수로 바꾸고 끝나면(예외에도) 되돌린다 — 단일 스레드 배치(토요일 재구축 평가)에서만 부른다. HY OAS
-    (BAMLH0A0HYM2)는 표시용이라 주지 않는다 — 화면은 KeyError를 받아 상대수익으로 대신 표시하고 점수는 같다.
-    """
-    fred = {
-        "T10Y2Y": values["t10y2y_daily"],
-        "VIXCLS": values["vix_daily"],
-        "UNRATE": values["unrate_monthly"],
-    }
+    """현행 화면 게이지를 이 값들로 계산한 점수 — 화면의 순수 계산 regime.risk_gauge_from을 부른다(원천을 읽지
+    않는다, R44). HYG·IEF는 화면 원천처럼 날짜로 맞춘 두 열이다. HY OAS(BAMLH0A0HYM2)는 표시용이라 넘기지 않는다 —
+    점수와 무관하다."""
     wide = pd.DataFrame({"HYG": values["hyg_daily"], "IEF": values["ief_daily"]})
-    with _screen_sources(fred, wide):
-        return float(regime.risk_gauge()["score"])
-
-
-@contextmanager
-def _screen_sources(fred: Mapping[str, pd.Series], wide: pd.DataFrame) -> Iterator[None]:
-    saved = regime._fred, regime._hyg_ief
-    regime._fred = lambda key: fred[key]
-    regime._hyg_ief = lambda: wide
-    try:
-        yield
-    finally:
-        regime._fred, regime._hyg_ief = saved
+    gauge = regime.risk_gauge_from(
+        values["t10y2y_daily"], wide, values["vix_daily"], values["unrate_monthly"]
+    )
+    return float(gauge["score"])
