@@ -638,8 +638,20 @@ def _views_file(item, **overrides):
                 "value": 7400,
                 "value_high": None,
                 "unit": "index",
+                "speaker": "house",
                 "evidence": EVIDENCE,
-            }
+            },
+            {
+                "variable": "us_10y",
+                "period": "2027",
+                "basis": "year_end",
+                "comparable": True,
+                "value": 4.5,
+                "value_high": None,
+                "unit": "pct",
+                "speaker": "guest",
+                "evidence": EVIDENCE,
+            },
         ],
         "korea_mentions": [{"evidence": EVIDENCE}],
     }
@@ -710,6 +722,15 @@ def test_guest_views_are_not_served(views):
     body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
 
     assert [v["speaker"] for v in body["views"]] == ["house"]
+
+
+def test_guest_forecasts_are_not_served(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [(f["variable"], f["speaker"]) for f in body["forecasts"]] == [("sp500_level", "house")]
 
 
 def test_analysis_of_an_older_revision_is_not_shown(views):

@@ -6,6 +6,7 @@ import httpx
 import pytest
 from botocore.exceptions import ClientError
 
+from app import institutions_poller as poller
 from module import institutions_analyst as analyst
 from module import institutions_extraction as extraction
 from module.institutions_projection import DOCUMENTS_KEY, TEXT_PREFIX
@@ -106,10 +107,11 @@ RAW = {
             "value": 7400,
             "value_high": None,
             "unit": "index",
+            "speaker": "house",
             "evidence_ids": [1],
         }
     ],
-    "korea_mentions": [{"evidence_ids": [2]}],
+    "korea_mentions": [{"text_ko": "한국 기업이 수혜를 본다.", "evidence_ids": [2]}],
 }
 EXTRACT_USAGE = {"input_tokens": 1_000, "output_tokens": 500}  # 1,250,000 nanoUSD
 REVIEW_USAGE = {"input_tokens": 200, "output_tokens": 50}  # 150,000 nanoUSD
@@ -528,3 +530,28 @@ def test_a_failed_call_that_reports_its_usage_is_settled_to_it():
     _run(s3, Model(s3, fail=cut))
 
     assert _ledger(s3)["reserved_nanousd"] == 500 * 250 + 9_000 * 2_000
+
+
+def test_a_started_document_has_time_for_both_calls_and_its_writes():
+    # Each call may also wait out its connect timeout; the poller keeps a margin after this stage.
+    worst = analyst.EXTRACT_TIMEOUT + analyst.REVIEW_TIMEOUT + 2 * extraction.CONNECT_TIMEOUT
+    assert analyst.DOC_SECONDS + poller.ANALYSIS_MARGIN_SECONDS >= worst + 10
+
+
+def test_a_full_review_fits_its_timeout():
+    # v1 reviews wrote about 69 tokens a second; 65 leaves room for a slow answer.
+    assert extraction.REVIEW_MAX_OUTPUT_TOKENS <= analyst.REVIEW_TIMEOUT * 65
+
+
+def test_guest_forecasts_do_not_count_in_the_document_list(monkeypatch):
+    s3 = FakeS3()
+    item = _item(1, house_view=True)
+    _store(s3, [item])
+    guest = {**RAW["forecasts"][0], "speaker": "guest"}
+    monkeypatch.setitem(RAW, "forecasts", [*RAW["forecasts"], guest])
+
+    _run(s3, Model(s3))
+
+    result = s3.json(f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json")
+    assert [f["speaker"] for f in result["forecasts"]] == ["house", "guest"]  # stored
+    assert _documents(s3)[item["doc_id"]]["forecast_count"] == 1
