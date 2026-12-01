@@ -264,3 +264,60 @@ def test_read_indicators_and_variant(store):
     pd.testing.assert_frame_equal(store.read_indicators("dm_bear", "us"), out.indicators)
     pd.testing.assert_frame_equal(store.read_variant("dm_bear", "us", "alt"), out.variants["alt"])
     assert store.read_variant("dm_bear", "us", "missing") is None
+
+
+# ---- 종합 산출물(보드·지도·일간 상태·지수 종가)과 원장 -------------------------------------------------
+
+
+def test_synthesis_artifacts_round_trip_under_lowercase_region(store, tmp_path):
+    board = {"available": True, "region": "KR", "summaries": {}, "rows": [{"score": None}]}
+    maps = {"market": {"available": True, "months": ["2024-01"], "models": []}}
+    states = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2024-01-03", "2024-01-04"]),
+            "model_id": ["a", "a"],
+            "state": ["bull", "bear"],
+            "scale_value": ["bull", "bear"],
+            "score": [np.nan, -1.0],
+        }
+    )
+    prices = pd.DataFrame({"date": pd.to_datetime(["2024-01-02"]), "close": [2655.28]})
+    for read in (store.read_board, store.read_map, store.read_states_daily, store.read_prices):
+        assert read("KR") is None
+    store.write_board("KR", board)
+    store.write_map("KR", maps)
+    store.write_states_daily("KR", states)
+    store.write_prices("KR", prices)
+    base = tmp_path / "regimes/v1"
+    assert sorted(p.relative_to(base).as_posix() for p in base.rglob("*.*")) == [
+        "board/kr.json",
+        "map/kr.json",
+        "prices/kr.parquet",
+        "states_daily/kr.parquet",
+    ]
+    assert store.read_board("KR") == board and store.read_map("KR") == maps
+    pd.testing.assert_frame_equal(store.read_states_daily("KR"), states)
+    pd.testing.assert_frame_equal(store.read_prices("KR"), prices)
+    for read in (store.read_board, store.read_map, store.read_states_daily, store.read_prices):
+        assert read("US") is None
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), np.int64(2)])
+def test_write_board_and_map_reject_non_standard_json_and_write_nothing(store, tmp_path, bad):
+    with pytest.raises((ValueError, TypeError)):
+        store.write_board("KR", {"rows": [{"score": {"value": bad}}]})
+    with pytest.raises((ValueError, TypeError)):
+        store.write_map("KR", {"market": {"models": [{"values": [bad]}]}})
+    assert not (tmp_path / "regimes/v1/board").exists()
+    assert not (tmp_path / "regimes/v1/map").exists()
+
+
+def test_read_ledger_reads_unmarked_p0_snapshots_as_engine_rows(store):
+    # R9 — P1a 원장은 schema "board-v1"이고, schema가 없는 같은 디렉터리의 P0 엔진 행 스냅샷은 "engine-rows-v0"로 읽는다
+    p0 = {"date": "2026-11-30", "engine_version": "1", "rows": [{"model_id": "dm_bear"}]}
+    board = {"schema": "board-v1", "date": "2026-12-01", "boards": {"KR": {"rows": []}}}
+    assert store.write_ledger(date(2026, 11, 30), p0) is True
+    assert store.write_ledger(date(2026, 12, 1), board) is True
+    assert store.read_ledger(date(2026, 11, 30)) == {"schema": "engine-rows-v0", **p0}
+    assert store.read_ledger(date(2026, 12, 1)) == board
+    assert store.read_ledger(date(2026, 12, 2)) is None

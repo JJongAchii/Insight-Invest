@@ -2224,6 +2224,35 @@ def _regime_run_engine(*args, **kwargs):
     return engine.run_engine(*args, **kwargs)
 
 
+def _regime_evaluate(*args, **kwargs):
+    """평가 실행기 진입점 별칭(테스트가 바꿔 끼운다). import는 호출 시점에 한다."""
+    from module.regimes.evaluate import runner
+
+    return runner.evaluate_all(*args, **kwargs)
+
+
+# 엔진·평가가 쓰지 않고 남기는 예비 시간(R7) — 종합·원장 쓰기 몫. 둘 다 예산 − max(20초, 예산의 10%)에서 멈춘다
+_REGIME_RESERVE_MIN_S = 20.0
+_REGIME_RESERVE_SHARE = 0.10
+
+
+def _regime_reserve(budget_s: float) -> float:
+    return max(_REGIME_RESERVE_MIN_S, _REGIME_RESERVE_SHARE * budget_s)
+
+
+def _regime_now(now) -> pd.Timestamp:
+    """회차 시각(KST tz-aware). None이면 지금, naive면 KST로 본다. 엔진의 입력 상한(R36)·평가 computed_at·보드 built_at·
+    원장 날짜가 모두 이 시각 하나를 쓴다."""
+    stamp = pd.Timestamp.now(tz="Asia/Seoul") if now is None else pd.Timestamp(now)
+    if stamp.tzinfo is None:
+        return stamp.tz_localize("Asia/Seoul")
+    return stamp.tz_convert("Asia/Seoul")
+
+
+def _one_line(message) -> str:
+    return " ".join(str(message).splitlines())
+
+
 def _git_head() -> str | None:
     """레포 루트의 git HEAD. 어떤 이유로든 알 수 없으면 None."""
     try:
@@ -2325,11 +2354,156 @@ def _regime_skipped_rows(models, run: dict | None, reason: str | None) -> list[d
     ]
 
 
+def _regime_evaluation(models, loader, store, deadline: float, now) -> list[str]:
+    """재구축 회차의 평가(엔진 뒤·종합 앞). 단위마다 한 줄과 요약 한 줄을 남긴다.
+
+    단위 실패·예산 소진은 실행기가 단위마다 격리하고 이전 evaluation.json을 남긴다. 실행기 자체가 예외를 내면(감사
+    파일을 읽지 못하는 등) 그 사유를 돌려준다 — 종합은 그래도 이전 평가로 이어서 한다."""
+    from module.regimes.evaluate.gate import load_audits
+
+    began = time.monotonic()
+    try:
+        audits = load_audits()
+        rows = _regime_evaluate(models, loader, store, audits, deadline, time.monotonic, now=now)
+    except Exception as exc:
+        traceback.print_exc()
+        message = f"{type(exc).__name__}: {exc}"
+        print(f"regime_lab evaluate failed msg={_one_line(message)}", flush=True)
+        return [f"평가 실패 — {message}"]
+    for r in rows:
+        print(
+            f"regime_lab evaluate {r['model_id']}/{r['region']} {r['status']} "
+            f"guard={r['guard']} msg={_one_line(r['message'])}",
+            flush=True,
+        )
+    counts = " · ".join(
+        f"{label} {sum(1 for r in rows if r['status'] == status)}"
+        for label, status in (("ok", "ok"), ("failed", "failed"), ("skipped", "skipped_budget"))
+    )
+    print(f"regime_lab evaluate: {counts} · elapsed {time.monotonic() - began:.1f}s", flush=True)
+    return []
+
+
+def _regime_synthesis(models, loader, store, now) -> tuple[dict | None, list[str]]:
+    """지역마다 보드·일간 상태·국면 지도·지수 종가를 쓴다(증분·재구축 모두, R7·R8).
+
+    ({지역: 보드} 또는 None, 실패 사유 목록)을 돌려준다. run.json이 없으면 보일 단위 기록이 없어 건너뛴다(None).
+    한 지역이 실패해도 다른 지역은 쓴다 — 실패한 지역은 이전 파일이 그대로 남는다."""
+    run = store.read_run()
+    if run is None:
+        print("regime_lab synthesis skipped — run.json 없음", flush=True)
+        return None, []
+    specs = [model.spec for model in models]
+    boards, problems = {}, []
+    for region in sorted({region for spec in specs for region in spec.regions}):
+        try:
+            boards[region] = _regime_synthesize_region(region, specs, run, loader, store, now)
+        except Exception as exc:
+            traceback.print_exc()
+            message = f"{type(exc).__name__}: {exc}"
+            print(f"regime_lab synthesis {region} failed msg={_one_line(message)}", flush=True)
+            problems.append(f"종합 {region} 실패 — {message}")
+    return boards, problems
+
+
+def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now) -> dict:
+    """한 지역의 종합 산출물을 모두 만든 뒤 쓴다(지수 종가 → 일간 상태 → 지도 → 보드). 보드를 돌려준다.
+
+    지역 지수는 엔진과 같은 시점 상한 로더로 읽는다(R8·R36). 없으면(InputMissing) 종가 파일을 쓰지 않고 약세장 음영도
+    없다."""
+    from module.regimes import reference, synthesis
+    from module.regimes.evaluate.runner import ASSETS
+    from module.regimes.evaluate.signals import q4_events
+    from module.regimes.pit.loaders import InputMissing
+
+    timelines, evaluations = {}, {}
+    for spec in specs:
+        if region not in spec.regions:
+            continue
+        timeline = store.read_timeline(spec.id, region)
+        if timeline is not None:
+            timelines[spec.id] = timeline
+        evaluation = store.read_evaluation(spec.id, region)
+        if evaluation is not None:
+            evaluations[spec.id] = evaluation
+    try:
+        price = loader.load(ASSETS[region])
+    except InputMissing:
+        price = None
+    official = synthesis.official_spans(
+        reference.recession_spans(region),
+        reference.load_cycles(region),
+        q4_events(price, region) if price is not None else [],
+    )
+    board = synthesis.build_board(
+        region, specs, run, timelines, evaluations, built_at=now.isoformat()
+    )
+    states = synthesis.build_states_daily(region, specs, timelines, as_of=now)
+    maps = synthesis.build_map(region, states, specs, official, as_of=now)
+    prices = synthesis.build_prices(price) if price is not None else None
+    if prices is not None:
+        store.write_prices(region, prices)
+    store.write_states_daily(region, states)
+    store.write_map(region, maps)
+    store.write_board(region, board)
+    summaries = board["summaries"].values()
+    print(
+        f"regime_lab synthesis {region} rows={len(board['rows'])} "
+        f"counted={sum(s['n_models'] for s in summaries)} "
+        f"excluded={sum(len(s['excluded']) for s in summaries)} states={len(states)} "
+        f"prices={'input_missing' if prices is None else len(prices)}",
+        flush=True,
+    )
+    return board
+
+
+def _regime_ledger(store, boards: dict | None, complete: bool, now, options) -> list[str]:
+    """증분 회차의 원장 = 방금 만든 보드의 그날 스냅샷(schema board-v1, R9). 같은 날 파일이 있으면 덮어쓰지 않는다.
+
+    보드가 없거나(run.json 없음) 종합하지 못한 지역이 있으면 쓰지 않는다 — 원장은 그날 한 번만 쓰므로 일부 지역만
+    남기지 않고, 고친 뒤 같은 날 다시 돌리면 쓴다."""
+    from module.regimes import synthesis
+
+    day = now.date()
+    if boards is None:
+        return []
+    if not complete:
+        print(f"regime_lab ledger {day} not written — 종합하지 못한 지역이 있다", flush=True)
+        return []
+    snapshot = synthesis.ledger_snapshot(
+        boards,
+        day=day,
+        recorded_at=pd.Timestamp.now(tz="Asia/Seoul").isoformat(),
+        host=options.host,
+        commit=options.commit,
+    )
+    try:
+        written = store.write_ledger(day, snapshot)
+    except Exception as exc:
+        traceback.print_exc()
+        message = f"{type(exc).__name__}: {exc}"
+        print(f"regime_lab ledger {day} failed msg={_one_line(message)}", flush=True)
+        return [f"원장 실패 — {message}"]
+    outcome = "written" if written else "exists — 그날 원장은 덮어쓰지 않는다"
+    print(f"regime_lab ledger {day} {outcome}", flush=True)
+    return []
+
+
 def build_regime_lab() -> pd.DataFrame | None:
     """국면 모델 랩 한 회차. 단위별 결과표(model_id·region·status·...·as_of)를 돌려준다.
 
-    산출물 본체(타임라인·run.json·원장)는 엔진이 APP_DATA/regimes/v1/에 직접 쓴다. 이 함수의
-    반환값은 data_status 행과 운영 상태표를 위한 것이다.
+    순서(설계 §8.5~8.7, R7): 엔진(write_ledger=False) → 재구축이면 평가 → 종합 → 증분이면 원장. 산출물 본체는
+    APP_DATA/regimes/v1/에 직접 쓴다 — 엔진이 timeline·run.json을, 평가 실행기가 evaluation.json을, 종합이 지역마다
+    board·states_daily·map·prices를 쓰고, 원장은 방금 만든 보드의 그날 스냅샷이다. 이 함수의 반환값은 data_status 행과
+    운영 상태표를 위한 것이다.
+
+    - 회차 시각 now 하나(None이면 지금)를 모두가 쓴다. 입력은 available_at ≤ now까지 자른 같은 로더(CappedLoader)로
+      읽는다(R36).
+    - 예산: 엔진과 평가는 시작 + 예산 − max(20초, 예산의 10%)에서 멈춘다(평가는 엔진이 남긴 시간을 쓴다). 남은 예비는
+      종합·원장 쓰기 몫이다(R7).
+    - 재구축에 대기 단위가 없어 엔진이 []를 돌려줘도 평가와 종합은 돈다(R7).
+    - 평가 실행기·종합·원장 쓰기가 실패하면 나머지 단계를 마친 뒤 RuntimeError(main이 error로 기록하고 종료
+      코드 1). 종합은 지역마다 따로라, 실패한 지역은 이전 파일이 남고 그날 원장은 쓰지 않는다.
 
     as_of는 설계 §8.6의 "가장 느린 입력" 문구를 좁힌 것이다: 일간 명세 단위 중 ok인 것의
     last_ref_period 최솟값(일간이 없으면 ok 전체의 최댓값, 그것도 없으면 None). 월간 입력의
@@ -2340,13 +2514,18 @@ def build_regime_lab() -> pd.DataFrame | None:
       (main이 error로 기록하고 종료 코드 1). 일부만 실패해도 ok가 있으면 정상 표를 돌려준다.
     - skip: 엔진만 호출(사유를 run.json에 남김)하고 None → data_status는 preserved.
     - rebuild인데 대기 단위가 없어 엔진이 []를 돌려주면 이전 run.json 단위 기록으로 같은 모양의
-      표를 만들어 ok·as_of를 유지한다(토요일 회차가 "이전 파일 보존" 경고를 남기지 않게).
+      표를 만들어 ok·as_of를 유지한다(토요일 회차가 "이전 파일 보존" 경고를 남기지 않게). 로그에
+      `regime_lab rebuild: nothing pending — statuses carried from run.json`을 먼저 남긴다.
       이전 run.json이 없으면 None.
     - 어느 모드든 파이프라인 로그에 단위마다 `regime_lab {mode} {id}/{region} {status} last_ref=…
       msg=…` 한 줄과 요약 `regime_lab {mode}: ok n · pending n · failed n · input_missing n ·
-      skipped n · elapsed …s`를 남긴다(None·RuntimeError로 끝나는 경로 포함).
+      skipped n · elapsed …s`를 남긴다(None·RuntimeError로 끝나는 경로 포함). 이어서 평가 단위
+      `regime_lab evaluate {id}/{region} {status} guard=… msg=…`와 요약, 지역마다 `regime_lab synthesis
+      {지역} rows=… counted=… excluded=… states=… prices=…`, 증분이면 `regime_lab ledger {날짜} …`를 남긴다.
     """
-    from module.regimes.pit.loaders import QdataLoader
+    from dataclasses import replace
+
+    from module.regimes.pit.loaders import CappedLoader, QdataLoader
     from module.regimes.registry import all_models
     from module.regimes.store import RegimeStore
 
@@ -2362,15 +2541,34 @@ def build_regime_lab() -> pd.DataFrame | None:
         _regime_run_engine(models, QdataLoader(), store, options)
         _log_regime_units(options.mode, rows, started)
         return None
-    results = _regime_run_engine(models, QdataLoader(), store, options)
+    now = _regime_now(options.now)
+    loader = CappedLoader(QdataLoader(), now)  # 엔진·평가·종합이 같은 시점 보기를 쓴다(R36)
+    deadline = started + max(0.0, options.budget_s - _regime_reserve(options.budget_s))
+    engine_options = replace(
+        options, now=now, write_ledger=False, budget_s=max(0.0, deadline - time.monotonic())
+    )
+    results = _regime_run_engine(models, loader, store, engine_options)
     rows = [{c: getattr(r, c) for c in _REGIME_RESULT_COLUMNS} for r in results]
     if not rows and options.mode == "rebuild":
+        print(
+            f"regime_lab {options.mode}: nothing pending — statuses carried from run.json",
+            flush=True,
+        )
         run = store.read_run() or {}
         rows = [
             {c: rec.get(c) for c in _REGIME_RESULT_COLUMNS}
             for _, rec in sorted((run.get("units") or {}).items())
         ]
     _log_regime_units(options.mode, rows, started)
+    problems = []
+    if options.mode == "rebuild":  # 보드 배지가 방금 계산한 평가를 읽게 종합 앞에 둔다
+        problems += _regime_evaluation(models, loader, store, deadline, now)
+    boards, failures = _regime_synthesis(models, loader, store, now)
+    problems += failures
+    if options.mode == "incremental":
+        problems += _regime_ledger(store, boards, not failures, now, options)
+    if problems:
+        raise RuntimeError(f"regime_lab: {' · '.join(problems)}")
     if not any(r.get("status") == "ok" for r in rows):
         failed = sum(1 for r in rows if r.get("status") == "failed")
         if failed:
@@ -2411,7 +2609,7 @@ BUILDERS = [
     ("portfolio/rebal_signals.parquet", build_rebal_signals, {}),  # active 전략 리밸 전일 신호
     ("asset_coverage.parquet", build_asset_coverage, {}),  # 모든 링크·사용자 상태 무결성
     ("ipo/ipo_signals.parquet", build_ipo_signals, {}),  # 공모주 t01 신호·보유 (ipo-live-ops)
-    ("regimes/v1/regime_lab.parquet", build_regime_lab, {}),  # 국면 모델 랩 (엔진이 본체를 직접 씀)
+    ("regimes/v1/regime_lab.parquet", build_regime_lab, {}),  # 국면 모델 랩 (엔진·평가·종합이 씀)
 ]
 
 

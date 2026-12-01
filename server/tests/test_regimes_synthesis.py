@@ -1,0 +1,761 @@
+"""종합 — 보드(S1·S2)·일간 상태·국면 지도(S3)·지수 종가·원장(보드 스냅샷) (설계 §8.5~8.7, API 계약).
+
+순수 조립 함수는 손으로 만든 timeline으로, 빌더 배선(R7·R8·R9)은 dm_bear만 등록한 레지스트리와 합성 로더로 본다.
+합성 자료와 임시 APP_DATA만 쓴다(레이크·운영 S3 없음).
+"""
+
+import json
+import os
+import sys
+import time
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+_SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import build_insights as bi  # noqa: E402
+
+from module.regimes import registry  # noqa: E402
+from module.regimes.engine import RunOptions  # noqa: E402
+from module.regimes.evaluate.signals import badge_text  # noqa: E402
+from module.regimes.pit import loaders  # noqa: E402
+from module.regimes.pit.loaders import InputMissing  # noqa: E402
+from module.regimes.reference import load_cycles, recession_spans  # noqa: E402
+from module.regimes.spec import (  # noqa: E402
+    Cadence,
+    Evidence,
+    Fidelity,
+    Horizon,
+    InputSpec,
+    Kind,
+    ModelSpec,
+    Question,
+    ScoreDef,
+    SourceRef,
+    StateDef,
+    scale_json,
+)
+from module.regimes.store import TIMELINE_COLUMNS, RegimeStore  # noqa: E402
+from module.regimes.synthesis import (  # noqa: E402
+    build_board,
+    build_map,
+    build_prices,
+    build_states_daily,
+    official_spans,
+)
+from module.regimes.testing import as_market_series, synthetic_daily_prices  # noqa: E402
+
+P = lambda s: pd.Period(s, "M")  # noqa: E731
+D = pd.Timestamp
+NOW = pd.Timestamp("2026-12-01 21:30")  # KST naive
+NOW_KST = pd.Timestamp("2026-12-01 21:30", tz="Asia/Seoul")
+BUILT_AT = "2026-12-01T21:30:00+09:00"
+KEYS = {"KR": "kospi_daily", "US": "spx_daily"}
+NO_RECORD = {"kind": "no_record", "text_ko": "실시간 기록 없음"}
+
+# API 계약(context.md "API 계약")의 필드 — Task 17은 파일을 그대로 돌려준다
+BOARD_KEYS = ["available", "region", "built_at", "engine_version", "summaries", "scales", "rows"]
+SUMMARY_KEYS = {"n_models", "counts", "by_horizon", "latest_decision", "excluded"}
+ROW_KEYS = {
+    "model_id",
+    "name_ko",
+    "question",
+    "horizon",
+    "cadence",
+    "state",
+    "score",
+    "decision_date",
+    "ref_period",
+    "vintage_quality",
+    "last_change",
+    "badge",
+    "fidelity",
+    "evidence",
+    "unit_status",
+}
+MAP_KEYS = ["available", "region", "question", "scale", "months", "models", "shading"]
+SPAN_KEYS = {"start", "end", "announced_start", "announced_end"}
+
+MARKET_STATES = (
+    StateDef("bull", "강세", "Bull", "bull", "값 > 0"),
+    StateDef("bear", "약세", "Bear", "bear", "값 ≤ 0"),
+)
+STRESS_STATES = (
+    StateDef("calm", "안정", "Calm", "low", "낮음"),
+    StateDef("tense", "긴장", "Tense", "high", "높음"),
+)
+PHASE_STATES = (
+    StateDef("goldilocks", "골디락스", "Goldilocks", "goldilocks", "성장↑ 물가↓"),
+    StateDef("reflation", "리플레이션", "Reflation", "reflation", "성장↑ 물가↑"),
+)
+LAG_INPUTS = (
+    InputSpec("cli_usa_monthly", "CLI", "monthly_lag:20", "값"),
+    InputSpec("cpi_us_monthly", "CPI", "monthly_lag:20", "값"),
+)
+
+
+def _spec(
+    model_id,
+    question=Question.MARKET,
+    horizon=Horizon.MARKET,
+    cadence=Cadence.DAILY,
+    states=MARKET_STATES,
+    regions=("KR", "US"),
+    score=None,
+    inputs=None,
+    sources=None,
+):
+    return ModelSpec(
+        id=model_id,
+        version="1",
+        question=question,
+        regions=regions,
+        horizon=horizon,
+        cadence=cadence,
+        kind=Kind.RULE,
+        name_ko=f"모델 {model_id}",
+        name_en=f"Model {model_id}",
+        institution="Test",
+        authors="T. Est",
+        year=2026,
+        sources=sources or (SourceRef("test", "https://example.org", Evidence.ORIGINAL),),
+        fidelity=Fidelity.F1,
+        substitutions=(),
+        states=states,
+        score=score,
+        inputs=inputs
+        or tuple(InputSpec(KEYS[r], KEYS[r], f"{r.lower()}_close", "값") for r in regions),
+        rule_ko="가짜 규칙",
+        limitations_ko=(),
+        fidelity_targets=(),
+    )
+
+
+def _timeline(realtime, revised=()):
+    """행 = (판정 시각, ref_period, state[, score[, vintage_quality]]) — realtime 뒤에 revised."""
+    records = []
+    for mode, rows in (("realtime", realtime), ("revised", revised)):
+        for decision, ref, state, *rest in rows:
+            records.append(
+                {
+                    "decision_date": pd.Timestamp(decision),
+                    "ref_period": ref,
+                    "mode": mode,
+                    "state": state,
+                    "score": float(rest[0]) if rest and rest[0] is not None else np.nan,
+                    "flags": "",
+                    "vintage_quality": rest[1] if len(rest) > 1 else "market",
+                }
+            )
+    frame = pd.DataFrame(records, columns=TIMELINE_COLUMNS)
+    frame["decision_date"] = pd.to_datetime(frame["decision_date"])
+    frame["score"] = frame["score"].astype("float64")
+    return frame
+
+
+def _kr_day(day, state, score=None, quality="market"):
+    """KRX 종가 판정 행 — 그날 18:00."""
+    return (f"{day} 18:00", day, state, score, quality)
+
+
+def _kr_month(month, state, score=None):
+    """KRX 월말 종가 판정 행 — 그달 마지막 세션 18:00(2024년 달력)."""
+    last = {
+        "2024-01": "01-31",
+        "2024-02": "02-29",
+        "2024-03": "03-29",
+        "2024-04": "04-30",
+        "2024-05": "05-31",
+    }[month]
+    return (f"2024-{last} 18:00", month, state, score)
+
+
+def _run_json(units, region="KR"):
+    """units: {모델 id: 상태} → run.json(단위 기록은 엔진이 쓰는 키 일부)."""
+    return {
+        "engine_version": "1",
+        "units": {
+            f"{model_id}/{region}": {
+                "model_id": model_id,
+                "region": region,
+                "model_version": "1",
+                "status": status,
+                "message": None if status == "ok" else f"{status} 사유",
+            }
+            for model_id, status in units.items()
+        },
+    }
+
+
+def _rows(board):
+    return {row["model_id"]: row for row in board["rows"]}
+
+
+def _days(start, end):
+    return list(pd.date_range(start, end, freq="D"))
+
+
+# ---- S1·S2 보드 ------------------------------------------------------------------------------------
+
+
+def test_board_summary_counts_market_question():
+    specs = [_spec("a"), _spec("b"), _spec("c")]
+    timelines = {
+        "a": _timeline([_kr_day("2024-01-02", "bull")]),
+        "b": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-03", "bear")]),
+        "c": _timeline([_kr_day("2024-01-03", "bear")]),
+    }
+    run = _run_json({"a": "ok", "b": "ok", "c": "ok"})
+    board = build_board("KR", specs, run, timelines, {}, built_at=BUILT_AT)
+
+    summary = board["summaries"]["market"]
+    assert summary["counts"] == {"bull": 1, "bear": 2}
+    assert summary["by_horizon"]["market"] == {"n": 3, "risk_off": 2}
+    # 성격 키는 명세 값 넷이 늘 있다(UI가 "선행 a/A · 동행 b/B"를 바로 읽는다)
+    assert list(summary["by_horizon"]) == ["leading", "coincident", "confirming", "market"]
+    assert summary["by_horizon"]["leading"] == {"n": 0, "risk_off": 0}
+    assert (summary["n_models"], summary["excluded"]) == (3, [])
+    assert summary["latest_decision"] == "2024-01-03T18:00"
+    assert list(board["summaries"]) == list(board["scales"]) == ["market"]
+    assert board["scales"]["market"] == scale_json(Question.MARKET)
+    assert [row["model_id"] for row in board["rows"]] == ["a", "b", "c"]
+
+
+def test_board_excludes_stale_units_from_summary():
+    # 단위가 낡았으면(failed·input_missing·rebuild_pending) 행은 직전 판정을 보이고 S1 집계에서는 빠진다
+    specs = [_spec(model_id) for model_id in ("a", "b", "c", "d", "e", "f")]
+    timelines = {
+        "a": _timeline([_kr_day("2024-01-02", "bull")]),
+        "b": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-04", "bear", -3.0)]),
+        "d": _timeline([_kr_day("2024-01-03", "bear")]),
+        # 실시간 행이 없는 ok 단위 — 보일 판정이 없다
+        "e": _timeline([], revised=[_kr_day("2024-01-03", "bull")]),
+    }
+    # f는 run.json 기록이 없다(엔진이 "기록 없음 — 재구축 대기"로 두는 단위)
+    statuses = {"a": "ok", "b": "failed", "c": "input_missing", "d": "rebuild_pending", "e": "ok"}
+    board = build_board("KR", specs, _run_json(statuses), timelines, {}, built_at=BUILT_AT)
+
+    rows = _rows(board)
+    assert list(rows) == ["a", "b", "d"]  # timeline에 실시간 행이 있는 단위만 행이 있다
+    failed = rows["b"]
+    assert failed["unit_status"] == "failed"
+    assert (failed["state"]["code"], failed["decision_date"]) == ("bear", "2024-01-04T18:00")
+    assert rows["d"]["unit_status"] == "rebuild_pending" and rows["a"]["unit_status"] == "ok"
+
+    summary = board["summaries"]["market"]
+    assert (summary["n_models"], summary["counts"]) == (1, {"bull": 1})
+    assert summary["by_horizon"]["market"] == {"n": 1, "risk_off": 0}
+    assert summary["latest_decision"] == "2024-01-02T18:00"  # 집계에 든 모델만
+    assert summary["excluded"] == [
+        {"model_id": "b", "reason": "failed"},
+        {"model_id": "c", "reason": "input_missing"},
+        {"model_id": "d", "reason": "rebuild_pending"},
+        {"model_id": "e", "reason": "no_decision"},
+        {"model_id": "f", "reason": "rebuild_pending"},
+    ]
+
+
+def test_board_shape_matches_api_contract():
+    specs = [
+        _spec(
+            "lt",
+            score=ScoreDef("고점 대비 낙폭", "%", 2, (("약세 전환", -15.0),)),
+            # 모델 증거 등급은 출처 가운데 가장 강한 태그다(R15)
+            sources=(
+                SourceRef("doi", "https://doi.org/x", Evidence.SECONDARY),
+                SourceRef("wp", "https://example.org/wp", Evidence.ORIGINAL_COPY),
+            ),
+        ),
+        _spec("nos", horizon=Horizon.CONFIRMING),
+        _spec("gauge", question=Question.STRESS, horizon=Horizon.COINCIDENT, states=STRESS_STATES),
+    ]
+    timelines = {
+        "lt": _timeline([_kr_day("2024-01-03", "bear", -12.345678)]),
+        "nos": _timeline([_kr_day("2024-01-03", "bull")]),
+        "gauge": _timeline([_kr_day("2024-01-03", "tense", np.nan, "lag_rule")]),
+    }
+    run = _run_json({"lt": "ok", "nos": "ok", "gauge": "ok"})
+    board = build_board("KR", specs, run, timelines, {}, built_at=BUILT_AT)
+
+    assert list(board) == BOARD_KEYS
+    assert (board["available"], board["region"], board["built_at"], board["engine_version"]) == (
+        True,
+        "KR",
+        BUILT_AT,
+        "1",
+    )
+    # 질문은 Q1~Q6 순서, 행은 질문 → 모델 id 순
+    assert list(board["summaries"]) == ["stress", "market"] == list(board["scales"])
+    assert [row["model_id"] for row in board["rows"]] == ["gauge", "lt", "nos"]
+    for summary in board["summaries"].values():
+        assert set(summary) == SUMMARY_KEYS
+    for row in board["rows"]:
+        assert set(row) == ROW_KEYS
+    lt = _rows(board)["lt"]
+    assert lt["state"] == {"code": "bear", "label_ko": "약세", "scale_value": "bear", "symbol": "▼"}
+    assert lt["score"] == {
+        "value": -12.35,
+        "unit": "%",
+        "decimals": 2,
+        "label_ko": "고점 대비 낙폭",
+    }
+    assert (lt["decision_date"], lt["ref_period"], lt["vintage_quality"]) == (
+        "2024-01-03T18:00",
+        "2024-01-03",
+        "market",
+    )
+    assert (lt["question"], lt["horizon"], lt["cadence"]) == ("market", "market", "daily")
+    assert (lt["name_ko"], lt["fidelity"], lt["evidence"]) == ("모델 lt", "F1", "원문(사본)")
+    assert (lt["last_change"], lt["badge"], lt["unit_status"]) == (None, NO_RECORD, "ok")
+    assert _rows(board)["nos"]["score"] is None  # 명세에 점수가 없으면 null
+    gauge = _rows(board)["gauge"]
+    assert gauge["state"]["symbol"] == "◐" and gauge["vintage_quality"] == "lag_rule"
+    stress = board["summaries"]["stress"]
+    assert stress["counts"] == {"high": 1}
+    assert stress["by_horizon"]["coincident"] == {"n": 1, "risk_off": 0}  # risk_off는 "crisis"
+    assert board["summaries"]["market"]["by_horizon"]["confirming"] == {"n": 1, "risk_off": 0}
+    assert json.loads(json.dumps(board, allow_nan=False)) == board  # 표준 JSON 그대로
+
+
+def test_board_last_change_uses_actual_rows():
+    specs = [
+        _spec("flip"),
+        _spec("gap", cadence=Cadence.MONTHLY),
+        _spec("same"),
+    ]
+    timelines = {
+        # 최근 상태 bear가 시작된 판정과 그 전 상태
+        "flip": _timeline(
+            [
+                _kr_day("2024-01-02", "bull"),
+                _kr_day("2024-01-03", "bull"),
+                _kr_day("2024-01-04", "bear"),
+                _kr_day("2024-01-08", "bear"),
+            ],
+            revised=[_kr_day("2024-01-08", "bull")],  # 사후 행은 보지 않는다
+        ),
+        # 빈 달(2024-03)이 있어도 실제 행으로 본다(R19) — bear는 2024-02 판정부터다
+        "gap": _timeline(
+            [
+                _kr_month("2024-01", "bull"),
+                _kr_month("2024-02", "bear"),
+                _kr_month("2024-04", "bear"),
+            ]
+        ),
+        "same": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-03", "bull")]),
+    }
+    run = _run_json({"flip": "ok", "gap": "ok", "same": "ok"})
+    rows = _rows(build_board("KR", specs, run, timelines, {}, built_at=BUILT_AT))
+    assert rows["flip"]["last_change"] == {
+        "decision_date": "2024-01-04T18:00",
+        "from_state": "bull",
+    }
+    assert rows["flip"]["state"]["code"] == "bear"
+    assert rows["gap"]["last_change"] == {"decision_date": "2024-02-29T18:00", "from_state": "bull"}
+    assert rows["same"]["last_change"] is None
+
+
+def test_board_badge_follows_e3_status():
+    measured = {
+        "status": "measured",
+        "n_events": 7,
+        "caught": 7,
+        "missed": 0,
+        "false_alarms": 2,
+        "mean_delay": 3.4,
+    }
+    quiet = {**measured, "n_events": 0, "caught": 0, "false_alarms": 0, "mean_delay": None}
+    lag_only = (
+        {  # insight_phase·insight_gauge 모양 — 머리 e2는 감사 전 unmeasured, e3는 not_applicable
+            "model_version": "1",
+            "e2": {"status": "unmeasured", "reason": "leak_audit_pending"},
+            "e3": {"status": "not_applicable"},
+            "lag_rule": {"e2": {"status": "unmeasured", "reason": "leak_audit_pending"}},
+        }
+    )
+    evaluations = {
+        "m": {"model_version": "1", "e3": measured},
+        "q": {"model_version": "1", "e3": quiet},
+        "u": {"model_version": "1", "e3": {"status": "unmeasured", "reason": "leak_audit_pending"}},
+        "n": {"model_version": "1", "e3": {"status": "not_applicable"}},
+        "z": {"model_version": "1", "e3": None},
+        "old": {"model_version": "0", "e3": measured},  # 단위 산출물 버전의 평가가 아니다
+        "g": lag_only,
+    }
+    ids = ["m", "q", "u", "n", "z", "old", "g", "x"]  # x는 evaluation.json이 아직 없다
+    specs = [_spec(model_id) for model_id in ids]
+    timelines = {model_id: _timeline([_kr_day("2024-01-02", "bull")]) for model_id in ids}
+    run = _run_json({model_id: "ok" for model_id in ids})
+    rows = _rows(build_board("KR", specs, run, timelines, evaluations, built_at=BUILT_AT))
+
+    assert rows["m"]["badge"] == {"kind": "measured", "text_ko": badge_text(measured)}
+    assert rows["m"]["badge"]["text_ko"] == "약세장 7/7 포착 · 오경보 2 · 평균 지연 3.4개월"
+    assert rows["q"]["badge"] == {"kind": "measured", "text_ko": "실시간 기록 없음"}
+    assert rows["u"]["badge"] == {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}
+    for model_id in ("n", "z", "old", "g", "x"):
+        assert rows[model_id]["badge"] == NO_RECORD, model_id
+
+
+# ---- 일간 상태 -------------------------------------------------------------------------------------
+
+
+def test_states_daily_forward_fills_only_forward():
+    spec = _spec("a", regions=("KR",))
+    timeline = _timeline(
+        [_kr_day("2024-01-02", "bull", 1.0), _kr_day("2024-01-05", "bear", -1.0)],
+        revised=[_kr_day("2023-12-28", "bear")],  # 사후 행은 일간 상태에 넣지 않는다
+    )
+    out = build_states_daily("KR", [spec], {"a": timeline}, as_of=D("2024-01-08 21:30"))
+
+    assert list(out.columns) == ["date", "model_id", "state", "scale_value", "score"]
+    # 판정일 다음 날부터 다음 판정일까지 — 1/2 판정 전 날짜(1/2 포함)에는 상태가 없다
+    assert out["date"].tolist() == _days("2024-01-03", "2024-01-08")
+    assert out["state"].tolist() == ["bull"] * 3 + ["bear"] * 3  # 1/5 당일은 직전 상태
+    assert out["scale_value"].tolist() == ["bull"] * 3 + ["bear"] * 3
+    assert out["score"].tolist() == [1.0] * 3 + [-1.0] * 3
+    assert set(out["model_id"]) == {"a"}
+
+    # 회차 날짜(as_of)까지만 채운다 — 그 뒤 판정은 아직 상태가 아니다
+    early = build_states_daily("KR", [spec], {"a": timeline}, as_of=D("2024-01-04 21:30"))
+    assert early["date"].tolist() == _days("2024-01-03", "2024-01-04")
+    assert set(early["state"]) == {"bull"}
+
+
+def test_states_daily_daily_model_fills_through_missing_rows():
+    # 일간 모델은 다음 행까지 채운다(R50) — 행 없는 날이 길어도 null로 끊지 않는다
+    spec = _spec("a", regions=("KR",))
+    timeline = _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-12", "bear")])
+    out = build_states_daily("KR", [spec], {"a": timeline}, as_of=D("2024-01-14"))
+    assert out["date"].tolist() == _days("2024-01-03", "2024-01-14")
+    assert out["state"].tolist() == ["bull"] * 10 + ["bear"] * 2
+
+
+def test_states_daily_monthly_gap_month_is_null_and_map_shows_null():
+    # 월간 모델의 상태는 다음 달 판정 시각(그달 마지막 세션 종가 공표)까지만 버틴다 — 빈 달은 null (R50)
+    spec = _spec("p", cadence=Cadence.MONTHLY, regions=("KR",))
+    timeline = _timeline(
+        [_kr_month("2024-01", "bull"), _kr_month("2024-02", "bear"), _kr_month("2024-04", "bear")]
+    )
+    as_of = D("2024-05-10 21:30")
+    out = build_states_daily("KR", [spec], {"p": timeline}, as_of=as_of)
+    states = dict(zip(out["date"], out["state"]))
+    assert out["date"].min() == D("2024-02-01")
+    assert {states[day] for day in _days("2024-02-01", "2024-02-29")} == {"bull"}
+    # 2024-02 판정의 bear는 3월 판정 시각(3/29 18:00)까지 — 3/30~4/30은 상태 없음
+    assert {states[day] for day in _days("2024-03-01", "2024-03-29")} == {"bear"}
+    assert not set(_days("2024-03-30", "2024-04-30")) & set(states)
+    assert {states[day] for day in _days("2024-05-01", "2024-05-10")} == {"bear"}
+
+    maps = build_map("KR", out, [spec], {"recessions": [], "bear_markets": []}, as_of=as_of)
+    market = maps["market"]
+    assert market["months"] == ["2024-01", "2024-02", "2024-03", "2024-04"]  # 5월은 아직 월말 전
+    assert market["models"] == [
+        {"model_id": "p", "name_ko": "모델 p", "values": ["bull", "bear", None, "bear"]}
+    ]
+
+
+def test_states_daily_lag_rule_monthly_holds_until_next_publication():
+    # 공표 시차 입력만 쓰는 월간 모델(insight_phase 모양)은 다음 달 값의 공표 시각까지 버틴다 — 월말 종가가 아니다
+    spec = _spec(
+        "phase",
+        question=Question.GROWTH_INFLATION,
+        horizon=Horizon.COINCIDENT,
+        cadence=Cadence.MONTHLY,
+        states=PHASE_STATES,
+        regions=("US",),
+        inputs=LAG_INPUTS,
+    )
+    timeline = _timeline(
+        [
+            ("2024-02-20 00:00", "2024-01", "goldilocks", None, "lag_rule"),
+            ("2024-03-20 00:00", "2024-02", "reflation", None, "lag_rule"),
+            ("2024-05-20 00:00", "2024-04", "reflation", None, "lag_rule"),  # 2024-03 행 없음
+        ]
+    )
+    as_of = D("2024-06-30 21:30")
+    out = build_states_daily("US", [spec], {"phase": timeline}, as_of=as_of)
+    states = dict(zip(out["date"], out["state"]))
+    assert {states[day] for day in _days("2024-02-21", "2024-03-20")} == {"goldilocks"}
+    assert {states[day] for day in _days("2024-03-21", "2024-04-20")} == {"reflation"}
+    assert not set(_days("2024-04-21", "2024-05-20")) & set(states)  # 2024-03 값 공표(4/20) 뒤
+    assert {states[day] for day in _days("2024-05-21", "2024-06-20")} == {"reflation"}
+    assert out["date"].max() == D("2024-06-20")  # 2024-05 값 공표(6/20)가 없어 거기서 끝난다
+
+    # US 월말 = 마지막 세션 종가 공표(다음 날 07:00) 다음 날의 상태 — 3월은 성금요일이라 3/28이 마지막 세션
+    maps = build_map("US", out, [spec], {"recessions": [], "bear_markets": []}, as_of=as_of)
+    phase = maps["growth_inflation"]
+    assert phase["months"] == ["2024-02", "2024-03", "2024-04", "2024-05", "2024-06"]
+    assert phase["models"][0]["values"] == ["goldilocks", "reflation", None, "reflation", None]
+
+
+def test_states_daily_monthly_without_known_schedule_fills_to_next_row():
+    # 판정 기한을 입력에서 정할 수 없는 월간 모델(빈티지 입력 등)은 일간처럼 다음 행까지 채운다
+    spec = _spec(
+        "v",
+        cadence=Cadence.MONTHLY,
+        regions=("KR",),
+        inputs=(InputSpec("vintage_x", "X", "vintage", "값"),),
+    )
+    timeline = _timeline([_kr_month("2024-01", "bull"), _kr_month("2024-04", "bear")])
+    out = build_states_daily("KR", [spec], {"v": timeline}, as_of=D("2024-05-02"))
+    assert out["date"].tolist() == _days("2024-02-01", "2024-05-02")
+    assert set(out.loc[out["date"] <= D("2024-04-30"), "state"]) == {"bull"}
+
+
+def test_units_whose_state_left_the_spec_get_no_row_and_no_days():
+    # 명세에 없는 상태(상태 이름을 바꾼 버전으로 재구축하기 전의 옛 timeline 등)는 행·일간 상태를 만들지 않는다
+    specs = [_spec("old"), _spec("pending")]
+    timelines = {
+        "old": _timeline([_kr_day("2024-01-02", "bull"), _kr_day("2024-01-03", "sideways")]),
+        "pending": _timeline([_kr_day("2024-01-02", "sideways")]),
+    }
+    run = _run_json({"old": "ok", "pending": "rebuild_pending"})
+    board = build_board("KR", specs, run, timelines, {}, built_at=BUILT_AT)
+    assert board["rows"] == []
+    assert board["summaries"]["market"]["excluded"] == [
+        {"model_id": "old", "reason": "unknown_state"},
+        {"model_id": "pending", "reason": "rebuild_pending"},
+    ]
+    states = build_states_daily("KR", specs, timelines, as_of=D("2024-01-05"))
+    assert states[["date", "model_id", "state"]].values.tolist() == [
+        [D("2024-01-03"), "old", "bull"]
+    ]
+
+
+# ---- S3 국면 지도 -----------------------------------------------------------------------------------
+
+
+def test_map_uses_month_end_state_and_null_before_start():
+    specs = [
+        _spec("d", regions=("KR",)),
+        _spec("m", cadence=Cadence.MONTHLY, regions=("KR",)),
+        _spec("z", regions=("KR",)),  # 이력이 아직 없는 모델 — 모든 칸이 null
+        _spec("s", question=Question.STRESS, states=STRESS_STATES, regions=("KR",)),
+        _spec("us_only", regions=("US",)),  # 다른 지역 모델은 이 지도에 없다
+    ]
+    timelines = {
+        # 1/31(그달 마지막 세션) 판정이 1월 월말 상태다. 2/1 판정은 2월에 든다
+        "d": _timeline(
+            [
+                _kr_day("2024-01-02", "bull"),
+                _kr_day("2024-01-31", "bear"),
+                _kr_day("2024-02-01", "bull"),
+                _kr_day("2024-03-15", "bear"),
+            ]
+        ),
+        "m": _timeline([_kr_month("2024-03", "bull"), _kr_month("2024-04", "bear")]),
+        "s": _timeline([_kr_day("2024-02-15", "tense")]),
+    }
+    as_of = D("2024-05-10 21:30")
+    states = build_states_daily("KR", specs, timelines, as_of=as_of)
+    official = official_spans(
+        [(P("2024-02"), None)], load_cycles("KR"), [(P("2024-01"), P("2024-03"))]
+    )
+    maps = build_map("KR", states, specs, official, as_of=as_of)
+
+    assert list(maps) == ["stress", "market"]
+    market = maps["market"]
+    assert list(market) == MAP_KEYS
+    assert (market["available"], market["region"], market["question"]) == (True, "KR", "market")
+    assert market["scale"] == scale_json(Question.MARKET)
+    assert market["months"] == ["2024-01", "2024-02", "2024-03", "2024-04"]
+    assert market["models"] == [
+        {"model_id": "d", "name_ko": "모델 d", "values": ["bear", "bull", "bear", "bear"]},
+        {"model_id": "m", "name_ko": "모델 m", "values": [None, None, "bull", "bear"]},
+        {"model_id": "z", "name_ko": "모델 z", "values": [None, None, None, None]},
+    ]
+    assert market["shading"] == official
+    # 질문마다 자기 첫 값의 달부터다 — 앞쪽이 모두 null인 달은 없다
+    stress = maps["stress"]
+    assert stress["months"] == ["2024-02", "2024-03", "2024-04"]
+    assert stress["models"] == [{"model_id": "s", "name_ko": "모델 s", "values": ["high"] * 3}]
+    assert json.loads(json.dumps(maps, allow_nan=False)) == maps
+
+
+def test_official_spans_carry_announcements():
+    spans = official_spans(
+        recession_spans("US"),
+        load_cycles("US"),
+        [(P("2002-07"), P("2003-10")), (P("2020-01"), None)],
+    )
+    recessions = spans["recessions"]
+    assert all(set(span) == SPAN_KEYS for span in recessions + spans["bear_markets"])
+    assert {
+        "start": "2007-12",
+        "end": "2009-06",
+        "announced_start": "2008-12-01",
+        "announced_end": "2010-09-20",
+    } in recessions
+    assert recessions[-1] == {
+        "start": "2020-02",
+        "end": "2020-04",
+        "announced_start": "2020-06-08",
+        "announced_end": "2021-07-19",
+    }
+    assert recessions[0]["announced_start"] is None  # 발표일이 기록되지 않은 옛 사건
+    assert spans["bear_markets"] == [
+        {"start": "2002-07", "end": "2003-10", "announced_start": None, "announced_end": None},
+        {"start": "2020-01", "end": None, "announced_start": None, "announced_end": None},
+    ]
+
+
+def test_build_prices_is_the_index_close():
+    closes = synthetic_daily_prices("2024-01-01", "2024-02-29")
+    out = build_prices(as_market_series("kospi_daily", closes, "KR"))
+    assert list(out.columns) == ["date", "close"]
+    assert out["date"].tolist() == list(closes.index)
+    np.testing.assert_allclose(out["close"].to_numpy(), closes.to_numpy())
+
+
+# ---- 빌더: 엔진 → (재구축) 평가 → 종합 → (증분) 원장 ------------------------------------------------
+
+
+class _SyntheticLoader:
+    """레이크 없이 dm_bear 입력을 주는 가짜 로더. missing 키는 InputMissing, end까지의 합성 영업일 종가."""
+
+    def __init__(self, end="2010-12-31", missing=()):
+        self.end, self.missing = end, set(missing)
+
+    def load(self, key):
+        if key in self.missing:
+            raise InputMissing(f"{key}: 테스트 — 레이크에 없음")
+        region = {"kospi_daily": "KR", "spx_daily": "US"}[key]
+        return as_market_series(key, synthetic_daily_prices("2000-01-03", self.end), region)
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    """dm_bear만 등록한 레지스트리·합성 로더·임시 APP_DATA에서 build_regime_lab 한 회차를 돌린다."""
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    monkeypatch.setattr(bi, "_REGIME_OPTIONS", None)
+    dm_bear = registry.get_model("dm_bear")  # isolated() 안에서는 레지스트리가 비어 있다
+
+    def run(mode, now=NOW, budget_s=None, loader=None):
+        monkeypatch.setattr(loaders, "QdataLoader", lambda: loader or _SyntheticLoader())
+        budget = budget_s if budget_s is not None else (3600 if mode == "rebuild" else 240)
+        options = RunOptions(mode=mode, budget_s=budget, now=now, host="h", commit="c")
+        monkeypatch.setattr(bi, "_REGIME_OPTIONS", options)
+        return bi.build_regime_lab()
+
+    with registry.isolated():
+        registry.register(dm_bear)
+        yield run
+
+
+def _log_lines(capsys) -> list[str]:
+    return [line for line in capsys.readouterr().out.splitlines() if line.startswith("regime_lab ")]
+
+
+def test_build_regime_lab_writes_ledger_from_board_only_incremental(lab, tmp_path):
+    ledger = tmp_path / "regimes" / "v1" / "ledger"
+    store = RegimeStore()
+    lab("rebuild")
+    assert not ledger.exists()  # 재구축은 원장을 쓰지 않는다 — 그래도 종합은 한다
+    [row] = store.read_board("KR")["rows"]
+    # 평가가 종합 앞이라 첫 재구축의 보드도 방금 쓴 evaluation.json을 읽는다(감사 전이라 미측정)
+    assert (row["model_id"], row["badge"]["kind"]) == ("dm_bear", "unmeasured")
+
+    lab("incremental")
+    files = [p.relative_to(ledger).as_posix() for p in ledger.rglob("*.json")]
+    assert files == ["2026/2026-12-01.json"]
+    snapshot = json.loads((ledger / files[0]).read_text())
+    assert snapshot["schema"] == "board-v1"  # R9
+    assert "rows" not in snapshot  # 엔진 행 스냅샷(P0)이 아니다 — 엔진은 원장을 쓰지 않는다
+    assert snapshot["boards"] == {"KR": store.read_board("KR"), "US": store.read_board("US")}
+    assert (snapshot["date"], snapshot["host"], snapshot["commit"]) == ("2026-12-01", "h", "c")
+    assert snapshot["boards"]["KR"]["built_at"] == BUILT_AT
+    assert store.read_ledger(date(2026, 12, 1)) == snapshot
+
+    before = (ledger / files[0]).read_bytes()
+    lab("incremental", now=D("2026-12-01 22:30"))  # 같은 날 다시 돌려도 덮어쓰지 않는다
+    assert (ledger / files[0]).read_bytes() == before
+    assert store.read_board("KR")["built_at"] == "2026-12-01T22:30:00+09:00"  # 보드는 새로 쓴다
+
+
+def test_build_regime_lab_rebuild_with_nothing_pending_still_evaluates_and_synthesises(lab, capsys):
+    # R7 — 대기 단위가 없어 엔진이 []를 돌려줘도 평가와 종합은 돈다
+    store = RegimeStore()
+    lab("rebuild")
+    capsys.readouterr()
+    built = lab("rebuild", now=D("2026-12-05 21:30"))
+    assert built[["model_id", "region", "status"]].values.tolist() == [
+        ["dm_bear", "KR", "ok"],
+        ["dm_bear", "US", "ok"],
+    ]
+    lines = _log_lines(capsys)
+    assert lines[0] == "regime_lab rebuild: nothing pending — statuses carried from run.json"
+    assert "regime_lab evaluate dm_bear/KR ok guard=unmeasured msg=None" in lines
+    assert any(line.startswith("regime_lab synthesis KR rows=1 ") for line in lines)
+    for region in ("KR", "US"):
+        assert (
+            store.read_evaluation("dm_bear", region)["computed_at"] == "2026-12-05T21:30:00+09:00"
+        )
+        assert store.read_board(region)["built_at"] == "2026-12-05T21:30:00+09:00"
+    # 방금 쓴 평가를 배지가 읽는다 — 감사 전이라 미측정
+    assert store.read_board("KR")["rows"][0]["badge"] == {
+        "kind": "unmeasured",
+        "text_ko": "누수 감사 전 — 미측정",
+    }
+
+
+@pytest.mark.parametrize("budget, reserve", [(3600, 360.0), (240, 24.0), (100, 20.0)])
+def test_build_regime_lab_engine_and_evaluation_keep_a_reserve(lab, monkeypatch, budget, reserve):
+    # R7 — 엔진과 평가의 마감은 예산 − max(20초, 예산의 10%)다. 남은 예비는 종합·원장 몫
+    seen = {}
+
+    def engine(models, loader, store, options, **_):
+        seen["engine"] = (time.monotonic(), options, loader)
+        return []
+
+    def evaluate(models, loader, store, audits, deadline, clock, *, now):
+        seen["evaluate"] = (deadline, clock, now, loader)
+        return []
+
+    monkeypatch.setattr(bi, "_regime_run_engine", engine)
+    monkeypatch.setattr(bi, "_regime_evaluate", evaluate)
+    began = time.monotonic()
+    lab("rebuild", budget_s=budget)
+    ended = time.monotonic()
+
+    called, options, engine_loader = seen["engine"]
+    deadline, clock, now, evaluate_loader = seen["evaluate"]
+    assert began + budget - reserve <= deadline <= ended + budget - reserve
+    assert abs((called + options.budget_s) - deadline) < 0.05  # 엔진도 같은 마감에서 멈춘다
+    assert clock is time.monotonic
+    assert (options.mode, options.write_ledger) == ("rebuild", False)
+    assert options.now == now == NOW_KST  # 회차 시각 하나를 엔진·평가가 같이 쓴다
+    assert engine_loader is evaluate_loader and engine_loader.cap == NOW  # 같은 시점 상한 로더
+
+
+def test_build_regime_lab_writes_capped_index_closes(lab, tmp_path):
+    # R8 — 지역 지수 일간 종가를 같은 (시점 상한) 로더로 읽어 prices/{kr|us}.parquet에 쓴다.
+    # 입력이 없는 지역은 쓰지 않는다. 합성 레이크에는 회차 시각 뒤 값(2027-03까지)도 있다
+    store = RegimeStore()
+    lab("rebuild", loader=_SyntheticLoader(end="2027-03-31", missing=("spx_daily",)))
+
+    prices = store.read_prices("KR")
+    closes = synthetic_daily_prices("2000-01-03", "2027-03-31")
+    expected = closes[closes.index <= D("2026-12-01")]  # 12/1 종가(18:00)는 21:30 회차에 공표됐다
+    assert list(prices.columns) == ["date", "close"]
+    assert prices["date"].tolist() == list(expected.index)
+    np.testing.assert_allclose(prices["close"].to_numpy(), expected.to_numpy())
+    assert store.read_prices("US") is None
+    assert not (tmp_path / "regimes" / "v1" / "prices" / "us.parquet").exists()
+
+    kr = store.read_board("KR")
+    assert kr["rows"][0]["decision_date"] <= "2026-12-01T21:30"  # R36 — 회차 뒤 판정 없음
+    us = store.read_board("US")
+    assert us["rows"] == []
+    assert us["summaries"]["market"]["excluded"] == [
+        {"model_id": "dm_bear", "reason": "input_missing"}
+    ]
+    # 지수가 없으면 약세장 음영도 없다. KR은 합성 지수의 PS 사후 약세장이 있다
+    assert store.read_map("US")["market"]["shading"]["bear_markets"] == []
+    assert store.read_map("KR")["market"]["shading"]["bear_markets"]
+    states = store.read_states_daily("KR")
+    assert states["date"].max() <= D("2026-12-01")

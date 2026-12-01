@@ -1,4 +1,11 @@
-"""국면 산출물 저장소 — APP_DATA/regimes/v1 아래 단위 파일. 원장은 덮어쓰지 않는다."""
+"""국면 산출물 저장소 — APP_DATA/regimes/v1 아래 단위 파일과 지역별 종합 산출물. 원장은 덮어쓰지 않는다.
+
+지역별 종합 산출물(경로의 지역은 소문자):
+- board/{kr|us}.json — RegimeBoard(S1·S2, API 계약 모양 그대로)
+- map/{kr|us}.json — 질문 → RegimeMap(S3)
+- states_daily/{kr|us}.parquet — date·model_id·state·scale_value·score(S3·S4)
+- prices/{kr|us}.parquet — date·close, 지역 평가 지수 일간 종가(API series.price, R8)
+"""
 
 import json
 from datetime import date
@@ -24,10 +31,39 @@ TIMELINE_COLUMNS = [
 INDICATOR_COLUMNS = ["date", "mode", "indicator", "value"]
 # params/_all.json — 단위의 현재 버전 params 전체(재추정일 → 본문) 색인. 재추정일 파일 이름이 아니다
 PARAMS_INDEX = "_all"
+# 원장 스냅샷 형식(R9) — P1a는 그날 보드 스냅샷이다. schema가 없는 파일은 P0 엔진 행 스냅샷이다
+LEDGER_SCHEMA = "board-v1"
+LEGACY_LEDGER_SCHEMA = "engine-rows-v0"
 
 
 def _unit(model_id: str, region: str) -> tuple[str, ...]:
     return (*ROOT, "models", model_id, region)
+
+
+def _regional(kind: str, region: str, suffix: str) -> tuple[str, ...]:
+    """지역별 종합 산출물 경로 — regimes/v1/{kind}/{kr|us}{suffix}."""
+    return (*ROOT, kind, f"{region.lower()}{suffix}")
+
+
+def _write_strict_json(body: dict, *parts: str) -> None:
+    """표준 JSON만 쓴다 — NaN·무한대는 ValueError, JSON 형이 아닌 값(numpy 정수 등)은 TypeError로 쓰기 전에
+    멈춘다(storage.write_json은 NaN을 JSON이 아닌 토큰으로 쓴다)."""
+    json.dumps(body, allow_nan=False)
+    storage.write_json(body, *parts)
+
+
+def _read_json_or_none(*parts: str) -> dict | None:
+    try:
+        return storage.read_json(*parts)
+    except FileNotFoundError:
+        return None
+
+
+def _read_parquet_or_none(*parts: str) -> pd.DataFrame | None:
+    try:
+        return storage.read_parquet(*parts)
+    except FileNotFoundError:
+        return None
 
 
 def _list_json_names(*parts: str) -> list[str]:
@@ -84,12 +120,8 @@ class RegimeStore:
             return None
 
     def write_evaluation(self, model_id: str, region: str, evaluation: dict) -> None:
-        """models/{id}/{region}/evaluation.json(평가 실행기의 EvaluationJson)을 통째로 쓴다.
-
-        표준 JSON만 쓴다 — NaN·무한대는 ValueError, JSON 형이 아닌 값(numpy 정수 등)은 TypeError로 쓰기 전에
-        멈춘다(storage.write_json은 NaN을 JSON이 아닌 토큰으로 쓴다)."""
-        json.dumps(evaluation, allow_nan=False)
-        storage.write_json(evaluation, *_unit(model_id, region), "evaluation.json")
+        """models/{id}/{region}/evaluation.json(평가 실행기의 EvaluationJson)을 통째로 쓴다. 표준 JSON만 쓴다."""
+        _write_strict_json(evaluation, *_unit(model_id, region), "evaluation.json")
 
     def read_evaluation(self, model_id: str, region: str) -> dict | None:
         try:
@@ -140,11 +172,54 @@ class RegimeStore:
             if name != PARAMS_INDEX
         }
 
+    # ---- 지역별 종합 산출물(Task 15) — 회차마다 통째로 바꾼다. 없으면 read_*가 None ----
+
+    def write_board(self, region: str, board: dict) -> None:
+        """board/{kr|us}.json — RegimeBoard. 표준 JSON만 쓴다."""
+        _write_strict_json(board, *_regional("board", region, ".json"))
+
+    def read_board(self, region: str) -> dict | None:
+        return _read_json_or_none(*_regional("board", region, ".json"))
+
+    def write_map(self, region: str, maps: dict) -> None:
+        """map/{kr|us}.json — 질문 → RegimeMap. 표준 JSON만 쓴다."""
+        _write_strict_json(maps, *_regional("map", region, ".json"))
+
+    def read_map(self, region: str) -> dict | None:
+        return _read_json_or_none(*_regional("map", region, ".json"))
+
+    def write_states_daily(self, region: str, states: pd.DataFrame) -> None:
+        """states_daily/{kr|us}.parquet — date·model_id·state·scale_value·score."""
+        storage.write_parquet(states, *_regional("states_daily", region, ".parquet"))
+
+    def read_states_daily(self, region: str) -> pd.DataFrame | None:
+        return _read_parquet_or_none(*_regional("states_daily", region, ".parquet"))
+
+    def write_prices(self, region: str, prices: pd.DataFrame) -> None:
+        """prices/{kr|us}.parquet — 지역 평가 지수 일간 종가 date·close(R8)."""
+        storage.write_parquet(prices, *_regional("prices", region, ".parquet"))
+
+    def read_prices(self, region: str) -> pd.DataFrame | None:
+        return _read_parquet_or_none(*_regional("prices", region, ".parquet"))
+
+    # ---- 원장 ----
+
     def write_ledger(self, day: date, snapshot: dict) -> bool:
         # exists 확인 뒤 쓰기라서 단일 기록자(야간 작업)를 전제한다.
-        name = f"{day.isoformat()}.json"
-        parts = (*ROOT, "ledger", f"{day.year:04d}", name)
+        parts = _ledger(day)
         if storage.exists(*parts):
             return False
         storage.write_json(snapshot, *parts)
         return True
+
+    def read_ledger(self, day: date) -> dict | None:
+        """그날 원장 스냅샷. schema가 없는 파일(P0 엔진 행 스냅샷)은 schema LEGACY_LEDGER_SCHEMA로 읽는다(R9).
+        없으면 None."""
+        body = _read_json_or_none(*_ledger(day))
+        if body is None or "schema" in body:
+            return body
+        return {"schema": LEGACY_LEDGER_SCHEMA, **body}
+
+
+def _ledger(day: date) -> tuple[str, ...]:
+    return (*ROOT, "ledger", f"{day.year:04d}", f"{day.isoformat()}.json")
