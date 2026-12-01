@@ -670,7 +670,7 @@ def views(store, monkeypatch):
     return {"files": files, "doc": house, "store": store}
 
 
-def test_analysis_is_served_as_text_without_evidence(views):
+def test_analysis_is_served_with_stances_and_keeps_its_evidence(views):
     doc = views["doc"]
     views["files"][doc["latest_sha"]] = _views_file(doc)
 
@@ -682,8 +682,9 @@ def test_analysis_is_served_as_text_without_evidence(views):
         "excerpt",
         [1, 12],
     )
-    assert "evidence" not in json.dumps(body)  # the reading aid shows no quoted sentences
-    assert body["summary"] == [{"text": "미국 주식 비중 확대를 유지한다."}]
+    # The screen shows no quoted sentences, but a client from before that change still reads
+    # them: the server and the client deploy separately.
+    assert body["summary"] == [{"text": "미국 주식 비중 확대를 유지한다.", "evidence": EVIDENCE}]
     (view,) = body["views"]
     assert view == {
         "topic": "us_equities",
@@ -695,20 +696,19 @@ def test_analysis_is_served_as_text_without_evidence(views):
         "speaker": "house",
         "kind": "house",
         "reason": "이익 성장이 이어진다.",
+        "evidence": EVIDENCE,
     }
-    assert body["mentions"] == [{"topic": "ai_cycle", "topic_name": "AI 투자 사이클"}]
+    assert body["mentions"] == [
+        {"topic": "ai_cycle", "topic_name": "AI 투자 사이클", "evidence": EVIDENCE}
+    ]
     (forecast,) = body["forecasts"]
-    assert forecast == {
-        "variable": "sp500_level",
-        "variable_name": "S&P 500 지수",
-        "period": "2027",
-        "basis": "year_end",
-        "comparable": True,
-        "value": 7400,
-        "value_high": None,
-        "unit": "index",
-    }
-    assert body["korea_mentions"] == [{"text": KOREA_LINE}]
+    assert (forecast["variable_name"], forecast["comparable"], forecast["value"]) == (
+        "S&P 500 지수",
+        True,
+        7400,
+    )
+    assert forecast["evidence"] == EVIDENCE
+    assert body["korea_mentions"] == [{"text": KOREA_LINE, "evidence": EVIDENCE}]
 
 
 def test_views_come_in_topic_order(views):
@@ -728,13 +728,13 @@ def test_views_come_in_topic_order(views):
     assert body["views"][1]["stances"] == ["인하 지속", "동결", "인상 쪽"]
 
 
-def test_korea_mentions_without_a_korean_line_are_not_served(views):
+def test_korea_mentions_of_v1_results_pass_through_without_a_korean_line(views):
     doc = views["doc"]
     views["files"][doc["latest_sha"]] = _views_file(doc, korea_mentions=[{"evidence": EVIDENCE}])
 
     body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
 
-    assert body["korea_mentions"] == []
+    assert body["korea_mentions"] == [{"evidence": EVIDENCE}]  # the screen skips a line-less one
 
 
 def test_views_of_a_series_that_is_not_a_house_view_are_individual(views):
@@ -762,9 +762,7 @@ def test_guest_forecasts_are_not_served(views):
 
     body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
 
-    assert [f["variable"] for f in body["forecasts"]] == [
-        "sp500_level"
-    ]  # the guest's us_10y is out
+    assert [(f["variable"], f["speaker"]) for f in body["forecasts"]] == [("sp500_level", "house")]
 
 
 def test_analysis_of_an_older_revision_is_not_shown(views):

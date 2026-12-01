@@ -435,7 +435,6 @@ _TOPIC_NAMES = {t.id: t.name_ko for t in TOPICS}
 _TOPIC_STANCES = {t.id: list(t.stances) for t in TOPICS}
 _TOPIC_ORDER = {t.id: n for n, t in enumerate(TOPICS)}
 _VARIABLE_NAMES = {v.id: v.name_ko for v in VARIABLES}
-_FORECAST_FIELDS = ("variable", "period", "basis", "comparable", "value", "value_high", "unit")
 _NO_ANALYSIS = {
     "verified": False,
     "prompt_version": None,
@@ -455,8 +454,9 @@ _NO_ANALYSIS = {
 @router.get("/docs/{doc_id}/analysis")
 def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] = None) -> dict:
     """Key points, views and forecasts extracted from this revision, '검증 중' until the prompt
-    version passes the quality acceptance (ADR-0040). Served as text for the reading aid: the
-    quoted evidence stays in the stored result for the review and the acceptance."""
+    version passes the quality acceptance (ADR-0040). The reading aid shows no quoted evidence,
+    but the response keeps it: a client from before that change still reads it, and the server
+    and the client deploy separately."""
     item, _ = _find(doc_id)
     _require_full(item)
     # A stored analysis is not shown once its document may no longer be read by a model (§7.3).
@@ -481,7 +481,7 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
         "analyzed_chars": result.get("analyzed_chars", 0),
         "pages": result.get("pages") or [],
         "analyzed_at": result.get("analyzed_at"),
-        "summary": [{"text": point["text"]} for point in result.get("summary") or []],
+        "summary": result.get("summary") or [],
         "views": [
             {
                 "topic": view["topic"],
@@ -493,6 +493,7 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
                 "speaker": view["speaker"],
                 "kind": kind,
                 "reason": view["reason"],
+                "evidence": view["evidence"],
             }
             for view in sorted(
                 result.get("views") or [],
@@ -504,21 +505,15 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
             {
                 "topic": mention["topic"],
                 "topic_name": _TOPIC_NAMES.get(mention["topic"], mention["topic"]),
+                "evidence": mention["evidence"],
             }
             for mention in result.get("mentions") or []
         ],
         "forecasts": [
-            {
-                **{name: forecast.get(name) for name in _FORECAST_FIELDS},
-                "variable_name": _VARIABLE_NAMES.get(forecast["variable"], ""),
-            }
+            {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
             for forecast in result.get("forecasts") or []
             if forecast.get("speaker") != "guest"  # not the institution's number, like guest views
         ],
-        # v1 results carry only the quoted sentences; without a Korean line there is nothing to show.
-        "korea_mentions": [
-            {"text": mention["text"]}
-            for mention in result.get("korea_mentions") or []
-            if isinstance(mention.get("text"), str) and mention["text"].strip()
-        ],
+        # v2 adds a Korean line; v1 results carry only the sentences, which the screen skips.
+        "korea_mentions": result.get("korea_mentions") or [],
     }

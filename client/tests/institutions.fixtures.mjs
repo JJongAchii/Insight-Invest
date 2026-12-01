@@ -308,38 +308,45 @@ function analysis(docId) {
     return {
       ...NO_ANALYSIS,
       status: "ok",
-      prompt_version: "institution-views-v1",
+      prompt_version: "institution-views-v2",
       scope: "full",
       source_chars: 14934,
       analyzed_chars: 14934,
       pages: [1, 6],
       analyzed_at: "2026-12-01T09:05:00+00:00",
       summary: [
-        { text: "미국 주식 비중 확대를 유지한다.", evidence: ev(3, `We stay ${ANALYSIS_MARKUP} U.S. equities over the next 12 months.`) },
+        { text: "미국 주식 비중 확대를 유지한다.", evidence: ev(3, "We stay overweight U.S. equities over the next 12 months.") },
+        { text: `금리는 범위에 머물고 이익이 주가를 이끈다 ${ANALYSIS_MARKUP}`, evidence: ev(4, "Rates hold in a range while earnings lead.") },
       ],
+      // In topic order, as the API serves them; the fixture mixes kinds to show both sections.
       views: [
-        { topic: "us_equities", topic_name: "미국 주식", stance: "확대", stance_index: 0, horizon: "tactical", speaker: "house", kind: "house", reason: "이익 성장이 고르게 이어진다.", evidence: ev(3, "Earnings growth stays broad across sectors.") },
-        { topic: "us_10y", topic_name: "미국 장기금리(10년)", stance: "횡보", stance_index: 1, horizon: "strategic", speaker: "author", kind: "individual", reason: "재정 적자가 상단을 막지 못한다.", evidence: ev(4, "Ten-year yields should hold in a range.") },
+        { topic: "us_equities", topic_name: "미국 주식", stances: ["확대", "중립", "축소"], stance: "확대", stance_index: 0, horizon: "tactical", speaker: "house", kind: "house", reason: "이익 성장이 고르게 이어진다.", evidence: ev(3, "Earnings growth stays broad across sectors.") },
+        { topic: "us_10y", topic_name: "미국 장기금리(10년)", stances: ["상승", "횡보", "하락"], stance: "횡보", stance_index: 1, horizon: "strategic", speaker: "author", kind: "individual", reason: "재정 적자가 상단을 막지 못한다.", evidence: ev(4, "Ten-year yields should hold in a range.") },
+        { topic: "fed_policy", topic_name: "연준 정책", stances: ["인하 지속", "동결", "인상 쪽"], stance: "동결", stance_index: 1, horizon: "tactical", speaker: "house", kind: "house", reason: "한 번 더 올린 뒤 오래 멈춘다.", evidence: ev(4, "One more hike, then a long hold.") },
       ],
       mentions: [{ topic: "ai_cycle", topic_name: "AI 투자 사이클", evidence: ev(5, "AI capex remains a theme for next year.") }],
       forecasts: [
-        { variable: "sp500_level", variable_name: "S&P 500 지수", period: "2027", basis: "year_end", comparable: true, value: 7400, value_high: null, unit: "index", evidence: ev(2, "We expect the S&P 500 to end 2027 at 7,400.") },
-        { variable: "us_10y", variable_name: "미국 10년 금리", period: "2027", basis: "unclear", comparable: false, value: 4, value_high: 4.25, unit: "pct", evidence: ev(4, "We see 10-year yields between 4% and 4.25%.") },
+        { variable: "sp500_level", variable_name: "S&P 500 지수", period: "2027", basis: "year_end", comparable: true, value: 7400, value_high: null, unit: "index", speaker: "house", evidence: ev(2, "We expect the S&P 500 to end 2027 at 7,400.") },
+        { variable: "us_10y", variable_name: "미국 10년 금리", period: "2027", basis: "unclear", comparable: false, value: 4, value_high: 4.25, unit: "pct", speaker: "house", evidence: ev(4, "We see 10-year yields between 4% and 4.25%.") },
+        { variable: "us_real_gdp", variable_name: "미국 실질 GDP", period: "2026-Q4", basis: "q4_over_q4", comparable: true, value: 2.1, value_high: null, unit: "pct", speaker: "house", evidence: ev(1, "In the fourth quarter we expect growth of about 2.1%.") },
       ],
-      korea_mentions: [{ evidence: ev(5, "Korean exporters benefit from the AI build-out.") }],
+      korea_mentions: [{ text: "한국 수출 기업이 AI 투자의 수혜를 본다.", evidence: ev(5, "Korean exporters benefit from the AI build-out.") }],
     };
   }
   if (docId === LONG_PDF) {
     return {
       ...NO_ANALYSIS,
       status: "ok",
-      prompt_version: "institution-views-v1",
+      prompt_version: "institution-views-v2",
       scope: "excerpt",
       source_chars: 340000,
       analyzed_chars: 48000,
       pages: [1, 12],
       analyzed_at: "2026-12-01T09:15:00+00:00",
       summary: [{ text: "2027년 성장은 둔화하지만 침체는 피한다.", evidence: ev(2, "Growth slows in 2027 but a recession is avoided.") }],
+      // An API from before the stance rail: no stances; a v1 result: Korea without a Korean line.
+      views: [{ topic: "us_economy", topic_name: "미국 경기", stance: "둔화", stance_index: 1, horizon: "tactical", speaker: "house", kind: "house", reason: "재정 지원이 줄어든다.", evidence: ev(2, "Less fiscal support slows growth.") }],
+      korea_mentions: [{ evidence: ev(9, "Korean exporters face a slower 2027.") }],
     };
   }
   if (docId === GS) return { ...NO_ANALYSIS, status: "not_allowed" };
