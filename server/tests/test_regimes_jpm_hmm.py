@@ -52,8 +52,10 @@ _JPM_PDF = (
 )
 
 
-def _prices(start="2000-01-03", periods=1100):
-    """국면이 갈리는 합성 영업일 종가 — 2000-01-03부터면 첫 재추정이 2002-11-29, 16번 재추정한다."""
+def _prices(start="1990-01-03", periods=1100):
+    """국면이 갈리는 합성 영업일 종가 — KOSPI 표본 시작 1990-01-03부터 1,100영업일(~1994-03-22)이면 첫 재추정이
+    1992-11-30이고 1994-02-28까지 16번 재추정한다. 합성 자료는 평일뿐이라 1998년까지 XKRX의 토요일 월말
+    거래일(1993-01-30·02-27·07-31·10-30 등)에는 종가가 없다(R29)."""
     return synthetic_regime_prices(start, periods)
 
 
@@ -95,6 +97,18 @@ def _json(params):
 
 def _empty(columns):
     return pd.DataFrame({c: [] for c in columns})
+
+
+class _Loader:
+    """엔진에 넘기는 사전 로더 — 없는 키는 InputMissing."""
+
+    def __init__(self, series):
+        self.series = series
+
+    def load(self, key):
+        if key not in self.series:
+            raise InputMissing(f"{key} 없음")
+        return self.series[key]
 
 
 def _assert_same(a: ModelOutput, b: ModelOutput, check_dtype=True):
@@ -265,11 +279,15 @@ def test_jpm_hmm_no_rows_before_min_obs():
     out = run_model("jpm_hmm", {"kospi_daily": prices}, "KR")
     realtime = _lane(out, "realtime")
     day_of_756th = prices.index[MIN_OBS]  # 수익률 r_i는 i번째 종가의 날 — 756번째 수익률의 날
-    first = _first_month_end_on_or_after("KR", day_of_756th)
-    assert realtime["ref_period"].iloc[0] == first.strftime("%Y-%m-%d") == "2002-11-29"
-    assert realtime["decision_date"].iloc[0] == first + pd.offsets.Hour(18)
+    first = _first_month_end_on_or_after("KR", day_of_756th)  # 재추정일 s
+    due = prices.index[prices.index >= first][0]  # s가 지났음을 아는 첫 관측 — 재추정이 시행되는 날
+    assert first == due == pd.Timestamp("1992-11-30")
+    assert realtime["ref_period"].iloc[0] == "1992-11-30"
+    assert realtime["decision_date"].iloc[0] == due + pd.offsets.Hour(18)
     assert realtime["decision_date"].iloc[0] > day_of_756th
-    assert min(out.params) == "2002-11-29" and out.params["2002-11-29"]["n_obs"] >= MIN_OBS
+    assert min(out.params) == "1992-11-30"
+    n_obs = out.params["1992-11-30"]["n_obs"]  # s 이하 수익률 수
+    assert n_obs == int((prices.index[1:] <= first).sum()) >= MIN_OBS
 
 
 def test_jpm_hmm_rows_use_params_fitted_on_or_before_decision():
@@ -281,6 +299,7 @@ def test_jpm_hmm_rows_use_params_fitted_on_or_before_decision():
         refit = _refit_of(flags)
         assert refit <= ref
         assert refit == max(r for r in refits if r <= ref)  # 그날 쓸 수 있는 가장 늦은 재추정
+    # 1992-11-30 … 1994-02-28 달마다 하나(1994-03-31은 아직 지나지 않았다)
     assert len(refits) == 16 and set(map(_refit_of, realtime["flags"])) == set(refits)
 
 
@@ -299,38 +318,85 @@ def test_jpm_hmm_us_first_refit_is_the_last_trading_day_of_january_1975():
     assert out.params["1975-01-31"]["n_obs"] == int(in_sample.sum()) > MIN_OBS
 
 
-def test_jpm_hmm_us_short_history_waits_for_min_obs():
-    # 장기 이력이 없는(1971-04보다 늦게 시작하는) 미국 자료는 KR과 같은 756개 하한으로 첫 적합을 정한다
+@pytest.mark.parametrize(
+    "region,start",
+    [("US", "2000-01-03"), ("US", "1971-04-12"), ("KR", "1990-01-15"), ("KR", "2000-01-03")],
+)
+def test_jpm_hmm_truncated_history_is_input_missing(region, start):
+    # 입력 첫 관측이 표본 시작(US 1971-04-01, KR 1990-01-03)보다 10일 넘게 늦으면 계산하지 않는다(R30) — 모수와
+    # 실시간 행을 저장해 이어 가는 추정형이라 잘린 표본으로 시작하면 되돌릴 수 없다
+    prices = synthetic_regime_prices(start, periods=300)
+    with pytest.raises(InputMissing, match=f"첫 관측 {start}.*10일"):
+        run_model("jpm_hmm", {_KEY[region]: prices}, region)
+
+
+def test_jpm_hmm_accepts_a_first_observation_within_ten_days_of_the_sample_start():
+    for region, start in (("KR", "1990-01-12"), ("US", "1971-04-09")):  # 9일·8일 뒤
+        out = run_model("jpm_hmm", {_KEY[region]: synthetic_regime_prices(start, 300)}, region)
+        assert out.params == {} and out.timeline.empty  # 관측 756개 전이라 아직 행이 없다
+
+
+def test_jpm_hmm_engine_leaves_a_truncated_us_history_input_missing(tmp_path, monkeypatch):
+    # P0a 전 레이크의 ^GSPC는 2006년부터다 — US 단위는 계산하지 않고 input_missing으로 남는다
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    spx = as_market_series("spx_daily", synthetic_regime_prices("2006-01-03", 300), "US")
+    options = RunOptions(mode="rebuild", now=pd.Timestamp("2026-12-01 21:30"))
+    results = run_engine(
+        [registry.get_model("jpm_hmm")], _Loader({"spx_daily": spx}), RegimeStore(), options
+    )
+    us = {r.region: r for r in results}["US"]
+    assert us.status == "input_missing" and "첫 관측 2006-01-03" in us.message
+
+
+def test_jpm_hmm_refit_is_the_exchange_calendar_last_session():
+    # 재추정일은 거래소 달력의 달마다 마지막 거래일 s다 — 판정 때 알 수 있는 날(R29). XKRX는 1993-12-28이 12월
+    # 마지막 거래일이고(연말 휴장) 합성 영업일 자료에는 12-29~31이 있다. 그 사흘은 12-28 모수를 쓴다
     prices = _prices()
-    out = run_model("jpm_hmm", {"spx_daily": prices}, "US")
-    first = _first_month_end_on_or_after("US", prices.index[MIN_OBS])
-    assert min(out.params) == first.strftime("%Y-%m-%d")
-    assert _lane(out, "realtime")["ref_period"].iloc[0] == first.strftime("%Y-%m-%d")
-
-
-def test_jpm_hmm_refits_on_the_exchange_calendar_last_session():
-    # 재추정일은 거래소 달력의 그달 마지막 거래일이다 — 판정 때 알 수 있는 날. XKRX는 2000-12-26이 12월 마지막
-    # 거래일이고(연말 휴장) 합성 영업일 자료에는 12-27~29가 있다. 그 사흘은 12-26 모수를 쓴다
-    prices = synthetic_regime_prices("1997-06-02", periods=1000)  # ~2001-03
     out = _compute(prices)
-    assert "2000-12-26" in out.params
-    assert not {"2000-12-27", "2000-12-28", "2000-12-29"} & set(out.params)
+    assert "1993-12-28" in out.params
+    assert not {"1993-12-29", "1993-12-30", "1993-12-31"} & set(out.params)
     realtime = _lane(out, "realtime").set_index("ref_period")
-    for day in ("2000-12-26", "2000-12-27", "2000-12-28", "2000-12-29"):
-        assert realtime.loc[day, "flags"] == "refit=2000-12-26"
-    assert realtime.loc["2000-12-22", "flags"] == "refit=2000-11-30"
+    for day in ("1993-12-28", "1993-12-29", "1993-12-30", "1993-12-31"):
+        assert realtime.loc[day, "flags"] == "refit=1993-12-28"
+    assert realtime.loc["1993-12-27", "flags"] == "refit=1993-11-30"
+    # s의 종가가 없어도 그 달은 s로 재추정한다 — s 이하 관측(12-27까지)으로 적합하고, s가 지났음을 아는 다음
+    # 관측(12-29)에 시행한다. 라벨이 12-29가 되거나 12-29 관측까지 적합하지 않는다
+    gapped = _compute(prices.drop(pd.Timestamp("1993-12-28")))
+    assert "1993-12-28" in gapped.params and "1993-12-29" not in gapped.params
+    assert gapped.params["1993-12-28"]["n_obs"] == out.params["1993-12-28"]["n_obs"] - 1
+    rows = _lane(gapped, "realtime").set_index("ref_period")
+    assert rows.loc["1993-12-27", "flags"] == "refit=1993-11-30"
+    assert rows.loc["1993-12-29", "flags"] == "refit=1993-12-28"
 
 
-def test_jpm_hmm_month_without_observations_skips_its_refit():
-    # 한 달 내내 자료가 없으면 그달은 재추정하지 않고 직전 모수를 다음 재추정일 전까지 쓴다
+def test_jpm_hmm_saturday_session_missing_from_the_data_still_refits():
+    # XKRX의 1995년 9월 마지막 거래일은 토요일 1995-09-30이다. 토요일 종가가 없는 자료(합성 영업일 — 레이크에
+    # 토요일이 빠졌을 때와 같다)에서도 그 달은 1995-09-30으로 재추정한다: 그날 이하 관측(09-29 금요일까지)으로
+    # 적합하고, 그날이 지났음을 아는 10-02(월)에 시행한다. 09-29의 행은 아직 8월 모수를 쓴다
+    prices = synthetic_regime_prices("1990-01-03", periods=1520)  # ~1995-10
+    out = _compute(prices)
+    returns_on = prices.index[1:]
+    assert "1995-09-30" not in returns_on.strftime("%Y-%m-%d")
+    assert out.params["1995-09-30"]["n_obs"] == int((returns_on <= "1995-09-30").sum())
+    assert out.params["1995-09-30"]["n_obs"] == int((returns_on <= "1995-09-29").sum())
+    realtime = _lane(out, "realtime").set_index("ref_period")
+    assert realtime.loc["1995-09-29", "flags"] == "refit=1995-08-31"
+    assert realtime.loc["1995-10-02", "flags"] == "refit=1995-09-30"
+
+
+def test_jpm_hmm_month_without_observations_still_refits_at_its_session():
+    # 한 달 내내 자료가 없어도 그 달의 마지막 거래일 s(1993-05-31)로 재추정한다(R29) — s 이하 관측은 직전 재추정과
+    # 같고, s가 지났음을 아는 다음 관측(6월 첫 거래일 06-01)에 시행한다
     prices = _prices()
-    gapped = prices[(prices.index < "2003-05-01") | (prices.index > "2003-05-31")]
+    gapped = prices[(prices.index < "1993-05-01") | (prices.index > "1993-05-31")]
     out = _compute(gapped)
-    assert not any(r.startswith("2003-05") for r in out.params)
-    assert {"2003-04-30", "2003-06-30"} <= set(out.params)
+    assert {"1993-04-30", "1993-05-31", "1993-06-30"} <= set(out.params)
+    assert out.params["1993-05-31"]["n_obs"] == out.params["1993-04-30"]["n_obs"]
     realtime = _lane(out, "realtime").set_index("ref_period")
-    assert realtime.loc["2003-06-02", "flags"] == "refit=2003-04-30"
-    assert realtime.loc["2003-06-30", "flags"] == "refit=2003-06-30"
+    assert realtime.loc["1993-04-30", "flags"] == "refit=1993-04-30"
+    assert realtime.loc["1993-06-01", "flags"] == "refit=1993-05-31"
+    assert realtime.loc["1993-06-29", "flags"] == "refit=1993-05-31"
+    assert realtime.loc["1993-06-30", "flags"] == "refit=1993-06-30"
 
 
 # ---- 실시간·사후 이력과 지표(R27) -------------------------------------------------------------------
@@ -447,14 +513,16 @@ def _count_fits(monkeypatch):
 @pytest.mark.parametrize(
     "first_end,second_end,new_fits",
     [
-        ("2003-06-17", "2003-06-20", 0),  # 월말이 아닌 날 → 새 날만 filter
-        (
-            "2003-06-27",
-            "2003-07-03",
-            1,
-        ),  # 6월 마지막 거래일(06-30)을 지나친 뒤 → 그날까지로 1회 적합
-        ("2003-06-20", "2003-06-20", 0),  # 새 자료가 없다
-        ("2003-01-28", "2003-04-03", 3),  # 놓친 월말 셋
+        # 월말이 아닌 날 → 새 날만 filter
+        ("1993-06-15", "1993-06-18", 0),
+        # 6월 마지막 거래일(06-30)을 지나친 뒤 → 그날까지로 1회 적합
+        ("1993-06-25", "1993-07-02", 1),
+        # 새 자료가 없다
+        ("1993-06-18", "1993-06-18", 0),
+        # 놓친 월말 셋(1·2월은 토요일 거래일 01-30·02-27, 3월은 03-31)
+        ("1993-01-27", "1993-04-02", 3),
+        # 7월 마지막 거래일은 토요일 07-31 — 금요일 07-30까지는 기다리고 08-02(월)에 시행한다(R29)
+        ("1993-07-30", "1993-08-02", 1),
     ],
 )
 def test_jpm_hmm_incremental_matches_rebuild(monkeypatch, first_end, second_end, new_fits):
@@ -471,44 +539,48 @@ def test_jpm_hmm_incremental_matches_rebuild(monkeypatch, first_end, second_end,
 def test_jpm_hmm_incremental_keeps_prior_realtime_rows():
     # 증분은 이미 낸 실시간 행(마지막 판정까지)을 다시 계산하지 않고 그대로 둔다 — 지표 p_up도 그 행에서 온다
     prices = _prices()
-    earlier = _compute(prices[:"2003-06-20"])
+    earlier = _compute(prices[:"1993-06-18"])
     timeline = earlier.timeline.copy()
     first = timeline.index[timeline["mode"] == "realtime"][0]
     timeline.loc[first, ["score", "state"]] = [0.123456, "down"]
     prior = ModelOutput(timeline, _empty(INDICATOR_COLUMNS), _json(earlier.params))
-    later = _compute(prices[:"2003-07-03"], prior=prior)
+    later = _compute(prices[:"1993-07-02"], prior=prior)
     realtime = _lane(later, "realtime")
     assert (realtime["score"].iloc[0], realtime["state"].iloc[0]) == (0.123456, "down")
     assert later.indicators["value"].iloc[0] == 0.123456
-    assert realtime["ref_period"].iloc[-1] == "2003-07-03"
+    assert realtime["ref_period"].iloc[-1] == "1993-07-02"
 
 
 def test_jpm_hmm_incremental_uses_stored_params_without_refitting():
     # 저장된 재추정 모수를 그대로 쓴다 — 바꿔 둔 모수로 새 날을 filter한다
     prices = _prices()
-    earlier = _compute(prices[:"2003-06-20"])
+    earlier = _compute(prices[:"1993-06-18"])
     stored = _json(earlier.params)
     last = max(stored)
     stored[last] = {**stored[last], "mu_up": 0.05, "mu_down": -0.05}
     prior = ModelOutput(earlier.timeline.copy(), _empty(INDICATOR_COLUMNS), stored)
-    later = _compute(prices[:"2003-06-27"], prior=prior)
-    x = _returns(prices[:"2003-06-27"])
+    later = _compute(prices[:"1993-06-25"], prior=prior)
+    x = _returns(prices[:"1993-06-25"])
     expected = filter_prob_up(x, HmmParams.from_json(stored[last]))[-1]
     assert _lane(later, "realtime")["score"].iloc[-1] == pytest.approx(expected, rel=1e-12)
     assert later.params[last] == stored[last]
 
 
+@pytest.mark.parametrize("complete", [True, False])  # 증분 / 체크포인트 이어받기
+def test_jpm_hmm_stored_refit_on_a_different_sample_needs_a_version_bump(complete):
+    # 저장된 재추정의 n_obs가 지금 자료의 그날 이하 관측 수와 다르면(레이크가 과거 종가를 고치거나 빼면) 다른
+    # 표본의 모수를 섞어 이어 가지 않는다(R30) — 엔진은 저장된 재추정일을 다시 쓰지 않으므로 버전을 올려야 한다
+    prices = _prices()
+    earlier = _compute(prices[:"1993-06-18"].drop(pd.Timestamp("1991-03-05")))
+    timeline = earlier.timeline.copy() if complete else _empty(TIMELINE_COLUMNS)
+    prior = ModelOutput(
+        timeline, _empty(INDICATOR_COLUMNS), params=_json(earlier.params), complete=complete
+    )
+    with pytest.raises(ValueError, match=r"저장된 재추정 1992-11-30의 .*모델 버전을 올려"):
+        _compute(prices[:"1993-06-25"], prior=prior)
+
+
 # ---- 엔진 끝까지: 체크포인트 → 이어받기 → 증분, params 색인 --------------------------------------
-
-
-class _Loader:
-    def __init__(self, series):
-        self.series = series
-
-    def load(self, key):
-        if key not in self.series:
-            raise InputMissing(f"{key} 없음")
-        return self.series[key]
 
 
 def test_jpm_hmm_engine_checkpoint_resume_then_incremental(tmp_path, monkeypatch):
@@ -523,7 +595,7 @@ def test_jpm_hmm_engine_checkpoint_resume_then_incremental(tmp_path, monkeypatch
 
     monkeypatch.setattr(hmm, "fit_gaussian_hmm", slow_fit)
     prices = _prices()
-    early, late = prices[:"2003-12-23"], prices[:"2004-01-06"]
+    early, late = prices[:"1993-12-22"], prices[:"1994-01-05"]
 
     def run(mode, series, budget_s=10_000.0):
         loader = _Loader({"kospi_daily": as_market_series("kospi_daily", series, "KR")})
@@ -548,11 +620,11 @@ def test_jpm_hmm_engine_checkpoint_resume_then_incremental(tmp_path, monkeypatch
     _assert_same(stored, single, check_dtype=False)
 
     before = now[0]
-    third = run("incremental", late)  # 12월 마지막 거래일(12-30) 1회 적합 + 새 날
+    third = run("incremental", late)  # 12월 마지막 거래일(12-28) 1회 적합 + 새 날
     assert third["KR"].status == "ok" and now[0] - before == 10.0
     assert third["KR"].history_changed_rows == 0
     index = json.loads(index_path.read_text())
-    assert list(index) == sorted(single.params) + ["2003-12-30"]
+    assert list(index) == sorted(single.params) + ["1993-12-28"]
     stored = ModelOutput(
         store.read_timeline("jpm_hmm", "KR"),
         pd.read_parquet(tmp_path / "regimes/v1/models/jpm_hmm/KR/indicators.parquet"),
@@ -582,3 +654,6 @@ def test_jpm_hmm_spec():
     text = " ".join(spec.limitations_ko)
     for phrase in ("1975", "756", "추론", "mhsmm", "1e-10", "21"):
         assert phrase in text
+    assert "input_missing" in text and "모델 버전을 올려" in text  # R30: 잘린 표본·바뀐 표본
+    assert "변동성이 낮은" in text and "원문의 설명과 어긋난다" in text  # R31: Up 레이블 규칙
+    assert "토요일" in text  # R29: s의 종가가 없어도 s로 재추정한다

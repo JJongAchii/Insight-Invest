@@ -3,8 +3,9 @@
 - EM 수학(순수 함수): fit_gaussian_hmm(Baum–Welch EM), filter_prob_up(scaled forward — 그날까지의 관측만),
   smooth_prob_up(forward–backward — 사후 이력 전용). 상태가 둘이라 재귀를 스칼라 실수 루프로 푼다 — numpy 원소
   접근보다 훨씬 빠르고, 같은 입력이면 비트까지 같은 값을 낸다(절단·이어받기 불변).
-- 모델 JpmHmm: 매달 마지막 거래일에 표본 시작부터 그날까지(확장창) 다시 적합하고, 다음 재추정일 전까지 그 모수의
-  filtered P(Up) > 0.5로 일간 상태를 정한다. 재추정 모수는 재추정일별 params로 저장해 증분·체크포인트가 이어받는다.
+- 모델 JpmHmm: 달마다 거래소 달력의 마지막 거래일 s에 표본 시작부터 s까지(확장창) 다시 적합하고, 다음 재추정이
+  시행되기 전까지 그 모수의 filtered P(Up) > 0.5로 일간 상태를 정한다. 재추정 모수는 재추정일별 params로 저장해
+  증분·체크포인트가 이어받는다.
 
 원문: J.P. Morgan, "Big Data and AI Strategies" (Kolanovic & Krishnamachari, 2017) pp.90–92. 원문이 정하지 않은
 값(시작값, 분산 하한, 수렴 판정, 최대 반복, KR 첫 적합)은 계획의 설계 판단이다(명세 limitations_ko).
@@ -23,6 +24,7 @@ import pandas as pd
 from module.regimes import registry
 from module.regimes.engine import BudgetExceeded, ComputeContext, ModelOutput
 from module.regimes.pit.calendar import month_last_sessions
+from module.regimes.pit.loaders import InputMissing
 from module.regimes.pit.series import PitSeries, single_vintage_obs
 from module.regimes.spec import (
     Cadence,
@@ -48,6 +50,8 @@ RV_WINDOW = 21  # 첫 적합 시작값의 실현변동성 창(거래일)
 START_P_UU, START_P_DD, START_PI_UP = 0.98, 0.95, 0.5  # 첫 적합 시작 전이·첫 Up 확률(설계 판단)
 # 표본 시작 — 이날부터의 일간 로그 수익률(US는 원문 1971년 4월, KR은 KOSPI 1990-01-03부터)
 SAMPLE_START = {"US": pd.Timestamp("1971-04-01"), "KR": pd.Timestamp("1990-01-03")}
+# 입력 첫 관측이 이보다 늦으면 표본이 잘린 것이라 계산하지 않는다(input_missing, R30) — 표본 시작 + 10일
+LATEST_FIRST_OBS = {region: start + pd.offsets.Day(10) for region, start in SAMPLE_START.items()}
 FIRST_REFIT_MONTH = {"US": pd.Period("1975-01", freq="M")}  # 원문: 1975년 1월부터 추정
 _INPUT = {"KR": "kospi_daily", "US": "spx_daily"}
 _LOG_SQRT_2PI = 0.5 * math.log(2.0 * math.pi)
@@ -390,21 +394,26 @@ JPM_SPEC = ModelSpec(
     ),
     rule_ko=(
         "일간 로그 수익률에 2상태 Gaussian HMM(상태는 마르코프 연쇄, 상태마다 수익률이 정규분포 N(μ, σ²))을 "
-        "EM(Baum–Welch)으로 적합한다. 매달 마지막 거래일(거래소 달력)에 표본 시작(US 1971-04-01, KR 1990-01-03)"
-        "부터 그날까지의 수익률 전부로 다시 적합하고(확장창), 평균이 큰 상태(같으면 변동성이 작은 상태)를 Up, 다른 "
-        "상태를 Down으로 둔다. 첫 적합은 US 1975-01 마지막 거래일, KR 관측 756개 이상이 된 첫 월말이다. 실시간 "
-        "이력: 재추정일부터 다음 재추정일 전날까지 매일, 그 재추정 모수로 표본 시작부터 그날까지 돌린 filtered "
-        "P(Up)(그날까지의 수익률만 쓴 Up 확률)이 0.5보다 크면 Up, 아니면 Down이다. 행의 flags에 쓴 모수의 "
-        "재추정일(refit=YYYY-MM-DD)을 적고 점수는 그 P(Up)이다. 사후 이력: 마지막 재추정 모수로 표본 전체를 "
+        "EM(Baum–Welch)으로 적합한다. 달마다 거래소 달력의 마지막 거래일 s에, 표본 시작(US 1971-04-01, KR "
+        "1990-01-03)부터 s까지의 수익률 전부로 다시 적합하고(확장창), 평균이 큰 상태(같으면 변동성이 작은 상태)를 "
+        "Up, 다른 상태를 Down으로 둔다. 첫 적합은 US 1975-01 마지막 거래일, KR 관측 756개 이상이 된 첫 월말이다. "
+        "재추정은 s가 지났음을 아는 첫 관측(보통 s 자체, s의 종가가 없으면 다음 관측일)에 시행된다. 실시간 이력: "
+        "재추정이 시행된 날부터 다음 재추정이 시행되기 전날까지 매일, 그 재추정 모수로 표본 시작부터 그날까지 돌린 "
+        "filtered P(Up)(그날까지의 수익률만 쓴 Up 확률)이 0.5보다 크면 Up, 아니면 Down이다. 행의 flags에 쓴 모수의 "
+        "재추정일 s(refit=YYYY-MM-DD)를 적고 점수는 그 P(Up)이다. 사후 이력: 마지막 재추정 모수로 표본 전체를 "
         "forward–backward한 smoothed P(Up) > 0.5. 원문(pp.90–92): S&P 500 일간 수익률(1971년 4월부터)에 R "
         "패키지 mhsmm으로 EM 적합, 1975년 1월부터 추정, 매달 마지막 거래일 재추정, Up 확률이 50%보다 크면 Up."
     ),
     limitations_ko=(
         "첫 적합: US는 원문대로 1975-01 마지막 거래일부터 재추정한다(1971-04-01부터 거래일 969개). 원문은 "
         "'1975년 1월부터 추정'이라고만 적어, 표본 시작부터 늘려 가는 확장창인지 고정 길이 창인지는 조사 노트의 "
-        "추론(확장창)이다. KR은 원문이 없어 관측 756개(약 3년) 이상이 된 첫 월말부터 재추정한다(설계 판단). US에도 "
-        "같은 756개 하한을 함께 둔다(설계 판단) — 1971-04부터 자료가 있으면 1975-01에 이미 넘어 영향이 없고, "
-        "레이크에 장기 이력이 없어 자료가 늦게 시작할 때만 첫 적합을 늦춘다.",
+        "추론(확장창)이다. KR은 원문이 없어 관측 756개(약 3년) 이상이 된 첫 월말부터 재추정한다(설계 판단). 756개 "
+        "하한은 US에도 두지만, 입력이 1971-04부터 있어야 하므로(아래 표본 길이) 1975-01에는 늘 이미 넘는다.",
+        "표본 길이(설계 판단): 입력 첫 관측이 표본 시작(US 1971-04-01, KR 1990-01-03)보다 10일 넘게 늦으면 계산하지 "
+        "않고 input_missing으로 둔다. 재추정 모수와 실시간 행을 저장해 이어 가는 추정형이라, 잘린 표본으로 시작하면 "
+        "모델 버전을 올려 처음부터 다시 적합하기 전에는 바로잡을 수 없다. 그래서 레이크의 ^GSPC가 2006년부터인 "
+        "동안(P0a 장기 이력 반영 전) US의 첫 회차는 input_missing이고, 1927년 이후 ^GSPC가 들어온 뒤의 재구축에서 "
+        "처음 계산한다.",
         "시작값(설계 판단): 첫 적합은 그날까지 21개 수익률의 제곱평균제곱근(21일 실현변동성) 순으로 날을 하위·상위 "
         "절반으로 나눠 각 절반의 수익률 평균·표준편차를 Up·Down의 시작 μ·σ로, 전이 [[0.98, 0.02], [0.05, 0.95]]와 "
         "첫 Up 확률 0.5를 시작값으로 쓴다. 다음 재추정부터는 직전 재추정 모수에서 시작한다. 원문은 mhsmm에 넘긴 "
@@ -416,19 +425,25 @@ JPM_SPEC = ModelSpec(
         "다르다.",
         "일간 판정(설계 판단): 원문 전략은 매달 마지막 거래일의 모수로 시장 상태를 정해 한 달을 보유하는 월간 "
         "전략이다(그림 74 'HMM monthly timing strategy'). 여기서는 재추정일 사이의 날도 그 달 모수의 filtered "
-        "P(Up)로 매일 판정한다 — 재추정일 행(flags의 refit 날짜 = 그 행의 날짜)이 원문의 월말 판정이다(마지막 "
-        "관측에서는 filtered와 smoothed가 같다).",
-        "재추정일(설계 판단): 거래소 달력(exchange_calendars XNYS·XKRX)의 그달 마지막 거래일이다 — 판정 때 알 수 "
-        "있는 날이다. 그날 종가가 자료에 없으면 그달은 재추정하지 않고 직전 모수를 다음 재추정일까지 쓴다.",
-        "레이블: 재추정마다 평균이 큰 상태를 Up으로 다시 정한다(같으면 표준편차가 작은 상태). 두 상태의 성격이 "
-        "재추정 사이에 바뀌면 같은 날의 확률이 재추정에 따라 크게 달라질 수 있다 — 실시간 행은 판정 때 쓴 모수"
-        "(refit)로 남는다.",
+        "P(Up)로 매일 판정한다 — 각 재추정이 처음 쓰인 행(보통 flags의 refit 날짜 = 그 행의 날짜)이 원문의 월말 "
+        "판정이다(마지막 관측에서는 filtered와 smoothed가 같다).",
+        "재추정일(설계 판단): 거래소 달력(exchange_calendars XNYS·XKRX)의 달마다 마지막 거래일 s다 — 판정 때 알 수 "
+        "있는 날이다. s까지의 관측 전부로 적합하고, s가 지났음을 아는 첫 관측부터 그 모수를 쓴다. s의 종가가 자료에 "
+        "없으면(예: 레이크에 1998년까지의 KRX 토요일 거래가 빠져 있으면) 다음 관측일에 s까지의 자료로 재추정하고, "
+        "한 달 내내 관측이 없던 달도 그 달의 s로 재추정한다(직전 재추정과 같은 관측이라 모수는 거의 같다). flags의 "
+        "refit 날짜는 늘 s다.",
+        "레이블(설계 판단): 재추정마다 평균이 큰 상태를 Up으로 다시 정한다(같으면 표준편차가 작은 상태). 원문은 Up을 "
+        "'수익이 양이고 변동성이 낮은 시기'로 설명하므로, 평균이 큰 상태의 표준편차가 더 크면 이 규칙의 Up(평균 우선)은 "
+        "원문의 설명과 어긋난다. 두 상태의 성격이 재추정 사이에 바뀌면 같은 날의 확률이 재추정에 따라 크게 달라질 수 "
+        "있다 — 실시간 행은 판정 때 쓴 모수(refit)로 남는다.",
         "사후 이력(설계 판단): 원문은 사후 이력을 따로 만들지 않는다. 마지막 재추정 모수로 표본 시작부터 마지막 "
         "관측까지 forward–backward smoothing한 P(Up)이다. 재추정 사이의 새 관측으로는 다시 적합하지 않으므로 "
         "'전 표본 적합'은 마지막 재추정일까지의 적합이다. 회차마다 다시 계산한다. 사후 행의 판정 시각은 그날 "
         "종가의 공표 시각(시간축 위치)이지 사후 판정이 알려진 때가 아니다.",
         "증분(설계 판단): 야간 증분은 저장된 재추정일의 모수를 다시 적합하지 않고, 이미 낸 실시간 행을 그대로 둔 채 "
-        "새 날의 행만 계산한다.",
+        "새 날의 행만 계산한다. 저장된 재추정의 적합 관측 수가 지금 자료의 그날 이하 관측 수와 다르면(레이크가 과거 "
+        "종가를 고치거나 빼면) 다른 표본의 모수를 섞지 않도록 계산을 멈추고 실패로 둔다 — 모델 버전을 올려 다시 "
+        "적합한다.",
         "^GSPC·KOSPI는 배당 미포함 가격지수다. 원문의 S&P 500 일간 수익률이 배당을 포함하는지는 적혀 있지 않다. "
         "원문 그림 74는 표본 끝·거래비용·현금 수익을 적지 않아 정성 비교만 한다.",
     ),
@@ -456,8 +471,19 @@ class _Sample:
 
 def _sample(series: PitSeries, region: str) -> _Sample:
     """수익률 r_t = ln(P_t / P_{t−1}) 가운데 t가 표본 시작일 이후인 것. 직전 종가는 시작일 전이어도 쓴다(US
-    1971-04-01 수익률은 1971-03-31 종가 대비)."""
+    1971-04-01 수익률은 1971-03-31 종가 대비).
+
+    입력 첫 관측이 표본 시작 + 10일보다 늦으면 InputMissing이다(R30) — 모수와 실시간 행을 저장해 이어 가는
+    추정형이라 잘린 표본으로 시작하면 나중에 되돌릴 수 없다(엔진은 input_missing으로 둔다)."""
     obs = single_vintage_obs(series)
+    if obs.empty:
+        raise InputMissing(f"jpm_hmm/{region}: {series.series_id} 관측이 없다")
+    first = pd.Timestamp(obs["ref_period"].iloc[0])
+    if first > LATEST_FIRST_OBS[region]:
+        raise InputMissing(
+            f"jpm_hmm/{region}: {series.series_id} 첫 관측 {first.date()}이 표본 시작 "
+            f"{SAMPLE_START[region].date()}보다 10일 넘게 늦다 — 표본이 잘린 입력으로는 계산하지 않는다"
+        )
     price = obs["value"].to_numpy(dtype="float64")
     if not (np.isfinite(price) & (price > 0)).all():
         raise ValueError("jpm_hmm: 종가는 양수여야 한다(로그 수익률을 쓴다)")
@@ -470,57 +496,78 @@ def _sample(series: PitSeries, region: str) -> _Sample:
     )
 
 
-def _refit_positions(days: pd.DatetimeIndex, region: str) -> np.ndarray:
-    """재추정일의 표본 위치. 달마다 거래소 달력의 그달 마지막 거래일 이후(그달 안)의 첫 관측이다 — 판정 때 알 수
-    있는 날이고 보통 그 거래일 자체다. 그날 이후 관측이 그달에 없으면 그달은 재추정하지 않는다. 첫 재추정은
-    관측이 MIN_OBS개 이상이고, US는 1975-01 이후다(원문)."""
-    if len(days) == 0:
-        return np.empty(0, dtype=np.int64)
-    first_year, last_year = days[0].year, days[-1].year
-    try:
-        sessions = month_last_sessions(region, first_year, last_year)
-    except ValueError as exc:
-        raise ValueError(
-            f"jpm_hmm: 거래소 달력이 {first_year}~{last_year}년을 지원하지 않아 재추정일(그달 마지막 "
-            "거래일)을 정할 수 없다"
-        ) from exc
-    months = days.to_period("M")
-    ordinals = months.asi8
-    starts = np.flatnonzero(np.r_[True, ordinals[1:] != ordinals[:-1]])
-    ends = np.r_[starts[1:], len(days)]
-    found = []
-    for lo, hi in zip(starts, ends):
-        session = sessions.get(months[lo])
-        if session is None:
-            continue
-        at = lo + int(days[lo:hi].searchsorted(session))
-        if at < hi:
-            found.append(at)
-    positions = np.asarray(found, dtype=np.int64)
-    eligible = positions + 1 >= MIN_OBS
-    first_month = FIRST_REFIT_MONTH.get(region)
-    if first_month is not None:
-        eligible &= ordinals[positions] >= first_month.ordinal
-    return positions[eligible]
+@dataclass(frozen=True)
+class _Refits:
+    """재추정 일정(시간순) — 재추정일 s의 라벨("YYYY-MM-DD"), 적합 끝(s 이하 관측 수 — x[:end]로 적합한다),
+    시행 위치(s 이후 첫 관측 — 그날부터 그 모수를 쓴다)."""
+
+    labels: list[str]
+    ends: np.ndarray
+    dues: np.ndarray
 
 
-def _stored(prior: ModelOutput | None) -> dict[str, HmmParams]:
-    """prior.params(현재 버전 모수, 재추정일 → 본문)를 읽는다."""
+def _refit_schedule(days: pd.DatetimeIndex, region: str) -> _Refits:
+    """재추정일은 거래소 달력에서 달마다 마지막 거래일 s다(R29). 관측이 있는 달이 아니라 달력의 달을 돈다.
+
+    s의 재추정은 s 이하의 관측 전부로 적합하고, s 이후 첫 관측(보통 s 자체)에서 시행된다 — s의 종가가 자료에
+    없어도 다음 관측이 s가 지났음을 보여 주면 재추정한다. 한 달 내내 관측이 없던 달도 그 달의 s로 재추정한다(직전
+    재추정과 같은 관측). s 이후 관측이 아직 없으면 그 달부터는 기다린다. 첫 재추정은 s 이하 관측이 MIN_OBS개
+    이상이고, US는 1975-01 이후다(원문)."""
+    labels: list[str] = []
+    ends: list[int] = []
+    dues: list[int] = []
+    if len(days):
+        first_year, last_year = days[0].year, days[-1].year
+        try:
+            sessions = month_last_sessions(region, first_year, last_year)
+        except ValueError as exc:
+            raise ValueError(
+                f"jpm_hmm: 거래소 달력이 {first_year}~{last_year}년을 지원하지 않아 재추정일(그달 마지막 "
+                "거래일)을 정할 수 없다"
+            ) from exc
+        first_month = FIRST_REFIT_MONTH.get(region)
+        for month in sorted(sessions):
+            session = sessions[month]
+            due = int(days.searchsorted(session, side="left"))
+            if due == len(days):
+                break  # 이 달의 마지막 거래일이 지났다는 관측이 아직 없다(뒤의 달도 마찬가지)
+            end = int(days.searchsorted(session, side="right"))
+            if end < MIN_OBS or (first_month is not None and month < first_month):
+                continue
+            labels.append(session.strftime("%Y-%m-%d"))
+            ends.append(end)
+            dues.append(due)
+    return _Refits(labels, np.asarray(ends, dtype=np.int64), np.asarray(dues, dtype=np.int64))
+
+
+def _stored(prior: ModelOutput | None, days: pd.DatetimeIndex) -> dict[str, HmmParams]:
+    """prior.params(현재 버전 모수, 재추정일 → 본문)를 읽는다. 저장된 재추정마다 적합 관측 수(n_obs)가 지금 자료의
+    그날 이하 관측 수와 같아야 한다(R30) — 다르면 표본이 바뀐 것이고, 엔진은 저장된 재추정일을 다시 쓰지 않으므로
+    그대로 이어 쓰면 다른 표본의 모수가 섞인다. 첫 불일치 재추정일을 적어 ValueError를 낸다."""
     if prior is None:
         return {}
-    return {refit: HmmParams.from_json(body) for refit, body in prior.params.items()}
+    stored = {refit: HmmParams.from_json(body) for refit, body in prior.params.items()}
+    for refit in sorted(stored):
+        current = int(days.searchsorted(pd.Timestamp(refit), side="right"))
+        if stored[refit].n_obs != current:
+            raise ValueError(
+                f"jpm_hmm: 저장된 재추정 {refit}의 적합 관측 수 {stored[refit].n_obs}개가 지금 자료의 {refit} "
+                f"이하 관측 수 {current}개와 다르다 — 표본이 바뀌었다. 저장된 재추정은 다시 적합하지 않으므로 "
+                "모델 버전을 올려 다시 적합해야 한다"
+            )
+    return stored
 
 
 def _fit_refits(
-    x: np.ndarray, refits: np.ndarray, labels: list[str], ctx: ComputeContext
+    x: np.ndarray, days: pd.DatetimeIndex, refits: _Refits, ctx: ComputeContext
 ) -> dict[str, HmmParams]:
-    """재추정일마다 모수. prior.params에 있는 재추정일은 그대로 쓰고, 나머지는 시간순으로 표본 시작부터 그날까지
-    적합한다(직전 재추정 모수에서 시작, 첫 적합은 실현변동성 시작값). 새 적합 앞에서 ctx.deadline에 닿았으면
-    처리한 재추정일까지의 모수로 BudgetExceeded를 낸다."""
-    stored = _stored(ctx.prior)
+    """재추정일마다 모수. prior.params에 있는 재추정일은 그대로 쓰고, 나머지는 시간순으로 표본 시작부터 그 재추정일
+    이하 관측까지 적합한다(직전 재추정 모수에서 시작, 첫 적합은 실현변동성 시작값). 새 적합 앞에서 ctx.deadline에
+    닿았으면 처리한 재추정일까지의 모수로 BudgetExceeded를 낸다."""
+    stored = _stored(ctx.prior, days)
     fitted: dict[str, HmmParams] = {}
     previous = None
-    for position, label in zip(refits, labels):
+    for label, end in zip(refits.labels, refits.ends):
         theta = stored.get(label)
         if theta is None:
             if ctx.deadline is not None and ctx.clock() >= ctx.deadline:
@@ -530,19 +577,19 @@ def _fit_refits(
                     params={refit: done.to_json() for refit, done in fitted.items()},
                     complete=False,
                 )
-                raise BudgetExceeded(partial, f"{len(fitted)}/{len(labels)} 재추정")
-            theta = fit_gaussian_hmm(x[: position + 1], previous)
+                raise BudgetExceeded(partial, f"{len(fitted)}/{len(refits.labels)} 재추정")
+            theta = fit_gaussian_hmm(x[:end], previous)
         fitted[label] = theta
         previous = theta
     return fitted
 
 
 def _filtered(
-    x: np.ndarray, refits: np.ndarray, thetas: list[HmmParams], positions: np.ndarray
+    x: np.ndarray, dues: np.ndarray, thetas: list[HmmParams], positions: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """positions(오름차순, 첫 재추정 이후)의 filtered P(Up)과 그 행이 쓴 재추정 번호. 재추정 k의 모수는
-    r_k … r_{k+1} − 1에 쓰고, filter는 표본 시작부터 그 구간의 마지막 행까지만 돌린다."""
-    which = np.searchsorted(refits, positions, side="right") - 1
+    """positions(오름차순, 첫 재추정 시행 이후)의 filtered P(Up)과 그 행이 쓴 재추정 번호. 행은 그날까지 시행된
+    마지막 재추정(시행 위치 ≤ 행)의 모수를 쓰고, filter는 표본 시작부터 그 재추정이 맡은 마지막 행까지만 돌린다."""
+    which = np.searchsorted(dues, positions, side="right") - 1
     probs = np.empty(len(positions))
     for k in np.unique(which):
         rows = np.flatnonzero(which == k)
@@ -595,23 +642,22 @@ class JpmHmm:
 
     def compute(self, data: Mapping[str, PitSeries], ctx: ComputeContext) -> ModelOutput:
         sample = _sample(data[_INPUT[ctx.region]], ctx.region)
-        refits = _refit_positions(sample.days, ctx.region)
-        labels = [sample.days[p].strftime("%Y-%m-%d") for p in refits]
-        fitted = _fit_refits(sample.x, refits, labels, ctx)
-        thetas = [fitted[label] for label in labels]
+        refits = _refit_schedule(sample.days, ctx.region)
+        fitted = _fit_refits(sample.x, sample.days, refits, ctx)
+        thetas = [fitted[label] for label in refits.labels]
         # 증분(prior가 완결 산출물)은 이미 낸 실시간 행을 두고 마지막 판정 뒤의 날만 계산한다. 재구축은 전부 계산한다
         incremental = ctx.prior is not None and ctx.prior.complete
         kept = _kept_realtime(ctx.prior) if incremental else _empty(TIMELINE_COLUMNS)
         frames = [kept]
         revised = _empty(TIMELINE_COLUMNS)
-        if len(refits):
-            first = int(refits[0])
+        if refits.labels:
+            first = int(refits.dues[0])
             if len(kept):
                 last = kept["decision_date"].max().to_datetime64()
                 first = max(first, int(np.searchsorted(sample.available, last, side="right")))
             positions = np.arange(first, len(sample.x))
-            probs, which = _filtered(sample.x, refits, thetas, positions)
-            tokens = np.array([f"refit={label}" for label in labels], dtype=object)
+            probs, which = _filtered(sample.x, refits.dues, thetas, positions)
+            tokens = np.array([f"refit={label}" for label in refits.labels], dtype=object)
             frames.append(_rows(sample, positions, "realtime", probs, tokens[which]))
             every = np.arange(len(sample.x))
             smoothed = smooth_prob_up(sample.x, thetas[-1])

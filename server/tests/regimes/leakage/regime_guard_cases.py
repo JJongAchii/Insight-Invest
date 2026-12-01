@@ -55,10 +55,11 @@ def _market_close_and_rate(region: str) -> dict[str, PitSeries]:
 
 
 def _regime_switching_close(region: str) -> dict[str, PitSeries]:
-    """국면이 갈리는 합성 지수 종가(2상태 전환 수익률) 1,600영업일, 2000-01-03부터 — 추정형(HMM) 입력. 독립
-    수익률이면 두 상태가 갈리지 않아 EM이 느리게 맴돈다."""
+    """국면이 갈리는 합성 지수 종가(2상태 전환 수익률) 1,600영업일, KOSPI 표본 시작 1990-01-03부터 — 추정형(HMM)
+    입력. 독립 수익률이면 두 상태가 갈리지 않아 EM이 느리게 맴돈다. jpm_hmm은 표본 시작보다 늦게 시작하는 입력을
+    input_missing으로 두므로 시작일이 표본 시작이어야 한다."""
     key = _MARKET_KEYS[region]
-    return {key: as_market_series(key, synthetic_regime_prices("2000-01-03", 1600), region)}
+    return {key: as_market_series(key, synthetic_regime_prices("1990-01-03", 1600), region)}
 
 
 GUARD_CASES: dict[str, GuardCase] = {
@@ -80,7 +81,8 @@ GUARD_CASES: dict[str, GuardCase] = {
     # 월간 가격수익 규칙 — 36개월 창의 실시간 행은 2003-01부터 96개(변형 12는 2001-01부터 120개)
     "cgh_state": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=36),
     # 추정형 — 월말 확장창 재추정(EM)이 무거워 합성 KR 하나만 본다(R6). 첫 재추정(관측 756개 뒤 첫 월말)이
-    # 2002-11-29라 실시간 행이 그날부터 2006-02-17까지 841개다. warmup_rows는 재추정 한 달치(21행)다
+    # 1992-11-30이라 실시간 행이 그날부터 1996-02-20까지 842개다(재추정 39번). 1998년까지 XKRX의 토요일 월말 거래일은 합성
+    # 영업일 자료에 없어 다음 월요일에 재추정이 시행된다(R29). warmup_rows는 재추정 한 달치(21행)다
     "jpm_hmm": GuardCase(
         build_inputs=_regime_switching_close,
         regions=("KR",),
