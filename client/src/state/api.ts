@@ -2214,12 +2214,6 @@ export interface InstitutionStateResponse {
   saved: boolean;
 }
 
-/** A sentence of the original, quoted verbatim as evidence; `page` is a PDF page or a text part. */
-export interface InstitutionEvidence {
-  page: number;
-  text: string;
-}
-
 export type InstitutionAnalysisStatus =
   | "ok"
   | "pending"
@@ -2231,7 +2225,10 @@ export type InstitutionAnalysisStatus =
   | "not_applicable"
   | "no_text";
 
-/** Key points, views and forecasts extracted from one revision (ADR-0040). */
+/**
+ * Key points, views and forecasts extracted from one revision (ADR-0040), as the reading aid uses
+ * them. The response also carries the quoted evidence, which the screen does not show.
+ */
 export interface InstitutionAnalysis {
   status: InstitutionAnalysisStatus;
   /** The prompt version passed the quality acceptance; until then the screen says '검증 중'. */
@@ -2242,20 +2239,23 @@ export interface InstitutionAnalysis {
   analyzed_chars: number;
   pages: number[];
   analyzed_at: string | null;
-  summary: { text: string; evidence: InstitutionEvidence[] }[];
+  /** The first point is the document's main conclusion (v2). */
+  summary: { text: string }[];
+  /** In the topic order of the design (§7.2). */
   views: {
     topic: string;
     topic_name: string;
+    /** The topic's three stance names in order; absent from an API before the stance rail. */
+    stances?: string[];
     stance: string;
-    /** 0, 1, 2: the topic's first, middle and last stance name (shown as shapes). */
+    /** 0, 1, 2: the topic's first, middle and last stance name. */
     stance_index: number;
     horizon: "tactical" | "strategic";
     speaker: "house" | "author" | "guest";
     kind: "house" | "individual";
     reason: string;
-    evidence: InstitutionEvidence[];
   }[];
-  mentions: { topic: string; topic_name: string; evidence: InstitutionEvidence[] }[];
+  mentions: { topic: string; topic_name: string }[];
   forecasts: {
     variable: string;
     variable_name: string;
@@ -2265,9 +2265,9 @@ export interface InstitutionAnalysis {
     value: number;
     value_high: number | null;
     unit: string;
-    evidence: InstitutionEvidence[];
   }[];
-  korea_mentions: { evidence: InstitutionEvidence[] }[];
+  /** A Korean line per mention (v2); v1 results have none and are not shown. */
+  korea_mentions: { text?: string }[];
 }
 
 /** Institutional research alerts (ADR-0039): off until switched on. */

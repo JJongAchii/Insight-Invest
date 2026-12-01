@@ -289,7 +289,7 @@ export default function InstitutionDocumentPage({
         )}
       </article>
 
-      {readable && <AnalysisPanel docId={docId} format={doc.format} />}
+      {readable && <AnalysisPanel docId={docId} />}
 
       <section className="card space-y-3" aria-labelledby="institution-revisions">
         <h2 id="institution-revisions" className="text-sm font-semibold text-ink">

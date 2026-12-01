@@ -423,45 +423,78 @@ try {
     );
   });
 
-  await check("A document shows key points, views and forecasts with their evidence, marked unverified", async () => {
+  await check("A document reads as its conclusion, views on stance rails and plain-worded forecasts, marked unverified", async () => {
     await page.goto(`/institutions/docs/${WMR_NEW}`);
     const panel = page.getByTestId("analysis-panel");
     await panel.waitFor();
     assert.equal(await panel.getByTestId("analysis-unverified").innerText(), "검증 중");
-    assert.match(await panel.innerText(), /품질 확인 전입니다/);
-    assert.equal(await panel.getByTestId("analysis-scope").innerText(), "전문");
-    assert.match(await panel.getByTestId("analysis-summary").innerText(), /미국 주식 비중 확대를 유지한다/);
+    assert.match(await panel.innerText(), /품질 확인 전이라 입장·숫자가 틀릴 수 있습니다/);
+    assert.equal(await panel.getByTestId("analysis-scope").innerText(), "원문 전체를 읽고 정리");
+    assert.equal(await panel.getByTestId("analysis-lead").innerText(), "미국 주식 비중 확대를 유지한다.");
     const house = panel.getByTestId("analysis-house-views");
-    assert.match(await house.innerText(), /미국 주식[\s\S]*확대[\s\S]*전술/);
-    assert.equal(await house.locator('svg[data-stance="0"]').count(), 1);
-    const individual = panel.getByTestId("analysis-individual-views");
-    assert.match(await individual.innerText(), /미국 장기금리\(10년\)[\s\S]*횡보[\s\S]*전략/);
-    assert.equal(await individual.locator('svg[data-stance="1"]').count(), 1);
-    assert.match(await panel.getByTestId("analysis-mentions").innerText(), /AI 투자 사이클/);
-    const forecasts = panel.getByTestId("analysis-forecasts");
-    assert.match(await forecasts.innerText(), /S&P 500 지수[\s\S]*2027[\s\S]*연말[\s\S]*7,400/);
-    assert.match(await forecasts.innerText(), /미국 10년 금리[\s\S]*기준 불명 · 비교 제외[\s\S]*4–4\.25%/);
-    assert.match(await panel.getByTestId("analysis-korea").innerText(), /Korean exporters benefit/);
-    const evidence = house.locator("details").first();
-    await evidence.locator("summary").click();
-    assert.match(await evidence.innerText(), /p\. 3[\s\S]*Earnings growth stays broad/);
+    const chosen = house.locator('[data-testid="stance-rail"] [data-on="true"]');
+    assert.deepEqual(await chosen.allInnerTexts(), ["확대", "동결"]);
+    assert.equal(await house.getByTestId("stance-rail").first().locator("[data-on]").count(), 3);
+    assert.match(await house.innerText(), /미국 주식[\s\S]*이익 성장이 고르게 이어진다/);
+    // Wide screens keep topic, rail and reason on one line.
+    const row = house.locator("li").first();
+    const rail = await row.getByTestId("stance-rail").boundingBox();
+    const reason = await row.locator("p").last().boundingBox();
+    assert.ok(rail && reason && reason.x >= rail.x + rail.width, JSON.stringify({ rail, reason }));
+    const individual = await panel.getByTestId("analysis-individual-views").innerText();
+    assert.ok(individual.includes("장기") && individual.includes("저자 의견"), individual);
+    const forecasts = await panel.getByTestId("analysis-forecasts").innerText();
+    assert.match(forecasts, /S&P 500 지수[\s\S]*2027년 말[\s\S]*7,400/);
+    assert.match(forecasts, /미국 10년 금리[\s\S]*2027년 · 기준 불명[\s\S]*4–4\.25%/);
+    assert.match(forecasts, /미국 실질 GDP[\s\S]*2026년 4분기 · 전년 4분기 대비[\s\S]*2\.1%/);
+    assert.ok((await panel.getByTestId("analysis-korea").innerText()).includes("한국 수출 기업이 AI 투자의 수혜를 본다."));
+    assert.match(await panel.getByTestId("analysis-mentions").innerText(), /다룬 주제[\s\S]*AI 투자 사이클/);
+    assert.equal(await panel.locator("details").count(), 0);
+    const text = await panel.innerText();
+    assert.ok(!text.includes("근거") && !text.includes("Earnings growth stays broad"), "no quoted evidence");
     await page.screenshot({ path: `${output}/desktop-analysis.png`, fullPage: true });
   });
 
-  await check("Evidence that looks like markup stays text", async () => {
+  await check("Model text that looks like markup stays text", async () => {
     await page.goto(`/institutions/docs/${WMR_NEW}`);
     const summary = page.getByTestId("analysis-summary");
     await summary.waitFor();
-    const details = summary.locator("details").first();
-    await details.locator("summary").click();
-    assert.ok((await details.innerText()).includes(ANALYSIS_MARKUP));
-    assert.equal(await details.locator("i").count(), 0);
+    assert.ok((await summary.innerText()).includes(ANALYSIS_MARKUP));
+    assert.equal(await summary.locator("i").count(), 0);
   });
 
-  await check("An excerpted analysis says which pages it read", async () => {
+  await check("An excerpted analysis shows how much of the original it read", async () => {
     await page.goto(`/institutions/docs/${LONG_PDF}`);
-    await page.getByTestId("analysis-panel").waitFor();
-    assert.equal(await page.getByTestId("analysis-scope").innerText(), "발췌 · p. 1–12");
+    const panel = page.getByTestId("analysis-panel");
+    await panel.waitFor();
+    assert.equal(await panel.getByTestId("analysis-scope").innerText(), "원문의 14%를 골라 읽고 정리");
+    const fill = panel.getByTestId("analysis-coverage-bar");
+    assert.equal(await fill.evaluate((el) => el.style.width), "14%");
+    assert.equal(await panel.getByTestId("analysis-lead").innerText(), "2027년 성장은 둔화하지만 침체는 피한다.");
+    assert.equal(await panel.locator('[data-testid="analysis-summary"] li').count(), 0);
+    // Served by an API from before the stance rail: the stance reads as a name, without a rail.
+    const house = panel.getByTestId("analysis-house-views");
+    assert.match(await house.innerText(), /미국 경기[\s\S]*둔화[\s\S]*재정 지원이 줄어든다/);
+    assert.equal(await house.getByTestId("stance-rail").count(), 0);
+    // A v1 Korea mention has no Korean line, so there is nothing to show.
+    for (const id of ["analysis-individual-views", "analysis-forecasts", "analysis-korea", "analysis-mentions"]) {
+      assert.equal(await panel.getByTestId(id).count(), 0, id);
+    }
+  });
+
+  await check("768px: views keep their reasons readable beside the sidebar", async () => {
+    await page.setViewportSize({ width: 768, height: 1000 });
+    try {
+      await page.goto(`/institutions/docs/${WMR_NEW}`);
+      await page.getByTestId("analysis-panel").waitFor();
+      const widths = await page
+        .locator('[data-testid$="-views"] li > p:last-of-type')
+        .evaluateAll((reasons) => reasons.map((reason) => reason.getBoundingClientRect().width));
+      assert.ok(widths.length === 3 && Math.min(...widths) >= 300, JSON.stringify(widths));
+      await page.screenshot({ path: `${output}/tablet-analysis.png`, fullPage: true });
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
   });
 
   await check("A document without analysis says why", async () => {
@@ -497,6 +530,23 @@ try {
     await phone.goto(`/institutions/docs/${WMR_NEW}/read`);
     await phone.getByText("p. 1", { exact: true }).waitFor();
     await noOverflow(phone);
+  });
+
+  await check("390px: the reading aid fits the screen", async () => {
+    await phone.goto(`/institutions/docs/${WMR_NEW}`);
+    await phone.getByTestId("analysis-panel").waitFor();
+    await noOverflow(phone);
+    const rail = await phone.getByTestId("stance-rail").first().boundingBox();
+    assert.ok(rail && rail.x >= 0 && rail.x + rail.width <= 390, JSON.stringify(rail));
+    // Every stance name fits its cell, the longest ("인하 지속", "인상 쪽") included: the cells
+    // do not wrap, so a name that is too long would be cut off, not pushed to a second line.
+    const clipped = await phone
+      .locator('[data-testid="stance-rail"] [data-on]')
+      .evaluateAll((cells) =>
+        cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
+      );
+    assert.deepEqual(clipped, []);
+    await phone.screenshot({ path: `${output}/mobile-analysis.png`, fullPage: true });
   });
 
   assert.deepEqual(failed, [], `failed checks: ${failed.join(" | ")}`);

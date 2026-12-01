@@ -97,3 +97,37 @@ export function documentByline(item: {
 export function isNotFound(error: unknown): boolean {
   return typeof error === "object" && error !== null && "status" in error && error.status === 404;
 }
+
+const HALF: Record<string, string> = { H1: "상반기", H2: "하반기" };
+
+/** "2027년", "2027년 2분기" or "2027년 상반기" for a forecast period (2027, 2027-Q2, 2027-H1). */
+function periodLabel(period: string): { label: string; year: string; part: string } {
+  const match = /^(\d{4})(?:-(Q[1-4]|H[12]))?$/.exec(period);
+  if (!match) return { label: period, year: period, part: "" };
+  const [, year, part = ""] = match;
+  const tail = part.startsWith("Q") ? ` ${part[1]}분기` : part ? ` ${HALF[part]}` : "";
+  return { label: `${year}년${tail}`, year, part };
+}
+
+/** A forecast's period and basis in words: "2027년 말", "향후 12개월", "2027년 · 기준 불명". */
+export function forecastWhen(period: string, basis: string): string {
+  const { label, year, part } = periodLabel(period);
+  switch (basis) {
+    case "year_end":
+      return `${label} 말`;
+    case "annual_average":
+      return `${label} 평균`;
+    case "q4_over_q4":
+      return `${part === "Q4" ? label : `${year}년 4분기`} · 전년 4분기 대비`;
+    case "next_12_months":
+      return "향후 12개월";
+    default:
+      return `${label} · 기준 불명`;
+  }
+}
+
+/** The share of the original an excerpt read, 1-99 so that an excerpt never reads as 0% or all. */
+export function coveragePercent(analyzed: number, source: number): number {
+  if (!(source > 0)) return 1;
+  return Math.min(99, Math.max(1, Math.round((analyzed / source) * 100)));
+}

@@ -1,4 +1,5 @@
 import hashlib
+import json
 from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
@@ -593,6 +594,7 @@ def test_a_series_gone_from_the_library_can_still_be_unfollowed(alert_store):
 
 
 EVIDENCE = [{"page": 3, "text": "We remain overweight U.S. equities over the next 12 months."}]
+KOREA_LINE = "한국 수출 기업이 AI 투자의 수혜를 본다."
 
 
 def _views_file(item, **overrides):
@@ -653,7 +655,7 @@ def _views_file(item, **overrides):
                 "evidence": EVIDENCE,
             },
         ],
-        "korea_mentions": [{"evidence": EVIDENCE}],
+        "korea_mentions": [{"text": KOREA_LINE, "evidence": EVIDENCE}],
     }
     result.update(overrides)
     return result
@@ -668,7 +670,7 @@ def views(store, monkeypatch):
     return {"files": files, "doc": house, "store": store}
 
 
-def test_analysis_is_served_with_names_kinds_and_evidence(views):
+def test_analysis_is_served_with_stances_and_keeps_its_evidence(views):
     doc = views["doc"]
     views["files"][doc["latest_sha"]] = _views_file(doc)
 
@@ -680,11 +682,14 @@ def test_analysis_is_served_with_names_kinds_and_evidence(views):
         "excerpt",
         [1, 12],
     )
+    # The screen shows no quoted sentences, but a client from before that change still reads
+    # them: the server and the client deploy separately.
     assert body["summary"] == [{"text": "미국 주식 비중 확대를 유지한다.", "evidence": EVIDENCE}]
     (view,) = body["views"]
     assert view == {
         "topic": "us_equities",
         "topic_name": "미국 주식",
+        "stances": ["확대", "중립", "축소"],
         "stance": "확대",
         "stance_index": 0,
         "horizon": "tactical",
@@ -702,7 +707,34 @@ def test_analysis_is_served_with_names_kinds_and_evidence(views):
         True,
         7400,
     )
-    assert body["korea_mentions"] == [{"evidence": EVIDENCE}]
+    assert forecast["evidence"] == EVIDENCE
+    assert body["korea_mentions"] == [{"text": KOREA_LINE, "evidence": EVIDENCE}]
+
+
+def test_views_come_in_topic_order(views):
+    doc = views["doc"]
+    stored = _views_file(doc)
+    house = stored["views"][0]
+    stored["views"] = [
+        {**house, "topic": "ai_cycle", "stance": "지속"},
+        house,
+        {**house, "topic": "fed_policy", "stance": "동결", "stance_index": 1},
+    ]
+    views["files"][doc["latest_sha"]] = stored
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [v["topic"] for v in body["views"]] == ["us_equities", "fed_policy", "ai_cycle"]
+    assert body["views"][1]["stances"] == ["인하 지속", "동결", "인상 쪽"]
+
+
+def test_korea_mentions_of_v1_results_pass_through_without_a_korean_line(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc, korea_mentions=[{"evidence": EVIDENCE}])
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["korea_mentions"] == [{"evidence": EVIDENCE}]  # the screen skips a line-less one
 
 
 def test_views_of_a_series_that_is_not_a_house_view_are_individual(views):
