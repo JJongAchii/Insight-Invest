@@ -925,7 +925,7 @@ def _gauge_inputs():
         "hyg_daily": as_market_series("hyg_daily", hyg, "US"),
         "ief_daily": as_market_series("ief_daily", ief, "US"),
         "vix_daily": market_series("vix_daily", vix.round(2), fred_daily_available),
-        "unrate_monthly": monthly_series("unrate_monthly", unrate, MonthlyLag(10)),
+        "unrate_monthly": monthly_series("unrate_monthly", unrate, MonthlyLag(12)),
     }
 
 

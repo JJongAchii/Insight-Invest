@@ -92,7 +92,7 @@ def _published_by(inputs, when: pd.Timestamp) -> dict[str, pd.Series]:
         "vix_daily": fred_daily_available,
         "hyg_daily": us_close_available,
         "ief_daily": us_close_available,
-        "unrate_monthly": MonthlyLag(10).available,
+        "unrate_monthly": MonthlyLag(12).available,
     }
     return {key: series[rules[key](series.index) <= when] for key, series in inputs.items()}
 
@@ -103,7 +103,7 @@ def _first_ready() -> pd.Timestamp:
         fred_daily_available(T10Y2Y.dropna().index)[251],
         fred_daily_available(VIX.dropna().index)[251],
         us_close_available(JOINT)[251],
-        MonthlyLag(10).available(UNRATE.index[11:])[23] + SEVEN,
+        MonthlyLag(12).available(UNRATE.index[11:])[23] + SEVEN,
     )
 
 
@@ -220,12 +220,12 @@ def test_gauge_decides_at_0700_after_each_new_component_value(gauge):
     realtime = _lane(gauge, "realtime")
     decided = pd.DatetimeIndex(realtime["decision_date"])
     # 구성요소마다 새 값을 처음 쓰는 07:00: FRED 일간은 미국 날짜 + 2일 07:00, HYG−IEF는 두 종가가 다 있는
-    # 날 + 1일 07:00, 실업률 갭은 참조월 다음 달 10일 00:00 공표 → 그날 07:00
+    # 날 + 1일 07:00, 실업률 갭은 참조월 다음 달 12일 00:00 공표 → 그날 07:00
     expected = (
         fred_daily_available(T10Y2Y.dropna().index)
         .union(fred_daily_available(VIX.dropna().index))
         .union(us_close_available(JOINT))
-        .union(MonthlyLag(10).available(UNRATE.index[11:]) + SEVEN)
+        .union(MonthlyLag(12).available(UNRATE.index[11:]) + SEVEN)
     )
     assert decided.equals(expected[expected >= _first_ready()])
     assert ((decided - decided.normalize()) == SEVEN).all()
@@ -237,8 +237,8 @@ def test_gauge_components_keep_their_latest_value_between_releases(gauge):
     scores = _component_scores(gauge)
     changed = scores.diff().iloc[1:].ne(0)
     days = changed.index
-    # 실업률 갭 점수는 실업률 공표일(다음 달 10일)에만 바뀔 수 있다
-    releases = MonthlyLag(10).available(UNRATE.index)
+    # 실업률 갭 점수는 실업률 공표일(다음 달 12일)에만 바뀔 수 있다
+    releases = MonthlyLag(12).available(UNRATE.index)
     assert days[changed["unrate_gap_score"].to_numpy()].isin(releases).all()
     assert changed["unrate_gap_score"].any()
     # 월요일(KST)에는 일간 구성요소 점수가 그대로다(asof)
@@ -302,7 +302,7 @@ def test_insight_gauge_spec():
         "hyg_daily": "us_close",
         "ief_daily": "us_close",
         "vix_daily": "fred_daily",
-        "unrate_monthly": "monthly_lag:10",
+        "unrate_monthly": "monthly_lag:12",  # R58 — BLS 고용 보고서가 10일 22:30 KST에도 나온다
     }
     assert {i.id: i.availability for i in spec.inputs} == availability
     assert set(model.inputs("US")) == set(availability)
@@ -315,3 +315,6 @@ def test_insight_gauge_spec():
     limitations = " ".join(spec.limitations_ko)
     for text in (spec.rule_ko, limitations):
         assert "공표 시각과 같거나 그 뒤의 첫 07:00" in text and "뒤 첫 07:00" not in text
+    assert "다음 달 12일 00:00" in limitations and "10일 00:00" not in limitations
+    # R58 — 정부 셧다운 지연은 어떤 고정 공표 규칙도 넘는다
+    assert "셧다운" in limitations and "2013" in limitations and "2025" in limitations

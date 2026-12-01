@@ -109,3 +109,6 @@ def test_insight_phase_spec():
         ("server/module/regime.py#phase_frame", Evidence.ORIGINAL)
     ]
     assert {i.id for i in spec.inputs} == {"cli_usa_monthly", "cpi_us_monthly"}
+    # R58 — 정부 셧다운 지연은 어떤 고정 공표 규칙도 넘는다(lag_rule 모델의 한계)
+    limitations = " ".join(spec.limitations_ko)
+    assert "셧다운" in limitations and "2013" in limitations and "2025" in limitations

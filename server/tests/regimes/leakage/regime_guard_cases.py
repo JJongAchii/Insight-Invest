@@ -94,7 +94,7 @@ def _risk_gauge_inputs(region: str) -> dict[str, PitSeries]:
         "hyg_daily": as_market_series("hyg_daily", hyg, region),
         "ief_daily": as_market_series("ief_daily", ief, region),
         "vix_daily": market_series("vix_daily", vix, fred_daily_available),
-        "unrate_monthly": monthly_series("unrate_monthly", unrate, MonthlyLag(10)),
+        "unrate_monthly": monthly_series("unrate_monthly", unrate, MonthlyLag(12)),
     }
 
 

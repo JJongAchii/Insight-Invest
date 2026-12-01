@@ -81,7 +81,7 @@ def _fred_wide(col, start="2020-01-01", n=4, freq="MS"):
     "key,fred_id,day",
     [
         ("cpi_us_monthly", "CPIAUCSL", 20),
-        ("unrate_monthly", "UNRATE", 10),
+        ("unrate_monthly", "UNRATE", 12),
     ],
 )
 def test_fred_monthly_keys(monkeypatch, key, fred_id, day):
@@ -92,6 +92,18 @@ def test_fred_monthly_keys(monkeypatch, key, fred_id, day):
     assert (s.obs["quality"] == "lag_rule").all()
     assert s.obs["ref_period"].iloc[0] == pd.Timestamp("2020-01-01")
     assert s.obs["available_at"].iloc[0] == pd.Timestamp(f"2020-02-{day:02d}")
+
+
+def test_unrate_rule_does_not_precede_a_release_on_the_10th(monkeypatch):
+    # R58 — BLS 고용 보고서는 10일에도 나온다(2024-12 실업률: 2025-01-10 08:30 ET = 22:30 KST). 공표 시차 규칙
+    # (다음 달 12일 00:00)은 그보다 앞서지 않는다 — 10일 00:00이면 공표 전의 값을 판정에 썼다
+    from qdata import api as qdata_api
+
+    monkeypatch.setattr(
+        qdata_api, "load_fred", lambda ids, **k: _fred_wide(ids[0], start="2024-12-01", n=1)
+    )
+    [available] = QdataLoader().load("unrate_monthly").obs["available_at"]
+    assert available == pd.Timestamp("2025-01-12 00:00") > pd.Timestamp("2025-01-10 22:30")
 
 
 def test_tb3ms_monthly_is_market_quality_with_the_same_lag(monkeypatch):

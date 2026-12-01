@@ -176,7 +176,8 @@ class QdataLoader:
         return self._fred_monthly("cpi_us_monthly", "CPIAUCSL", 20)
 
     def _load_unrate_monthly(self) -> PitSeries:
-        return self._fred_monthly("unrate_monthly", "UNRATE", 10)
+        # 다음 달 12일 00:00(R58) — BLS 고용 보고서는 10일 08:30 ET(같은 날 22:30 KST)에도 나와 10일 00:00은 이르다
+        return self._fred_monthly("unrate_monthly", "UNRATE", 12)
 
     def _load_t10y2y_daily(self) -> PitSeries:
         return self._fred_daily("t10y2y_daily", "T10Y2Y")
