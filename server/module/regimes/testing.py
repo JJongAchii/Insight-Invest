@@ -41,6 +41,39 @@ def synthetic_daily_prices(
     return pd.Series(100.0 * np.exp(np.cumsum(rets)), index=idx, name="close")
 
 
+def synthetic_two_state_returns(
+    n: int,
+    seed: int = SEED,
+    mu: tuple[float, float] = (0.0006, -0.0008),
+    sigma: tuple[float, float] = (0.0078, 0.0174),
+    stay: tuple[float, float] = (0.9979, 0.9880),
+) -> tuple[np.ndarray, np.ndarray]:
+    """2상태 Markov 전환 Gaussian 일간 로그 수익률과 참 상태(0 = 첫 상태, 1 = 둘째 상태). 첫 날은 상태 0이다.
+
+    기본 모수는 Nystrup et al. (2020) 표 1의 강세(상태 0)·약세(상태 1) 값이다. 전환 난수를 모두 뽑은 뒤 잡음을
+    뽑으므로 같은 시드면 상태열은 n과 무관하게 앞부분이 같다.
+    """
+    rng = np.random.default_rng(seed)
+    switch = rng.random(n)
+    noise = rng.standard_normal(n)
+    states = np.zeros(n, dtype=np.int64)
+    for t in range(1, n):
+        previous = states[t - 1]
+        states[t] = previous if switch[t] < stay[previous] else 1 - previous
+    return np.asarray(mu)[states] + np.asarray(sigma)[states] * noise, states
+
+
+def synthetic_regime_prices(
+    start: str = "2000-01-03", periods: int = 1600, seed: int = SEED
+) -> pd.Series:
+    """영업일 종가(첫 종가 100) — synthetic_two_state_returns의 로그 수익률을 쌓는다. 국면이 갈리는 가격이라
+    추정형(HMM) 모델의 테스트·누수 가드 입력으로 쓴다."""
+    idx = pd.bdate_range(start, periods=periods)
+    returns, _ = synthetic_two_state_returns(periods - 1, seed)
+    levels = np.concatenate([[0.0], np.cumsum(returns)])
+    return pd.Series(100.0 * np.exp(levels), index=idx, name="close")
+
+
 def as_market_series(series_id: str, prices: pd.Series, region: Literal["KR", "US"]) -> PitSeries:
     if region not in ("KR", "US"):
         raise ValueError(f"region은 KR 또는 US: {region!r}")

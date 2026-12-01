@@ -10,7 +10,12 @@ from typing import Callable
 from module.regimes.pit.calendar import MonthlyLag
 from module.regimes.pit.loaders import monthly_series
 from module.regimes.pit.series import PitSeries
-from module.regimes.testing import as_market_series, synthetic_daily_prices, synthetic_monthly
+from module.regimes.testing import (
+    as_market_series,
+    synthetic_daily_prices,
+    synthetic_monthly,
+    synthetic_regime_prices,
+)
 
 _REGIONS = {"KR", "US"}
 _MARKET_KEYS = {"KR": "kospi_daily", "US": "spx_daily"}
@@ -49,6 +54,13 @@ def _market_close_and_rate(region: str) -> dict[str, PitSeries]:
     return {**_market_close(region), key: monthly_series(key, rate, lag)}
 
 
+def _regime_switching_close(region: str) -> dict[str, PitSeries]:
+    """국면이 갈리는 합성 지수 종가(2상태 전환 수익률) 1,600영업일, 2000-01-03부터 — 추정형(HMM) 입력. 독립
+    수익률이면 두 상태가 갈리지 않아 EM이 느리게 맴돈다."""
+    key = _MARKET_KEYS[region]
+    return {key: as_market_series(key, synthetic_regime_prices("2000-01-03", 1600), region)}
+
+
 GUARD_CASES: dict[str, GuardCase] = {
     "dm_bear": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=24),
     # 일간 필터 — 합성 2000~2010이면 첫 판정 뒤 실시간 행이 2,000개를 넘는다(warmup_rows + 2 이상)
@@ -67,4 +79,12 @@ GUARD_CASES: dict[str, GuardCase] = {
     ),
     # 월간 가격수익 규칙 — 36개월 창의 실시간 행은 2003-01부터 96개(변형 12는 2001-01부터 120개)
     "cgh_state": GuardCase(build_inputs=_market_close, regions=("KR", "US"), warmup_rows=36),
+    # 추정형 — 월말 확장창 재추정(EM)이 무거워 합성 KR 하나만 본다(R6). 첫 재추정(관측 756개 뒤 첫 월말)이
+    # 2002-11-29라 실시간 행이 그날부터 2006-02-17까지 841개다. warmup_rows는 재추정 한 달치(21행)다
+    "jpm_hmm": GuardCase(
+        build_inputs=_regime_switching_close,
+        regions=("KR",),
+        warmup_rows=21,
+        skip_regions_reason="추정형이라 합성 KR 하나로 가드",
+    ),
 }

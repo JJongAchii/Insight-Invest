@@ -112,6 +112,36 @@ def test_last_session_unsupported_year_returns_none():
     assert last_session_of_month("KR", pd.Period("2300-01", "M")) is None
 
 
+@_XC
+def test_month_last_sessions_builds_one_calendar_for_the_span(monkeypatch):
+    import exchange_calendars
+
+    from module.regimes.pit.calendar import last_session_of_month, month_last_sessions
+
+    sessions = month_last_sessions("KR", 1995, 2000)
+    assert len(sessions) == 72
+    # 1998년까지는 토요일에도 거래했다
+    assert sessions[pd.Period("1995-09", "M")] == pd.Timestamp("1995-09-30")
+    assert sessions[pd.Period("2000-12", "M")] == pd.Timestamp("2000-12-26")  # 연말 휴장
+    for month in pd.period_range("2000-01", "2000-12", freq="M"):
+        assert sessions[month] == last_session_of_month("KR", month)  # 해마다 만든 달력과 같다
+    assert month_last_sessions("US", 1975, 1975)[pd.Period("1975-01", "M")] == pd.Timestamp(
+        "1975-01-31"
+    )
+    with pytest.raises(TypeError):
+        sessions[pd.Period("1995-01", "M")] = pd.Timestamp("1995-01-01")  # 캐시는 읽기 전용
+    with pytest.raises(ValueError):
+        month_last_sessions("KR", 2049, 2060)  # XKRX 휴장일은 2050년까지만 있다
+
+    def no_new_calendar(*args, **kwargs):
+        raise AssertionError("이미 만든 달력의 범위 안이다")
+
+    # 이미 덮은 범위의 요청은 달력을 다시 만들지 않고, 요청한 해만 돌려준다
+    monkeypatch.setattr(exchange_calendars, "get_calendar", no_new_calendar)
+    inner = month_last_sessions("KR", 1996, 1997)
+    assert sorted({month.year for month in inner}) == [1996, 1997] and len(inner) == 24
+
+
 def test_qdata_loader_converts_missing_to_input_missing(monkeypatch):
     from qdata import api as qdata_api
 
