@@ -548,10 +548,10 @@ def test_engine_write_failure_is_recorded_as_failed(store, monkeypatch):
     _run(models, loader, store, "rebuild")
     real_write = store.write_unit
 
-    def flaky(model_id, region, output):
+    def flaky(model_id, region, output, **kwargs):
         if model_id == "b":
             raise OSError("disk full")
-        real_write(model_id, region, output)
+        real_write(model_id, region, output, **kwargs)
 
     monkeypatch.setattr(store, "write_unit", flaky)
     results = _run(models, loader, store, "incremental")
@@ -609,14 +609,83 @@ def test_engine_writes_only_new_params(store, monkeypatch):
     clock = _Clock()
     model = _FakeEstimated(clock)
     _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
-    assert len(written) == 5
+    assert written == [f"{d}.json" for d in _MONTH_ENDS] + ["_all.json"]  # 재추정 파일 뒤에 색인
     written.clear()
     for _ in range(2):
         [result] = _run([model], _loader(end="2020-05-29"), store, "incremental", clock=clock)
         assert result.status == "ok"
-    assert written == []  # 새 재추정이 없으면 params 파일을 다시 쓰지 않는다
+    assert written == []  # 새 재추정이 없으면 params 파일도 색인도 다시 쓰지 않는다
     [result] = _run([model], _loader(end="2020-06-30"), store, "incremental", clock=clock)
-    assert result.status == "ok" and written == ["2020-06-30.json"]  # 새 월말 하나만 쓴다
+    # 새 월말 하나와 색인만 쓴다
+    assert result.status == "ok" and written == ["2020-06-30.json", "_all.json"]
+
+
+_MONTH_ENDS = ["2020-01-31", "2020-02-28", "2020-03-31", "2020-04-30", "2020-05-29"]
+
+
+def _envelope(body, version="1"):
+    return {"model_version": version, "engine_version": ENGINE_VERSION, "params": body}
+
+
+def _index(tmp_path, model_id="est", region="KR"):
+    path = tmp_path / "regimes/v1/models" / model_id / region / "params/_all.json"
+    return json.loads(path.read_text())
+
+
+def test_engine_params_index_holds_every_current_version_refit(store, tmp_path):
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
+    index = _index(tmp_path)
+    assert list(index) == _MONTH_ENDS
+    # 색인 본문은 재추정 파일과 같은 버전 봉투다
+    for refit in _MONTH_ENDS:
+        per_file = tmp_path / f"regimes/v1/models/est/KR/params/{refit}.json"
+        assert index[refit] == json.loads(per_file.read_text())
+
+    # 증분: 이미 있던 재추정(prior.params)과 새 월말을 함께 담는다
+    [result] = _run([model], _loader(end="2020-06-30"), store, "incremental", clock=clock)
+    assert result.status == "ok" and list(_index(tmp_path)) == [*_MONTH_ENDS, "2020-06-30"]
+
+    # 버전을 올린 재구축은 새 버전 모수만 색인에 둔다
+    v2 = _FakeEstimated(clock, version="2")
+    [rebuilt] = _run([v2], _loader(end="2020-06-30"), store, "rebuild", clock=clock)
+    assert rebuilt.status == "ok"
+    assert {body["model_version"] for body in _index(tmp_path).values()} == {"2"}
+
+
+def test_engine_checkpoint_writes_params_index(store, tmp_path):
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    loader = _loader(end="2020-05-29")
+    [first] = _run([model], loader, store, "rebuild", clock=clock, budget_s=25.0)
+    assert first.status == "checkpoint"
+    index = _index(tmp_path)
+    assert list(index) == _MONTH_ENDS[:3]
+    assert all(body == _envelope(body["params"]) for body in index.values())
+    [second] = _run([model], loader, store, "rebuild", clock=clock, budget_s=25.0)
+    assert second.status == "ok" and list(_index(tmp_path)) == _MONTH_ENDS
+    assert model.fits == len(_MONTH_ENDS)  # 색인으로 이어받아 다시 적합하지 않는다
+
+
+def test_engine_reads_params_through_the_index_once(store, monkeypatch):
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
+    from module.regimes import store as store_module
+
+    params_reads = []
+    real_read_json = store_module.storage.read_json
+
+    def spy(*parts):
+        if "params" in parts:
+            params_reads.append(parts[-1])
+        return real_read_json(*parts)
+
+    monkeypatch.setattr(store_module.storage, "read_json", spy)
+    [result] = _run([model], _loader(end="2020-05-29"), store, "incremental", clock=clock)
+    assert result.status == "ok" and model.fits == len(_MONTH_ENDS)
+    assert params_reads == ["_all.json"]  # 재추정 파일 다섯 개가 아니라 색인 하나
 
 
 def test_engine_noop_rebuild_does_not_read_timelines(store, monkeypatch, tmp_path):

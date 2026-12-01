@@ -20,7 +20,9 @@ mode·reason·skipped_at만 바꾼다.
 params 파일은 `{"model_version", "engine_version", "params"}`로 감싸 쓰고, `prior.params`에는 현재
 모델·엔진 버전이 쓴 것만 싣는다. 저장소는 옛 params 파일을 지우지 않으므로, 이 표시가 있어야
 버전을 올린 재구축이 옛 모수를 이어받지 않고 체크포인트가 같은 버전에서만 이어진다.
-prior.params에 이미 있는 재추정일은 다시 쓰지 않는다(새 재추정만 쓴다).
+prior.params에 이미 있는 재추정일은 다시 쓰지 않는다(새 재추정만 쓴다). 새 재추정을 쓸 때(완결·체크포인트
+둘 다) params/_all.json 색인도 다시 쓴다 — 현재 버전 params 전체(이미 있던 것 + 새 것)를 봉투째 담아, 다음
+회차가 재추정일 파일 수백 개 대신 색인 하나만 읽는다(야간 증분 4분 상한, 설계 §8.3).
 """
 
 from __future__ import annotations
@@ -388,7 +390,10 @@ def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
         validate_indicators(output.indicators, spec)
         validate_variants(output.variants, spec)
         record, row = _ok_record(spec, region, output.timeline, old, inputs, data, options)
-        store.write_unit(spec.id, region, _stamped(output, spec.version, known=params))
+        fresh = _stamped(output, spec.version, known=params)
+        store.write_unit(
+            spec.id, region, fresh, params_index=_params_index(fresh, spec.version, known=params)
+        )
     except BudgetExceeded as exc:
         return _checkpoint(store, spec, region, prev, exc, known=params), None
     except InputMissing as exc:
@@ -404,7 +409,12 @@ def _checkpoint(store, spec, region, prev, exc: BudgetExceeded, known: Mapping) 
     try:
         partial = exc.partial
         fresh = _stamped(partial, spec.version, known=known)
-        store.write_unit(spec.id, region, dataclasses.replace(fresh, complete=False))
+        store.write_unit(
+            spec.id,
+            region,
+            dataclasses.replace(fresh, complete=False),
+            params_index=_params_index(fresh, spec.version, known=known),
+        )
     except Exception as err:
         return _record(spec, region, prev, "failed", _describe(err))
     detail = f" ({exc})" if str(exc) else ""
@@ -505,14 +515,28 @@ def _current_params(store: RegimeStore, spec: ModelSpec, region: str) -> dict[st
     return current
 
 
+def _envelope(body: dict, model_version: str) -> dict:
+    return {"model_version": model_version, "engine_version": ENGINE_VERSION, "params": body}
+
+
 def _stamped(output: ModelOutput, model_version: str, known: Mapping) -> ModelOutput:
     """known(prior.params)에 없는 재추정일의 params만 남겨 버전 표시를 붙인다 — 그대로인 것은 다시 쓰지 않는다."""
     params = {
-        refit: {"model_version": model_version, "engine_version": ENGINE_VERSION, "params": body}
+        refit: _envelope(body, model_version)
         for refit, body in output.params.items()
         if refit not in known
     }
     return dataclasses.replace(output, params=params)
+
+
+def _params_index(fresh: ModelOutput, model_version: str, known: Mapping) -> dict[str, dict]:
+    """params/_all.json 본문 — 이미 있던 현재 버전 params(known)와 새 재추정(fresh.params, 봉투째)을 재추정일
+    순으로 모은다. 새 재추정이 없으면 빈 dict다(색인 내용이 그대로라 다시 쓰지 않는다)."""
+    if not fresh.params:
+        return {}
+    index = {refit: _envelope(body, model_version) for refit, body in known.items()}
+    index.update(fresh.params)
+    return dict(sorted(index.items()))
 
 
 class _Inputs:

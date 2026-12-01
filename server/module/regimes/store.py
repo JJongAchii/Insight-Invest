@@ -2,7 +2,7 @@
 
 from datetime import date
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 import pandas as pd
 
@@ -21,6 +21,8 @@ TIMELINE_COLUMNS = [
     "vintage_quality",
 ]
 INDICATOR_COLUMNS = ["date", "mode", "indicator", "value"]
+# params/_all.json — 단위의 현재 버전 params 전체(재추정일 → 본문) 색인. 재추정일 파일 이름이 아니다
+PARAMS_INDEX = "_all"
 
 
 def _unit(model_id: str, region: str) -> tuple[str, ...]:
@@ -67,8 +69,18 @@ class RegimeStore:
         except FileNotFoundError:
             return None
 
-    def write_unit(self, model_id: str, region: str, output: ModelOutput) -> None:
+    def write_unit(
+        self,
+        model_id: str,
+        region: str,
+        output: ModelOutput,
+        params_index: Mapping[str, dict] | None = None,
+    ) -> None:
         """단위 파일을 쓴다. complete=False(체크포인트)면 params만 쓴다.
+
+        params_index가 비어 있지 않으면 재추정일 파일들 뒤에 params/_all.json(엔진이 모은 현재 버전 params
+        전체)을 쓴다 — 야간 증분이 재추정일 파일 수백 개를 하나씩 읽지 않게 하는 색인이다. 재추정일 파일은
+        그대로 쓴다.
 
         timeline은 맨 마지막에 쓴다. 엔진의 대기 판정과 화면이 timeline을 그 단위의 완결 표시로 보므로,
         중간에 끊겨도 새 timeline 옆에 낡은 indicators·variants가 남지 않는다(끊기면 이전 timeline이 남고
@@ -77,6 +89,8 @@ class RegimeStore:
         unit = _unit(model_id, region)
         for refit_date, params in output.params.items():
             storage.write_json(params, *unit, "params", f"{refit_date}.json")
+        if params_index:
+            storage.write_json(dict(params_index), *unit, "params", f"{PARAMS_INDEX}.json")
         if not output.complete:
             return
         storage.write_parquet(output.indicators, *unit, "indicators.parquet")
@@ -85,10 +99,17 @@ class RegimeStore:
         storage.write_parquet(output.timeline, *unit, "timeline.parquet")
 
     def read_params(self, model_id: str, region: str) -> dict[str, dict]:
+        """재추정일 → 저장된 본문. params/_all.json 색인이 있으면 그것만 읽고(한 번), 없으면 재추정일 파일을
+        하나씩 읽는다 — 그 목록에서 색인 파일은 재추정일로 세지 않는다."""
         unit = _unit(model_id, region)
+        try:
+            return storage.read_json(*unit, "params", f"{PARAMS_INDEX}.json")
+        except FileNotFoundError:
+            pass
         return {
             name: storage.read_json(*unit, "params", f"{name}.json")
             for name in _list_json_names(*unit, "params")
+            if name != PARAMS_INDEX
         }
 
     def write_ledger(self, day: date, snapshot: dict) -> bool:

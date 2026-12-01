@@ -178,3 +178,62 @@ def test_read_params_lists_only_json_files(store, tmp_path):
         "2009-01-30": {"a": 1},
         "2010-01-29": {"a": 2},
     }
+
+
+# ---- params 색인(_all.json) — 야간 증분이 재추정 파일 수백 개를 하나씩 읽지 않게 한다(R5) ----------
+
+
+def test_write_unit_writes_params_index_after_refit_files(store, monkeypatch):
+    written = _spy_writes(monkeypatch)
+    index = {"2008-12-31": {"a": 0}, "2009-01-30": {"a": 1}}
+    store.write_unit("est", "us", _output(complete=False), params_index=index)
+    assert written == ["params/2009-01-30.json", "params/_all.json"]
+    assert store.read_params("est", "us") == index
+
+
+def test_write_unit_without_params_index_writes_no_index(store, tmp_path):
+    store.write_unit("est", "us", _output(), params_index={})
+    params = tmp_path / "regimes/v1/models/est/us/params"
+    assert sorted(p.name for p in params.iterdir()) == ["2009-01-30.json"]
+
+
+def test_read_params_reads_only_the_index_when_present(store, tmp_path, monkeypatch):
+    d = tmp_path / "regimes/v1/models/est/us/params"
+    d.mkdir(parents=True)
+    for name in ("2009-01-30", "2009-02-27", "2009-03-31"):
+        (d / f"{name}.json").write_text('{"a": 1}')
+    (d / "_all.json").write_text('{"2009-01-30": {"a": 1}, "2009-02-27": {"a": 2}}')
+    from module.regimes import store as store_module
+
+    reads = []
+    real_read_json = store_module.storage.read_json
+
+    def spy(*parts):
+        reads.append(parts[-1])
+        return real_read_json(*parts)
+
+    monkeypatch.setattr(store_module.storage, "read_json", spy)
+    # 색인이 있으면 색인만 믿는다(GET 한 번) — 재추정 파일은 열지 않는다
+    assert store.read_params("est", "us") == {"2009-01-30": {"a": 1}, "2009-02-27": {"a": 2}}
+    assert reads == ["_all.json"]
+
+
+def test_read_params_fallback_listing_never_counts_the_index_as_a_refit_date(
+    store, tmp_path, monkeypatch
+):
+    # 색인을 읽지 못해(없는 파일로 보여) 목록으로 돌아갈 때도 _all은 재추정일이 아니다
+    d = tmp_path / "regimes/v1/models/est/us/params"
+    d.mkdir(parents=True)
+    (d / "2009-01-30.json").write_text('{"a": 1}')
+    (d / "_all.json").write_text('{"2009-01-30": {"a": 1}}')
+    from module.regimes import store as store_module
+
+    real_read_json = store_module.storage.read_json
+
+    def index_unreadable(*parts):
+        if parts[-1] == "_all.json":
+            raise FileNotFoundError(parts[-1])
+        return real_read_json(*parts)
+
+    monkeypatch.setattr(store_module.storage, "read_json", index_unreadable)
+    assert store.read_params("est", "us") == {"2009-01-30": {"a": 1}}
