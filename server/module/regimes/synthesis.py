@@ -30,7 +30,9 @@ API 계약 모양 그대로라 읽기 전용 API(Task 17)가 고치지 않고 �
   세션 다음 날, 미국은 공표가 다음 날 07:00이라 이틀 뒤다. 그래서 월말 종가로 판정하는 월간 모델의 칸은 그 달(참조월)
   판정이고, 일간 모델의 칸은 그 달 마지막 세션의 판정이다. 월말 종가가 as_of까지 공표되지 않은 달(진행 중인 달)은 없다.
 - months는 질문의 모델 가운데 첫 상태가 있는 달부터 마지막 완결 달까지다. models는 그 지역·질문의 등록 모델 전부(id 순)이고
-  이력이 없으면 값이 모두 None이다. shading은 받은 official(사후 침체·약세장 Span) 그대로다.
+  이력이 없으면 값이 모두 None이다. shading은 받은 official(사후 침체·약세장 Span과 bear_markets_available) 그대로다.
+  bear_markets_available은 그 회차가 지역 지수로 약세장 연표를 정했을 때만 True다(R57) — 지수를 읽지 못한 회차의
+  약세장 []는 "약세장 없음"이 아니라 "판정 못함"이고, 지수 종가 파일은 이전 회차의 것이 남을 수 있어 이 값이 근거다.
 """
 
 from __future__ import annotations
@@ -375,12 +377,13 @@ def build_map(
     region: str,
     states_daily: pd.DataFrame,
     specs: Sequence[ModelSpec],
-    official: Optional[Mapping[str, list]],
+    official: Optional[Mapping],
     *,
     as_of: Optional[pd.Timestamp] = None,
 ) -> dict[str, dict]:
     """질문 값 → RegimeMap. as_of(회차 시각)까지 월말 종가가 공표된 달만 싣는다 — None이면 states_daily의 마지막 날까지.
-    official은 {"recessions": [Span], "bear_markets": [Span]}(official_spans)이다."""
+    official은 official_spans의 {"recessions", "bear_markets", "bear_markets_available"}다.
+    bear_markets_available이 없으면 False(판정 못함)로 둔다."""
     if as_of is not None:
         end = input_cap(as_of).normalize()
     elif len(states_daily):
@@ -392,10 +395,9 @@ def build_map(
     for model_id, group in states_daily.groupby("model_id", sort=False):
         series = pd.Series(group["scale_value"].to_numpy(), index=pd.DatetimeIndex(group["date"]))
         values[model_id] = [_cell(value) for value in series.reindex(samples)]
-    shading = {
-        "recessions": list((official or {}).get("recessions", [])),
-        "bear_markets": list((official or {}).get("bear_markets", [])),
-    }
+    recessions = list((official or {}).get("recessions", []))
+    bear_markets = list((official or {}).get("bear_markets", []))
+    bear_markets_available = bool((official or {}).get("bear_markets_available", False))
     maps: dict[str, dict] = {}
     for question, members in _by_question(specs, region):
         lanes = [(spec, values.get(spec.id, [None] * len(months))) for spec in members]
@@ -411,7 +413,11 @@ def build_map(
                 {"model_id": spec.id, "name_ko": spec.name_ko, "values": lane[first:]}
                 for spec, lane in lanes
             ],
-            "shading": {key: list(spans) for key, spans in shading.items()},
+            "shading": {
+                "recessions": list(recessions),
+                "bear_markets": list(bear_markets),
+                "bear_markets_available": bear_markets_available,
+            },
         }
     return maps
 
@@ -436,13 +442,16 @@ def _cell(value) -> str | None:
 def official_spans(
     recessions: Sequence[tuple],
     cycles: pd.DataFrame,
-    bear_markets: Sequence[tuple],
+    bear_markets: Optional[Sequence[tuple]],
 ) -> dict:
     """사후 연표를 Span(start·end "YYYY-MM", 발표일 "YYYY-MM-DD" | None)으로 바꾼다.
 
     recessions는 reference.recession_spans(region), cycles는 reference.load_cycles(region)(발표일을
     찾는다), bear_markets는 signals.q4_events의 (정점월, 저점월 | None)이다. 약세장은 사후 판정이라
     발표일이 없다. 열린 구간의 end는 None이다.
+
+    bear_markets가 None이면 그 회차가 지역 지수를 읽지 못해 약세장 연표를 정하지 못한 것이다 — bear_markets는 []이고
+    bear_markets_available은 False다. 목록이면(빈 목록 포함) 정한 것이라 True다(R57).
     """
     announced = {
         (str(event), str(month)): None if pd.isna(when) else pd.Timestamp(when).date().isoformat()
@@ -467,7 +476,8 @@ def official_spans(
             )
             for peak, trough in recessions
         ],
-        "bear_markets": [span(peak, trough, None, None) for peak, trough in bear_markets],
+        "bear_markets": [span(peak, trough, None, None) for peak, trough in bear_markets or ()],
+        "bear_markets_available": bear_markets is not None,
     }
 
 

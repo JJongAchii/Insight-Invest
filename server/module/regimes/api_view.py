@@ -16,9 +16,11 @@ input_missing·unknown_region이다(unit_block).
 값을 싣지 않는다.
 
 시계열(series_view):
-- 레인: 행을 판정 순으로 보고 상태·flags가 같고 이어진 행을 한 레인으로 묶는다(구간 압축, 줄이지 않는다). flags는
-  timeline flags를 쉼표로 나눈 토큰 목록이다("" → [], R13). 월간은 참조월이 이웃한 행만 이어진 것으로 보고, 빈 달은
-  레인을 끊는다(R19). 다른 주기는 다음 행으로 늘 이어진다.
+- 레인: 행을 판정 순으로 보고 상태와 보일 flags 토큰이 같고 이어진 행을 한 레인으로 묶는다(구간 압축, 줄이지
+  않는다). 보일 토큰은 timeline flags를 쉼표로 나눈 토큰("" → [], R13) 가운데 key=value 기록 토큰(refit=YYYY-MM-DD
+  등)을 뺀 것이다(R56). 기록 토큰은 레인을 끊지도 Lane.flags에 실리지도 않는다 — jpm_hmm 레인은 월마다 바뀌는 재추정
+  날짜가 아니라 상태를 따른다. peak·trough·unconfirmed 등은 그대로 레인을 나눈다. 월간은 참조월이 이웃한 행만
+  이어진 것으로 보고, 빈 달은 레인을 끊는다(R19). 다른 주기는 다음 행으로 늘 이어진다.
 - 레인 위치는 판정일(KST 날짜)이다(§6.3, R14). 사후 행의 판정일은 자기 참조기간의 공표 시각이라 소급하는 모델은
   사후 레인이 일찍 시작한다.
   - 시작은 첫 행의 판정일이다.
@@ -40,14 +42,17 @@ input_missing·unknown_region이다(unit_block).
   줄이고 downsampled="weekly"다. 꼭 5년이면 일간이다.
 - 반올림: 가격·지표 4자리, 점수는 명세 decimals다. 유한하지 않은 값은 점을 싣지 않는다.
 - 가격(R8)은 prices/{region}.parquet이다. 없으면 계산하지 않고 points []와 available False다.
-- 공식 연표는 지도 음영이다(지역의 질문 지도마다 같은 사후 연표 전체가 있다). 지도가 없으면 침체는 코드에 든 기준
-  연표(reference)로 채우고 약세장은 비운다. bear_markets_available은 지역 지수 종가 산출물이 있을 때만 True다.
-  지수가 없던 회차는 약세장을 판정하지 못해 []이므로, 이 값으로 "약세장 없음"과 "판정 못함"을 가른다.
+- 공식 연표는 지도 음영이다(지역의 질문 지도마다 같은 사후 연표 전체가 있다). bear_markets_available도 지도 음영에
+  종합이 써 둔 값이다(R57) — 그 회차가 지역 지수로 약세장 연표를 정했을 때만 True다. 지수를 읽지 못한 회차는
+  약세장을 판정하지 못해 []이므로 이 값으로 "약세장 없음"과 "판정 못함"을 가른다(지수 종가 파일은 이전 회차의
+  것이 남을 수 있어 근거로 쓰지 않는다). 값이 없는 옛 지도는 False로 본다. 지도가 없으면 침체는 코드에 든 기준
+  연표(reference)로 채우고 약세장은 비우며 False다.
 
 평가는 evaluation.json 그대로다({"available": True} 뒤에 파일의 키 순서). e2(와 lag_rule.e2) 칸의 수익률(mean·
 median·std·diff_vs_all·ci90, %)만 2자리로 반올림한다. 상승 확률·표본 수·다른 평가는 그대로다.
 
-지도는 파일의 그 질문 항목 그대로이고, shading에 bear_markets_available(위와 같다)을 더한다.
+지도는 파일의 그 질문 항목 그대로다. shading.bear_markets_available은 종합이 쓴 값이고, 값이 없는 옛 지도면
+False를 싣는다.
 """
 
 from __future__ import annotations
@@ -381,7 +386,7 @@ def series_view(
             for name, meta, s, digits in panels
         ],
         "thresholds": _thresholds(spec, layout),
-        "official": _official(region, maps, has_index=prices is not None),
+        "official": _official(region, maps),
         "vintage_segments": _segments(selected, window),
     }
 
@@ -432,7 +437,7 @@ def _lanes(spec: ModelSpec, history: _History, window: tuple) -> list[dict]:
     if rows.empty:
         return []
     states = rows["state"].astype(str).to_numpy()
-    flags = rows["flags"].fillna("").astype(str).to_numpy()
+    flags = _shown_flags(rows["flags"])
     breaks = (states[1:] != states[:-1]) | (flags[1:] != flags[:-1]) | ~history.linked
     scale = {state.code: state.scale_value for state in spec.states}
     return [
@@ -441,11 +446,22 @@ def _lanes(spec: ModelSpec, history: _History, window: tuple) -> list[dict]:
             "end": _day(history.ends[last]),
             "state": str(states[first]),
             "scale_value": scale[states[first]],
-            "flags": [token for token in str(flags[first]).split(",") if token],
+            "flags": [token for token in flags[first].split(",") if token],
         }
         for first, last in _runs(breaks)
         if _overlaps(history.starts[first], history.ends[last], window)
     ]
+
+
+def _shown_flags(flags: pd.Series) -> np.ndarray:
+    """행마다 보일 flags — 쉼표로 나눈 토큰(R13)에서 key=value 기록 토큰(refit=YYYY-MM-DD 등)을 빼고 다시 쉼표로
+    이은 문자열(R56). 레인을 끊는 비교와 Lane.flags가 함께 쓴다. 값 종류가 적어 서로 다른 문자열마다 한 번만 나눈다."""
+    raw = flags.fillna("").astype(str)
+    shown = {
+        value: ",".join(token for token in value.split(",") if token and "=" not in token)
+        for value in raw.unique()
+    }
+    return raw.map(shown).to_numpy(dtype=object)
 
 
 def _segments(history: _History, window: tuple) -> list[dict]:
@@ -558,7 +574,8 @@ def _thresholds(spec: ModelSpec, layout: SeriesLayout) -> list[dict]:
     ]
 
 
-def _official(region: str, maps: Optional[dict], *, has_index: bool) -> dict:
+def _official(region: str, maps: Optional[dict]) -> dict:
+    """지도 음영(사후 연표와 bear_markets_available, R57). 지도가 없으면 기준 연표의 침체만 — 약세장은 판정 못함."""
     shading = next(
         (
             entry["shading"]
@@ -568,16 +585,11 @@ def _official(region: str, maps: Optional[dict], *, has_index: bool) -> dict:
         None,
     )
     if shading is None:
-        spans = official_spans(recession_spans(region), load_cycles(region), [])
-        return {
-            "recessions": spans["recessions"],
-            "bear_markets": [],
-            "bear_markets_available": False,
-        }
+        return official_spans(recession_spans(region), load_cycles(region), None)
     return {
         "recessions": list(shading.get("recessions") or []),
         "bear_markets": list(shading.get("bear_markets") or []),
-        "bear_markets_available": has_index,
+        "bear_markets_available": bool(shading.get("bear_markets_available", False)),
     }
 
 
@@ -647,9 +659,8 @@ def _round_return(value):
     return round(float(value), RETURN_DECIMALS)
 
 
-def map_view(entry: dict, *, has_index: bool) -> dict:
-    """RegimeMap — 지도 파일의 그 질문 항목 그대로, shading에 bear_markets_available을 더한다."""
-    return {
-        **entry,
-        "shading": {**(entry.get("shading") or {}), "bear_markets_available": has_index},
-    }
+def map_view(entry: dict) -> dict:
+    """RegimeMap — 지도 파일의 그 질문 항목 그대로. bear_markets_available은 종합이 쓴 값(R57), 없으면 False."""
+    shading = entry.get("shading") or {}
+    available = bool(shading.get("bear_markets_available", False))
+    return {**entry, "shading": {**shading, "bear_markets_available": available}}

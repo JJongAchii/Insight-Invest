@@ -580,6 +580,12 @@ def test_map_uses_month_end_state_and_null_before_start():
         {"model_id": "z", "name_ko": "모델 z", "values": [None, None, None, None]},
     ]
     assert market["shading"] == official
+    assert (
+        market["shading"]["bear_markets_available"] is True
+    )  # 지수로 약세장 연표를 정한 회차(R57)
+    # 판정 여부가 없는 official은 판정 못함(False)으로 둔다 — 모든 질문 지도에 같은 값
+    bare = build_map("KR", states, specs, {"recessions": [], "bear_markets": []}, as_of=as_of)
+    assert {entry["shading"]["bear_markets_available"] for entry in bare.values()} == {False}
     # 질문마다 자기 첫 값의 달부터다 — 앞쪽이 모두 null인 달은 없다
     stress = maps["stress"]
     assert stress["months"] == ["2024-02", "2024-03", "2024-04"]
@@ -612,6 +618,13 @@ def test_official_spans_carry_announcements():
         {"start": "2002-07", "end": "2003-10", "announced_start": None, "announced_end": None},
         {"start": "2020-01", "end": None, "announced_start": None, "announced_end": None},
     ]
+    # R57 — 약세장 목록을 받으면(빈 목록 포함) 그 회차가 연표를 정한 것, None이면 지수를 읽지 못해 판정 못함
+    assert spans["bear_markets_available"] is True
+    none_found = official_spans(recession_spans("US"), load_cycles("US"), [])
+    assert (none_found["bear_markets"], none_found["bear_markets_available"]) == ([], True)
+    undetermined = official_spans(recession_spans("US"), load_cycles("US"), None)
+    assert (undetermined["bear_markets"], undetermined["bear_markets_available"]) == ([], False)
+    assert undetermined["recessions"] == recessions
 
 
 def test_build_prices_is_the_index_close():
@@ -764,11 +777,37 @@ def test_build_regime_lab_writes_capped_index_closes(lab, tmp_path):
     assert us["summaries"]["market"]["excluded"] == [
         {"model_id": "dm_bear", "reason": "input_missing"}
     ]
-    # 지수가 없으면 약세장 음영도 없다. KR은 합성 지수의 PS 사후 약세장이 있다
-    assert store.read_map("US")["market"]["shading"]["bear_markets"] == []
-    assert store.read_map("KR")["market"]["shading"]["bear_markets"]
+    # 지수가 없으면 약세장 음영도 없고 판정 못함이다(R57). KR은 합성 지수의 PS 사후 약세장이 있다
+    us_shading = store.read_map("US")["market"]["shading"]
+    assert (us_shading["bear_markets"], us_shading["bear_markets_available"]) == ([], False)
+    kr_shading = store.read_map("KR")["market"]["shading"]
+    assert kr_shading["bear_markets"] and kr_shading["bear_markets_available"] is True
     states = store.read_states_daily("KR")
     assert states["date"].max() <= D("2026-12-01")
+
+
+def test_build_regime_lab_index_missing_after_good_run_marks_bear_markets_undetermined(lab):
+    # R57 — 지수를 읽은 회차 뒤에 지수를 못 읽는 회차(InputMissing)가 오면, 빌더는 종가 파일을 다시 쓰지 않아 이전
+    # 회차의 파일이 남는다. 지도 음영은 그 회차의 사정대로 약세장을 판정하지 못했다(False)고 써서 남은 파일과 무관하다
+    store = RegimeStore()
+    lab("rebuild")
+    good = store.read_map("KR")["market"]["shading"]
+    assert good["bear_markets"] and good["bear_markets_available"] is True
+    prices = store.read_prices("KR")
+    assert prices is not None
+
+    lab("incremental", loader=_SyntheticLoader(missing=("kospi_daily",)))
+
+    pd.testing.assert_frame_equal(store.read_prices("KR"), prices)  # 이전 회차의 종가 파일이 남는다
+    kr_maps = store.read_map("KR")
+    assert kr_maps  # 지도는 이번 회차가 새로 썼다
+    for entry in kr_maps.values():
+        assert (entry["shading"]["bear_markets"], entry["shading"]["bear_markets_available"]) == (
+            [],
+            False,
+        )
+    us = store.read_map("US")["market"]["shading"]  # 지수를 읽은 지역은 그대로 판정했다
+    assert us["bear_markets"] and us["bear_markets_available"] is True
 
 
 # ---- 빌더 단계 실패(R52): 무엇을 쓰고 무엇을 멈추며, 모든 단계 뒤에 RuntimeError(main은 error·종료 코드 1) --------

@@ -225,4 +225,4 @@ async def get_map(region: str, question: str):
         return api_view.unavailable(
             "missing", f"{code} 국면 지도에 이 질문({question})의 모델이 없다"
         )
-    return api_view.map_view(entry, has_index=_read("read_prices", code) is not None)
+    return api_view.map_view(entry)

@@ -2410,7 +2410,7 @@ def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now)
     """한 지역의 종합 산출물을 모두 만든 뒤 쓴다(지수 종가 → 일간 상태 → 지도 → 보드). 보드를 돌려준다.
 
     지역 지수는 엔진과 같은 시점 상한 로더로 읽는다(R8·R36). 없으면(InputMissing) 종가 파일을 쓰지 않고 약세장 음영도
-    없다."""
+    없다 — 지도 음영의 bear_markets_available이 False라 "판정 못함"이 남는다(R57, 이전 회차 종가 파일과 무관)."""
     from module.regimes import reference, synthesis
     from module.regimes.evaluate.runner import ASSETS
     from module.regimes.evaluate.signals import q4_events
@@ -2433,7 +2433,7 @@ def _regime_synthesize_region(region: str, specs, run: dict, loader, store, now)
     official = synthesis.official_spans(
         reference.recession_spans(region),
         reference.load_cycles(region),
-        q4_events(price, region) if price is not None else [],
+        q4_events(price, region) if price is not None else None,
     )
     board = synthesis.build_board(
         region, specs, run, timelines, evaluations, built_at=now.isoformat()

@@ -196,9 +196,9 @@ def _series(model_id, region="kr", **query):
 
 
 def _official(region, bear_markets=()):
-    return synthesis.official_spans(
-        recession_spans(region), load_cycles(region), list(bear_markets)
-    )
+    """종합의 사후 연표. bear_markets가 None이면 그 회차가 지역 지수를 읽지 못한 것이다(약세장 판정 못함, R57)."""
+    events = None if bear_markets is None else list(bear_markets)
+    return synthesis.official_spans(recession_spans(region), load_cycles(region), events)
 
 
 def _prices(days, start=100.0):
@@ -455,6 +455,48 @@ def test_lane_flags_split_on_comma_and_break_lanes(store):
     ]
 
 
+def test_refit_tokens_neither_break_lanes_nor_show(store):
+    # key=value 기록 토큰(jpm_hmm의 refit=YYYY-MM-DD)은 레인을 끊지도 Lane.flags에 실리지도 않는다(R56).
+    # 레인은 달마다 바뀌는 재추정 날짜가 아니라 상태를 따른다(1~3월 일간, 3/15에 down으로 바뀐다)
+    days = pd.bdate_range("2024-01-02", "2024-03-29")
+    refit = np.where(
+        days < "2024-02-01",
+        "refit=2024-01-02",
+        np.where(days < "2024-03-01", "refit=2024-02-01", "refit=2024-03-01"),
+    )
+    flip = pd.Timestamp("2024-03-15")
+    rows = [
+        _kr_day("realtime", day.strftime("%Y-%m-%d"), "up" if day < flip else "down", flags=token)
+        for day, token in zip(days, refit)
+    ]
+    _write_unit(store, "jpm_hmm", "KR", _timeline(rows))
+    kr = _record("jpm_hmm", "KR", built_at="2024-03-29T21:00:00+09:00")
+    _write_run(store, kr)
+
+    assert _series("jpm_hmm")["lanes"]["realtime"] == [
+        _lane("2024-01-02", "2024-03-15", "up", "bull"),
+        _lane("2024-03-15", "2024-03-29", "down", "bear"),
+    ]
+
+    # 토큰마다 뺀다 — 기록 토큰 옆의 다른 토큰은 남아 레인을 나눈다(합성 행, 토큰 순서와 무관)
+    tail = [
+        _kr_day("realtime", day, "up", flags=token)
+        for day, token in (
+            ("2024-01-02", "refit=2024-01-02"),
+            ("2024-01-03", "refit=2024-01-02"),
+            ("2024-01-04", "refit=2024-01-02,unconfirmed"),
+            ("2024-01-05", "unconfirmed,refit=2024-01-02"),
+        )
+    ]
+    _write_unit(store, "jpm_hmm", "US", _timeline(tail))
+    _write_run(store, kr, _record("jpm_hmm", "US", built_at="2024-01-05T21:00:00+09:00"))
+    _fresh()
+    assert _series("jpm_hmm", region="us")["lanes"]["realtime"] == [
+        _lane("2024-01-02", "2024-01-04", "up", "bull"),
+        _lane("2024-01-04", "2024-01-05", "up", "bull", flags=["unconfirmed"]),
+    ]
+
+
 def test_vintage_segments_follow_quality_runs(store):
     # 시점 품질이 바뀌는 곳에서 구간을 나눈다(UI는 lag_rule 구간을 빗금으로 칠한다). 레인과 같은 시작·끝을 쓴다
     rows = [
@@ -705,57 +747,81 @@ def test_series_indicators_follow_mode(store):
 # ---- 시계열: 가격·공식 연표·사용할 수 없는 단위 --------------------------------------------------------------
 
 
-def test_bear_markets_flag_and_missing_prices(store):
+def test_bear_markets_flag_comes_from_the_map_not_the_prices_file(store):
+    # bear_markets_available은 종합이 지도 음영에 쓴 값이다(R57) — 지수 종가 파일이 있는지로 짐작하지 않는다.
+    # 시계열의 official과 지도가 같은 값을 보인다
     timeline = _timeline([_kr_month("realtime", "2024-01", "normal", 5.0)])
     _write_unit(store, "dm_bear", "KR", timeline)
     _write_run(store, _record("dm_bear", "KR", built_at="2024-02-05T21:00:00+09:00"))
+    specs = [_spec("dm_bear")]
     states = synthesis.build_states_daily(
-        "KR", [_spec("dm_bear")], {"dm_bear": timeline}, as_of=pd.Timestamp("2024-02-05")
+        "KR", specs, {"dm_bear": timeline}, as_of=pd.Timestamp("2024-02-05")
     )
-    # 지역 지수가 없던 회차: 약세장 연표가 비고 지수 종가 파일도 없다
-    no_index = synthesis.build_map("KR", states, [_spec("dm_bear")], _official("KR"))
-    store.write_map("KR", no_index)
 
+    def synthesise(official):
+        store.write_map("KR", synthesis.build_map("KR", states, specs, official))
+        _fresh()
+
+    def bear_flags():
+        official = _series("dm_bear")["official"]
+        shading = _call(regimes.get_map("kr", "market"))["shading"]
+        return (
+            (official["bear_markets"], official["bear_markets_available"]),
+            (shading["bear_markets"], shading["bear_markets_available"]),
+        )
+
+    # 지도가 아직 없으면: 침체는 코드에 든 기준 연표, 약세장은 판정 못함
+    assert _series("dm_bear")["official"] == _official("KR", None)
+
+    # 지역 지수를 읽지 못한 회차: 약세장 판정 못함 — 지수 종가 파일도 없다(R8: 빈 점과 그 사실)
+    synthesise(_official("KR", None))
     body = _series("dm_bear")
-    # R8: 지수 종가 산출물이 없으면 계산하지 않고 빈 점과 그 사실을 돌려준다
     assert body["price"] == {"name_ko": "KOSPI", "points": [], "available": False}
-    assert body["official"]["bear_markets"] == []
-    assert body["official"]["bear_markets_available"] is False
     assert body["official"]["recessions"] == _official("KR")["recessions"]
     assert all(set(span) == SPAN_KEYS for span in body["official"]["recessions"])
-    shading = _call(regimes.get_map("kr", "market"))["shading"]
-    assert (shading["bear_markets"], shading["bear_markets_available"]) == ([], False)
+    assert bear_flags() == (([], False), ([], False))
 
-    # 지수가 있던 회차: 약세장이 없어도([]) 판정할 수 있었다는 것이 보인다
-    with_index = synthesis.build_map("KR", states, [_spec("dm_bear")], _official("KR"))
-    store.write_map("KR", with_index)
+    # 지수를 읽은 회차: 약세장이 없어도([]) 판정했다(True) — 종가 파일이 아직 없어도 지도의 값을 따른다
+    synthesise(_official("KR"))
+    assert bear_flags() == (([], True), ([], True))
     store.write_prices("KR", _prices(["2024-01-30", "2024-01-31"]))
     _fresh()
-    body = _series("dm_bear")
-    assert body["price"] == {
+    assert _series("dm_bear")["price"] == {
         "name_ko": "KOSPI",
         "points": [["2024-01-30", 100.0], ["2024-01-31", 100.1235]],
         "available": True,
     }
-    assert (body["official"]["bear_markets"], body["official"]["bear_markets_available"]) == (
-        [],
-        True,
-    )
-    shading = _call(regimes.get_map("kr", "market"))["shading"]
-    assert shading["bear_markets_available"] is True
+    assert bear_flags() == (([], True), ([], True))
+
+    # 좋은 회차 뒤 지수를 못 읽은 회차(InputMissing): 빌더는 종가 파일을 다시 쓰지 않아 이전 파일이 남지만, 지도는
+    # 약세장을 판정하지 못했다고 쓴다 — 남은 종가 파일로 "판정함"이 되지 않는다
+    synthesise(_official("KR", None))
+    assert store.read_prices("KR") is not None
+    assert bear_flags() == (([], False), ([], False))
+    assert _series("dm_bear")["price"]["available"] is True  # 가격 선은 남은 종가 파일 그대로(R8)
 
     # 약세장이 있으면 지도 음영 그대로 쓴다(사후 연표 전체, 창으로 자르지 않는다)
     bears = _official("KR", [(P("2008-05"), P("2009-05")), (P("2021-07"), None)])
-    store.write_map("KR", synthesis.build_map("KR", states, [_spec("dm_bear")], bears))
-    _fresh()
+    synthesise(bears)
     official = _series("dm_bear", from_="2024-01-01")["official"]
-    assert official["bear_markets"] == bears["bear_markets"]
+    assert (official["bear_markets"], official["bear_markets_available"]) == (
+        bears["bear_markets"],
+        True,
+    )
     assert official["bear_markets"][1] == {
         "start": "2021-07",
         "end": None,
         "announced_start": None,
         "announced_end": None,
     }
+
+    # 값이 없는 옛 지도(R57 전 산출물)는 판정 못함으로 본다 — 두 응답 모두 키를 싣는다
+    old = synthesis.build_map("KR", states, specs, bears)
+    for entry in old.values():
+        del entry["shading"]["bear_markets_available"]
+    store.write_map("KR", old)
+    _fresh()
+    assert bear_flags() == ((bears["bear_markets"], False), (bears["bear_markets"], False))
 
 
 def test_series_rebuild_pending_returns_available_false_with_reason(store):
@@ -1058,8 +1124,7 @@ def test_map_filters_question(store):
         "US", states, specs, _official("US"), as_of=pd.Timestamp("2024-03-10")
     )
     assert set(maps) == {"stress", "growth_inflation", "market"}
-    store.write_map("US", maps)
-    store.write_prices("US", _prices(["2024-01-31"]))
+    store.write_map("US", maps)  # 지수 종가 파일은 없다 — 지도는 그것을 읽지 않는다(R57)
 
     body = _call(regimes.get_map("us", "stress"))
 
@@ -1069,7 +1134,8 @@ def test_map_filters_question(store):
     assert [model["model_id"] for model in body["models"]] == ["insight_gauge"]
     assert body["months"] == maps["stress"]["months"]
     assert body["models"] == maps["stress"]["models"]
-    assert body["shading"] == {**maps["stress"]["shading"], "bear_markets_available": True}
+    assert body["shading"] == maps["stress"]["shading"]  # 종합이 쓴 bear_markets_available 그대로
+    assert body["shading"]["bear_markets_available"] is True
     market = _call(regimes.get_map("us", "market"))
     assert [model["model_id"] for model in market["models"]] == ["dm_bear"]
     # 그 지역에 모델이 없는 질문 → 200 + missing
