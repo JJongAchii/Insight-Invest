@@ -436,6 +436,11 @@ try {
     assert.deepEqual(await chosen.allInnerTexts(), ["확대", "동결"]);
     assert.equal(await house.getByTestId("stance-rail").first().locator("[data-on]").count(), 3);
     assert.match(await house.innerText(), /미국 주식[\s\S]*이익 성장이 고르게 이어진다/);
+    // Wide screens keep topic, rail and reason on one line.
+    const row = house.locator("li").first();
+    const rail = await row.getByTestId("stance-rail").boundingBox();
+    const reason = await row.locator("p").last().boundingBox();
+    assert.ok(rail && reason && reason.x >= rail.x + rail.width, JSON.stringify({ rail, reason }));
     const individual = await panel.getByTestId("analysis-individual-views").innerText();
     assert.ok(individual.includes("장기") && individual.includes("저자 의견"), individual);
     const forecasts = await panel.getByTestId("analysis-forecasts").innerText();
@@ -462,7 +467,7 @@ try {
     await page.goto(`/institutions/docs/${LONG_PDF}`);
     const panel = page.getByTestId("analysis-panel");
     await panel.waitFor();
-    assert.equal(await panel.getByTestId("analysis-scope").innerText(), "원문의 14%(p. 1–12)를 읽고 정리");
+    assert.equal(await panel.getByTestId("analysis-scope").innerText(), "원문의 14%를 골라 읽고 정리");
     const fill = panel.getByTestId("analysis-coverage-bar");
     assert.equal(await fill.evaluate((el) => el.style.width), "14%");
     assert.equal(await panel.getByTestId("analysis-lead").innerText(), "2027년 성장은 둔화하지만 침체는 피한다.");
@@ -474,6 +479,21 @@ try {
     // A v1 Korea mention has no Korean line, so there is nothing to show.
     for (const id of ["analysis-individual-views", "analysis-forecasts", "analysis-korea", "analysis-mentions"]) {
       assert.equal(await panel.getByTestId(id).count(), 0, id);
+    }
+  });
+
+  await check("768px: views keep their reasons readable beside the sidebar", async () => {
+    await page.setViewportSize({ width: 768, height: 1000 });
+    try {
+      await page.goto(`/institutions/docs/${WMR_NEW}`);
+      await page.getByTestId("analysis-panel").waitFor();
+      const widths = await page
+        .locator('[data-testid$="-views"] li > p:last-of-type')
+        .evaluateAll((reasons) => reasons.map((reason) => reason.getBoundingClientRect().width));
+      assert.ok(widths.length === 3 && Math.min(...widths) >= 300, JSON.stringify(widths));
+      await page.screenshot({ path: `${output}/tablet-analysis.png`, fullPage: true });
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 1000 });
     }
   });
 
@@ -518,11 +538,14 @@ try {
     await noOverflow(phone);
     const rail = await phone.getByTestId("stance-rail").first().boundingBox();
     assert.ok(rail && rail.x >= 0 && rail.x + rail.width <= 390, JSON.stringify(rail));
-    // Every stance name stays on one line, the longest ("인하 지속", "인상 쪽") included.
-    const heights = await phone
+    // Every stance name fits its cell, the longest ("인하 지속", "인상 쪽") included: the cells
+    // do not wrap, so a name that is too long would be cut off, not pushed to a second line.
+    const clipped = await phone
       .locator('[data-testid="stance-rail"] [data-on]')
-      .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().height));
-    assert.ok(Math.max(...heights) < 40, JSON.stringify(heights));
+      .evaluateAll((cells) =>
+        cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
+      );
+    assert.deepEqual(clipped, []);
     await phone.screenshot({ path: `${output}/mobile-analysis.png`, fullPage: true });
   });
 

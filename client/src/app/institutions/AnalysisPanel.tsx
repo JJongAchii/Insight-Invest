@@ -2,7 +2,7 @@
 
 import { useFetchInstitutionAnalysisQuery, type InstitutionAnalysis } from "@/state/api";
 
-import { coveragePercent, forecastWhen, partLabel } from "./format";
+import { coveragePercent, forecastWhen } from "./format";
 import StanceRail from "./StanceRail";
 
 const UNIT_PREFIX: Record<string, string> = { usd: "$", usd_per_bbl: "$", usd_per_oz: "$" };
@@ -78,7 +78,7 @@ function Views({ title, testId, views }: { title: string; testId: string; views:
         {views.map((view, index) => (
           <li
             key={`${view.topic}-${index}`}
-            className="grid gap-x-5 gap-y-2 py-3 first:pt-1 md:grid-cols-[minmax(7rem,9.5rem)_15rem_minmax(0,1fr)] md:items-center"
+            className="grid gap-x-5 gap-y-2 py-3 first:pt-1 sm:grid-cols-[minmax(7rem,9.5rem)_15rem_minmax(0,1fr)] sm:items-center"
           >
             <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink">
               {view.topic_name}
@@ -91,7 +91,10 @@ function Views({ title, testId, views }: { title: string; testId: string; views:
             ) : (
               <p className="text-sm font-semibold text-ink">{view.stance}</p>
             )}
-            <p className="text-sm leading-6 text-ink-secondary">{view.reason}</p>
+            {/* Beside the rail only on wide screens; below it, full width, under the sidebar. */}
+            <p className="text-sm leading-6 text-ink-secondary sm:col-span-3 xl:col-span-1">
+              {view.reason}
+            </p>
           </li>
         ))}
       </ul>
@@ -104,9 +107,8 @@ function Views({ title, testId, views }: { title: string; testId: string; views:
  * on each topic and the numbers it forecasts. Quoted evidence is not shown; until the prompt
  * version passes the quality acceptance the card says so.
  */
-export default function AnalysisPanel({ docId, format }: { docId: string; format: string }) {
+export default function AnalysisPanel({ docId }: { docId: string }) {
   const { data, isError } = useFetchInstitutionAnalysisQuery(docId);
-  const unit = partLabel(format);
 
   if (isError) {
     return (
@@ -142,8 +144,7 @@ export default function AnalysisPanel({ docId, format }: { docId: string; format
     );
   }
 
-  const [first, last] = data.pages;
-  const pages = first === last ? `${unit} ${first}` : `${unit} ${first}–${last}`;
+  // An excerpt is the head plus cue sentences from anywhere, so its page span says little.
   const percent = coveragePercent(data.analyzed_chars, data.source_chars);
   const [lead, ...points] = data.summary;
   const house = data.views.filter((view) => view.kind === "house");
@@ -180,9 +181,7 @@ export default function AnalysisPanel({ docId, format }: { docId: string; format
                 style={{ width: `${percent}%` }}
               />
             </span>
-            <span data-testid="analysis-scope">
-              원문의 {percent}%({pages})를 읽고 정리
-            </span>
+            <span data-testid="analysis-scope">원문의 {percent}%를 골라 읽고 정리</span>
           </p>
         ) : (
           <p data-testid="analysis-scope" className="text-xs text-ink-secondary">
