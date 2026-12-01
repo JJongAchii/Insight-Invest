@@ -86,3 +86,31 @@ def test_e1_daily_lane():
     assert s["transition_matrix"]["a"] == {"a": 0.5, "b": 0.5}
     assert (s["start"], s["end"]) == ("2020-01-01", "2020-01-06")
     json.dumps(s)
+
+
+def test_e1_listed_unobserved_states_are_null():
+    s = state_stats(_monthly_states(["bull"] * 3), "monthly", states=("bull", "bear"))
+    assert s["note"] == "single_state"
+    assert s["time_share"] == {"bull": 100.0, "bear": 0.0}
+    assert s["mean_duration"] == {"bull": 3.0, "bear": None}
+    assert s["transition_matrix"] == {
+        "bull": {"bull": 1.0, "bear": None},
+        "bear": {"bull": None, "bear": None},
+    }
+    json.dumps(s)
+
+
+def test_e1_four_state_model_with_one_missing():
+    tl = _monthly_states(["a", "b", "b", "c"])
+    s = state_stats(tl, "monthly", states=("a", "b", "c", "d"))
+    assert list(s["time_share"]) == ["a", "b", "c", "d"]
+    assert s["time_share"]["d"] == 0.0
+    assert s["mean_duration"]["d"] is None
+    assert s["note"] is None
+    assert s["transition_matrix"]["a"] == {"a": 0.0, "b": 1.0, "c": 0.0, "d": None}
+    assert s["transition_matrix"]["d"] == {"a": None, "b": None, "c": None, "d": None}
+
+
+def test_e1_empty_frame_with_prob_has_no_rcm():
+    s = state_stats(_monthly_states([]), "monthly", prob=pd.Series([0.5, 0.5]))
+    assert s["n"] == 0 and s["rcm"] is None

@@ -4,7 +4,7 @@
 지속을 끊고 전환을 만들지 않는다(R19). 일간은 연속한 행을 그대로 이은 한 판정일 단위다.
 """
 
-from typing import Optional
+from typing import Optional, Sequence
 
 import pandas as pd
 
@@ -38,21 +38,26 @@ def _rcm(prob: Optional[pd.Series]) -> Optional[float]:
     return float(400.0 * (p * (1.0 - p)).mean())
 
 
-def state_stats(realtime: pd.DataFrame, cadence: str, prob: Optional[pd.Series] = None) -> dict:
+def state_stats(
+    realtime: pd.DataFrame,
+    cadence: str,
+    prob: Optional[pd.Series] = None,
+    states: Optional[Sequence[str]] = None,
+) -> dict:
     if cadence not in ("daily", "monthly"):
         raise ValueError(f"cadence must be daily or monthly, got {cadence!r}")
     unit = "days" if cadence == "daily" else "months"
     out = _empty()
     out["duration_unit"] = unit
-    out["rcm"] = _rcm(prob)
     if realtime is None or len(realtime) == 0:
         return out
+    out["rcm"] = _rcm(prob)
 
     df = realtime.sort_values("ref_period", kind="stable")
     df = df.drop_duplicates("ref_period", keep="last")
     periods = [str(p) for p in df["ref_period"]]
-    states = [str(s) for s in df["state"]]
-    n = len(states)
+    obs = [str(s) for s in df["state"]]
+    n = len(obs)
 
     if cadence == "monthly":
         idx = [_month_index(p) for p in periods]
@@ -63,8 +68,9 @@ def state_stats(realtime: pd.DataFrame, cadence: str, prob: Optional[pd.Series] 
         span_days = (pd.Timestamp(periods[-1]) - pd.Timestamp(periods[0])).days + 1
         years = span_days / 365.25
 
-    order = list(dict.fromkeys(states))
-    counts = {s: states.count(s) for s in order}
+    observed = set(obs)
+    order = list(dict.fromkeys([*(str(s) for s in (states or ())), *obs]))
+    counts = {s: obs.count(s) for s in order}
 
     spells = {s: [] for s in order}
     run = 1
@@ -72,29 +78,31 @@ def state_stats(realtime: pd.DataFrame, cadence: str, prob: Optional[pd.Series] 
     pair_counts = {s: {t: 0 for t in order} for s in order}
     for i in range(n - 1):
         if adjacent[i]:
-            pair_counts[states[i]][states[i + 1]] += 1
-            if states[i] != states[i + 1]:
+            pair_counts[obs[i]][obs[i + 1]] += 1
+            if obs[i] != obs[i + 1]:
                 changes += 1
-        if adjacent[i] and states[i] == states[i + 1]:
+        if adjacent[i] and obs[i] == obs[i + 1]:
             run += 1
         else:
-            spells[states[i]].append(run)
+            spells[obs[i]].append(run)
             run = 1
-    spells[states[-1]].append(run)
+    spells[obs[-1]].append(run)
 
     matrix = {}
     for s in order:
         total = sum(pair_counts[s].values())
-        matrix[s] = {t: (pair_counts[s][t] / total if total else None) for t in order}
+        matrix[s] = {
+            t: (pair_counts[s][t] / total if total and t in observed else None) for t in order
+        }
 
     out.update(
         time_share={s: 100.0 * counts[s] / n for s in order},
-        mean_duration={s: sum(spells[s]) / len(spells[s]) for s in order},
+        mean_duration={s: (sum(spells[s]) / len(spells[s]) if spells[s] else None) for s in order},
         transitions_per_year=float(changes / years) if years > 0 else None,
         transition_matrix=matrix,
         n=int(n),
         start=periods[0],
         end=periods[-1],
-        note="single_state" if len(order) == 1 else None,
+        note="single_state" if len(observed) < 2 else None,
     )
     return out
