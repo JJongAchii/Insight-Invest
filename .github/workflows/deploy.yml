@@ -282,7 +282,7 @@ jobs:
             -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
             "$URL/overview" >/tmp/market-overview.json
-          jq -e '.data_status | length == 5' /tmp/market-overview.json
+          jq -e '.data_status | length == 6' /tmp/market-overview.json
           jq '{data_status}' /tmp/market-overview.json >/tmp/market-data-status.json
           curl -sf --max-time 110 \
             -H "X-API-Key: ${{ secrets.API_TOKEN }}" \

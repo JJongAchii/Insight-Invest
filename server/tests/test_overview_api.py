@@ -254,3 +254,29 @@ def test_weekday_full_batch_is_2100_and_saturday_rebuild_does_not_shift_it(
     monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
     row = next(r for r in overview._data_status() if r["dataset"] == "breadth_daily")
     assert row["level"] == level
+
+
+def _regime_sidecar(status, as_of="2026-11-27", built_at="2026-11-30T21:20:00+09:00"):
+    return pd.DataFrame(
+        [{"dataset": "regime_lab", "status": status, "as_of": as_of, "built_at": built_at}]
+    )
+
+
+def test_overview_lists_regime_lab(monkeypatch):
+    monkeypatch.setattr(overview, "datetime", _kst_clock("2026-11-30 22:00"))
+    sidecar = _regime_sidecar("ok")
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+    rows = overview._data_status()
+    row = next(r for r in rows if r["dataset"] == "regime_lab")
+    assert row["label"] == "국면 모델"
+    assert row["level"] == "ok"
+    assert row["expected_lag_sessions"] == 2
+
+
+def test_overview_regime_lab_preserved_is_warn(monkeypatch):
+    monkeypatch.setattr(overview, "datetime", _kst_clock("2026-11-30 22:00"))
+    sidecar = _regime_sidecar("preserved")
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+    row = next(r for r in overview._data_status() if r["dataset"] == "regime_lab")
+    assert row["level"] == "warn"
+    assert row["detail"] == "이전 파일 보존"

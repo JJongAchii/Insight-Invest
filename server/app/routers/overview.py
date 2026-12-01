@@ -26,6 +26,7 @@ CORE_DATASETS = {
     "flows_summary": "KR 수급",
     "factor_current": "KR 팩터",
     "valuation_daily": "KR 밸류에이션",
+    "regime_lab": "국면 모델",
 }
 
 EXPECTED_LAG_SESSIONS = {
@@ -34,6 +35,7 @@ EXPECTED_LAG_SESSIONS = {
     "flows_summary": 2,
     "factor_current": 2,
     "valuation_daily": 2,
+    "regime_lab": 2,
 }
 
 
