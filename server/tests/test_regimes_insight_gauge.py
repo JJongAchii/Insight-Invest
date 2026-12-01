@@ -311,3 +311,7 @@ def test_insight_gauge_spec():
     # Q2 대응(높음 ≠ 위기)은 설계 판단으로 규칙과 한계에 적는다
     assert "위기" in spec.rule_ko and "설계 판단" in spec.rule_ko
     assert any("위기" in text and "설계 판단" in text for text in spec.limitations_ko)
+    # 값은 공표 시각과 같거나 그 뒤의 첫 07:00부터 쓴다(gauge_decision_times — 07:00 정각 공표는 그 07:00)
+    limitations = " ".join(spec.limitations_ko)
+    for text in (spec.rule_ko, limitations):
+        assert "공표 시각과 같거나 그 뒤의 첫 07:00" in text and "뒤 첫 07:00" not in text

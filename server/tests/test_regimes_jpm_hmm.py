@@ -568,8 +568,9 @@ def test_jpm_hmm_incremental_uses_stored_params_without_refitting():
 
 @pytest.mark.parametrize("complete", [True, False])  # 증분 / 체크포인트 이어받기
 def test_jpm_hmm_stored_refit_on_a_different_sample_needs_a_version_bump(complete):
-    # 저장된 재추정의 n_obs가 지금 자료의 그날 이하 관측 수와 다르면(레이크가 과거 종가를 고치거나 빼면) 다른
-    # 표본의 모수를 섞어 이어 가지 않는다(R30) — 엔진은 저장된 재추정일을 다시 쓰지 않으므로 버전을 올려야 한다
+    # 저장된 재추정의 n_obs가 지금 자료의 그날 이하 관측 수와 다르면(레이크가 저장된 구간 안에 과거 종가를 더하거나
+    # 빼면 — 여기서는 빠졌던 1991-03-05 종가가 돌아온다) 다른 표본의 모수를 섞어 이어 가지 않는다(R30) — 엔진은
+    # 저장된 재추정일을 다시 쓰지 않으므로 버전을 올려야 한다. 관측 수만 견주므로 값만 고친 수정은 알아채지 못한다
     prices = _prices()
     earlier = _compute(prices[:"1993-06-18"].drop(pd.Timestamp("1991-03-05")))
     timeline = earlier.timeline.copy() if complete else _empty(TIMELINE_COLUMNS)
@@ -687,5 +688,7 @@ def test_jpm_hmm_spec():
     for phrase in ("1975", "756", "추론", "mhsmm", "1e-10", "21"):
         assert phrase in text
     assert "input_missing" in text and "모델 버전을 올려" in text  # R30: 잘린 표본·바뀐 표본
+    # n_obs 검사는 관측 수만 견준다 — 종가를 더하거나 빼면 멈추고, 값만 고친 수정은 알아채지 못한다
+    assert "더하거나 빼면" in text and "값만 고친" in text and "고치거나 빼면" not in text
     assert "변동성이 낮은" in text and "원문의 설명과 어긋난다" in text  # R31: Up 레이블 규칙
     assert "토요일" in text  # R29: s의 종가가 없어도 s로 재추정한다

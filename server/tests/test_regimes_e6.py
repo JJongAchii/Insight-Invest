@@ -620,6 +620,10 @@ def test_ps_edwards2003_us_uses_the_edwards_sample():
         31.9,
         8.7,
     )
+    # 미국 수치는 Edwards et al.이 Pagan–Sossounov 원문의 미국 전환점으로 계산한 것이다(USD S&P/IFC 지수가 아니다)
+    assert "Pagan–Sossounov" in result["expected"]["sample"]
+    assert "IFC" not in result["expected"]["sample"]
+    assert "미국 수치(1975~2000)는 Pagan–Sossounov" in result["note"]
 
 
 # ---- cooper2004_down_months·cgh2004_down_months: 모델 m월 행 = 원문 m+1월 상태 --------------------------
