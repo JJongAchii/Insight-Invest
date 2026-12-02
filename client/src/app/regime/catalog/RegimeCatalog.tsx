@@ -1,7 +1,8 @@
 "use client";
 
 // 국면 모델 카탈로그 — 구현된 모델 카드(필터 칩), 구현하지 않는 모델(설계 §7.8), 2차 자료로만 확인된 규칙(§7.9).
-// 필터는 URL이 아니라 이 컴포넌트의 상태다. 지역은 페이지의 ?region=. 문구는 관찰형이다(설계 §9.5).
+// 지역은 페이지의 ?region=이고 필터다(설계 §9.3) — 구현된 모델은 그 지역을 다루는 것만 보인다(머리 문장의 수는 전체).
+// 질문·충실도·증거 칩은 URL이 아니라 이 컴포넌트의 상태다. 문구는 관찰형이다(설계 §9.5).
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import type {
@@ -42,6 +43,30 @@ export function strongestEvidence(spec: RegimeModelSpecJson | undefined): Regime
   return EVIDENCE_ORDER.find((tag) => tags.has(tag)) ?? "미확인";
 }
 
+const lower = (value: unknown) => String(value ?? "").toLowerCase();
+
+/** 모델이 다루는 지역(한국·미국 순) — 지역별 상태 목록, 없으면 명세의 지역. */
+function regionsOf(entry: Implemented): RegimeRegionParam[] {
+  const listed = Array.isArray(entry.regions) && entry.regions.length > 0
+    ? entry.regions.map((item) => item?.region)
+    : (entry.spec?.regions ?? []);
+  return REGIONS.filter((code) => listed.some((value) => lower(value) === code));
+}
+
+/**
+ * 카드가 여는 지역 — 판정이 있는 지역이 먼저다: 페이지 지역, 아니면 판정이 있는 다른 지역. 어디에도 판정이 없으면
+ * 페이지 지역(다루면), 아니면 다루는 첫 지역이다.
+ */
+function linkRegion(entry: Implemented, region: RegimeRegionParam): RegimeRegionParam {
+  const covered = regionsOf(entry);
+  const decided = covered.filter((code) =>
+    (entry.regions ?? []).some((item) => lower(item?.region) === code && item.state != null),
+  );
+  if (decided.includes(region)) return region;
+  if (decided.length > 0) return decided[0];
+  return covered.includes(region) ? region : (covered[0] ?? region);
+}
+
 interface ChipGroupProps<T extends string> {
   label: string;
   options: { value: T; text: string }[];
@@ -74,14 +99,12 @@ function ChipGroup<T extends string>({ label, options, selected, onSelect }: Chi
 
 function ModelCard({ entry, region }: { entry: Implemented; region: RegimeRegionParam }) {
   const spec = entry.spec;
-  const covered = new Set((entry.regions ?? []).map((item) => String(item?.region).toLowerCase()));
-  const linkRegion = covered.has(region) ? region : (REGIONS.find((code) => covered.has(code)) ?? region);
   const evidence = strongestEvidence(spec);
   return (
     <li>
       <Link
         prefetch={false}
-        href={modelHref(spec.id, linkRegion)}
+        href={modelHref(spec.id, linkRegion(entry, region))}
         className="block h-full rounded-xl border border-edge bg-raised/40 p-3.5 transition-colors hover:border-edge-strong hover:bg-raised"
       >
         <span className="block font-medium leading-5 text-ink">{spec.name_ko}</span>
@@ -237,15 +260,22 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
   const [fidelity, setFidelity] = useState<RegimeFidelity | null>(null);
   const [evidence, setEvidence] = useState<RegimeEvidence | null>(null);
 
-  const questionOptions = QUESTION_ORDER.filter((code) => implemented.some((entry) => entry.spec?.question === code));
-  const shown = implemented.filter(
+  // 지역 필터(페이지의 ?region=) — 그 지역을 다루는 구현 모델만. 질문 칩은 그 모델들의 질문만 두고, 다른 지역에서
+  // 고른 질문이 이 지역에 없으면 고르지 않은 것으로 본다.
+  const regional = useMemo(
+    () => implemented.filter((entry) => entry.spec && regionsOf(entry).includes(region)),
+    [implemented, region],
+  );
+  const questionOptions = QUESTION_ORDER.filter((code) => regional.some((entry) => entry.spec.question === code));
+  const activeQuestion = question !== null && questionOptions.includes(question) ? question : null;
+  const shown = regional.filter(
     (entry) =>
-      entry.spec &&
-      (question === null || entry.spec.question === question) &&
+      (activeQuestion === null || entry.spec.question === activeQuestion) &&
       (fidelity === null || entry.spec.fidelity === fidelity) &&
       (evidence === null || strongestEvidence(entry.spec) === evidence),
   );
-  const filtered = question !== null || fidelity !== null || evidence !== null;
+  const filtered = activeQuestion !== null || fidelity !== null || evidence !== null;
+  const regionName = REGION_LABEL[region];
 
   return (
     <div className="flex flex-col gap-6">
@@ -266,7 +296,7 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
           <ChipGroup
             label="질문"
             options={questionOptions.map((code) => ({ value: code, text: questionLabel(code) }))}
-            selected={question}
+            selected={activeQuestion}
             onSelect={setQuestion}
           />
           <ChipGroup
@@ -282,27 +312,34 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
             onSelect={setEvidence}
           />
         </div>
+        {implemented.length > 0 && (
+          <p className="text-xs text-ink-muted" role="status">
+            {regionName}을 다루는 모델 <span className="num">{regional.length}개</span>
+            {filtered && (
+              <>
+                {" "}가운데 <span className="num">{shown.length}개</span> 표시
+              </>
+            )}
+          </p>
+        )}
         {implemented.length === 0 ? (
           <Card>
             <EmptyState title="구현된 모델이 없습니다" />
+          </Card>
+        ) : regional.length === 0 ? (
+          <Card>
+            <EmptyState title={`${regionName}을 다루는 구현 모델이 없습니다`} hint="위의 지역 칩으로 다른 지역을 고를 수 있습니다." />
           </Card>
         ) : shown.length === 0 ? (
           <Card>
             <EmptyState title="조건에 맞는 모델이 없습니다" hint="칩을 눌러 조건을 풀면 다시 보입니다." />
           </Card>
         ) : (
-          <>
-            {filtered && (
-              <p className="text-xs text-ink-muted" role="status">
-                <span className="num">{implemented.length}개 가운데 {shown.length}개</span> 표시
-              </p>
-            )}
-            <ul aria-label="구현된 모델" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {shown.map((entry) => (
-                <ModelCard key={entry.spec.id} entry={entry} region={region} />
-              ))}
-            </ul>
-          </>
+          <ul aria-label="구현된 모델" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((entry) => (
+              <ModelCard key={entry.spec.id} entry={entry} region={region} />
+            ))}
+          </ul>
         )}
       </section>
 

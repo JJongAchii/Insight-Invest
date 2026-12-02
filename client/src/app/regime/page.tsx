@@ -77,7 +77,7 @@ function RegimeContent() {
           </div>
         )}
         {section !== "indicators" && (
-          <div className="flex gap-2" aria-label="국면 지역">
+          <div className="flex gap-2" role="group" aria-label="국면 지역">
             <button
               type="button"
               className="filter-chip"

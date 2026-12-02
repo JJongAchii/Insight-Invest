@@ -315,10 +315,20 @@ try {
     await page.goto("/regime?section=models&region=kr");
     await visible(page, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
     assert.equal(await pressed(page.getByRole("button", { name: "국면 모델", exact: true })), "true");
+    const regionChips = page.getByRole("group", { name: "국면 지역" });
+    assert.equal(await pressed(regionChips.getByRole("button", { name: "한국", exact: true })), "true");
 
-    // Implemented models: cards with the strongest evidence tag, per-region state, status badge and a detail link.
+    // Implemented models of the page's region only (design §9.3: 지역 is a filter) — the head sentence keeps the totals.
+    // Cards carry the strongest evidence tag, per-region state, status badge and a detail link.
     const cards = page.getByRole("list", { name: "구현된 모델" });
-    assert.equal(await cards.getByRole("link").count(), 10);
+    const covering = (region) => Object.keys(MODELS).filter((id) => MODELS[id].regions.includes(region));
+    const usOnly = [MODELS.insight_gauge.name_ko, MODELS.insight_phase.name_ko];
+    assert.equal(await cards.getByRole("link").count(), covering("KR").length);
+    await page.getByText(`한국을 다루는 모델 ${covering("KR").length}개`).waitFor();
+    for (const name of usOnly)
+      assert.equal(await cards.getByRole("link", { name }).count(), 0, `${name} (US only) is not listed under 한국`);
+    assert.deepEqual(await page.getByRole("group", { name: "질문" }).getByRole("button").allInnerTexts(), ["전체", "시장 국면"],
+      "Question chips offer the region's questions");
     const lt = cards.getByRole("link", { name: /Lunde–Timmermann/ });
     assert.equal(await lt.getAttribute("href"), "/regime/models/lt_filter?region=kr");
     const ltText = await lt.innerText();
@@ -329,27 +339,6 @@ try {
     assert.match(await cgh.innerText(), /증거\s*원문\(사본\)/, "Strongest of 2차 and 원문(사본)");
     const hmm = await cards.getByRole("link", { name: /Gaussian HMM/ }).innerText();
     assert.match(hmm, /입력 자료 없음/, "A non-ok unit shows its status label");
-    const gauge = cards.getByRole("link", { name: /리스크오프 게이지/ });
-    assert.equal(await gauge.getAttribute("href"), "/regime/models/insight_gauge?region=us", "US-only model links its region");
-    const gaugeText = await gauge.innerText();
-    assert.ok(!gaugeText.includes("한국"), "A region the model does not cover shows nothing");
-
-    // Filters are component state (not the URL) and combine.
-    const url = page.url();
-    const evidence = page.getByRole("group", { name: "증거" });
-    await evidence.getByRole("button", { name: "원문", exact: true }).click();
-    assert.equal(await pressed(evidence.getByRole("button", { name: "원문", exact: true })), "true");
-    assert.equal(await cards.getByRole("link").count(), 6);
-    await page.getByRole("group", { name: "충실도" }).getByRole("button", { name: "F5" }).click();
-    assert.equal(await cards.getByRole("link").count(), 2);
-    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "금융 스트레스" }).click();
-    assert.equal(await cards.getByRole("link").count(), 1);
-    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "시장 국면" }).click();
-    await page.getByText("조건에 맞는 모델이 없습니다").waitFor();
-    assert.equal(page.url(), url, "Filter state stays out of the URL");
-    for (const name of ["질문", "충실도", "증거"])
-      await page.getByRole("group", { name }).getByRole("button", { name: "전체" }).click();
-    assert.equal(await cards.getByRole("link").count(), 10);
 
     // §7.8 grouped tables and §7.9 table.
     for (const group of ["규칙 미공개", "모형 없음", "입력 전용·유료"])
@@ -379,10 +368,54 @@ try {
     await shot(page, "regime-catalog-light");
     await setTheme(page, "dark");
 
-    // US region follows ?region=.
-    await page.getByRole("button", { name: "미국", exact: true }).click();
+    // 미국 (the region chip writes ?region=) lists the US-only Insight models too.
+    await regionChips.getByRole("button", { name: "미국", exact: true }).click();
     await page.waitForURL((u) => u.searchParams.get("region") === "us");
+    assert.equal(await cards.getByRole("link").count(), covering("US").length);
+    await page.getByText(`미국을 다루는 모델 ${covering("US").length}개`).waitFor();
+    for (const name of usOnly) await cards.getByRole("link", { name }).waitFor();
     assert.equal(await cards.getByRole("link", { name: /Lunde–Timmermann/ }).getAttribute("href"), "/regime/models/lt_filter?region=us");
+    const gauge = cards.getByRole("link", { name: /리스크오프 게이지/ });
+    assert.equal(await gauge.getAttribute("href"), "/regime/models/insight_gauge?region=us", "US-only model links its region");
+    const gaugeText = await gauge.innerText();
+    assert.ok(!gaugeText.includes("한국"), "A region the model does not cover shows nothing");
+
+    // Filters are component state (not the URL) and combine over the region's models.
+    const url = page.url();
+    const evidence = page.getByRole("group", { name: "증거" });
+    await evidence.getByRole("button", { name: "원문", exact: true }).click();
+    assert.equal(await pressed(evidence.getByRole("button", { name: "원문", exact: true })), "true");
+    assert.equal(await cards.getByRole("link").count(), 6);
+    await page.getByText(`미국을 다루는 모델 ${covering("US").length}개 가운데 6개 표시`).waitFor();
+    await page.getByRole("group", { name: "충실도" }).getByRole("button", { name: "F5" }).click();
+    assert.equal(await cards.getByRole("link").count(), 2);
+    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "금융 스트레스" }).click();
+    assert.equal(await cards.getByRole("link").count(), 1);
+    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "시장 국면" }).click();
+    await page.getByText("조건에 맞는 모델이 없습니다").waitFor();
+    assert.equal(page.url(), url, "Filter state stays out of the URL");
+    for (const name of ["충실도", "증거"])
+      await page.getByRole("group", { name }).getByRole("button", { name: "전체" }).click();
+    // A question the other region does not have is dropped there: 금융 스트레스 under 미국, then 한국 lists its 8.
+    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "금융 스트레스" }).click();
+    assert.equal(await cards.getByRole("link").count(), 1);
+    await regionChips.getByRole("button", { name: "한국", exact: true }).click();
+    await page.waitForURL((u) => u.searchParams.get("region") === "kr");
+    assert.equal(await cards.getByRole("link").count(), covering("KR").length);
+    assert.equal(await pressed(page.getByRole("group", { name: "질문" }).getByRole("button", { name: "전체" })), "true");
+    for (const name of usOnly) assert.equal(await cards.getByRole("link", { name }).count(), 0);
+
+    // A card opens a region where the model has a decision: with every US unit input_missing, 미국 still lists
+    // lt_filter (it covers US) but its card opens KR, which has one; a US-only model without any decision opens US.
+    mode = "us_input_missing";
+    await page.goto("/regime?section=models&region=us");
+    await cards.getByRole("link", { name: /Lunde–Timmermann/ }).waitFor();
+    assert.equal(await cards.getByRole("link").count(), covering("US").length);
+    assert.equal(await cards.getByRole("link", { name: /Lunde–Timmermann/ }).getAttribute("href"),
+      "/regime/models/lt_filter?region=kr");
+    assert.equal(await cards.getByRole("link", { name: /리스크오프 게이지/ }).getAttribute("href"),
+      "/regime/models/insight_gauge?region=us");
+    mode = "normal";
   });
 
   await check("model detail deep link with revised mode survives reload", async () => {
