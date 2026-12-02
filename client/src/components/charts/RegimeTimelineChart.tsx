@@ -399,16 +399,17 @@ function buildChart(
   };
 }
 
-interface TimeAxis {
+export interface TimeAxis {
   ticks: number[];
   format: (t: number) => string;
 }
 
 /**
  * 시간 눈금 — 달 시작(1·2·3·6개월, 1·2·5·10·20·50년 간격) 가운데 그림 폭에 들어가는 가장 촘촘한 간격. 세 단이 같은
- * 눈금을 쓴다. 오른쪽 끝에서 글자가 잘리는 눈금은 뺀다.
+ * 눈금을 쓴다. 오른쪽 끝에서 글자가 잘리는 눈금은 뺀다. 같은 x에 맞춘 차트(지표 패널)도 같은 [lo, hi)·그림 폭으로
+ * 불러 같은 눈금을 쓴다.
  */
-function timeAxis(lo: number, hi: number, plotWidth: number): TimeAxis {
+export function timeAxis(lo: number, hi: number, plotWidth: number): TimeAxis {
   const start = new Date(lo);
   const first = start.getUTCFullYear() * 12 + start.getUTCMonth() + (start.getUTCDate() > 1 ? 1 : 0);
   const span = hi - lo;
@@ -438,7 +439,7 @@ function timeAxis(lo: number, hi: number, plotWidth: number): TimeAxis {
 }
 
 /** 요소의 안쪽 폭(px, 정수). 크기가 바뀌면 다시 잰다. */
-function useElementWidth(ref: React.RefObject<HTMLDivElement | null>): number {
+export function useElementWidth(ref: React.RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const element = ref.current;

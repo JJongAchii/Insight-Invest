@@ -267,6 +267,244 @@ try {
     await mobile.close();
   });
 
+  /** /regimes/models/lt_filter/{part} requests seen so far (path + query). */
+  const modelRequests = (part) =>
+    requests.filter((request) => request.startsWith(`/api/backend/regimes/models/lt_filter/${part}?`));
+  /** Plot box of the first chart grid in each scope — charts on one time axis share left and width. */
+  const gridBox = (scope) =>
+    scope.locator(".recharts-cartesian-grid").first().evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, width: box.width };
+    });
+  /**
+   * After a resize the charts re-measure their container (ResizeObserver → new svg width). Wait until every chart svg
+   * matches its container — a full-page capture taken mid-relayout repeats the top of the page.
+   */
+  const chartsSettled = (target) =>
+    target.waitForFunction(() => {
+      const roots = [...document.querySelectorAll('[role="group"][aria-label*="국면 레인"], [data-indicator]')];
+      const charts = roots.map((root) => [root, root.querySelector("svg.recharts-surface")]).filter(([, svg]) => svg);
+      return charts.length > 0 &&
+        charts.every(([root, svg]) => Math.abs(svg.getBoundingClientRect().width - root.getBoundingClientRect().width) < 1);
+    });
+  /** Clicks and returns the lt_filter series request the click sends. */
+  const seriesAfter = async (target, click) => {
+    const [request] = await Promise.all([
+      target.waitForRequest((item) => item.url().includes("/api/backend/regimes/models/lt_filter/series?")),
+      click(),
+    ]);
+    return new URL(request.url()).searchParams;
+  };
+
+  await check("model detail deep link with revised mode survives reload", async () => {
+    mode = "normal";
+    requests.length = 0;
+    await page.goto("/regime/models/lt_filter?region=kr&mode=revised");
+    await visible(page, "지금 데이터로 다시 그린 이력");
+    const history = page.getByRole("group", { name: "이력 기준" });
+    const revised = history.getByRole("button", { name: "사후", exact: true });
+    const realtime = history.getByRole("button", { name: "실시간", exact: true });
+    assert.equal(await pressed(revised), "true");
+    assert.equal(await pressed(realtime), "false");
+
+    // Head: name · institution (its year is not repeated), fidelity · evidence, the original, spec regions only.
+    await page
+      .getByRole("heading", { level: 1, name: "강세·약세 필터 (Lunde–Timmermann) · Lunde & Timmermann (2004, JBES)", exact: true })
+      .waitFor();
+    await page.getByText("F1 원형 재현", { exact: true }).waitFor();
+    await page.getByText("증거 원문(사본)", { exact: true }).waitFor();
+    const original = page.getByRole("link", { name: /2002-07-09 작업 논문판/ }).first();
+    assert.equal(await original.getAttribute("rel"), "noopener noreferrer");
+    assert.equal(await original.getAttribute("target"), "_blank");
+    const regions = page.getByRole("group", { name: "모델 지역" });
+    assert.equal(await regions.getByRole("button").count(), 2);
+    assert.equal(await pressed(regions.getByRole("button", { name: "한국" })), "true");
+    await page.getByText("갱신 일간 · 입력 KOSPI 일간 종가 2026-11-27까지").waitFor();
+    assert.equal(await page.getByText(/^대체 · /).count(), 0, "F1 has no substitution line in the head");
+    const toc = page.getByRole("navigation", { name: "모델 상세 목차" });
+    assert.deepEqual(await toc.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+      ["#regime-now", "#regime-change", "#regime-indicators", "#regime-results", "#regime-rules"]);
+
+    // 01: symbol + label, score with unit and decimals, thresholds, decision date and reference period.
+    const now = page.getByRole("region", { name: "지금 국면", exact: true });
+    await now.getByText("마지막 실시간 판정은 약세입니다.").waitFor();
+    assert.match(await now.innerText(), /▼\s*약세/);
+    await now.getByText("약세 전환 -15.00% · 강세 전환 20.00%").waitFor();
+    await now.getByText("2026-11-27 18:00 KST").waitFor();
+    await now.getByText("시장 가격 — 사후 수정이 없는 값으로 판정").waitFor();
+
+    // 02: both lanes under one axis; the series follows ?mode= and the 10-year window by default.
+    const change = page.getByRole("region", { name: "국면의 변화", exact: true });
+    const chart = change.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ });
+    await chart.waitFor();
+    const [series] = modelRequests("series");
+    assert.match(series, /region=kr/);
+    assert.match(series, /mode=revised/);
+    assert.match(series, /from=\d{4}-\d{2}-\d{2}/);
+    const periods = change.getByRole("group", { name: "기간" });
+    assert.equal(await pressed(periods.getByRole("button", { name: "10년" })), "true");
+    assert.equal(await change.getByText("시장 가격 모델이라 사후 수정이 없어 두 이력이 같습니다").count(), 0,
+      "lt_filter backdates its revised history");
+
+    // 03: one panel per indicator with its threshold line, on the chart's time axis (same plot left and width).
+    const indicators = page.getByRole("region", { name: "판정 지표", exact: true });
+    const panels = indicators.locator("[data-indicator]");
+    await panels.first().locator(".recharts-cartesian-grid").waitFor();
+    assert.deepEqual(await panels.evaluateAll((items) => items.map((item) => item.getAttribute("data-indicator"))),
+      ["running_peak", "running_trough", "drawdown_pct", "rise_pct"]);
+    await indicators.locator('[data-indicator="drawdown_pct"]').getByText("임계 약세 전환").waitFor();
+    await indicators.locator('[data-indicator="rise_pct"]').getByText("임계 강세 전환").waitFor();
+    const span = (await chart.getAttribute("aria-label")).match(/(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/);
+    assert.equal(span[1], new URLSearchParams(series.split("?")[1]).get("from"), "The axis starts at the requested from");
+    await indicators.getByText(`${span[1]} ~ ${span[2]}`, { exact: false }).waitFor();
+    const [chartBox, panelBox] = await Promise.all([gridBox(chart), gridBox(panels.nth(2))]);
+    assert.ok(Math.abs(chartBox.left - panelBox.left) < 1 && Math.abs(chartBox.width - panelBox.width) < 1,
+      `Indicator panels share the chart's plot box (${JSON.stringify([chartBox, panelBox])})`);
+
+    // Reload keeps the revised lane selected.
+    await page.reload();
+    await visible(page, "지금 데이터로 다시 그린 이력");
+    assert.equal(await pressed(revised), "true");
+    await chart.waitFor();
+
+    // Toggle → ?mode=realtime and a realtime series; back restores revised.
+    const realtimeQuery = await seriesAfter(page, () => realtime.click());
+    assert.equal(realtimeQuery.get("mode"), "realtime");
+    await page.waitForURL((url) => url.searchParams.get("mode") === "realtime");
+    assert.equal(await pressed(realtime), "true");
+    await chart.waitFor();
+    await page.goBack();
+    await page.waitForURL((url) => url.searchParams.get("mode") === "revised");
+    assert.equal(await pressed(revised), "true");
+    assert.equal(new URL(page.url()).searchParams.get("region"), "kr");
+    await chart.waitFor();
+
+    // Period chips change the requested window and the axis: 5년 sends a later from, 전체 sends none.
+    const tenYears = new URLSearchParams(series.split("?")[1]).get("from");
+    const fiveYears = (await seriesAfter(page, () => periods.getByRole("button", { name: "5년" }).click())).get("from");
+    assert.ok(fiveYears > tenYears, `5년 (${fiveYears}) starts after 10년 (${tenYears})`);
+    await change.getByRole("group", { name: new RegExp(`레인, ${fiveYears}~`) }).waitFor();
+    assert.equal(await pressed(periods.getByRole("button", { name: "5년" })), "true");
+    const everything = await seriesAfter(page, () => periods.getByRole("button", { name: "전체" }).click());
+    assert.equal(everything.get("from"), null, "전체 sends no from");
+    await change.getByText("5년 초과 구간은 주간 값", { exact: false }).waitFor();
+    await chart.waitFor();
+
+    // Region chips switch the unit and keep the mode.
+    await regions.getByRole("button", { name: "미국" }).click();
+    await page.waitForURL((url) => url.searchParams.get("region") === "us");
+    await change.getByRole("group", { name: /^S&P 500 가격과 실시간·사후 국면 레인/ }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("mode"), "revised");
+    await page.goBack();
+    await page.waitForURL((url) => url.searchParams.get("region") === "kr");
+    await chart.waitFor();
+
+    // 05: rule, state definitions, substitutions, limitations, sources with evidence and external links.
+    const rules = page.getByRole("region", { name: "규칙과 한계", exact: true });
+    await rules.getByText("최소 지속기간은 없다", { exact: false }).waitFor();
+    const sources = rules.getByRole("list", { name: "출처" });
+    assert.equal(await sources.getByRole("listitem").count(), 2);
+    assert.match(await sources.innerText(), /2차[\s\S]*Duration Dependence[\s\S]*원문\(사본\)/);
+    for (const link of await sources.getByRole("link").all()) {
+      assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+      assert.match(await link.getAttribute("href"), /^https:\/\//);
+    }
+
+    await noOverflow(page);
+    await capture(page, output, "regime-detail-dark");
+    await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
+    await capture(page, output, "regime-detail-light");
+    await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+
+    // An unknown model is a 404: a plain empty state with a way back to the catalog.
+    await page.goto("/regime/models/no_such_model?region=kr");
+    await visible(page, "없는 모델입니다");
+    assert.equal(await page.getByRole("link", { name: "국면 모델 목록" }).last().getAttribute("href"), "/regime?section=models");
+
+    // Narrow screens: no document scroll at 390 and 320 px.
+    const mobile = await contextFor({ width: 390, height: 844 });
+    const phone = await mobile.newPage();
+    await phone.goto("/regime/models/lt_filter?region=kr&mode=revised");
+    await phone.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
+    await phone.locator("[data-indicator] .recharts-cartesian-grid").first().waitFor();
+    await chartsSettled(phone);
+    await noOverflow(phone);
+    await phone.setViewportSize({ width: 320, height: 740 });
+    await chartsSettled(phone);
+    await noOverflow(phone);
+    await capture(phone, output, "regime-detail-320-dark");
+    await phone.getByRole("button", { name: /라이트|밝은|light/i }).click();
+    await noOverflow(phone);
+    await capture(phone, output, "regime-detail-320-light");
+    await mobile.close();
+  });
+
+  await check("result tabs load lazily and show unmeasured", async () => {
+    mode = "normal";
+    requests.length = 0;
+    await page.goto("/regime/models/lt_filter?region=kr");
+    const results = page.getByRole("region", { name: "결과", exact: true });
+    await results.getByText("탭을 누르면 평가 결과를 불러옵니다", { exact: false }).waitFor();
+    // Everything else has loaded (detail, series) and still no evaluation request.
+    await page.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
+    assert.ok(modelRequests("series").length >= 1);
+    assert.equal(modelRequests("evaluation").length, 0, "No evaluation before a result tab opens");
+    const tabs = results.getByRole("group", { name: "결과 항목" });
+    assert.equal(await tabs.locator('[aria-pressed="true"]').count(), 0, "No tab is open on arrival");
+    // The gate is closed: the E3 summary badge is the unmeasured one.
+    assert.equal(await results.locator('[data-kind="unmeasured"]').innerText(), "누수 감사 전 — 미측정");
+
+    await tabs.getByRole("button", { name: "국면별 이후 수익률(E2)" }).click();
+    await results.getByText("미측정 — 누수 감사 전", { exact: true }).waitFor();
+    assert.equal(modelRequests("evaluation").length, 1);
+    assert.match(modelRequests("evaluation")[0], /region=kr/);
+    await tabs.getByRole("button", { name: "신호 성적(E3)" }).click();
+    await results.getByText("미측정 — 누수 감사 전", { exact: true }).waitFor();
+    await tabs.getByRole("button", { name: "국면 통계(E1)" }).click();
+    const stats = results.getByRole("table", { name: "상태별 시간 비중과 평균 지속" });
+    await stats.waitFor();
+    assert.match(await stats.innerText(), /▲\s*강세[\s\S]*▼\s*약세/);
+    await results.getByRole("list", { name: "전이 확률" }).waitFor();
+    await tabs.getByRole("button", { name: "재현 검증(E6)" }).click();
+    await results.getByText("목표 없음", { exact: true }).waitFor();
+    await results.getByText("원문은 US 자료만 다룬다 — KR 단위에는 대조할 원문 수치가 없다").waitFor();
+    assert.equal(await pressed(tabs.getByRole("button", { name: "재현 검증(E6)" })), "true");
+    assert.equal(modelRequests("evaluation").length, 1, "Every tab reads the one evaluation");
+
+    // The gate open (fixture mode measured): E2 table with the fixed entry note, a dimmed short-sample cell; E3 numbers.
+    mode = "measured";
+    await page.goto("/regime/models/lt_filter?region=us");
+    await results.locator('[data-kind="measured"]').waitFor();
+    await tabs.getByRole("button", { name: "국면별 이후 수익률(E2)" }).click();
+    const e2 = results.getByRole("table", { name: "국면별 이후 수익률 — 상태 × 기간" });
+    await e2.waitFor();
+    assert.equal(await e2.getByRole("row").count(), 4, "Header, 강세, 약세, 전체");
+    assert.equal(await e2.locator("[data-insufficient]").count(), 1);
+    await e2.getByText("표본 부족").waitFor();
+    await results.getByText("진입: 판정 다음 세션 종가 · 지수 가격수익률(배당 미포함) · 비용 미차감", { exact: true }).waitFor();
+    await capture(page, output, "regime-detail-e2-dark");
+    await tabs.getByRole("button", { name: "신호 성적(E3)" }).click();
+    await results.getByText("4/4", { exact: true }).waitFor();
+    assert.equal(await results.getByRole("table", { name: "사후 약세장별 포착" }).getByRole("row").count(), 5);
+    await tabs.getByRole("button", { name: "재현 검증(E6)" }).click();
+    await results.getByText("정성 비교", { exact: true }).waitFor();
+    await results.getByText("필터 · 20-15 · 강세 구간 수").waitFor();
+
+    // Narrow screens: the E2 table becomes per-state cards without document scroll.
+    const mobile = await contextFor({ width: 320, height: 740 });
+    const phone = await mobile.newPage();
+    await phone.goto("/regime/models/lt_filter?region=us");
+    const phoneResults = phone.getByRole("region", { name: "결과", exact: true });
+    await phoneResults.getByRole("button", { name: "국면별 이후 수익률(E2)" }).click();
+    await phoneResults.getByRole("list", { name: "국면별 이후 수익률" }).waitFor();
+    assert.equal(await phoneResults.getByRole("table").count(), 0, "Cards on phones");
+    await chartsSettled(phone);
+    await noOverflow(phone);
+    await capture(phone, output, "regime-detail-e2-320-dark");
+    await mobile.close();
+    mode = "normal";
+  });
+
   assert.deepEqual(errors, [], "No uncaught browser errors");
   await writeFile(
     `${output}/results.json`,

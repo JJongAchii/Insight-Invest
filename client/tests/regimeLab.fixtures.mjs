@@ -379,17 +379,490 @@ export function catalogFixture(mode = "normal") {
     secondary_only: SECONDARY_ONLY };
 }
 
+// ---- model detail (lt_filter) ---------------------------------------------------------------------------
+// GET /regimes/models/lt_filter · /series · /evaluation as api_view.model_detail · series_view · evaluation_view return
+// them. The spec is LT_SPEC.to_json() verbatim (server/module/regimes/models/market.py). The index is a seeded daily walk
+// whose drift turns negative inside the bear-market chronology above (MARKET_BEARS); the Lunde–Timmermann filter
+// (market.lt_filter_path, ported below) runs on it, so lanes, indicators, thresholds, the current state and E1 agree with
+// each other on screen. E2·E3·E6 numbers are placeholders shaped like evaluate/forward.py · signals.py · reproduce.py.
+
+const LT_SPEC = {
+  id: "lt_filter", version: "1", question: "market", regions: ["KR", "US"], horizon: "market", cadence: "daily",
+  kind: "rule", name_ko: "강세·약세 필터 (Lunde–Timmermann)", name_en: "Bull/bear filter (Lunde–Timmermann)",
+  institution: "Lunde & Timmermann (2004, JBES)", authors: "Asger Lunde, Allan Timmermann", year: 2004,
+  sources: [
+    { title: "Duration Dependence in Stock Prices: An Analysis of Bull and Bear Markets",
+      url: "https://doi.org/10.1198/073500104000000136", evidence: "2차" },
+    { title: "Duration Dependence in Stock Prices — 2002-07-09 작업 논문판(인터넷 아카이브 사본)",
+      url: "https://web.archive.org/web/20030510125547/http://www.econ.ucsd.edu:80/~atimmerm/dur-14-2.pdf",
+      evidence: "원문(사본)" },
+  ],
+  fidelity: "F1",
+  substitutions: [
+    "미국: 원문 배당 포함 일간 지수(Schwert 1885~1962 + CRSP S&P 500) 대신 S&P 500 가격지수(^GSPC)",
+    "한국: KOSPI 가격지수(원문은 미국 자료만 쓴다)",
+  ],
+  states: [
+    { code: "bull", label_ko: "강세", label_en: "Bull", scale_value: "bull",
+      description_ko: "약세 구간 최저가 대비 λ₁(기본 20%)보다 더 오른 날부터, 강세 구간 최고가 대비 λ₂(기본 15%)보다 더 떨어지기 전까지" },
+    { code: "bear", label_ko: "약세", label_en: "Bear", scale_value: "bear",
+      description_ko: "강세 구간 최고가 대비 λ₂(기본 15%)보다 더 떨어진 날부터, 약세 구간 최저가 대비 λ₁(기본 20%)보다 더 오르기 전까지" },
+  ],
+  score: { name_ko: "고점 대비 낙폭(강세)·저점 대비 상승폭(약세)", unit: "%", decimals: 2,
+    thresholds: [["약세 전환", -15.0], ["강세 전환", 20.0]] },
+  inputs: [
+    { id: "kospi_daily", source: "KOSPI 일간 종가", availability: "kr_close", transform_ko: "일간 종가 그대로" },
+    { id: "spx_daily", source: "S&P 500 일간 종가", availability: "us_close", transform_ko: "일간 종가 그대로" },
+  ],
+  rule_ko: "강세 중에는 그 강세 구간의 최고가를 따라가다가 종가가 최고가 대비 λ₂보다 더 떨어지면(종가 < 최고가 × (1 − λ₂)) 그날 약세로 바꾼다. 약세 중에는 그 약세 구간의 최저가를 따라가다가 종가가 최저가 대비 λ₁보다 더 오르면(종가 > 최저가 × (1 + λ₁)) 그날 강세로 바꾼다. 종가가 임계와 꼭 같으면 바꾸지 않는다. 기본 (λ₁, λ₂)는 (20%, 15%)이고 원문 변형 (20, 10)·(15, 15)·(15, 10)도 함께 계산한다. 최소 지속기간은 없다. 실시간 이력은 발동일에 바뀌고, 사후 이력은 새 국면을 직전 최고가(약세로 바뀔 때) 또는 최저가(강세로 바뀔 때) 다음 거래일부터로 소급한다.",
+  limitations_ko: [
+    "시작 상태(설계 판단): 원문은 시작 상태를 정해 두고 출발한다. 여기서는 첫 관측 뒤 처음으로 종가가 첫 관측 이후 최저가 × (1 + λ₁)보다 높아지면 강세, 첫 관측 이후 최고가 × (1 − λ₂)보다 낮아지면 약세로 시작하고 그 전에는 판정하지 않는다. 사후 이력은 그 최저가(최고가) 다음 거래일부터다.",
+    "^GSPC·KOSPI는 배당 미포함 가격지수(원문은 배당 포함)다. 원문 표본은 미국 1885~1997 일간 명목·실질 지수이고 ^GSPC는 1927년 말부터라, 원문 표 1과는 정성 비교만 한다.",
+    "사후 이력의 마지막 구간은 잠정이다 — 다음 전환이 발동하면 마지막 극값 다음 날부터 소급해 바뀐다.",
+    "규칙은 2002-07-09 작업 논문판(인터넷 아카이브 사본)의 식 (1)~(4)를 따랐다. 게재본(2004, JBES)의 본문·표와는 대조하지 않았다.",
+  ],
+  fidelity_targets: [
+    { id: "lt2002_table1",
+      description_ko: "Lunde & Timmermann (2002판) 표 1, 명목 1885~1997 일간: (20,15) 38구간·강세 평균 119.8주·약세 42.63주; (20,10) 66; (15,15) 48; (15,10) 86",
+      tolerance_ko: "정성 비교(^GSPC는 1927년부터·배당 제외라 표본·입력이 다름)", kind: "descriptive" },
+  ],
+  variants: ["20-15", "20-10", "15-15", "15-10"],
+  revised_policy: "separate",
+  scale: scaleJson("market"),
+};
+
+const DAY_MS = 86_400_000;
+const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+const LAST_SESSION = "2026-11-27";
+const BUILT_DAY = builtAt.slice(0, 10);
+const INDEX_NAME = { kr: "KOSPI", us: "S&P 500" };
+const INDEX_INPUT = { kr: "kospi_daily", us: "spx_daily" };
+const NO_RUN = { available: false, reason: "missing", detail: "국면 산출물이 아직 없다 — 첫 재구축 회차가 만든다" };
+const PENDING_MESSAGE = "명세 버전이 바뀌어 다음 재구축 회차를 기다린다";
+// api_view.LAYOUTS["lt_filter"] — panel id, name, unit (threshold constants are not panels).
+const LT_PANELS = [["running_peak", "구간 최고가", "pt"], ["running_trough", "구간 최저가", "pt"],
+  ["drawdown_pct", "최고가 대비 낙폭", "%"], ["rise_pct", "최저가 대비 상승폭", "%"]];
+const round = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+function sessions(first, last) {
+  const days = [];
+  for (let t = Date.parse(first); t <= Date.parse(last); t += DAY_MS) {
+    const weekday = new Date(t).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) days.push(t);
+  }
+  return days;
+}
+
+function seeded(seed) {
+  let state = seed >>> 0;
+  return () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+}
+
+// Walk per region: start level, daily drift outside bear markets and seed — picked so the filter's turns follow the
+// chronology above at index-like levels.
+const WALK = { kr: { start: 640, drift: 0.0005, seed: 202 }, us: { start: 1230, drift: 0.0006, seed: 7 } };
+
+/** Daily closes [t, close]: the region drift outside bear markets, −0.3 (log) spread over each bear span, 0.5% noise. */
+function indexCloses(region) {
+  const days = sessions("1999-01-04", LAST_SESSION);
+  const after = days[days.length - 1] + DAY_MS;
+  const bears = MARKET_BEARS[region].map(({ start, end }) => {
+    const first = Date.parse(`${start}-01`);
+    const [year, month] = (end ?? "").split("-").map(Number);
+    const stop = end ? Date.UTC(year, month, 1) : after;
+    const length = days.filter((t) => t >= first && t < stop).length;
+    return { first, stop, drift: -0.3 / Math.max(length, 15) };
+  });
+  const walk = WALK[region];
+  const random = seeded(walk.seed);
+  let close = walk.start;
+  return days.map((t) => {
+    const drift = bears.find(({ first, stop }) => t >= first && t < stop)?.drift ?? walk.drift;
+    const shock = Math.sqrt(-2 * Math.log(random() + 1e-12)) * Math.cos(2 * Math.PI * random());
+    close *= Math.exp(drift + 0.005 * shock);
+    return [t, close];
+  });
+}
+
+/** market.lt_filter_path(close, 20, 15) — realtime and backdated revised states, running extremes and % moves. */
+function ltPath(closes, rise = 20, fall = 15) {
+  const n = closes.length;
+  const pct = (price, base) => (100 * (price - base)) / base;
+  const realtime = new Array(n).fill(null);
+  const peaks = new Array(n).fill(NaN);
+  const troughs = new Array(n).fill(NaN);
+  const starts = [];
+  let state = null;
+  let peak = closes[0];
+  let trough = closes[0];
+  let peakAt = 0;
+  let troughAt = 0;
+  for (let t = 1; t < n; t += 1) {
+    const price = closes[t];
+    let switched = null;
+    if (state === null) {
+      if (pct(price, trough) > rise) switched = "bull";
+      else if (pct(price, peak) < -fall) switched = "bear";
+      else {
+        if (price >= peak) {
+          peak = price;
+          peakAt = t;
+        }
+        if (price <= trough) {
+          trough = price;
+          troughAt = t;
+        }
+      }
+    } else if (state === "bull") {
+      if (price >= peak) {
+        peak = price;
+        peakAt = t;
+      } else if (pct(price, peak) < -fall) switched = "bear";
+    } else if (price <= trough) {
+      trough = price;
+      troughAt = t;
+    } else if (pct(price, trough) > rise) switched = "bull";
+    if (switched === "bull") {
+      starts.push([troughAt + 1, "bull"]);
+      peak = price;
+      peakAt = t;
+    } else if (switched === "bear") {
+      starts.push([peakAt + 1, "bear"]);
+      trough = price;
+      troughAt = t;
+    }
+    state = switched ?? state;
+    if (state !== null) {
+      realtime[t] = state;
+      peaks[t] = peak;
+      troughs[t] = trough;
+    }
+  }
+  const revised = new Array(n).fill(null);
+  starts.forEach(([first, spell], i) => {
+    for (let t = first; t < (starts[i + 1]?.[0] ?? n); t += 1) revised[t] = spell;
+  });
+  return {
+    realtime,
+    revised,
+    running_peak: peaks,
+    running_trough: troughs,
+    drawdown_pct: closes.map((price, t) => pct(price, peaks[t])),
+    rise_pct: closes.map((price, t) => pct(price, troughs[t])),
+  };
+}
+
+/** series_view._lanes — runs of one state (daily rows always link); a lane ends where the next starts, the last on the
+ * build day (run.json built_at). */
+function historyLanes(rows) {
+  const lanes = [];
+  for (const row of rows) {
+    const day = row.decision.slice(0, 10);
+    const last = lanes[lanes.length - 1];
+    if (last?.state === row.state) continue;
+    if (last) last.end = day;
+    lanes.push({ start: day, end: BUILT_DAY, state: row.state, scale_value: row.state, flags: [] });
+  }
+  return lanes;
+}
+
+/** stats.state_stats(realtime, "daily", states=[bull, bear]) — E1 over consecutive daily decisions. */
+function stateStats(rows, states) {
+  const n = rows.length;
+  if (n === 0)
+    return { time_share: null, mean_duration: null, duration_unit: "days", transitions_per_year: null,
+      transition_matrix: null, rcm: null, n: 0, start: null, end: null, note: null };
+  const seen = rows.map((row) => row.state);
+  const order = [...new Set([...states, ...seen])];
+  const observed = new Set(seen);
+  const counts = Object.fromEntries(order.map((state) => [state, 0]));
+  const spells = Object.fromEntries(order.map((state) => [state, []]));
+  const pairs = Object.fromEntries(order.map((state) => [state, Object.fromEntries(order.map((next) => [next, 0]))]));
+  let run = 1;
+  let changes = 0;
+  seen.forEach((state, i) => {
+    counts[state] += 1;
+    if (i === n - 1) return;
+    const next = seen[i + 1];
+    pairs[state][next] += 1;
+    if (state === next) run += 1;
+    else {
+      changes += 1;
+      spells[state].push(run);
+      run = 1;
+    }
+  });
+  spells[seen[n - 1]].push(run);
+  const [start, end] = [rows[0].day, rows[n - 1].day];
+  const years = ((Date.parse(end) - Date.parse(start)) / DAY_MS + 1) / 365.25;
+  const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+  return {
+    time_share: Object.fromEntries(order.map((state) => [state, (100 * counts[state]) / n])),
+    mean_duration: Object.fromEntries(order.map((state) => [state, mean(spells[state])])),
+    duration_unit: "days",
+    transitions_per_year: changes / years,
+    transition_matrix: Object.fromEntries(order.map((state) => {
+      const total = Object.values(pairs[state]).reduce((a, b) => a + b, 0);
+      return [state, Object.fromEntries(order.map((next) => [next, total && observed.has(next) ? pairs[state][next] / total : null]))];
+    })),
+    rcm: null,
+    n,
+    start,
+    end,
+    note: observed.size < 2 ? "single_state" : null,
+  };
+}
+
+const UNITS_BY_REGION = new Map();
+
+/** The synthetic lt_filter unit of a region: prices, both histories, lanes, indicators, current board row and E1. */
+function ltUnit(region) {
+  if (UNITS_BY_REGION.has(region)) return UNITS_BY_REGION.get(region);
+  const closes = indexCloses(region);
+  const path = ltPath(closes.map(([, close]) => close));
+  // Decision (KST): a KOSPI close is known at 18:00 that day, an S&P 500 close at 07:00 the next calendar day.
+  const decision = (t) => (region === "kr" ? `${isoDay(t)}T18:00` : `${isoDay(t + DAY_MS)}T07:00`);
+  const history = (mode) =>
+    closes.flatMap(([t], i) => (path[mode][i] ? [{ i, day: isoDay(t), decision: decision(t), state: path[mode][i] }] : []));
+  const realtime = history("realtime");
+  const revised = history("revised");
+  const segment = (rows) => [{ start: rows[0].decision.slice(0, 10), end: BUILT_DAY, quality: "market" }];
+  const last = realtime[realtime.length - 1];
+  let since = realtime.length - 1;
+  while (since > 0 && realtime[since - 1].state === last.state) since -= 1;
+  const labels = Object.fromEntries(LT_SPEC.states.map((state) => [state.code, state.label_ko]));
+  const symbols = Object.fromEntries(LT_SPEC.scale.levels.map((level) => [level.code, level.symbol]));
+  const score = last.state === "bull" ? path.drawdown_pct[last.i] : path.rise_pct[last.i];
+  const unit = {
+    price: closes.map(([t, close]) => [isoDay(t), round(close, 4)]),
+    lanes: { realtime: historyLanes(realtime), revised: historyLanes(revised) },
+    segments: { realtime: segment(realtime), revised: segment(revised) },
+    indicators: LT_PANELS.map(([id, name_ko, unit]) => ({
+      id, name_ko, unit, points: realtime.map((row) => [row.day, round(path[id][row.i], 4)]),
+    })),
+    current: {
+      model_id: "lt_filter", name_ko: LT_SPEC.name_ko, question: "market", horizon: "market", cadence: "daily",
+      state: { code: last.state, label_ko: labels[last.state], scale_value: last.state, symbol: symbols[last.state] },
+      score: { value: round(score, 2), unit: "%", decimals: 2, label_ko: LT_SPEC.score.name_ko },
+      decision_date: last.decision,
+      ref_period: last.day,
+      vintage_quality: "market",
+      last_change: since > 0 ? { decision_date: realtime[since].decision, from_state: realtime[since - 1].state } : null,
+      badge: LAST[region].lt_filter[6],
+      fidelity: "F1",
+      evidence: "원문(사본)",
+      unit_status: "ok",
+    },
+    e1: stateStats(realtime, ["bull", "bear"]),
+    sample: {
+      start: realtime[0].day, end: last.day, n_decisions: realtime.length,
+      quality_segments: [{ quality: "market", start: realtime[0].day, end: last.day, n_decisions: realtime.length }],
+    },
+  };
+  UNITS_BY_REGION.set(region, unit);
+  return unit;
+}
+
+/** The gate closed (api_view._gated_badge): a measured badge reads as the unmeasured one. */
+const gatedBadge = (badge) => (badge.kind === "measured" ? { ...UNMEASURED } : badge);
+
 /**
- * Backend answer for `path` (after /api/backend/). mode: normal · empty (available:false) · stale (a failed unit) ·
- * error (503 on every regimes path) · blank (`{}` on every regimes path). Other paths use the app-shell fixtures,
- * including the existing regime/* (phase · gauge · kr · info · data); unknown paths are `{}`.
- * A `__status` other than 200 is sent as that HTTP status with `{detail}`.
+ * RegimeModelDetail. normal: the leak gate is closed (measured badge → unmeasured); measured: it is open; stale: the
+ * unit waits for a rebuild (the board row is the previous, failed one); empty: no run.json yet (current null).
+ */
+export function modelDetailFixture(region, mode = "normal") {
+  if (mode === "empty")
+    return { available: true, spec: structuredClone(LT_SPEC), region: REGION[region], unit_status: "rebuild_pending",
+      unit_message: "계산 기록 없음 — 재구축 대기", inputs_as_of: {}, current: null,
+      evaluation_summary: { e1: null, e3_badge: { ...NO_RECORD } } };
+  const unit = ltUnit(region);
+  const current = mode === "measured" ? unit.current : { ...unit.current, badge: gatedBadge(unit.current.badge) };
+  const stale = mode === "stale";
+  return {
+    available: true,
+    spec: structuredClone(LT_SPEC),
+    region: REGION[region],
+    unit_status: stale ? "rebuild_pending" : "ok",
+    unit_message: stale ? PENDING_MESSAGE : null,
+    inputs_as_of: { [INDEX_INPUT[region]]: LAST_SESSION },
+    current: stale ? { ...current, unit_status: "failed" } : current,
+    evaluation_summary: { e1: stale ? null : unit.e1, e3_badge: current.badge },
+  };
+}
+
+/** Last observation of each W-FRI week (Sat–Fri), its own date kept — api_view._weekly. */
+function weeklyPoints(points) {
+  const week = (day) => Math.floor((Date.parse(day) / DAY_MS + 5) / 7);
+  return points.filter((point, i) => i === points.length - 1 || week(points[i + 1][0]) !== week(point[0]));
+}
+
+/** RegimeSeries (series_view) for ?mode=&from=&to= — points inside the window, overlapping lanes and segments uncut,
+ * weekly when the returned points span more than five calendar years. */
+export function seriesFixture(region, params) {
+  const unit = ltUnit(region);
+  const mode = params.get("mode") === "revised" ? "revised" : "realtime";
+  const [from, to] = [params.get("from"), params.get("to")];
+  const inside = ([day]) => (!from || day >= from) && (!to || day <= to);
+  const overlaps = ({ start, end }) => (!from || end >= from) && (!to || start <= to);
+  let price = unit.price.filter(inside);
+  let indicators = unit.indicators.map((item) => ({ ...item, points: item.points.filter(inside) }));
+  const present = [price, ...indicators.map((item) => item.points)].filter((points) => points.length > 0);
+  const first = Math.min(...present.map((points) => Date.parse(points[0][0])));
+  const last = Math.max(...present.map((points) => Date.parse(points[points.length - 1][0])));
+  const limit = new Date(first);
+  limit.setUTCFullYear(limit.getUTCFullYear() + 5);
+  const weekly = present.length > 0 && limit.getTime() < last;
+  if (weekly) {
+    price = weeklyPoints(price);
+    indicators = indicators.map((item) => ({ ...item, points: weeklyPoints(item.points) }));
+  }
+  return {
+    available: true,
+    mode,
+    revised_same_as_realtime: false,
+    downsampled: weekly ? "weekly" : "daily",
+    price: { name_ko: INDEX_NAME[region], points: price, available: true },
+    lanes: { realtime: unit.lanes.realtime.filter(overlaps), revised: unit.lanes.revised.filter(overlaps) },
+    indicators,
+    thresholds: [
+      { indicator: "drawdown_pct", label_ko: "약세 전환", value: -15.0 },
+      { indicator: "rise_pct", label_ko: "강세 전환", value: 20.0 },
+    ],
+    official: structuredClone(OFFICIAL[region]),
+    vintage_segments: unit.segments[mode].filter(overlaps),
+  };
+}
+
+const NOT_MEASURED = { status: "unmeasured", reason: "leak_audit_pending" };
+const e2Cell = ([mean, median, hit_rate, std, diff_vs_all, ci90, n_obs, n_episodes]) =>
+  ({ mean, median, hit_rate, std, diff_vs_all, ci90, n_obs, n_episodes, insufficient: n_episodes < 3 });
+// Placeholder E2 cells per state at 21·63·126·252 sessions: mean, median, hit rate, std, diff vs all, ci90, entries,
+// episodes. Bear at 252 sessions has two episodes: insufficient, no interval.
+const E2_CELLS = {
+  bull: [[1.08, 1.31, 61.4, 4.12, 0.29, [0.71, 1.46], 4818, 9], [3.02, 3.4, 66.8, 7.25, 0.84, [2.11, 3.9], 4776, 9],
+    [5.87, 6.55, 70.2, 10.4, 1.62, [4.4, 7.31], 4713, 9], [11.32, 12.06, 75.9, 15.1, 3.07, [8.95, 13.6], 4590, 8]],
+  bear: [[-0.61, -0.12, 47.9, 7.35, -1.4, [-2.07, 0.88], 1502, 8], [-1.12, 0.45, 51.3, 12.6, -3.3, [-4.25, 2.01], 1488, 8],
+    [0.96, 2.2, 55.1, 17.3, -3.29, [-3.72, 5.4], 1460, 7], [4.92, 7.1, 58.3, 21.6, -3.85, null, 1340, 2]],
+  all: [[0.79, 1.02, 58.2, 5.1, null, [0.41, 1.17], 6320, 17], [2.18, 2.66, 62.9, 8.9, null, [1.35, 3.0], 6264, 17],
+    [4.25, 5.03, 66.4, 12.7, null, [3.0, 5.48], 6173, 16], [8.25, 9.81, 71.5, 17.9, null, [6.2, 10.2], 5930, 10]],
+};
+const horizonCells = (rows) => Object.fromEntries(["21", "63", "126", "252"].map((h, i) => [h, e2Cell(rows[i])]));
+// Placeholder E3 events [peak, trough, first signal] — four caught bear markets, as the board badges say.
+const E3_EVENTS = {
+  kr: ["2001-02", "2026-10", [["2007-11", "2008-10", "2008-01"], ["2011-05", "2011-09", "2011-08"],
+    ["2018-01", "2018-10", "2018-06"], ["2021-07", "2022-09", "2021-11"]]],
+  us: ["2000-02", "2026-10", [["2000-08", "2002-09", "2000-11"], ["2007-10", "2009-02", "2008-02"],
+    ["2020-02", "2020-03", "2020-03"], ["2022-01", "2022-09", "2022-07"]]],
+};
+const monthsBetween = (a, b) => {
+  const [ya, ma] = a.split("-").map(Number);
+  const [yb, mb] = b.split("-").map(Number);
+  return (yb - ya) * 12 + (mb - ma);
+};
+
+function e3Measured(region) {
+  const [start, end, events] = E3_EVENTS[region];
+  const delays = events.map(([peak, , signal]) => monthsBetween(peak, signal));
+  const sorted = [...delays].sort((a, b) => a - b);
+  return {
+    status: "measured", n_events: events.length, caught: events.length, missed: 0, false_alarms: 3, extra_signals: 0,
+    delays, mean_delay: delays.reduce((a, b) => a + b, 0) / delays.length, median_delay: (sorted[1] + sorted[2]) / 2,
+    per_event: events.map(([peak, trough, signal], i) =>
+      ({ peak, trough, caught: true, first_signal: signal, delay: delays[i] })),
+    start, end, pre_months: 3, risk_off: "bear", n_episodes: 7, events_outside_sample: 0,
+  };
+}
+
+// reproduce.LT_EXPECTED["US"] and _LT_NOTE verbatim; the computed values are placeholders.
+const LT_TARGET_US = {
+  computed: {
+    sample: "^GSPC 일간 종가 1928-01-03~1997-12-31(17,666거래일), 배당 제외",
+    filters: {
+      "20-15": { spells: 27, bear_spells: 27, mean_bull_weeks: 131.36, mean_bear_weeks: 41.95 },
+      "20-10": { spells: 46, bear_spells: 46, mean_bull_weeks: 74.1, mean_bear_weeks: 33.82 },
+      "15-15": { spells: 36, bear_spells: 36, mean_bull_weeks: 95.52, mean_bear_weeks: 31.07 },
+      "15-10": { spells: 63, bear_spells: 63, mean_bull_weeks: 50.65, mean_bear_weeks: 24.31 },
+    },
+  },
+  expected: {
+    sample: "Schwert(1885~1962)·CRSP S&P 500(1962~1997) 명목 일간 지수(배당 포함), 1885-02-17~1997-12-31",
+    filters: { "20-15": { spells: 38, mean_bull_weeks: 119.8, mean_bear_weeks: 42.63 }, "20-10": { spells: 66 },
+      "15-15": { spells: 48 }, "15-10": { spells: 86 } },
+  },
+  note: "원문 표 1(명목 일간 1885-02-17~1997-12-31, 배당 포함)의 #dur.(spells)는 강세 구간 수다 — 강세·약세가 번갈아 약세 구간 수는 이와 같거나 하나 다르다. ^GSPC는 1927년 말부터·배당 제외라 1928~1997 창의 일간 종가만으로 네 필터를 다시 돌려 사후 구간(새 국면은 직전 극값 다음 날부터)을 센다. 첫 구간은 시작 규칙(설계 판단)이 처음 발동한 극값 다음 날부터, 마지막 구간은 1997-12-31에서 잘린 채로 센다 — 원문도 1990~1997 강세를 구간으로 센다. 주 = 거래일 ÷ 5. 표본·입력이 달라 나란히 보이기만 한다.",
+};
+
+/** reproduce._lt2002_table1 — qualitative for a US unit, no_target for KR (the source covers US data only). */
+function ltTarget(region) {
+  const tolerance_ko = LT_SPEC.fidelity_targets[0].tolerance_ko;
+  if (region === "kr")
+    return { target_id: "lt2002_table1", status: "no_target", computed: null, expected: null, tolerance_ko,
+      note: "원문은 US 자료만 다룬다 — KR 단위에는 대조할 원문 수치가 없다" };
+  const { computed, expected, note } = structuredClone(LT_TARGET_US);
+  return { target_id: "lt2002_table1", status: "qualitative", computed, expected, tolerance_ko, note };
+}
+
+/** RegimeEvaluation (evaluation_view). normal: the gate is closed (guard, E2, E3 unmeasured); measured: it is open. */
+export function evaluationFixture(region, mode = "normal") {
+  const unit = ltUnit(region);
+  const measured = mode === "measured";
+  return {
+    available: true,
+    protocol: "ADR-0039",
+    protocol_version: 1,
+    model_id: "lt_filter",
+    region: REGION[region],
+    model_version: "1",
+    variant: "20-15",
+    computed_at: "2026-11-28T21:12:40.512301+09:00",
+    guard: measured ? { status: "measured", reason: null } : { ...NOT_MEASURED },
+    sample: structuredClone(unit.sample),
+    counts: { models: 10, regions: 2, variants: 26 },
+    e1: structuredClone(unit.e1),
+    e2: measured
+      ? { status: "measured", asset: INDEX_INPUT[region], bull: horizonCells(E2_CELLS.bull),
+        bear: horizonCells(E2_CELLS.bear), all: horizonCells(E2_CELLS.all), entry_rule: "next_session_close",
+        price_kind: "price_index", note: null }
+      : { ...NOT_MEASURED },
+    e3: measured ? e3Measured(region) : { ...NOT_MEASURED },
+    lag_rule: null,
+    e6: [ltTarget(region)],
+  };
+}
+
+/**
+ * /regimes/models/{id}[/series|/evaluation] as the router answers: an unknown id is 404, a region the spec does not cover
+ * is unknown_region; only lt_filter has a synthetic unit (other registered models answer `{}`). empty: no run.json
+ * (series and evaluation missing); stale: the unit waits for a rebuild.
+ */
+function modelFixture(id, part, region, params, mode) {
+  const spec = MODELS[id];
+  if (!spec) return { __status: 404, detail: `알 수 없는 국면 모델: ${id}` };
+  if (!spec.regions.includes(REGION[region]))
+    return { available: false, reason: "unknown_region",
+      detail: `${id}는 ${REGION[region]} 지역을 다루지 않는다(명세 지역: ${spec.regions.join(", ")})` };
+  if (id !== "lt_filter") return {};
+  if (part === "detail") return modelDetailFixture(region, mode);
+  if (mode === "empty") return { ...NO_RUN };
+  if (mode === "stale") return { available: false, reason: "rebuild_pending", detail: `재계산 대기 — ${PENDING_MESSAGE}` };
+  return part === "series" ? seriesFixture(region, params) : evaluationFixture(region, mode);
+}
+
+const MODEL_PATH = /^regimes\/models\/([^/]+)(?:\/(series|evaluation))?$/;
+
+/**
+ * Backend answer for `path` (after /api/backend/). mode: normal · measured (as normal, with the leak gate open for the
+ * model detail) · empty (available:false) · stale (a failed unit) · error (503 on every regimes path) · blank (`{}` on
+ * every regimes path). Other paths use the app-shell fixtures, including the existing regime/* (phase · gauge · kr ·
+ * info · data); unknown paths are `{}`. A `__status` other than 200 is sent as that HTTP status with `{detail}`.
  */
 export function fixtureFor(path, params, mode = "normal") {
   if (!path.startsWith("regimes/")) return shellFixture(path, params, "normal");
   if (mode === "error") return { __status: 503, detail: "Synthetic failure" };
   if (mode === "blank") return {};
   const region = params.get("region") === "kr" ? "kr" : "us";
+  const model = path.match(MODEL_PATH);
+  if (model) return modelFixture(decodeURIComponent(model[1]), model[2] ?? "detail", region, params, mode);
   if (path === "regimes/board")
     return mode === "empty"
       ? { available: false, reason: "missing", detail: "국면 보드를 아직 만들지 않았다 — 다음 국면 회차가 만든다" }
