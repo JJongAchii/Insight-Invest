@@ -188,13 +188,17 @@ body,
 }
 
 @layer components {
-  .regime-level-0 { background-color: var(--regime-level-0); }
-  .regime-level-1 { background-color: var(--regime-level-1); }
-  .regime-level-2 { background-color: var(--regime-level-2); }
+  /* 국면 상태 강도. regimeScale.mjs가 이름을 조립하므로 tailwind.config.ts safelist에 올려 둔다.
+     fill은 국면 지도의 SVG 칸용이다. */
+  .regime-level-0 { background-color: var(--regime-level-0); fill: var(--regime-level-0); }
+  .regime-level-1 { background-color: var(--regime-level-1); fill: var(--regime-level-1); }
+  .regime-level-2 { background-color: var(--regime-level-2); fill: var(--regime-level-2); }
+  /* lag_rule 빗금. 줄무늬는 글자색 기준이라 어느 강도(옅은 0단계 포함)와 테마에서도 보인다 —
+     표면색 줄무늬는 0단계 칸과 밝기가 비슷해 거의 보이지 않았다. */
   .regime-hatch {
     background-image: repeating-linear-gradient(
       45deg,
-      rgb(var(--surface-rgb) / 0.55) 0 3px,
+      rgb(var(--text-primary-rgb) / 0.35) 0 3px,
       transparent 3px 7px
     );
   }

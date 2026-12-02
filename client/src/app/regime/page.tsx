@@ -12,6 +12,7 @@ import PhaseTimeline from "./PhaseTimeline";
 import PhasePerformance from "./PhasePerformance";
 import USIndicators from "./USIndicators";
 import KoreaMacro from "./KoreaMacro";
+import RegimeSynthesis from "./synthesis/RegimeSynthesis";
 
 function RegimeContent() {
   const params = useSearchParams();
@@ -110,7 +111,7 @@ function RegimeContent() {
         />
       ) : (
         <>
-          {/* Task 4 mounts <RegimeSynthesis region={region} /> here. */}
+          <RegimeSynthesis region={region} />
           <section className="space-y-4" aria-labelledby="regime-current">
             <div>
               <p className="text-xs font-medium text-ink-muted">
