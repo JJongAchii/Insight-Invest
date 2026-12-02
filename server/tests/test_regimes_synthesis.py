@@ -405,7 +405,7 @@ def test_board_badge_follows_e3_status():
         build_board("KR", specs, run, timelines, evaluations, built_at=BUILT_AT, audits=audits)
     )
 
-    # 배지에 근거 구간의 기간과 에피소드 수를 함께 적는다(ADR-0039 E0.5, R51) — signals.badge_text 뒤에 붙인다
+    # 배지에 근거 구간의 기간과 에피소드 수를 함께 적는다(ADR-0041 E0.5, R51) — signals.badge_text 뒤에 붙인다
     assert rows["m"]["badge"] == {
         "kind": "measured",
         "text_ko": f"{badge_text(measured)} · 근거 1990-01~2026-11 · 신호 9회",

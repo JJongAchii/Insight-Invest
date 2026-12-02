@@ -1,10 +1,10 @@
-"""평가 실행기 — 단위(모델 × 지역)마다 ADR-0039 E1·E2·E3·E6을 계산해 evaluation.json(EvaluationJson)으로 쓴다.
+"""평가 실행기 — 단위(모델 × 지역)마다 ADR-0041 E1·E2·E3·E6을 계산해 evaluation.json(EvaluationJson)으로 쓴다.
 
 토요일 재구축 회차에서 엔진 뒤·종합 앞에 돈다(Task 15). run.json에서 상태가 ok인 단위만, 그 기본 변형(timeline)만
 평가한다(R48 — 변형별 평가는 P2). 입력은 받은 로더가 주는 그대로 쓰고 자르지 않는다(시점 상한은 로더 몫, R36).
 
 EvaluationJson(키 순서 그대로):
-- protocol "ADR-0039", protocol_version 1, model_id, region, model_version(명세 버전 = run.json 산출물 버전),
+- protocol "ADR-0041", protocol_version 1, model_id, region, model_version(명세 버전 = run.json 산출물 버전),
   variant(평가한 기본 변형, 명세에 변형이 없으면 None), computed_at(KST ISO 시각).
 - guard: {"status": "measured" | "unmeasured", "reason": None | "leak_audit_pending"} — (id, 버전)의 가장 최근 감사가
   pass일 때만 measured다(E0.6, gate.is_measured).
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-PROTOCOL = "ADR-0039"
+PROTOCOL = "ADR-0041"
 PROTOCOL_VERSION = 1
 KST = "Asia/Seoul"
 # E2·E3 평가 자산 — 같은 지역 지수(가격지수, E0.2)

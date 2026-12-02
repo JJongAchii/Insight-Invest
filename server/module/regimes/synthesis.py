@@ -9,10 +9,10 @@ API 계약 모양 그대로라 읽기 전용 API(Task 17)가 고치지 않고 �
   (run.json 단위 기록의 status, 기록이 없으면 엔진처럼 rebuild_pending). 실시간 행이 없는 단위는 행이 없다. 질문 → 모델 id 순.
   - last_change: 마지막 상태가 시작된 판정일과 그 전 상태 — 실제 행으로 본다(빈 달·뒤집힘, R19). 바뀐 적이 없으면 None.
   - badge: 단위 산출물 버전(run.json 기록의 model_version)의 evaluation.json e3가 measured면
-    badge_text 뒤에 " · 근거 {start}~{end} · 신호 {n_episodes}회"(ADR-0039 E0.5, R51 — 사건이 없어 badge_text가
+    badge_text 뒤에 " · 근거 {start}~{end} · 신호 {n_episodes}회"(ADR-0041 E0.5, R51 — 사건이 없어 badge_text가
     "실시간 기록 없음"이면 그대로), unmeasured면 "누수 감사 전 — 미측정", 그 밖(E3 대상 아님·e3 null·평가 파일
     없음·버전이 다른 평가)은 no_record "실시간 기록 없음".
-  - 관문의 표시(ADR-0039 E0.6 "계산·표시", R59): measured e3도 명세 (id, 버전)의 가장 최근 감사(받은 audits)가
+  - 관문의 표시(ADR-0041 E0.6 "계산·표시", R59): measured e3도 명세 (id, 버전)의 가장 최근 감사(받은 audits)가
     pass가 아니면 "누수 감사 전 — 미측정"이다 — 평가를 pass 때 계산했어도 그 뒤 fail 기록이 들어오면 다음 평가
     회차를 기다리지 않는다. 원장은 이 보드의 스냅샷이고, API는 보일 때 같은 관문을 다시 본다.
   - evidence: 출처 가운데 가장 강한 증거 태그(R15). score: 명세 decimals로 반올림한 값, 명세에 점수가 없으면 None.
@@ -260,7 +260,7 @@ def _badge(evaluation: Optional[dict], version: str, measured: bool) -> dict:
     if status == "measured":
         text = badge_text(e3)
         if text != NO_RECORD:  # 사건이 없으면 "실시간 기록 없음" 그대로 — 근거를 붙이지 않는다
-            # 근거 구간의 기간과 신호 에피소드 수(ADR-0039 E0.5, R51)
+            # 근거 구간의 기간과 신호 에피소드 수(ADR-0041 E0.5, R51)
             text += f" · 근거 {e3['start']}~{e3['end']} · 신호 {e3['n_episodes']}회"
         return {"kind": "measured", "text_ko": text}
     if status == "unmeasured":

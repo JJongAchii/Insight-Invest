@@ -1,4 +1,4 @@
-"""E2 국면별 이후 수익률: 다음 세션 종가 진입, 원형 블록 부트스트랩 90% 구간, 에피소드 수 (ADR-0039 E2).
+"""E2 국면별 이후 수익률: 다음 세션 종가 진입, 원형 블록 부트스트랩 90% 구간, 에피소드 수 (ADR-0041 E2).
 
 실시간 행만 받는다(E0.1). 판정 행마다 다음과 같이 진입한다.
 - 진입: 종가의 available_at이 decision_date보다 늦은(>) 첫 세션의 종가. 판정 시각에 이미 공표된 종가(판정
@@ -103,7 +103,7 @@ def _rows(realtime: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise ValueError(f"realtime 열 누락: {missing}")
     if "mode" in realtime.columns and (realtime["mode"] != "realtime").any():
-        raise ValueError("E2는 realtime 행만 받는다(ADR-0039 E0.1) — 다른 mode 행이 섞였다")
+        raise ValueError("E2는 realtime 행만 받는다(ADR-0041 E0.1) — 다른 mode 행이 섞였다")
     if realtime["state"].isna().any():
         raise ValueError("state에 빈 값이 있다")
     decided = pd.to_datetime(realtime["decision_date"])

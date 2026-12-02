@@ -241,7 +241,7 @@ def test_read_params_fallback_listing_never_counts_the_index_as_a_refit_date(
 
 def test_evaluation_round_trips_and_missing_is_none(store, tmp_path):
     assert store.read_evaluation("dm_bear", "us") is None
-    body = {"protocol": "ADR-0039", "e2": {"bull": {"21": {"mean": 1.5, "ci90": [0.5, 2.5]}}}}
+    body = {"protocol": "ADR-0041", "e2": {"bull": {"21": {"mean": 1.5, "ci90": [0.5, 2.5]}}}}
     store.write_evaluation("dm_bear", "us", body)
     assert store.read_evaluation("dm_bear", "us") == body
     path = tmp_path / "regimes/v1/models/dm_bear/us/evaluation.json"

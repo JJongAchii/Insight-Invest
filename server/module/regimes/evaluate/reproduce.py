@@ -1,5 +1,5 @@
 """E6 재현 검증 — 명세 fidelity_targets마다 원문 수치를 같은 규칙으로 다시 계산해 원문값 옆에 둔다
-(ADR-0039 E6, R43).
+(ADR-0041 E6, R43).
 
 결과 TargetResult = {target_id, status, computed, expected, tolerance_ko, note}이고 JSON으로 바로 쓴다
 (numpy 형·NaN 없음). expected는 원문 수치(설계 §10.1 그대로)이고, 그 키는 모두 computed에도 있다 — 화면이
@@ -11,7 +11,7 @@
 - qualitative: 원문 표본·입력이 달라 계산값을 원문값 옆에 두기만 하는 목표.
 - no_target: 명세에 목표가 없는 모델(reproduce_targets), 또는 목표의 원문이 다루지 않는 지역의 단위(미국 원문
   목표의 KR 단위).
-- unmeasured: kind="performance" 목표의 누수 감사 전(note "leak_audit_pending" — ADR-0039 E0.6, 자료를 읽기 전에
+- unmeasured: kind="performance" 목표의 누수 감사 전(note "leak_audit_pending" — ADR-0041 E0.6, 자료를 읽기 전에
   본다), 또는 입력이 원문 표본을 덮지 못할 때(note "표본 미보유: YYYY-MM~YYYY-MM 필요" — R43). 입력이 원문 표본을
   덮지만 모델의 첫 판정이 창 워밍업으로 늦으면 겹치는 구간으로 계산하고 그 구간을 computed에 적는다.
 

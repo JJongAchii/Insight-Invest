@@ -1,15 +1,15 @@
-"""국면 모델 랩 읽기 전용 API — 보드·카탈로그·모델·시계열·평가·지도 (설계 §8.7, API 계약, ADR-0040).
+"""국면 모델 랩 읽기 전용 API — 보드·카탈로그·모델·시계열·평가·지도 (설계 §8.7, API 계약, ADR-0042).
 
 배치(scripts/build_insights.py의 build_regime_lab)가 APP_DATA/regimes/v1에 쓴 산출물만 읽는다 — 레이크를 읽거나
 모델을 계산하지 않는다(설계 §4.2·§8.7). 응답 모양은 module.regimes.api_view가 만든다. 산출물은 Insight-Invest
-화면만 읽는다(ADR-0040).
+화면만 읽는다(ADR-0042).
 
 - 모든 응답은 200이다. 산출물이 없거나 쓸 수 없으면 {"available": false, "reason", "detail"}이다.
 - 알 수 없는 모델 id는 404, 지역 쿼리가 kr·us가 아니면 422다. mode·from·to·question 값이 틀려도 422다.
 - 읽기 캐시: module/regime.py처럼 5분 버킷 lru_cache다. 키는 (APP_DATA 아래 산출물 경로 = 저장소 읽기 함수와 인자,
   int(time.time() // 300))이다. 그래서 새 회차 산출물은 늦어도 5분 뒤에 보인다. 캐시한 dict·DataFrame은 고치지
   않는다.
-- 누수 감사 관문의 표시(ADR-0039 E0.6 "계산·표시", R59): 보드·모델 상세·평가는 보일 때마다 감사 기록
+- 누수 감사 관문의 표시(ADR-0041 E0.6 "계산·표시", R59): 보드·모델 상세·평가는 보일 때마다 감사 기록
   (gate.load_audits, 코드에 든 audits/leak_audits.json — 같은 5분 버킷 캐시, 키는 파일 경로)으로 명세 (id, 버전)의
   가장 최근 감사가 pass인지 본다. 아니면 저장된 측정값을 미측정으로 보인다(api_view). 감사 기록을 읽지 못하면
   어느 모델도 지나지 못한다 — 닫힌 쪽으로 실패하고 응답은 200이다.
