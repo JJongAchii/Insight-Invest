@@ -15,6 +15,12 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from datastore import institutions as store
+from datastore import notifications as notification_store
+from module import action_push
+from module import institutions_alerts as alerts
+from module import institutions_extraction as extraction
+from module.institutions_analyst import analysis_key
+from module.institutions_views import TOPICS, VARIABLES
 
 router = APIRouter(prefix="/institutions", tags=["Institutions"])
 
@@ -22,7 +28,15 @@ DOC_ID = re.compile(r"^[0-9a-f]{64}$")
 SHA256 = r"^[0-9a-f]{64}$"
 ARCHIVE_SECONDS = 300
 DEFAULT_BUCKET = "insight-invest-datalake"
-EMPTY_SERIES = {"total": 0, "ok": 0, "overdue": 0, "stopped": 0, "failed": 0}
+EMPTY_SERIES = {
+    "total": 0,
+    "ok": 0,
+    "overdue": 0,
+    "stopped": 0,
+    "failed": 0,
+    "waiting": 0,
+    "unreadable": 0,
+}
 ARCHIVE_NOTE = "이 주소는 지금 더 새 호를 보여 줍니다. 이 호는 수집본으로 보세요."
 NO_ARCHIVE = "이 자료는 수집본을 열 수 없습니다."
 ARCHIVE_MISSING = "수집본 파일을 찾지 못했습니다. 원문으로 보세요."
@@ -50,6 +64,8 @@ PUBLIC_FIELDS = (
     "text_status",
     "text_error",
     "pages",
+    "media_url",
+    "media_type",
 )
 # Korean names typed in the search box → the firm names the documents carry.
 FIRM_ALIASES = {
@@ -84,6 +100,10 @@ class InstitutionReadRequest(BaseModel):
 
 class InstitutionSavedRequest(BaseModel):
     saved: bool = True
+
+
+class InstitutionAlertRequest(BaseModel):
+    enabled: bool
 
 
 def _normalise(value: str) -> str:
@@ -318,6 +338,7 @@ def get_text(
             "error": item.get("text_error", ""),
             "parser_version": None,
             "total_pages": 0,
+            "source_pages": 0,
             "start": start,
             "pages": [],
         }
@@ -327,6 +348,7 @@ def get_text(
             "error": "",
             "parser_version": None,
             "total_pages": 0,
+            "source_pages": 0,
             "start": start,
             "pages": [],
         }
@@ -336,6 +358,7 @@ def get_text(
             "error": text.get("error", ""),
             "parser_version": text.get("parser_version"),
             "total_pages": 0,
+            "source_pages": text.get("source_pages") or 0,
             "start": start,
             "pages": [],
         }
@@ -346,6 +369,8 @@ def get_text(
         "error": "",
         "parser_version": text.get("parser_version"),
         "total_pages": len(pages),
+        # The original's own page count (a PDF cut at the page cap); text from before 1-C has none.
+        "source_pages": text.get("source_pages") or len(pages),
         "start": start,
         "pages": [{"n": start + i, "text": page} for i, page in enumerate(chunk)],
     }
@@ -361,3 +386,134 @@ def update_read(doc_id: str, body: InstitutionReadRequest) -> dict:
 def update_saved(doc_id: str, body: InstitutionSavedRequest) -> dict:
     _find(doc_id)
     return {"doc_id": doc_id, **store.set_saved(doc_id, saved=body.saved)}
+
+
+def _push_ready() -> bool:
+    if not action_push.config()["enabled"]:
+        return False
+    return len(notification_store.list_subscriptions(active_only=True)) > 0
+
+
+def _alerts_body(settings: alerts.AlertSettings) -> dict:
+    return {
+        "collection": settings.collection,
+        "series": sorted(settings.series),
+        "push_ready": _push_ready(),
+    }
+
+
+def _save_alerts(settings: alerts.AlertSettings) -> dict:
+    store.save_alert_settings(alerts.settings_payload(settings, datetime.now(timezone.utc)))
+    return _alerts_body(settings)
+
+
+@router.get("/alerts")
+def get_alerts() -> dict:
+    return _alerts_body(alerts.parse_settings(store.load_alert_settings()))
+
+
+@router.put("/alerts/collection")
+def update_collection_alerts(body: InstitutionAlertRequest) -> dict:
+    current = alerts.parse_settings(store.load_alert_settings())
+    return _save_alerts(alerts.AlertSettings(collection=body.enabled, series=current.series))
+
+
+@router.put("/alerts/series/{series_id}")
+def update_series_alerts(series_id: str, body: InstitutionAlertRequest) -> dict:
+    if not alerts.SERIES_ID.fullmatch(series_id):
+        raise HTTPException(status_code=422, detail="invalid institutions series id")
+    _, documents = _documents()
+    # Only following needs a series in the library; one that left it can still be unfollowed.
+    if body.enabled and not any(item.get("series_id") == series_id for item in documents):
+        raise HTTPException(status_code=404, detail="이 시리즈를 찾지 못했습니다.")
+    current = alerts.parse_settings(store.load_alert_settings())
+    series = current.series | {series_id} if body.enabled else current.series - {series_id}
+    return _save_alerts(alerts.AlertSettings(collection=current.collection, series=series))
+
+
+_TOPIC_NAMES = {t.id: t.name_ko for t in TOPICS}
+_TOPIC_STANCES = {t.id: list(t.stances) for t in TOPICS}
+_TOPIC_ORDER = {t.id: n for n, t in enumerate(TOPICS)}
+_VARIABLE_NAMES = {v.id: v.name_ko for v in VARIABLES}
+_NO_ANALYSIS = {
+    "verified": False,
+    "prompt_version": None,
+    "scope": None,
+    "source_chars": 0,
+    "analyzed_chars": 0,
+    "pages": [],
+    "analyzed_at": None,
+    "summary": [],
+    "views": [],
+    "mentions": [],
+    "forecasts": [],
+    "korea_mentions": [],
+}
+
+
+@router.get("/docs/{doc_id}/analysis")
+def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] = None) -> dict:
+    """Key points, views and forecasts extracted from this revision, '검증 중' until the prompt
+    version passes the quality acceptance (ADR-0040). The reading aid shows no quoted evidence,
+    but the response keeps it: a client from before that change still reads it, and the server
+    and the client deploy separately."""
+    item, _ = _find(doc_id)
+    _require_full(item)
+    # A stored analysis is not shown once its document may no longer be read by a model (§7.3).
+    if item.get("ai_use") != "allowed":
+        return {"status": "not_allowed", **_NO_ANALYSIS}
+    if item.get("is_data"):
+        return {"status": "not_applicable", **_NO_ANALYSIS}
+    revision = _revision(item, sha)
+    expected = analysis_key({**item, "latest_sha": revision["sha256"]})
+    result = store.load_views(revision["sha256"])
+    if not isinstance(result, dict) or result.get("key") != expected:
+        # Another revision's or another prompt's analysis is never shown for this one.
+        status = item.get("analysis_status")
+        return {"status": status if status and status != "ok" else "pending", **_NO_ANALYSIS}
+    kind = "house" if item.get("house_view") else "individual"
+    return {
+        "status": "ok",
+        "verified": result.get("prompt_version") in extraction.ACCEPTED_PROMPT_VERSIONS,
+        "prompt_version": result.get("prompt_version"),
+        "scope": result.get("scope"),
+        "source_chars": result.get("source_chars", 0),
+        "analyzed_chars": result.get("analyzed_chars", 0),
+        "pages": result.get("pages") or [],
+        "analyzed_at": result.get("analyzed_at"),
+        "summary": result.get("summary") or [],
+        "views": [
+            {
+                "topic": view["topic"],
+                "topic_name": _TOPIC_NAMES.get(view["topic"], view["topic"]),
+                "stances": _TOPIC_STANCES.get(view["topic"], []),
+                "stance": view["stance"],
+                "stance_index": view["stance_index"],
+                "horizon": view["horizon"],
+                "speaker": view["speaker"],
+                "kind": kind,
+                "reason": view["reason"],
+                "evidence": view["evidence"],
+            }
+            for view in sorted(
+                result.get("views") or [],
+                key=lambda view: _TOPIC_ORDER.get(view["topic"], len(_TOPIC_ORDER)),
+            )
+            if view.get("speaker") != "guest"  # stored, never shown as a view (§8.8)
+        ],
+        "mentions": [
+            {
+                "topic": mention["topic"],
+                "topic_name": _TOPIC_NAMES.get(mention["topic"], mention["topic"]),
+                "evidence": mention["evidence"],
+            }
+            for mention in result.get("mentions") or []
+        ],
+        "forecasts": [
+            {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
+            for forecast in result.get("forecasts") or []
+            if forecast.get("speaker") != "guest"  # not the institution's number, like guest views
+        ],
+        # v2 adds a Korean line; v1 results carry only the sentences, which the screen skips.
+        "korea_mentions": result.get("korea_mentions") or [],
+    }

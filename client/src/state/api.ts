@@ -2112,6 +2112,10 @@ export interface InstitutionSeriesCounts {
   overdue: number;
   stopped: number;
   failed: number;
+  /** Series reset or switched on and not visited yet (absent before stage 1-C). */
+  waiting?: number;
+  /** Series whose health file could not be read (absent before stage 1-C). */
+  unreadable?: number;
 }
 
 export interface InstitutionStatusResponse {
@@ -2120,7 +2124,7 @@ export interface InstitutionStatusResponse {
   last_collected_at: string | null;
   checked_at: string | null;
   series: InstitutionSeriesCounts;
-  stopped: { series_id: string; status: string; reason: string }[];
+  stopped: { series_id: string; firm?: string; title?: string; status: string; reason: string }[];
   documents: number;
 }
 
@@ -2144,6 +2148,9 @@ export interface InstitutionDocItem {
   text_status: InstitutionTextStatus;
   text_error: string;
   pages: number | null;
+  /** Podcast episodes: the audio file named by the feed (http(s) only); absent before 1-C. */
+  media_url?: string | null;
+  media_type?: string | null;
   revision_count: number;
   read: boolean;
   saved: boolean;
@@ -2195,6 +2202,8 @@ export interface InstitutionTextResponse {
   error: string;
   parser_version: string | null;
   total_pages: number;
+  /** Pages of the original: more than total_pages when a long PDF was cut at the page cap. */
+  source_pages: number;
   start: number;
   pages: { n: number; text: string }[];
 }
@@ -2203,6 +2212,72 @@ export interface InstitutionStateResponse {
   doc_id: string;
   read: boolean;
   saved: boolean;
+}
+
+export type InstitutionAnalysisStatus =
+  | "ok"
+  | "pending"
+  | "waiting_text"
+  | "waiting_budget"
+  | "failed"
+  | "held"
+  | "not_allowed"
+  | "not_applicable"
+  | "no_text";
+
+/**
+ * Key points, views and forecasts extracted from one revision (ADR-0040), as the reading aid uses
+ * them. The response also carries the quoted evidence, which the screen does not show.
+ */
+export interface InstitutionAnalysis {
+  status: InstitutionAnalysisStatus;
+  /** The prompt version passed the quality acceptance; until then the screen says '검증 중'. */
+  verified: boolean;
+  prompt_version: string | null;
+  scope: "full" | "excerpt" | null;
+  source_chars: number;
+  analyzed_chars: number;
+  pages: number[];
+  analyzed_at: string | null;
+  /** The first point is the document's main conclusion (v2). */
+  summary: { text: string }[];
+  /** In the topic order of the design (§7.2). */
+  views: {
+    topic: string;
+    topic_name: string;
+    /** The topic's three stance names in order; absent from an API before the stance rail. */
+    stances?: string[];
+    stance: string;
+    /** 0, 1, 2: the topic's first, middle and last stance name. */
+    stance_index: number;
+    horizon: "tactical" | "strategic";
+    speaker: "house" | "author" | "guest";
+    kind: "house" | "individual";
+    reason: string;
+  }[];
+  mentions: { topic: string; topic_name: string }[];
+  forecasts: {
+    variable: string;
+    variable_name: string;
+    period: string;
+    basis: string;
+    comparable: boolean;
+    value: number;
+    value_high: number | null;
+    unit: string;
+  }[];
+  /** A Korean line per mention (v2); v1 results have none and are not shown. */
+  korea_mentions: { text?: string }[];
+}
+
+/** Institutional research alerts (ADR-0039): off until switched on. */
+export interface InstitutionAlertSettings {
+  /** A stopped series or a silent collector. */
+  collection: boolean;
+  /** Series whose new issues are announced. */
+  series: string[];
+  /** Web Push is configured and at least one device is subscribed. */
+  push_ready: boolean;
 }
 
 export const api = createApi({
@@ -2225,6 +2300,7 @@ export const api = createApi({
     "Research",
     "ResearchStatus",
     "Institutions",
+    "InstitutionAlerts",
     "Earnings",
     "PortfolioLedger",
     "Ipo",
@@ -2610,6 +2686,36 @@ export const api = createApi({
       }),
       invalidatesTags: ["Institutions"],
     }),
+    fetchInstitutionAnalysis: builder.query<InstitutionAnalysis, string>({
+      query: (docId) => `/institutions/docs/${docId}/analysis`,
+      providesTags: ["Institutions"],
+    }),
+    fetchInstitutionAlerts: builder.query<InstitutionAlertSettings, void>({
+      query: () => "/institutions/alerts",
+      providesTags: ["InstitutionAlerts"],
+    }),
+    updateInstitutionCollectionAlert: builder.mutation<
+      InstitutionAlertSettings,
+      { enabled: boolean }
+    >({
+      query: ({ enabled }) => ({
+        url: "/institutions/alerts/collection",
+        method: "PUT",
+        body: { enabled },
+      }),
+      invalidatesTags: ["InstitutionAlerts"],
+    }),
+    updateInstitutionSeriesAlert: builder.mutation<
+      InstitutionAlertSettings,
+      { seriesId: string; enabled: boolean }
+    >({
+      query: ({ seriesId, enabled }) => ({
+        url: `/institutions/alerts/series/${encodeURIComponent(seriesId)}`,
+        method: "PUT",
+        body: { enabled },
+      }),
+      invalidatesTags: ["InstitutionAlerts"],
+    }),
     fetchEarnings: builder.query<
       EarningsResponse,
       { scope?: EarningsScope; days?: number; resultsDays?: number; query?: string } | void
@@ -2918,6 +3024,10 @@ export const {
   useFetchInstitutionTextQuery,
   useUpdateInstitutionReadStateMutation,
   useUpdateInstitutionSavedStateMutation,
+  useFetchInstitutionAnalysisQuery,
+  useFetchInstitutionAlertsQuery,
+  useUpdateInstitutionCollectionAlertMutation,
+  useUpdateInstitutionSeriesAlertMutation,
   useFetchEarningsQuery,
   useUpdateActionStateMutation,
   useFetchIpoQuery,

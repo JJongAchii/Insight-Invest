@@ -9,9 +9,9 @@ import LoadingState from "@/components/ui/LoadingState";
 import {
   InstitutionDocState,
   useFetchInstitutionDocsQuery,
-  useFetchInstitutionsStatusQuery,
 } from "@/state/api";
 
+import AlertsPanel from "./AlertsPanel";
 import DocumentRow from "./DocumentRow";
 import InstitutionsHeader from "./InstitutionsHeader";
 
@@ -24,6 +24,16 @@ const STATE_OPTIONS: { value: InstitutionDocState; label: string }[] = [
 
 function parseState(value: string | null): InstitutionDocState {
   return value === "unread" || value === "saved" ? value : "all";
+}
+
+/** `page` in the URL counts from 1; anything else opens the first page. */
+function parseOffset(value: string | null): number {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 1 ? (page - 1) * PAGE_SIZE : 0;
+}
+
+function pageParam(offset: number): string {
+  return offset > 0 ? String(offset / PAGE_SIZE + 1) : "";
 }
 
 function replaceUrl(next: Record<string, string>) {
@@ -54,6 +64,7 @@ export default function InstitutionsPage() {
     setDocState(parseState(params.get("state")));
     setSearchInput(initialQuery);
     setQuery(initialQuery);
+    setOffset(parseOffset(params.get("page")));
     setInitialized(true);
   }, []);
 
@@ -63,16 +74,12 @@ export default function InstitutionsPage() {
       const nextQuery = searchInput.trim();
       setQuery(nextQuery);
       setOffset(0);
-      replaceUrl({ q: nextQuery });
+      replaceUrl({ q: nextQuery, page: "" });
     }, 250);
     return () => window.clearTimeout(timer);
   }, [initialized, query, searchInput]);
 
-  const { data: status, isError: statusFailed } = useFetchInstitutionsStatusQuery(undefined, {
-    pollingInterval: 60_000,
-    refetchOnFocus: true,
-  });
-  const { data, isLoading, error, refetch, isFetching } = useFetchInstitutionDocsQuery(
+  const { data, currentData, isLoading, error, refetch, isFetching } = useFetchInstitutionDocsQuery(
     {
       firm: firm || undefined,
       series: series || undefined,
@@ -90,6 +97,19 @@ export default function InstitutionsPage() {
     },
   );
 
+  // A link to a page past the end (the list shrank since) lands on the last page.
+  useEffect(() => {
+    if (!currentData || currentData.total === 0 || offset < currentData.total) return;
+    const last = Math.floor((currentData.total - 1) / PAGE_SIZE) * PAGE_SIZE;
+    setOffset(last);
+    replaceUrl({ page: pageParam(last) });
+  }, [currentData, offset]);
+
+  const goToOffset = (next: number) => {
+    setOffset(next);
+    replaceUrl({ page: pageParam(next) });
+  };
+
   const seriesOptions = useMemo(
     () => (data?.facets.series ?? []).filter((entry) => !firm || entry.firm === firm),
     [data, firm],
@@ -99,37 +119,35 @@ export default function InstitutionsPage() {
     setFirm(value);
     setSeries("");
     setOffset(0);
-    replaceUrl({ firm: value, series: "" });
+    replaceUrl({ firm: value, series: "", page: "" });
   };
   const selectSeries = (value: string) => {
     setSeries(value);
     setOffset(0);
-    replaceUrl({ series: value });
+    replaceUrl({ series: value, page: "" });
   };
   const selectState = (value: InstitutionDocState) => {
     setDocState(value);
     setOffset(0);
-    replaceUrl({ state: value === "all" ? "" : value });
+    replaceUrl({ state: value === "all" ? "" : value, page: "" });
   };
   const toggleData = () => {
     const next = !includeData;
     setIncludeData(next);
     setOffset(0);
-    replaceUrl({ data: next ? "1" : "" });
+    replaceUrl({ data: next ? "1" : "", page: "" });
   };
   const clearSearch = () => {
     setSearchInput("");
     setQuery("");
     setOffset(0);
-    replaceUrl({ q: "" });
+    replaceUrl({ q: "", page: "" });
   };
 
   const total = data?.total ?? 0;
   return (
     <div className="flex flex-col gap-6 pb-20">
       <InstitutionsHeader
-        status={status}
-        statusFailed={statusFailed}
         active="library"
         actions={
           <button
@@ -201,6 +219,7 @@ export default function InstitutionsPage() {
               CSV·JSON 같은 데이터 파일은 매일 새 판이 쌓여 기본 목록에서 뺍니다.
             </p>
           </div>
+          <AlertsPanel />
         </aside>
         <section className="min-w-0 space-y-4" aria-labelledby="institutions-results-title">
           <div className="rounded-2xl border border-edge bg-surface p-3">
@@ -282,7 +301,7 @@ export default function InstitutionsPage() {
                     type="button"
                     className="btn-secondary"
                     disabled={offset === 0}
-                    onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                    onClick={() => goToOffset(Math.max(0, offset - PAGE_SIZE))}
                   >
                     이전 50건
                   </button>
@@ -293,7 +312,7 @@ export default function InstitutionsPage() {
                     type="button"
                     className="btn-secondary"
                     disabled={offset + PAGE_SIZE >= total}
-                    onClick={() => setOffset(offset + PAGE_SIZE)}
+                    onClick={() => goToOffset(offset + PAGE_SIZE)}
                   >
                     다음 50건
                   </button>

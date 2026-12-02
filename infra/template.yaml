@@ -153,6 +153,7 @@ Resources:
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal_reviews.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/institutions_read_state.parquet
+                  - !Sub arn:aws:s3:::${DataBucket}/app/institutions_alerts.json
 
   ApiFunction:
     Type: AWS::Lambda::Function
@@ -610,6 +611,9 @@ Resources:
                       - institutions/docs/*
                       - institutions/health/*
                       - app/institutions/*
+                      # 알림 설정은 처음 저장하기 전까지 없다. 목록 권한이 있어야 S3가 403 대신 404(알림 꺼짐)로 답한다.
+                      - app/institutions_alerts.json
+                      - app/notification_*
               - Sid: ReadCollectorDocumentsAndProjection
                 Effect: Allow
                 Action: [s3:GetObject]
@@ -623,6 +627,21 @@ Resources:
                 Action: [s3:PutObject]
                 Resource:
                   - !Sub arn:aws:s3:::${DataBucket}/app/institutions/*
+              # 알림 설정은 API가 쓰고 폴러는 읽기만 한다(ADR-0039).
+              - Sid: ReadAlertSettingsAndPushState
+                Effect: Allow
+                Action: [s3:GetObject]
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucket}/app/institutions_alerts.json
+                  - !Sub arn:aws:s3:::${DataBucket}/app/notification_subscriptions.parquet
+                  - !Sub arn:aws:s3:::${DataBucket}/app/notification_deliveries.parquet
+              # 전송 영수증과 만료 구독 해제
+              - Sid: WritePushReceipts
+                Effect: Allow
+                Action: [s3:PutObject]
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucket}/app/notification_subscriptions.parquet
+                  - !Sub arn:aws:s3:::${DataBucket}/app/notification_deliveries.parquet
 
   InstitutionsPollerLogGroup:
     Type: AWS::Logs::LogGroup
@@ -647,6 +666,13 @@ Resources:
       Environment:
         Variables:
           INSTITUTIONS_BUCKET: !Ref DataBucket
+          APP_DATA: !Sub s3://${DataBucket}/app
+          WEB_PUSH_PUBLIC_KEY: !Ref WebPushPublicKey
+          WEB_PUSH_PRIVATE_KEY: !Ref WebPushPrivateKey
+          WEB_PUSH_SUBJECT: !Ref WebPushSubject
+          # 문서별 요점·시각·전망 추출(ADR-0040). 월 상한은 사용자 결정(설계 §13), "0"이면 끈다.
+          OPENAI_API_KEY: !Ref OpenAIApiKey
+          INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD: "10.00"
 
   # quant-data 기관 수집기가 :03/:13/...에 실행되므로 5분 뒤 투영한다.
   InstitutionsPollerSchedule:

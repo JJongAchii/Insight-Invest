@@ -17,21 +17,58 @@ def _resources(text):
     return re.findall(r"arn:aws:s3:::\$\{DataBucket\}/([^\s]+)", text)
 
 
+def statement(text, sid):
+    return text.split(f"- Sid: {sid}\n", 1)[1].split("- Sid: ", 1)[0]
+
+
 def test_poller_role_reads_institutions_and_writes_only_its_projection():
     role = block("InstitutionsPollerRole", "InstitutionsPollerLogGroup")
-    read, write = role.split("Action: [s3:PutObject]", 1)
 
-    assert set(_resources(read)) == {
+    assert set(_resources(statement(role, "ReadCollectorDocumentsAndProjection"))) == {
         "institutions/docs/*",
         "institutions/raw/*",
         "institutions/health/*",
         "app/institutions/*",
     }
-    assert _resources(write) == ["app/institutions/*"]
-    prefixes = re.findall(r"^\s+- ([a-z/_*]+\*)$", read, flags=re.M)
-    assert prefixes == ["institutions/docs/*", "institutions/health/*", "app/institutions/*"]
+    assert _resources(statement(role, "WriteProjectionAndText")) == ["app/institutions/*"]
     assert "s3:DeleteObject" not in role
     assert "s3:*" not in TEMPLATE
+
+
+def test_poller_role_reads_alert_settings_and_writes_push_receipts():
+    role = block("InstitutionsPollerRole", "InstitutionsPollerLogGroup")
+    receipts = {"app/notification_subscriptions.parquet", "app/notification_deliveries.parquet"}
+
+    assert set(_resources(statement(role, "ReadAlertSettingsAndPushState"))) == {
+        "app/institutions_alerts.json",
+        *receipts,
+    }
+    assert set(_resources(statement(role, "WritePushReceipts"))) == receipts
+    # The settings file is missing until alerts are first saved; listing rights on it make S3
+    # answer 404 (alerts off) rather than 403 (an error every run).
+    listing = statement(role, "ListInstitutionsAndProjection")
+    assert re.findall(r"^\s+- (\S+)$", listing, flags=re.M) == [
+        "institutions/docs/*",
+        "institutions/health/*",
+        "app/institutions/*",
+        "app/institutions_alerts.json",
+        "app/notification_*",
+    ]
+    writes = _resources(statement(role, "WriteProjectionAndText")) + _resources(
+        statement(role, "WritePushReceipts")
+    )
+    assert "app/institutions_alerts.json" not in writes  # the reader's settings: read only
+
+
+def test_poller_function_has_push_keys():
+    function = block("InstitutionsPollerFunction", "InstitutionsPollerSchedule")
+    for expected in (
+        "APP_DATA: !Sub s3://${DataBucket}/app",
+        "WEB_PUSH_PUBLIC_KEY: !Ref WebPushPublicKey",
+        "WEB_PUSH_PRIVATE_KEY: !Ref WebPushPrivateKey",
+        "WEB_PUSH_SUBJECT: !Ref WebPushSubject",
+    ):
+        assert expected in function, expected
 
 
 def test_api_role_signs_raw_reads_and_writes_only_the_state_file():
@@ -81,6 +118,8 @@ def test_deploy_smoke_runs_the_poller_and_checks_the_library_api():
     )[-1]
     assert "AWS_MAX_ATTEMPTS=1" in smoke
     assert "--cli-read-timeout 310" in DEPLOY
+    # An alert step that errors (rights, keys) never fails the poller, so the smoke checks it.
+    assert '(.alerts | has("error") | not)' in DEPLOY
     assert "/institutions/status" in DEPLOY
     assert '.paths["/institutions/docs"].get' in DEPLOY
     assert '.paths["/institutions/docs/{doc_id}/archive"].get' in DEPLOY
@@ -99,6 +138,29 @@ def test_deploy_smoke_retries_a_throttled_poller_invoke():
     # A scheduled run can hold the single concurrency slot when the smoke invokes the poller.
     before = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[0]
     loop = before.rsplit("\n", 2)[-2]  # the line right above the invoke
-    assert "for attempt in 1 2 3; do" in loop
+    # A scheduled run with an analysis backlog holds the one concurrency slot for up to ~300 s.
+    assert "for attempt in 1 2 3 4 5 6; do" in loop
     after = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[1]
     assert "sleep 60" in after.split("jq -e", 1)[0]
+
+
+def test_api_role_reads_and_writes_the_alert_settings():
+    read, writes = block("ApiRole", "ApiFunction").split(
+        "Action: [s3:PutObject, s3:DeleteObject]", 1
+    )
+
+    assert "app/*" in _resources(read)
+    assert "app/institutions_alerts.json" in _resources(writes)
+
+
+def test_poller_function_gets_the_model_key_and_its_own_budget():
+    function = block("InstitutionsPollerFunction", "InstitutionsPollerSchedule")
+
+    assert "OPENAI_API_KEY: !Ref OpenAIApiKey" in function
+    assert 'INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD: "10.00"' in function
+
+
+def test_deploy_smoke_checks_the_analysis_step():
+    assert '(.analysis | has("error") | not)' in DEPLOY
+    assert '.analysis.reason != "missing_api_key"' in DEPLOY
+    assert ".analysis.provider_error == null" in DEPLOY  # a key, quota or schema refusal

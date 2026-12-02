@@ -227,14 +227,19 @@ jobs:
           jq -e '.ok == true and (.state == "ready" or .state == "stale" or .state == "awaiting")' \
             /tmp/news-poller.json
           # 기관 리서치 폴러가 수집기 문서를 읽고 투영을 쓰는지 (첫 실행은 본문 추출로 1분을 넘을 수 있어 기다리고 다시 부르지 않는다.
-          # 스케줄 실행이 동시성 1칸을 쓰고 있으면 거절되므로 1분 간격으로 세 번까지 부른다)
-          for attempt in 1 2 3; do
+          # 스케줄 실행이 동시성 1칸을 쓰고 있으면 거절되므로 1분 간격으로 여섯 번까지 부른다. 분석이 밀린 스케줄 실행은 5분 가까이 걸린다)
+          for attempt in 1 2 3 4 5 6; do
             AWS_MAX_ATTEMPTS=1 aws lambda invoke --function-name insight-invest-institutions-poller \
               --cli-read-timeout 310 /tmp/institutions-poller.json >/dev/null && break
-            [ "$attempt" = 3 ] && exit 1
+            [ "$attempt" = 6 ] && exit 1
             sleep 60
           done
-          jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0' \
+          # alerts.error and analysis.error never fail the poller (ADR-0039, ADR-0040), so the smoke
+          # checks both steps here, and that the analysis has its model key.
+          jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0
+            and (.alerts | has("error") | not)
+            and (.analysis | has("error") | not) and .analysis.reason != "missing_api_key"
+            and .analysis.provider_error == null' \
             /tmp/institutions-poller.json
           URL=$(aws cloudformation describe-stacks --stack-name insight-invest-api \
             --query 'Stacks[0].Outputs[?OutputKey==`FunctionUrl`].OutputValue' --output text)

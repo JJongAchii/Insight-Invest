@@ -48,6 +48,16 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
         <span className="rounded-md border border-edge px-1.5 py-0.5 font-mono text-[10px]">
           {formatLabel(item.format)}
         </span>
+        {item.published_at && (
+          <time
+            data-testid="institution-row-published"
+            className="num font-mono"
+            dateTime={item.published_at}
+            title="발행일"
+          >
+            발행 {formatKst(item.published_at, "monthday")}
+          </time>
+        )}
         {/* The list is ordered by first-seen time (the point-in-time key), so it shows that date. */}
         <time className="num font-mono" dateTime={item.first_seen_at} title="처음 본 날">
           {formatKst(item.first_seen_at, "date")}
