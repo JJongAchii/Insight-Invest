@@ -206,9 +206,7 @@ try {
     const evidence = page.getByRole("group", { name: "증거" });
     await evidence.getByRole("button", { name: "원문", exact: true }).click();
     assert.equal(await pressed(evidence.getByRole("button", { name: "원문", exact: true })), "true");
-    assert.equal(await cards.getByRole("link").count(), 4);
-    await evidence.getByRole("button", { name: "미확인" }).click();
-    assert.equal(await cards.getByRole("link").count(), 2);
+    assert.equal(await cards.getByRole("link").count(), 6);
     await page.getByRole("group", { name: "충실도" }).getByRole("button", { name: "F5" }).click();
     assert.equal(await cards.getByRole("link").count(), 2);
     await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "금융 스트레스" }).click();

@@ -317,7 +317,7 @@ export function mapFixture(region, question, mode = "normal") {
 
 const SOURCE_EVIDENCE = {
   cgh_state: ["2차", "원문(사본)"], dd_proietti: ["원문(사본)"], dm_bear: ["원문"], ghm_cycle: ["원문", "2차"],
-  insight_gauge: [], insight_phase: ["미확인"], jpm_hmm: ["원문(사본)"], lt_filter: ["원문(사본)", "2차"],
+  insight_gauge: ["원문"], insight_phase: ["원문"], jpm_hmm: ["원문(사본)"], lt_filter: ["원문(사본)", "2차"],
   ps_dating: ["원문"], tsmom: ["원문"],
 };
 const INSTITUTION = { jpm_hmm: ["J.P. Morgan Asset Management", 2018], insight_gauge: ["Insight Invest", 2025],
