@@ -170,9 +170,11 @@ export default function QuestionSummaryStrip({ questions, summaries, scales, nam
   const shown = questions.filter((question) => summaries[question]);
   if (shown.length === 0) return null;
   // 타일은 .metric-strip의 직계 자식이어야 띠 모양(경계·배경)을 받는다 — 감싸지 않는다.
+  // overflow-visible: 집계 제외 사유 InfoTip(절대 위치)이 띠 밖으로 열려야 한다. 타일은 투명하고 모서리가 각져
+  // 띠가 잘라 낼 것이 없다(가로 넘침은 앱 껍데기의 overflow-x-clip이 막는다).
   return (
     <div
-      className={`metric-strip grid-cols-1 ${COLUMNS[shown.length] ?? "md:grid-cols-3"}`}
+      className={`metric-strip overflow-visible grid-cols-1 ${COLUMNS[shown.length] ?? "md:grid-cols-3"}`}
       role="group"
       aria-label="질문별 요약"
     >

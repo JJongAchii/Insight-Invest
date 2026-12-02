@@ -54,9 +54,13 @@ function BoardCard({
           {row.score.label_ko} <span className="num text-ink">{formatScore(row.score)}</span>
         </span>
       )}
-      <span className="num mt-1 block text-xs leading-5 text-ink-muted">
-        판정 {decisionDay(row.decision_date)} · 참조 {row.ref_period}
-        {row.last_change?.decision_date && <> · {decisionDay(row.last_change.decision_date)}부터</>}
+      {/* 단위 상태 배지는 판정일 옆이다(설계 §9.2) — 표의 판정일·참조 칸과 같다. */}
+      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-ink-muted">
+        <span className="num">
+          판정 {decisionDay(row.decision_date)} · 참조 {row.ref_period}
+          {row.last_change?.decision_date && <> · {decisionDay(row.last_change.decision_date)}부터</>}
+        </span>
+        <UnitStatusBadge status={row.unit_status} />
       </span>
       <span className="mt-2 flex flex-wrap items-center gap-2">
         <ResultBadge badge={row.badge} />
@@ -67,7 +71,6 @@ function BoardCard({
           <span className="num">{row.fidelity}</span> {row.evidence}
         </span>
         {lagRule && <LagRuleNote />}
-        <UnitStatusBadge status={row.unit_status} />
       </span>
     </Link>
   );

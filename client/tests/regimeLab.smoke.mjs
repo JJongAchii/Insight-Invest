@@ -37,6 +37,21 @@ async function check(name, callback) {
 const pressed = (locator) => locator.getAttribute("aria-pressed");
 /** Computed SVG fill — a token class missing from the build leaves the default black. */
 const fillOf = (locator) => locator.evaluate((element) => getComputedStyle(element).fill);
+/** Whether the element's centre is really painted — not clipped by an ancestor or covered (unlike Playwright's visible). */
+const onScreen = (locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return hit !== null && element.contains(hit);
+  });
+/** Viewport clip around the given boxes, for a screenshot of an open popover (a full-page shot would close it). */
+function around(boxes, pad = 12) {
+  const x = Math.max(0, Math.min(...boxes.map((box) => box.x)) - pad);
+  const y = Math.max(0, Math.min(...boxes.map((box) => box.y)) - pad);
+  const right = Math.max(...boxes.map((box) => box.x + box.width)) + pad;
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + pad;
+  return { x, y, width: right - x, height: bottom - y };
+}
 
 try {
   const desktop = await contextFor({ width: 1440, height: 1000 });
@@ -55,9 +70,6 @@ try {
     await summary.getByText("기준 2026-11-27").waitFor();
     assert.equal(await summary.locator(".metric-tile").count(), 1);
     await summary.getByText("집계 제외 1개").waitFor();
-    await summary.getByRole("button", { name: "지표 설명" }).hover();
-    await page.getByRole("tooltip").getByText("입력 자료 없음").waitFor();
-    await page.mouse.move(0, 0);
 
     // S2: the desktop table groups rows by question; a row links to the model detail.
     const board = page.getByRole("region", { name: "국면 보드" });
@@ -91,6 +103,44 @@ try {
     await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
     await capture(page, output, "regime-synthesis-light");
     await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+
+    // Exclusion reasons (stale: two exclusions) open outside the strip, upward and downward, in both themes.
+    mode = "stale";
+    await page.reload();
+    await summary.getByText("집계 제외 2개").waitFor();
+    const reasons = summary.getByRole("button", { name: "지표 설명" });
+    const tooltip = page.getByRole("tooltip");
+    for (const theme of ["dark", "light"]) {
+      // InfoTip opens downward when its trigger is within 260 px of the viewport top.
+      for (const [direction, top] of [["up", 480], ["down", 140]]) {
+        await reasons.evaluate(
+          (element, y) => window.scrollBy({ top: element.getBoundingClientRect().top - y, behavior: "instant" }),
+          top,
+        );
+        await reasons.hover();
+        const firstReason = tooltip.getByText("입력 자료 없음");
+        await firstReason.waitFor();
+        const [tip, trigger, strip] = await Promise.all([
+          tooltip.boundingBox(),
+          reasons.boundingBox(),
+          summary.boundingBox(),
+        ]);
+        assert.ok(
+          direction === "up" ? tip.y + tip.height <= trigger.y + 1 : tip.y >= trigger.y + trigger.height - 1,
+          `The reasons open ${direction}`,
+        );
+        assert.ok(await onScreen(tooltip.getByText("집계에서 뺀 모델")), `Reasons title shown (${direction}, ${theme})`);
+        assert.ok(await onScreen(firstReason), `First reason shown (${direction}, ${theme})`);
+        await page.screenshot({
+          path: `${output}/regime-summary-exclusions-${direction}-${theme}.png`,
+          clip: around([tip, strip]),
+        });
+        await page.mouse.move(0, 0);
+        await tooltip.waitFor({ state: "detached" });
+      }
+      await page.getByRole("button", { name: theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환" }).click();
+    }
+    mode = "normal";
 
     // US board: financial stress and growth–inflation tiles, symbols in wide cells, no bear-market chronology.
     await page.getByRole("button", { name: "미국", exact: true }).click();
