@@ -67,7 +67,7 @@
   - 테스트: `cd server && .venv-test/bin/python -m pytest tests/ -q` (CI: `python -m pytest -q -p no:cacheprovider tests`, `APP_DATA`=임시 경로)
   - pre-commit: black 100·isort profile black, `server/`만
   - 커밋: conventional commits + 한국어
-- **ADR 번호:** 실행 시점 `docs/adr/`의 최대 번호 + 1, + 2를 쓴다. origin/main에 0038(기관 리서치 '자료' 화면)이 먼저 들어와 이 계획의 ADR은 0039·0040이다. 이 레포는 번호 중복 이력이 있으니 `ls docs/adr | sort`로 확인한다.
+- **ADR 번호:** 실행 시점 `docs/adr/`의 최대 번호 + 1, + 2를 쓴다. origin/main에 0038~0040(기관 리서치)이 먼저 들어와 이 계획의 ADR은 0041·0042다. 이 레포는 번호 중복 이력이 있으니 `ls docs/adr | sort`로 확인한다.
 
 ## Review Focus
 
@@ -98,14 +98,14 @@
 결과를 보기 전에 고정해야 하는 문서라 코드보다 먼저 커밋한다.
 
 **Files:**
-- Create: `docs/adr/0039-regime-lab-evaluation-protocol.md`
-- Create: `docs/adr/0040-regime-lab-output-boundary.md`
+- Create: `docs/adr/0041-regime-lab-evaluation-protocol.md`
+- Create: `docs/adr/0042-regime-lab-output-boundary.md`
 
 **Interfaces:**
 - Produces: P1a `evaluate/`가 그대로 구현할 정의. 아래 수치는 ADR에 그대로 적는다.
 
 - [ ] **Step 1: 평가 규약 ADR 작성.**
-  - 머리: `# ADR-0039: 국면 모델 랩 평가 규약 (E0~E6)`, `- 날짜: 2026-11-30`, `- 상태: 채택`, `- 설계: docs/superpowers/specs/2026-11-27-regime-model-lab-design.md §8.4`.
+  - 머리: `# ADR-0041: 국면 모델 랩 평가 규약 (E0~E6)`, `- 날짜: 2026-11-30`, `- 상태: 채택`, `- 설계: docs/superpowers/specs/2026-11-27-regime-model-lab-design.md §8.4`.
   - 본문은 아래 정의를 빠짐없이 담는다.
 
   - **E0 공통**
@@ -157,7 +157,7 @@
     - `kind="performance"` 목표는 E0 관문을 따른다.
 
 - [ ] **Step 2: 산출물 경계 ADR 작성.**
-  - 머리: `# ADR-0040: 국면 모델 랩 산출물은 앱 안에만 둔다`.
+  - 머리: `# ADR-0042: 국면 모델 랩 산출물은 앱 안에만 둔다`.
   - 결정:
     - `app/regimes/` 산출물과 `module.regimes`는 Insight-Invest API·화면만 읽는다.
     - `scripts/send_briefing.py`, ai-company 보드·브리핑, 뉴스레터, 매매 신호, 외부 공개 경로로 내보내지 않는다.
@@ -167,7 +167,7 @@
 - [ ] **Step 3: 커밋**
 
 ```bash
-git add docs/adr/0039-regime-lab-evaluation-protocol.md docs/adr/0040-regime-lab-output-boundary.md
+git add docs/adr/0041-regime-lab-evaluation-protocol.md docs/adr/0042-regime-lab-output-boundary.md
 git commit -m "docs(adr): 국면 모델 랩 평가 규약 E0~E6과 산출물 경계 고정 (결과 보기 전)"
 ```
 
@@ -796,7 +796,7 @@ def test_build_regime_lab_passes_options_and_sets_as_of(monkeypatch):
     - `test_build_regime_lab_skip_returns_none`
     - `test_main_records_regime_lab_status_row`: 기존 `test_build_insights_cli.py` 패턴을 따른다. `bi._write_status`를 가로채 `dataset="regime_lab"`·`status="ok"`를 본다.
 
-`server/tests/test_regimes_boundary.py` (ADR-0040 계약):
+`server/tests/test_regimes_boundary.py` (ADR-0042 계약):
 
 ```python
 import pathlib
