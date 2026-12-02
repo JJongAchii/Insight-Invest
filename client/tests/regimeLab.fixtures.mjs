@@ -80,9 +80,15 @@ const measured = (text, start, end, episodes) =>
 const UNMEASURED = { kind: "unmeasured", text_ko: "누수 감사 전 — 미측정" };
 const NO_RECORD = { kind: "no_record", text_ko: "실시간 기록 없음" };
 const MEASURED_NO_EVENT = { kind: "measured", text_ko: "실시간 기록 없음" };
+// lt_filter's E3 badge as the synthesis wrote it — the measured E3 below (evaluationFixture) gives the same figures.
+const LT_BADGE = {
+  kr: measured("약세장 4/4 포착 · 오경보 3 · 평균 지연 3.5개월", "2001-02", "2026-10", 7),
+  us: measured("약세장 4/4 포착 · 오경보 3 · 평균 지연 3.5개월", "2000-02", "2026-10", 7),
+};
 
 // The last realtime row per model: [state, score, decision_date, ref_period, vintage_quality, last_change, badge].
-// A model missing here has no realtime row; its unit status comes from UNITS (run.json, default ok).
+// A model missing here and in unitRow() has no realtime row; its unit status comes from UNITS (run.json, default ok).
+// lt_filter and insight_phase are not here: their rows come from the synthetic units of the model detail (unitRow).
 const LAST = {
   kr: {
     cgh_state: ["up", 18.42, "2026-10-30T18:00", "2026-10", "market", ["2023-06-30T18:00", "down"],
@@ -92,15 +98,11 @@ const LAST = {
       measured("약세장 3/4 포착 · 오경보 2 · 평균 지연 6.0개월", "2003-01", "2026-10", 6)],
     ghm_cycle: ["correction", null, "2026-10-30T18:00", "2026-10", "market", ["2026-08-31T18:00", "bull_phase"],
       MEASURED_NO_EVENT],
-    lt_filter: ["bear", 6.15, "2026-11-27T18:00", "2026-11-27", "market", ["2026-09-22T18:00", "bull"],
-      measured("약세장 4/4 포착 · 오경보 3 · 평균 지연 3.5개월", "2001-02", "2026-10", 7)],
     ps_dating: ["bull", null, "2026-10-30T18:00", "2026-10", "market", ["2023-01-31T18:00", "bear"], NO_RECORD],
     tsmom: ["down", -3.27, "2026-10-30T18:00", "2026-10", "lag_rule", ["2026-10-30T18:00", "up"], UNMEASURED],
   },
   us: {
     insight_gauge: ["neutral", 41.3, "2026-11-28T07:00", "2026-11-27", "lag_rule", ["2026-10-21T07:00", "high"],
-      NO_RECORD],
-    insight_phase: ["reflation", null, "2026-11-20T00:00", "2026-10", "lag_rule", ["2026-08-20T00:00", "goldilocks"],
       NO_RECORD],
     cgh_state: ["up", 31.06, "2026-10-31T07:00", "2026-10", "market", ["2023-04-01T07:00", "down"],
       measured("약세장 3/4 포착 · 오경보 2 · 평균 지연 9.0개월", "2003-01", "2026-10", 5)],
@@ -110,8 +112,6 @@ const LAST = {
     ghm_cycle: ["correction", null, "2026-10-31T07:00", "2026-10", "market", ["2026-10-01T07:00", "bull_phase"],
       UNMEASURED],
     jpm_hmm: ["up", 0.734, "2026-11-28T07:00", "2026-11-27", "market", ["2026-11-03T07:00", "down"], UNMEASURED],
-    lt_filter: ["bear", 5.05, "2026-11-28T07:00", "2026-11-27", "market", ["2026-10-09T07:00", "bull"],
-      measured("약세장 4/4 포착 · 오경보 3 · 평균 지연 3.5개월", "2000-02", "2026-10", 7)],
     ps_dating: ["bull", null, "2026-10-31T07:00", "2026-10", "market", ["2022-11-01T07:00", "bear"], NO_RECORD],
     tsmom: ["down", -1.84, "2026-10-31T07:00", "2026-10", "market", ["2026-10-31T07:00", "up"], UNMEASURED],
   },
@@ -119,13 +119,43 @@ const LAST = {
 // run.json unit statuses that are not ok. jpm_hmm KR has no input yet, so it has no row and is excluded from S1.
 const UNITS = { kr: { jpm_hmm: "input_missing" }, us: {} };
 
+/**
+ * The unit status in run.json now (api_view.unit_record) — what the catalog and the model detail show. stale: lt_filter
+ * waits for a rebuild; its board row is the one the synthesis wrote earlier, when the unit had failed.
+ */
+function runStatus(region, id, mode) {
+  if (mode === "stale" && id === "lt_filter") return "rebuild_pending";
+  return UNITS[region][id] ?? "ok";
+}
+
+/**
+ * Models whose leak audit has not passed in the fixture story (every mode but measured): the router shows their measured
+ * badges as the unmeasured one, on the board (api_view.board_view) as on the model detail (_gated_badge).
+ */
+const gateClosed = (mode) => (mode === "measured" ? [] : ["lt_filter"]);
+
+/**
+ * The board row of a model with a synthetic unit (lt_filter KR·US, insight_phase US) is that unit's current row — the
+ * row synthesis._board_row writes from the same timeline — so the board, the catalog and the model detail tell one
+ * story: the same state, score, decision, since date and badge.
+ */
+function unitRow(region, id) {
+  if (id === "lt_filter") return ltUnit(region).current;
+  if (id === "insight_phase" && region === "us") return phaseUnit().current;
+  return null;
+}
+
 function regionModels(region, question) {
   return Object.keys(MODELS)
     .filter((id) => MODELS[id].question === question && MODELS[id].regions.includes(REGION[region]))
     .sort();
 }
 
+/** The model's last realtime row on the board, or null when it has none. */
 function boardRow(region, id, status) {
+  const unit = unitRow(region, id);
+  if (unit) return { ...structuredClone(unit), unit_status: status };
+  if (!LAST[region][id]) return null;
   const spec = MODELS[id];
   const [code, score, decision_date, ref_period, vintage_quality, change, badge] = LAST[region][id];
   const [label_ko, scale_value] = spec.states[code];
@@ -149,9 +179,13 @@ function boardRow(region, id, status) {
   };
 }
 
-/** RegimeBoard — mode "stale" marks lt_filter failed: its row stays (previous decision) and S1 excludes it. */
+/**
+ * RegimeBoard as the router answers (api_view.board_view): mode "stale" marks lt_filter failed — its row stays (previous
+ * decision) and S1 excludes it; outside mode "measured" lt_filter's measured badge reads as the unmeasured one.
+ */
 export function boardFixture(region, mode = "normal") {
   const units = { ...UNITS[region], ...(mode === "stale" ? { lt_filter: "failed" } : {}) };
+  const gated = gateClosed(mode);
   const rows = [];
   const summaries = {};
   for (const question of QUESTIONS) {
@@ -167,7 +201,8 @@ export function boardFixture(region, mode = "normal") {
     const scale = scaleJson(question);
     for (const id of members) {
       const status = units[id] ?? "ok";
-      const row = LAST[region][id] ? boardRow(region, id, status) : null;
+      const row = boardRow(region, id, status);
+      if (row && gated.includes(id)) row.badge = gatedBadge(row.badge);
       if (row) rows.push(row);
       if (row && status === "ok") {
         const value = row.state.scale_value;
@@ -318,24 +353,28 @@ export function mapFixture(region, question, mode = "normal") {
 
 // ---- catalog --------------------------------------------------------------------------------------------
 
+// Placeholder specs (models without a detail fixture): source evidence and institution.
 const SOURCE_EVIDENCE = {
   cgh_state: ["2차", "원문(사본)"], dd_proietti: ["원문(사본)"], dm_bear: ["원문"], ghm_cycle: ["원문", "2차"],
-  insight_gauge: ["원문"], insight_phase: ["원문"], jpm_hmm: ["원문(사본)"], lt_filter: ["원문(사본)", "2차"],
-  ps_dating: ["원문"], tsmom: ["원문"],
+  insight_gauge: ["원문"], jpm_hmm: ["원문(사본)"], ps_dating: ["원문"], tsmom: ["원문"],
 };
-const INSTITUTION = { jpm_hmm: ["J.P. Morgan Asset Management", 2018], insight_gauge: ["Insight Invest", 2025],
-  insight_phase: ["Insight Invest", 2025] };
+const INSTITUTION = { jpm_hmm: ["J.P. Morgan Asset Management", 2018], insight_gauge: ["Insight Invest", 2025] };
 
-/** api_view.catalog_view — implemented in question → id order with per-region unit status and board state. */
+/**
+ * api_view.catalog_view — implemented in question → id order with per-region unit status (run.json) and board state.
+ * The spec is spec.to_json(), the same body as the model detail's: verbatim for the two models with a detail fixture
+ * (lt_filter, insight_phase), a reduced placeholder for the others.
+ */
 function catalogImplemented(mode) {
   const kr = boardFixture("kr", mode).rows;
   const us = boardFixture("us", mode).rows;
+  const specs = { lt_filter: LT_SPEC, insight_phase: PHASE_SPEC };
   return QUESTIONS.flatMap((question) =>
     Object.keys(MODELS).filter((id) => MODELS[id].question === question).sort().map((id) => {
       const spec = MODELS[id];
       const [institution, year] = INSTITUTION[id] ?? ["Fixture Institute", 2000];
       return {
-        spec: {
+        spec: specs[id] ? structuredClone(specs[id]) : {
           id, version: "1", question, regions: spec.regions, horizon: spec.horizon, cadence: spec.cadence, kind: "rule",
           name_ko: spec.name_ko, name_en: id, institution, authors: "Fixture", year,
           sources: SOURCE_EVIDENCE[id].map((evidence, i) => ({ title: `Source ${i + 1}`, url: "https://example.invalid", evidence })),
@@ -347,7 +386,7 @@ function catalogImplemented(mode) {
         },
         regions: spec.regions.map((region) => {
           const row = (region === "KR" ? kr : us).find((item) => item.model_id === id);
-          return { region, unit_status: row?.unit_status ?? UNITS[region.toLowerCase()][id] ?? "rebuild_pending", state: row?.state ?? null,
+          return { region, unit_status: runStatus(region.toLowerCase(), id, mode), state: row?.state ?? null,
             decision_date: row?.decision_date ?? null };
         }),
       };
@@ -569,13 +608,24 @@ function historyLanes(rows) {
   return lanes;
 }
 
-/** stats.state_stats(realtime, "daily", states=[bull, bear]) — E1 over consecutive daily decisions. */
-function stateStats(rows, states) {
+/**
+ * stats.state_stats(realtime, cadence, states=…) — E1 over the rows in decision order. Daily rows ([{ day, state }]) are
+ * consecutive decisions; monthly rows ([{ ref, state }]) pair only neighbouring reference months — a missing month ends
+ * the spell and makes no transition (R19).
+ */
+function stateStats(rows, states, cadence = "daily") {
   const n = rows.length;
+  const duration_unit = cadence === "daily" ? "days" : "months";
   if (n === 0)
-    return { time_share: null, mean_duration: null, duration_unit: "days", transitions_per_year: null,
+    return { time_share: null, mean_duration: null, duration_unit, transitions_per_year: null,
       transition_matrix: null, rcm: null, n: 0, start: null, end: null, note: null };
+  const periods = rows.map((row) => (cadence === "daily" ? row.day : row.ref));
   const seen = rows.map((row) => row.state);
+  const monthIndex = (ref) => Number(ref.slice(0, 4)) * 12 + Number(ref.slice(5, 7)) - 1;
+  const adjacent = periods.slice(1).map((ref, i) => cadence === "daily" || monthIndex(ref) - monthIndex(periods[i]) === 1);
+  const years = cadence === "daily"
+    ? ((Date.parse(periods[n - 1]) - Date.parse(periods[0])) / DAY_MS + 1) / 365.25
+    : (monthIndex(periods[n - 1]) - monthIndex(periods[0]) + 1) / 12;
   const order = [...new Set([...states, ...seen])];
   const observed = new Set(seen);
   const counts = Object.fromEntries(order.map((state) => [state, 0]));
@@ -587,31 +637,31 @@ function stateStats(rows, states) {
     counts[state] += 1;
     if (i === n - 1) return;
     const next = seen[i + 1];
-    pairs[state][next] += 1;
-    if (state === next) run += 1;
+    if (adjacent[i]) {
+      pairs[state][next] += 1;
+      if (state !== next) changes += 1;
+    }
+    if (adjacent[i] && state === next) run += 1;
     else {
-      changes += 1;
       spells[state].push(run);
       run = 1;
     }
   });
   spells[seen[n - 1]].push(run);
-  const [start, end] = [rows[0].day, rows[n - 1].day];
-  const years = ((Date.parse(end) - Date.parse(start)) / DAY_MS + 1) / 365.25;
   const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
   return {
     time_share: Object.fromEntries(order.map((state) => [state, (100 * counts[state]) / n])),
     mean_duration: Object.fromEntries(order.map((state) => [state, mean(spells[state])])),
-    duration_unit: "days",
-    transitions_per_year: changes / years,
+    duration_unit,
+    transitions_per_year: years > 0 ? changes / years : null,
     transition_matrix: Object.fromEntries(order.map((state) => {
       const total = Object.values(pairs[state]).reduce((a, b) => a + b, 0);
       return [state, Object.fromEntries(order.map((next) => [next, total && observed.has(next) ? pairs[state][next] / total : null]))];
     })),
     rcm: null,
     n,
-    start,
-    end,
+    start: periods[0],
+    end: periods[n - 1],
     note: observed.size < 2 ? "single_state" : null,
   };
 }
@@ -651,7 +701,7 @@ function ltUnit(region) {
       ref_period: last.day,
       vintage_quality: "market",
       last_change: since > 0 ? { decision_date: realtime[since].decision, from_state: realtime[since - 1].state } : null,
-      badge: LAST[region].lt_filter[6],
+      badge: LT_BADGE[region],
       fidelity: "F1",
       evidence: "원문(사본)",
       unit_status: "ok",
@@ -748,7 +798,7 @@ function seriesView(unit, region, params, { revisedSame, thresholds }) {
 // (no rows in 2020-03~04): reference month m is decided at 00:00 on the 20th of m+1 (MonthlyLag(20), the later of the
 // two inputs), every row is lag_rule (no vintages before P1b) and the revised history is the realtime one
 // (revised_policy "same"). The index is the US walk of lt_filter (one prices file per region). Indicator values are
-// placeholders whose signs give the phase. There is no evaluation file yet (the router's missing body).
+// placeholders whose signs give the phase. The evaluation is runner._evaluate_unit's for these rows (phaseEvaluation).
 
 const PHASE_SPEC = {
   id: "insight_phase", version: "1", question: "growth_inflation", regions: ["US"], horizon: "coincident",
@@ -826,6 +876,7 @@ function phaseUnit() {
   const labels = Object.fromEntries(PHASE_SPEC.states.map((state) => [state.code, state.label_ko]));
   const symbols = Object.fromEntries(PHASE_SPEC.scale.levels.map((level) => [level.code, level.symbol]));
   phaseCache = {
+    rows,
     price: ltUnit("us").price,
     lanes: { realtime: lanes, revised: lanes },
     segments: { realtime: segments, revised: segments },
@@ -848,15 +899,50 @@ function phaseUnit() {
   return phaseCache;
 }
 
+// reproduce._PHASE_NOTE verbatim.
+const PHASE_NOTE = "같은 입력(cli_usa_monthly·cpi_us_monthly의 최신값)으로 현행 화면의 phase_frame(참조월 기준 — phase_history는 여기에 +1개월 시프트를 더한다)을 돌려 달마다 실시간 국면과 견준다. 한쪽에만 있는 달도 불일치다.";
+
+/**
+ * RegimeEvaluation of insight_phase (evaluation_view, gate closed until P1b). Every row is lag_rule, so the badge basis
+ * (vintage · market rows) is empty: e1 has n = 0, e2 is the gate and e3 not_applicable (Q2 has no reference events, checked
+ * before the gate); the lag_rule block counts the rows apart. E6: the current screen's phase_frame agrees every month.
+ */
+function phaseEvaluation() {
+  const { rows } = phaseUnit();
+  const states = PHASE_SPEC.states.map((state) => state.code);
+  const lane = (members) =>
+    ({ e1: stateStats(members, states, "monthly"), e2: { ...NOT_MEASURED }, e3: { status: "not_applicable" } });
+  const [first, last] = [rows[0].ref, rows[rows.length - 1].ref];
+  return {
+    available: true,
+    protocol: "ADR-0039",
+    protocol_version: 1,
+    model_id: "insight_phase",
+    region: "US",
+    model_version: "1",
+    variant: null,
+    computed_at: "2026-11-28T21:12:40.512301+09:00",
+    guard: { ...NOT_MEASURED },
+    sample: { start: first, end: last, n_decisions: rows.length,
+      quality_segments: [{ quality: "lag_rule", start: first, end: last, n_decisions: rows.length }] },
+    counts: { models: 10, regions: 2, variants: 26 },
+    ...lane([]),
+    lag_rule: lane(rows),
+    e6: [{ target_id: "current_regime_phase", status: "pass",
+      computed: { months: rows.length, mismatches: 0, first_mismatch: null }, expected: { months: rows.length, mismatches: 0 },
+      tolerance_ko: PHASE_SPEC.fidelity_targets[0].tolerance_ko, note: PHASE_NOTE }],
+  };
+}
+
 /** /regimes/models/insight_phase[/series|/evaluation] (US) — the same in every fixture mode but error and blank. */
 function phaseFixture(part, params) {
   const unit = phaseUnit();
   if (part === "detail")
     return { available: true, spec: structuredClone(PHASE_SPEC), region: "US", unit_status: "ok", unit_message: null,
       inputs_as_of: { cli_usa_monthly: "2026-10-01", cpi_us_monthly: "2026-10-01" }, current: structuredClone(unit.current),
-      evaluation_summary: { e1: null, e3_badge: { ...NO_RECORD } } };
+      evaluation_summary: { e1: phaseEvaluation().e1, e3_badge: { ...NO_RECORD } } };
   if (part === "series") return seriesView(unit, "us", params, { revisedSame: true, thresholds: [] });
-  return { available: false, reason: "missing", detail: "평가 산출물이 아직 없다 — 다음 국면 회차가 만든다" };
+  return phaseEvaluation();
 }
 
 const NOT_MEASURED = { status: "unmeasured", reason: "leak_audit_pending" };
@@ -976,15 +1062,21 @@ function modelFixture(id, part, region, params, mode) {
 }
 
 const MODEL_PATH = /^regimes\/models\/([^/]+)(?:\/(series|evaluation))?$/;
+// Answered by the app-shell fixtures (marketExperience.fixtures.mjs): the existing regime/* screens below the board, and
+// the badge counts every page's shell asks for — dashboardWrapper reads `actions.counts.badge` and throws on `{}`.
+const SHELL_PATHS = new Set(["regime/phase", "regime/gauge", "regime/kr", "regime/info", "regime/data", "actions",
+  "research/status", "market-desk/news/status"]);
 
 /**
- * Backend answer for `path` (after /api/backend/). mode: normal · measured (as normal, with the leak gate open for the
- * model detail) · empty (available:false) · stale (a failed unit) · error (503 on every regimes path) · blank (`{}` on
- * every regimes path). Other paths use the app-shell fixtures, including the existing regime/* (phase · gauge · kr ·
- * info · data); unknown paths are `{}`. A `__status` other than 200 is sent as that HTTP status with `{detail}`.
+ * Backend answer for `path` (after /api/backend/). mode: normal · measured (as normal, with the leak gate open for
+ * lt_filter) · empty (available:false) · stale (a failed board row, the unit waiting for a rebuild) · error (503 on every
+ * regimes path) · blank (`{}` on every regimes path). The existing regime/* paths (phase · gauge · kr · info · data) and
+ * the shell's badge counts use the app-shell fixtures; every other path is `{}`. A `__status` other than 200 is sent as
+ * that HTTP status with `{detail}`.
  */
 export function fixtureFor(path, params, mode = "normal") {
-  if (!path.startsWith("regimes/")) return shellFixture(path, params, "normal");
+  if (SHELL_PATHS.has(path)) return shellFixture(path, params, "normal");
+  if (!path.startsWith("regimes/")) return {};
   if (mode === "error") return { __status: 503, detail: "Synthetic failure" };
   if (mode === "blank") return {};
   const region = params.get("region") === "kr" ? "kr" : "us";

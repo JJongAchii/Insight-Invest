@@ -14,9 +14,14 @@ const browser = await chromium.launch({
 });
 const results = [];
 const errors = [];
+/** Backend requests seen (path + query) — the lazy-loading and region-fallback checks count them. */
 const requests = [];
-// Fixture mode for /regimes paths: normal · empty · stale · error · blank (regimeLab.fixtures.mjs).
+/** Screenshots written to the output directory. */
+const captures = [];
+// Fixture mode for /regimes paths: normal · measured · empty · stale · error · blank (regimeLab.fixtures.mjs).
 let mode = "normal";
+/** Answer for chosen paths in one step (`{}` or a 503 for one endpoint while the rest follow `mode`); undefined → fixture. */
+let override = null;
 
 function contextFor(viewport) {
   return newSmokeContext(browser, {
@@ -25,7 +30,7 @@ function contextFor(viewport) {
     errors,
     answer: (path, url) => {
       requests.push(url.pathname + url.search);
-      return fixtureFor(path, url.searchParams, mode);
+      return override?.(path) ?? fixtureFor(path, url.searchParams, mode);
     },
   });
 }
@@ -34,7 +39,21 @@ async function check(name, callback) {
   results.push(name);
   console.log(`PASS ${name}`);
 }
+
+const BOTTOM_NAV = ["브리핑", "공모주", "뉴스", "한국 시장", "경제"];
+const UNMEASURED_LINE = "미측정 — 누수 감사 전";
+const WEEKLY_NOTE = "5년 초과 구간은 주간 값";
+// Notes beside the history toggle: the same-history note (RU13) and the realtime note (RU16), by vintage quality.
+const SAME_MARKET = "시장 가격 모델이라 사후 수정이 없어 두 이력이 같습니다";
+const SAME_LAG_RULE = "당시 공표값이 없어 최신 수정값으로 재현한 모델이라 두 이력이 같습니다";
+const REALTIME_MARKET = "실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다.";
+const REALTIME_LAG_RULE =
+  "실시간 — 판정일마다 발표 시차 규칙을 적용해 다시 판정한 이력입니다. 빗금 구간은 당시 공표값이 아니라 최신 수정값으로 재현했습니다.";
+const LT_SERIES = "regimes/models/lt_filter/series";
+const SYNTHETIC_FAILURE = { __status: 503, detail: "Synthetic failure" };
+
 const pressed = (locator) => locator.getAttribute("aria-pressed");
+const queryOf = (page) => new URL(page.url()).searchParams;
 /** Computed SVG fill — a token class missing from the build leaves the default black. */
 const fillOf = (locator) => locator.evaluate((element) => getComputedStyle(element).fill);
 /** Whether the element's centre is really painted — not clipped by an ancestor or covered (unlike Playwright's visible). */
@@ -51,6 +70,66 @@ function around(boxes, pad = 12) {
   const right = Math.max(...boxes.map((box) => box.x + box.width)) + pad;
   const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + pad;
   return { x, y, width: right - x, height: bottom - y };
+}
+async function shot(target, name) {
+  await capture(target, output, name);
+  captures.push(`${name}.png`);
+}
+const themeOf = (target) =>
+  target.evaluate(() => (document.documentElement.classList.contains("light") ? "light" : "dark"));
+/**
+ * Switches the theme with the header toggle (its name is the target theme). Waits for <html> to take the class and for
+ * the page background to finish its colour transition to the new --canvas, so a capture right after shows one theme.
+ */
+async function setTheme(target, theme) {
+  if ((await themeOf(target)) === theme) return;
+  const name = theme === "light" ? "라이트 모드로 전환" : "다크 모드로 전환";
+  await target.getByRole("button", { name, exact: true }).click();
+  await target.waitForFunction((next) => {
+    if (!document.documentElement.classList.contains(next)) return false;
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = "var(--canvas)";
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return getComputedStyle(document.body).backgroundColor === canvas;
+  }, theme);
+}
+/** /regimes/models/{id}/{part} requests seen so far (path + query). */
+const modelRequests = (id, part) =>
+  requests.filter((request) => request.startsWith(`/api/backend/regimes/models/${id}/${part}?`));
+const regionOf = (request) => new URLSearchParams(request.split("?")[1]).get("region");
+/** Plot box of the first chart grid in each scope — charts on one time axis share left and width. */
+const gridBox = (scope) =>
+  scope.locator(".recharts-cartesian-grid").first().evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, width: box.width };
+  });
+/**
+ * After a load or a resize the charts measure their container (ResizeObserver → new svg width). Wait until every chart
+ * svg matches its container — a full-page capture taken mid-relayout repeats the top of the page.
+ */
+const chartsSettled = (target) =>
+  target.waitForFunction(() => {
+    const roots = [...document.querySelectorAll('[role="group"][aria-label*="국면 레인"], [data-indicator]')];
+    const charts = roots.map((root) => [root, root.querySelector("svg.recharts-surface")]).filter(([, svg]) => svg);
+    return charts.length > 0 &&
+      charts.every(([root, svg]) => Math.abs(svg.getBoundingClientRect().width - root.getBoundingClientRect().width) < 1);
+  });
+/** Clicks and returns the query of the lt_filter series request the click sends. */
+const seriesAfter = async (target, click) => {
+  const [request] = await Promise.all([
+    target.waitForRequest((item) => item.url().includes(`/api/backend/${LT_SERIES}?`)),
+    click(),
+  ]);
+  return new URL(request.url()).searchParams;
+};
+/** The phone bottom navigation keeps its five labels (digits are unread badges), with 경제 current on every regime page. */
+async function bottomNav(target) {
+  const nav = target.getByRole("navigation", { name: "주요 탐색" });
+  const labels = await nav.getByRole("link").allTextContents();
+  assert.deepEqual(labels.map((text) => text.replace(/\d/g, "").trim()), BOTTOM_NAV);
+  assert.equal(await nav.getByRole("link", { name: "경제", exact: true }).getAttribute("aria-current"), "page");
 }
 
 try {
@@ -99,48 +178,6 @@ try {
     );
     assert.ok(calm !== strong && ![calm, strong].includes("rgb(0, 0, 0)"), "State token classes reach the build");
     await map.getByText("약세장", { exact: true }).waitFor();
-    await capture(page, output, "regime-synthesis-dark");
-    await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
-    await capture(page, output, "regime-synthesis-light");
-    await page.getByRole("button", { name: "다크 모드로 전환" }).click();
-
-    // Exclusion reasons (stale: two exclusions) open outside the strip, upward and downward, in both themes.
-    mode = "stale";
-    await page.reload();
-    await summary.getByText("집계 제외 2개").waitFor();
-    const reasons = summary.getByRole("button", { name: "지표 설명" });
-    const tooltip = page.getByRole("tooltip");
-    for (const theme of ["dark", "light"]) {
-      // InfoTip opens downward when its trigger is within 260 px of the viewport top.
-      for (const [direction, top] of [["up", 480], ["down", 140]]) {
-        await reasons.evaluate(
-          (element, y) => window.scrollBy({ top: element.getBoundingClientRect().top - y, behavior: "instant" }),
-          top,
-        );
-        await reasons.hover();
-        const firstReason = tooltip.getByText("입력 자료 없음");
-        await firstReason.waitFor();
-        const [tip, trigger, strip] = await Promise.all([
-          tooltip.boundingBox(),
-          reasons.boundingBox(),
-          summary.boundingBox(),
-        ]);
-        assert.ok(
-          direction === "up" ? tip.y + tip.height <= trigger.y + 1 : tip.y >= trigger.y + trigger.height - 1,
-          `The reasons open ${direction}`,
-        );
-        assert.ok(await onScreen(tooltip.getByText("집계에서 뺀 모델")), `Reasons title shown (${direction}, ${theme})`);
-        assert.ok(await onScreen(firstReason), `First reason shown (${direction}, ${theme})`);
-        await page.screenshot({
-          path: `${output}/regime-summary-exclusions-${direction}-${theme}.png`,
-          clip: around([tip, strip]),
-        });
-        await page.mouse.move(0, 0);
-        await tooltip.waitFor({ state: "detached" });
-      }
-      await page.getByRole("button", { name: theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환" }).click();
-    }
-    mode = "normal";
 
     // US board: financial stress and growth–inflation tiles, symbols in wide cells, no bear-market chronology.
     await page.getByRole("button", { name: "미국", exact: true }).click();
@@ -154,27 +191,71 @@ try {
     await map.getByRole("img", { name: "금융 스트레스 국면 지도, 2023-01~2026-10, 모델 1개" }).waitFor();
     assert.ok((await map.locator("svg text").allTextContents()).includes("◐"), "Wide cells carry the symbol");
     await map.getByText("약세장 연표를 만들 지수 자료가 없어 음영을 그리지 않았습니다").waitFor();
-    await capture(page, output, "regime-synthesis-us-dark");
+    await shot(page, "regime-synthesis-us-dark");
+  });
 
-    // Narrow screens: question cards instead of the table; only the map scrolls sideways.
-    const mobile = await contextFor({ width: 390, height: 844 });
-    const phone = await mobile.newPage();
-    await phone.goto("/regime?section=phase&region=kr");
-    const cards = phone.getByRole("list", { name: "시장 국면 모델" });
-    const card = cards.getByRole("link", { name: /Lunde–Timmermann/ });
-    await card.waitFor();
-    assert.equal(await card.getAttribute("href"), "/regime/models/lt_filter?region=kr");
-    assert.equal(await phone.getByRole("region", { name: "국면 보드" }).getByRole("table").count(), 0);
-    const phoneMap = phone.getByRole("region", { name: "국면 지도" }).locator("[data-pull-refresh-ignore]");
-    await phoneMap.locator("svg").waitFor();
-    assert.ok(await phoneMap.evaluate((element) => element.scrollWidth > element.clientWidth));
-    await noOverflow(phone);
-    await capture(phone, output, "regime-synthesis-mobile-dark");
-    await phone.getByRole("button", { name: /라이트|밝은|light/i }).click();
-    await capture(phone, output, "regime-synthesis-mobile-light");
-    await phone.setViewportSize({ width: 320, height: 740 });
-    await noOverflow(phone);
-    await mobile.close();
+  await check("region and section are shareable and back works", async () => {
+    mode = "normal";
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await page.goto("/regime?section=phase&region=kr");
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+
+    // The region chip writes ?region= and keeps the section; the section button writes ?section= and keeps the region.
+    await button("미국").click();
+    await page.waitForURL((url) => url.searchParams.get("region") === "us");
+    assert.equal(queryOf(page).get("section"), "phase");
+    await visible(page, "시장 국면 모델 8개 가운데 2개가 약세");
+    await button("국면 모델").click();
+    await page.waitForURL((url) => url.searchParams.get("section") === "models");
+    assert.equal(queryOf(page).get("region"), "us");
+    await visible(page, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
+    assert.equal(await pressed(button("국면 모델")), "true");
+    assert.equal(await pressed(button("미국")), "true");
+
+    // Back walks the same steps: section=phase (still US), then region=kr; forward returns to US.
+    await page.goBack();
+    await page.waitForURL((url) => url.searchParams.get("section") === "phase");
+    assert.equal(queryOf(page).get("region"), "us");
+    assert.equal(await pressed(button("국면 종합")), "true");
+    await visible(page, "시장 국면 모델 8개 가운데 2개가 약세");
+    await page.goBack();
+    await page.waitForURL((url) => url.searchParams.get("region") === "kr");
+    assert.equal(await pressed(button("한국")), "true");
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+    await page.goForward();
+    await page.waitForURL((url) => url.searchParams.get("region") === "us");
+    await visible(page, "시장 국면 모델 8개 가운데 2개가 약세");
+
+    // Shareable: the URL opened in a new tab shows the same section and region.
+    const shared = await desktop.newPage();
+    await shared.goto("/regime?section=models&region=us");
+    await visible(shared, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
+    assert.equal(await pressed(shared.getByRole("button", { name: "국면 모델", exact: true })), "true");
+    assert.equal(await pressed(shared.getByRole("button", { name: "미국", exact: true })), "true");
+    const sharedCard = shared.getByRole("list", { name: "구현된 모델" }).getByRole("link", { name: /Lunde–Timmermann/ });
+    assert.equal(await sharedCard.getAttribute("href"), "/regime/models/lt_filter?region=us");
+    assert.match(await sharedCard.innerText(), /Lunde & Timmermann \(2004, JBES\)/, "The catalog shows the detail's spec");
+    await shared.close();
+
+    // A board row opens its model in the board's region and the detail tells the same story (since date, E3 badge kind);
+    // Back returns to the board with its query.
+    await page.goto("/regime?section=phase&region=kr");
+    const row = page.getByRole("region", { name: "국면 보드" }).getByRole("row").filter({ hasText: "Lunde–Timmermann" });
+    await row.waitFor();
+    const since = (await row.innerText()).match(/(\d{4}-\d{2}-\d{2})부터/)?.[1];
+    assert.ok(since, "The board row shows when its state began");
+    const kind = await row.locator("[data-kind]").getAttribute("data-kind");
+    await row.getByRole("link").click();
+    await page.waitForURL((url) => url.pathname === "/regime/models/lt_filter" && url.searchParams.get("region") === "kr");
+    const now = page.getByRole("region", { name: "지금 국면", exact: true });
+    await now.getByText("마지막 실시간 판정은 약세입니다.").waitFor();
+    assert.match(await now.innerText(), new RegExp(`이 상태가 시작된 판정일\\s*${since} · 이전 강세`));
+    const results = page.getByRole("region", { name: "결과", exact: true });
+    assert.equal(await results.locator("[data-kind]").getAttribute("data-kind"), kind, "One E3 badge story on both pages");
+    await page.goBack();
+    await page.waitForURL((url) => url.pathname === "/regime" && url.searchParams.get("section") === "phase");
+    assert.equal(queryOf(page).get("region"), "kr");
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
   });
 
   await check("catalog lists implemented, not implemented and secondary groups", async () => {
@@ -241,72 +322,16 @@ try {
     await secondary.getByText("원문 제목, 곡선의 만기 정의, 적중률 계산법").waitFor();
     assert.equal(await page.getByRole("list", { name: "2차 자료로만 확인된 규칙" }).isVisible(), false);
     await noOverflow(page);
-    await capture(page, output, "regime-catalog-dark");
-    await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
-    await capture(page, output, "regime-catalog-light");
-    await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+    await shot(page, "regime-catalog-dark");
+    await setTheme(page, "light");
+    await shot(page, "regime-catalog-light");
+    await setTheme(page, "dark");
 
     // US region follows ?region=.
     await page.getByRole("button", { name: "미국", exact: true }).click();
     await page.waitForURL((u) => u.searchParams.get("region") === "us");
     assert.equal(await cards.getByRole("link", { name: /Lunde–Timmermann/ }).getAttribute("href"), "/regime/models/lt_filter?region=us");
-
-    // Empty, error and blank answers show a state, not a crash.
-    for (const [fixture, text] of [["empty", "국면 모델 목록을 아직 만들지 않았습니다"], ["error", "국면 모델 목록을 불러오지 못했습니다"],
-      ["blank", "국면 모델 목록을 아직 만들지 않았습니다"]]) {
-      mode = fixture;
-      await page.reload();
-      await visible(page, text);
-    }
-    mode = "normal";
-
-    // Narrow screens: cards and stacked secondary rows, no document scroll at 390 and 320 px.
-    const mobile = await contextFor({ width: 390, height: 844 });
-    const phone = await mobile.newPage();
-    await phone.goto("/regime?section=models&region=kr");
-    await visible(phone, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
-    const stacked = phone.getByRole("list", { name: "2차 자료로만 확인된 규칙" });
-    await stacked.waitFor();
-    assert.equal(await phone.getByRole("table", { name: "2차 자료로만 확인된 규칙" }).count(), 0, "Rows stack on phones");
-    await noOverflow(phone);
-    await capture(phone, output, "regime-catalog-mobile-dark");
-    await phone.setViewportSize({ width: 320, height: 740 });
-    await noOverflow(phone);
-    await capture(phone, output, "regime-catalog-320-dark");
-    await phone.getByRole("button", { name: /라이트|밝은|light/i }).click();
-    await noOverflow(phone);
-    await capture(phone, output, "regime-catalog-320-light");
-    await mobile.close();
   });
-
-  /** /regimes/models/lt_filter/{part} requests seen so far (path + query). */
-  const modelRequests = (part) =>
-    requests.filter((request) => request.startsWith(`/api/backend/regimes/models/lt_filter/${part}?`));
-  /** Plot box of the first chart grid in each scope — charts on one time axis share left and width. */
-  const gridBox = (scope) =>
-    scope.locator(".recharts-cartesian-grid").first().evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      return { left: box.left, width: box.width };
-    });
-  /**
-   * After a resize the charts re-measure their container (ResizeObserver → new svg width). Wait until every chart svg
-   * matches its container — a full-page capture taken mid-relayout repeats the top of the page.
-   */
-  const chartsSettled = (target) =>
-    target.waitForFunction(() => {
-      const roots = [...document.querySelectorAll('[role="group"][aria-label*="국면 레인"], [data-indicator]')];
-      const charts = roots.map((root) => [root, root.querySelector("svg.recharts-surface")]).filter(([, svg]) => svg);
-      return charts.length > 0 &&
-        charts.every(([root, svg]) => Math.abs(svg.getBoundingClientRect().width - root.getBoundingClientRect().width) < 1);
-    });
-  /** Clicks and returns the lt_filter series request the click sends. */
-  const seriesAfter = async (target, click) => {
-    const [request] = await Promise.all([
-      target.waitForRequest((item) => item.url().includes("/api/backend/regimes/models/lt_filter/series?")),
-      click(),
-    ]);
-    return new URL(request.url()).searchParams;
-  };
 
   await check("model detail deep link with revised mode survives reload", async () => {
     mode = "normal";
@@ -349,14 +374,15 @@ try {
     const change = page.getByRole("region", { name: "국면의 변화", exact: true });
     const chart = change.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ });
     await chart.waitFor();
-    const [series] = modelRequests("series");
+    const [series] = modelRequests("lt_filter", "series");
     assert.match(series, /region=kr/);
     assert.match(series, /mode=revised/);
     assert.match(series, /from=\d{4}-\d{2}-\d{2}/);
     const periods = change.getByRole("group", { name: "기간" });
     assert.equal(await pressed(periods.getByRole("button", { name: "10년" })), "true");
-    assert.equal(await change.getByText("시장 가격 모델이라 사후 수정이 없어 두 이력이 같습니다").count(), 0,
-      "lt_filter backdates its revised history");
+    // lt_filter backdates its revised history (revised_policy "separate"): no same-history note of either kind (RU13).
+    for (const note of [SAME_MARKET, SAME_LAG_RULE])
+      assert.equal(await change.getByText(note).count(), 0, "lt_filter backdates its revised history");
 
     // 03: one panel per indicator with its threshold line, on the chart's time axis (same plot left and width).
     const indicators = page.getByRole("region", { name: "판정 지표", exact: true });
@@ -388,41 +414,53 @@ try {
     await page.goBack();
     await page.waitForURL((url) => url.searchParams.get("mode") === "revised");
     assert.equal(await pressed(revised), "true");
-    assert.equal(new URL(page.url()).searchParams.get("region"), "kr");
+    assert.equal(queryOf(page).get("region"), "kr");
     await chart.waitFor();
 
-    // Period chips change the requested window and the axis: 5년 sends a later from, 전체 sends none.
-    const tenYears = new URLSearchParams(series.split("?")[1]).get("from");
-    const fiveYears = (await seriesAfter(page, () => periods.getByRole("button", { name: "5년" }).click())).get("from");
-    assert.ok(fiveYears > tenYears, `5년 (${fiveYears}) starts after 10년 (${tenYears})`);
+    // Period chips change the requested window and the axis. The weekly note follows the series' `downsampled` (the
+    // backend's rule: weekly once the points span more than five years) in the chart caption and the indicator header:
+    // on for 10년, off for 5년, on again for 전체.
+    const weeklyNotes = [change.getByText(WEEKLY_NOTE, { exact: false }), indicators.getByText(`${WEEKLY_NOTE}입니다.`)];
+    const tenYears = new URLSearchParams(series.split("?")[1]);
+    assert.equal(fixtureFor(LT_SERIES, tenYears, mode).downsampled, "weekly");
+    for (const note of weeklyNotes) await note.waitFor();
+    const fiveQuery = await seriesAfter(page, () => periods.getByRole("button", { name: "5년" }).click());
+    const fiveYears = fiveQuery.get("from");
+    assert.ok(fiveYears > tenYears.get("from"), `5년 (${fiveYears}) starts after 10년 (${tenYears.get("from")})`);
+    assert.equal(fixtureFor(LT_SERIES, fiveQuery, mode).downsampled, "daily");
     await change.getByRole("group", { name: new RegExp(`레인, ${fiveYears}~`) }).waitFor();
+    await indicators.getByText(`${fiveYears} ~`, { exact: false }).waitFor();
     assert.equal(await pressed(periods.getByRole("button", { name: "5년" })), "true");
+    for (const note of weeklyNotes) assert.equal(await note.count(), 0, "A daily series has no weekly note");
     const everything = await seriesAfter(page, () => periods.getByRole("button", { name: "전체" }).click());
     assert.equal(everything.get("from"), null, "전체 sends no from");
-    await change.getByText("5년 초과 구간은 주간 값", { exact: false }).waitFor();
+    assert.equal(fixtureFor(LT_SERIES, everything, mode).downsampled, "weekly");
+    for (const note of weeklyNotes) await note.waitFor();
     await chart.waitFor();
 
     // Region chips switch the unit and keep the mode.
     await regions.getByRole("button", { name: "미국" }).click();
     await page.waitForURL((url) => url.searchParams.get("region") === "us");
     await change.getByRole("group", { name: /^S&P 500 가격과 실시간·사후 국면 레인/ }).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("mode"), "revised");
+    assert.equal(queryOf(page).get("mode"), "revised");
     await page.goBack();
     await page.waitForURL((url) => url.searchParams.get("region") === "kr");
     await chart.waitFor();
 
     // A TOC link scrolls to its section without a history entry of its own (a fragment entry has null state, which
-    // Next ignores on popstate), so Back after a mode toggle still restores the mode.
+    // Next ignores on popstate), so Back after a mode toggle still restores the mode. The scroll may still be moving or
+    // the page settling when the hash changes, so the position and the focus are polled.
     await page.goto("/regime/models/lt_filter?region=kr");
     await chart.waitFor();
     const entries = await page.evaluate(() => window.history.length);
     await toc.getByRole("link", { name: /국면의 변화/ }).click();
     await page.waitForFunction(() => window.location.hash === "#regime-change");
     assert.equal(await page.evaluate(() => window.history.length), entries, "A TOC link adds no history entry");
-    assert.ok(await page.evaluate(() => {
+    await page.waitForFunction(() => {
       const top = document.getElementById("regime-change").getBoundingClientRect().top;
       return top >= 0 && top < 200;
-    }), "The TOC link scrolls to its section");
+    });
+    await page.waitForFunction(() => document.activeElement?.id === "regime-change-title");
     assert.equal((await seriesAfter(page, () => revised.click())).get("mode"), "revised");
     await page.waitForURL((url) => url.searchParams.get("mode") === "revised");
     await change.locator('[data-mode="revised"]').waitFor();
@@ -430,22 +468,36 @@ try {
     await page.waitForURL((url) => url.searchParams.get("mode") === null);
     assert.equal(await pressed(realtime), "true", "Back restores 실시간");
     await change.locator('[data-mode="realtime"]').waitFor();
-    await change.getByText("실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다.", { exact: true }).waitFor();
+    await change.getByText(REALTIME_MARKET, { exact: true }).waitFor();
 
-    // A lag_rule model (insight_phase): the realtime note names the publication-lag rule and the hatch (RU16).
-    await page.goto("/regime/models/insight_phase?region=us");
+    // A model that does not cover the URL's region (insight_phase is US-only): the page asks once more for its region,
+    // leaves the URL as given (a reload reproduces it) and sends the series request for that region only. A lag_rule
+    // model: both notes name the reproduction from revised values (RU13 same history, RU16 realtime) and lanes are hatched.
+    requests.length = 0;
+    await page.goto("/regime/models/insight_phase?region=kr");
     await change.getByRole("group", { name: /^S&P 500 가격과 실시간·사후 국면 레인/ }).waitFor();
+    const covered = page.getByRole("group", { name: "모델 지역" }).getByRole("button");
+    assert.deepEqual(await covered.allInnerTexts(), ["미국"]);
+    assert.equal(await pressed(covered.first()), "true");
+    assert.equal(queryOf(page).get("region"), "kr", "The URL is not rewritten");
+    const detailRegions = requests
+      .filter((request) => request.startsWith("/api/backend/regimes/models/insight_phase?"))
+      .map(regionOf);
+    assert.deepEqual([...new Set(detailRegions)], ["kr", "us"], "The detail is asked again for the covered region");
+    const seriesRegions = modelRequests("insight_phase", "series").map(regionOf);
+    assert.ok(seriesRegions.length > 0 && seriesRegions.every((region) => region === "us"), `Series for US only: ${seriesRegions}`);
     assert.equal(await pressed(realtime), "true");
-    await change.getByText(
-      "실시간 — 판정일마다 발표 시차 규칙을 적용해 다시 판정한 이력입니다. 빗금 구간은 당시 공표값이 아니라 최신 수정값으로 재현했습니다.",
-      { exact: true },
-    ).waitFor();
-    assert.equal(await change.getByText("실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다.").count(), 0);
+    await change.getByText(SAME_LAG_RULE, { exact: true }).waitFor();
+    assert.equal(await change.getByText(SAME_MARKET).count(), 0);
+    await change.getByText(REALTIME_LAG_RULE, { exact: true }).waitFor();
+    assert.equal(await change.getByText(REALTIME_MARKET).count(), 0);
     assert.ok((await change.locator("g[data-hatched]").count()) > 0, "lag_rule lanes are hatched");
-    await page.goto("/regime/models/lt_filter?region=kr");
-    await chart.waitFor();
+    await now.getByText("당시 공표값이 아니라 최신 수정값으로 재현").waitFor();
+    assert.equal(await now.locator("[data-hatched]").count(), 1, "The lag_rule state chip is hatched");
 
     // 05: rule, state definitions, substitutions, limitations, sources with evidence and external links.
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await chart.waitFor();
     const rules = page.getByRole("region", { name: "규칙과 한계", exact: true });
     await rules.getByText("최소 지속기간은 없다", { exact: false }).waitFor();
     const sources = rules.getByRole("list", { name: "출처" });
@@ -455,34 +507,12 @@ try {
       assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
       assert.match(await link.getAttribute("href"), /^https:\/\//);
     }
-
     await noOverflow(page);
-    await capture(page, output, "regime-detail-dark");
-    await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
-    await capture(page, output, "regime-detail-light");
-    await page.getByRole("button", { name: "다크 모드로 전환" }).click();
 
     // An unknown model is a 404: a plain empty state with a way back to the catalog.
     await page.goto("/regime/models/no_such_model?region=kr");
     await visible(page, "없는 모델입니다");
     assert.equal(await page.getByRole("link", { name: "국면 모델 목록" }).last().getAttribute("href"), "/regime?section=models");
-
-    // Narrow screens: no document scroll at 390 and 320 px.
-    const mobile = await contextFor({ width: 390, height: 844 });
-    const phone = await mobile.newPage();
-    await phone.goto("/regime/models/lt_filter?region=kr&mode=revised");
-    await phone.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
-    await phone.locator("[data-indicator] .recharts-cartesian-grid").first().waitFor();
-    await chartsSettled(phone);
-    await noOverflow(phone);
-    await phone.setViewportSize({ width: 320, height: 740 });
-    await chartsSettled(phone);
-    await noOverflow(phone);
-    await capture(phone, output, "regime-detail-320-dark");
-    await phone.getByRole("button", { name: /라이트|밝은|light/i }).click();
-    await noOverflow(phone);
-    await capture(phone, output, "regime-detail-320-light");
-    await mobile.close();
   });
 
   await check("result tabs load lazily and show unmeasured", async () => {
@@ -493,24 +523,24 @@ try {
     await results.getByText("탭을 누르면 평가 결과를 불러옵니다", { exact: false }).waitFor();
     // Everything else has loaded (detail, series) and still no evaluation request.
     await page.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
-    assert.ok(modelRequests("series").length >= 1);
-    assert.equal(modelRequests("evaluation").length, 0, "No evaluation before a result tab opens");
+    assert.ok(modelRequests("lt_filter", "series").length >= 1);
+    assert.equal(modelRequests("lt_filter", "evaluation").length, 0, "No evaluation before a result tab opens");
     const tabs = results.getByRole("group", { name: "결과 항목" });
     assert.equal(await tabs.locator('[aria-pressed="true"]').count(), 0, "No tab is open on arrival");
     // The gate is closed: the E3 summary badge is the unmeasured one.
     assert.equal(await results.locator('[data-kind="unmeasured"]').innerText(), "누수 감사 전 — 미측정");
 
     await tabs.getByRole("button", { name: "국면별 이후 수익률(E2)" }).click();
-    await results.getByText("미측정 — 누수 감사 전", { exact: true }).waitFor();
-    assert.equal(modelRequests("evaluation").length, 1);
-    assert.match(modelRequests("evaluation")[0], /region=kr/);
+    await results.getByText(UNMEASURED_LINE, { exact: true }).waitFor();
+    assert.equal(modelRequests("lt_filter", "evaluation").length, 1);
+    assert.match(modelRequests("lt_filter", "evaluation")[0], /region=kr/);
     // Only a short status line is live — a tab switch does not read the whole result body.
     assert.equal(await results.locator("#regime-results-panel").getAttribute("aria-live"), null);
     assert.equal(await results.locator("[aria-live]").count(), 1);
     await results.getByRole("status").filter({ hasText: "국면별 이후 수익률(E2) 결과를 표시했습니다" })
       .waitFor({ state: "attached" });
     await tabs.getByRole("button", { name: "신호 성적(E3)" }).click();
-    await results.getByText("미측정 — 누수 감사 전", { exact: true }).waitFor();
+    await results.getByText(UNMEASURED_LINE, { exact: true }).waitFor();
     await tabs.getByRole("button", { name: "국면 통계(E1)" }).click();
     const stats = results.getByRole("table", { name: "상태별 시간 비중과 평균 지속" });
     await stats.waitFor();
@@ -520,12 +550,36 @@ try {
     await results.getByText("목표 없음", { exact: true }).waitFor();
     await results.getByText("원문은 US 자료만 다룬다 — KR 단위에는 대조할 원문 수치가 없다").waitFor();
     assert.equal(await pressed(tabs.getByRole("button", { name: "재현 검증(E6)" })), "true");
-    assert.equal(modelRequests("evaluation").length, 1, "Every tab reads the one evaluation");
+    assert.equal(modelRequests("lt_filter", "evaluation").length, 1, "Every tab reads the one evaluation");
 
-    // A model outside the market question has no E3 scoring: the summary line says so instead of a badge (RU17).
+    // A lag_rule model outside the market question (insight_phase): a summary line instead of an E3 badge (RU17); E1 has
+    // no vintage·market rows (n = 0) and counts its lag_rule rows in a separate block (RU4); E2 sits behind the gate; E3
+    // is not applicable — not the gate line (RU14); E6 compares with the current screen.
+    const phase = fixtureFor("regimes/models/insight_phase/evaluation", new URLSearchParams("region=us"), mode);
     await page.goto("/regime/models/insight_phase?region=us");
     await results.getByText("신호 성적: 시장 국면 모델에만 계산", { exact: true }).waitFor();
     assert.equal(await results.locator("[data-kind]").count(), 0, "No E3 badge for a non-market model");
+    await tabs.getByRole("button", { name: "국면 통계(E1)" }).click();
+    await results.getByText("이 구간에 실시간 판정이 없습니다.", { exact: true }).waitFor();
+    const { start, end, n_decisions: decisions } = phase.sample;
+    await results.getByText(`평가 표본 ${start}~${end} · 실시간 판정 ${decisions}개 · 최신 수정값(공표 시차 규칙) ${start}~${end} (${decisions}개)`)
+      .waitFor();
+    const lag = results.getByRole("region", { name: "최신 수정값 구간(사후값 기반)" });
+    await lag.getByText(`판정 ${phase.lag_rule.e1.n}개 · 참조 ${start}~${end}`).waitFor();
+    const lagStats = await lag.getByRole("table", { name: "상태별 시간 비중과 평균 지속" }).innerText();
+    assert.match(lagStats, /골디락스[\s\S]*리플레이션[\s\S]*스태그플레이션[\s\S]*디플레이션/);
+    assert.match(lagStats, /\d개월/, "Monthly spells last months");
+    await lag.getByRole("list", { name: "전이 확률" }).waitFor();
+    await tabs.getByRole("button", { name: "국면별 이후 수익률(E2)" }).click();
+    await results.getByText(UNMEASURED_LINE, { exact: true }).waitFor();
+    await tabs.getByRole("button", { name: "신호 성적(E3)" }).click();
+    await results.getByText("신호 성적은 기준 사건(사후 약세장 연표)을 정한 시장 국면 모델만 계산합니다", { exact: true }).waitFor();
+    assert.equal(await results.getByText(UNMEASURED_LINE).count(), 0, "Not applicable is not the gate line");
+    await tabs.getByRole("button", { name: "재현 검증(E6)" }).click();
+    const target = results.locator('article[data-status="pass"]');
+    await target.getByText("통과", { exact: true }).waitFor();
+    await target.getByText("current_regime_phase", { exact: true }).waitFor();
+    assert.equal(modelRequests("insight_phase", "evaluation").length, 1);
 
     // The gate open (fixture mode measured): E2 table with the fixed entry note, a dimmed short-sample cell; E3 numbers.
     mode = "measured";
@@ -538,7 +592,7 @@ try {
     assert.equal(await e2.locator("[data-insufficient]").count(), 1);
     await e2.getByText("표본 부족").waitFor();
     await results.getByText("진입: 판정 다음 세션 종가 · 지수 가격수익률(배당 미포함) · 비용 미차감", { exact: true }).waitFor();
-    await capture(page, output, "regime-detail-e2-dark");
+    await shot(page, "regime-detail-e2-dark");
     await tabs.getByRole("button", { name: "신호 성적(E3)" }).click();
     await results.getByText("4/4", { exact: true }).waitFor();
     assert.equal(await results.getByRole("table", { name: "사후 약세장별 포착" }).getByRole("row").count(), 5);
@@ -556,17 +610,292 @@ try {
     assert.equal(await phoneResults.getByRole("table").count(), 0, "Cards on phones");
     await chartsSettled(phone);
     await noOverflow(phone);
-    await capture(phone, output, "regime-detail-e2-320-dark");
+    await shot(phone, "regime-detail-e2-320-dark");
     await mobile.close();
     mode = "normal";
+  });
+
+  await check("stale and failed units are labelled", async () => {
+    // stale: the board row of lt_filter is the earlier, failed one; run.json now waits for a rebuild.
+    mode = "stale";
+    await page.goto("/regime?section=phase&region=kr");
+    // S1 leaves the failed unit out (6 of 7 rows count); the row stays on the board with its previous decision.
+    await visible(page, "시장 국면 모델 6개 가운데 2개가 약세");
+    const summary = page.getByRole("group", { name: "질문별 요약" });
+    await summary.getByText("강세 3 · 불확실 1 · 약세 2 / 6").waitFor();
+    await summary.getByText("집계 제외 2개").waitFor();
+    const board = page.getByRole("region", { name: "국면 보드" });
+    const row = board.getByRole("row").filter({ hasText: "Lunde–Timmermann" });
+    await row.getByText("갱신 실패 — 이전 판정", { exact: true }).waitFor();
+    assert.match(await row.innerText(), /▼\s*약세/, "A failed unit keeps its previous decision on the board");
+    assert.equal(await board.getByRole("table").getByText("갱신 실패 — 이전 판정", { exact: true }).count(), 1,
+      "Only the failed unit");
+
+    // Exclusion reasons open outside the strip, upward and downward, in both themes, observational wording.
+    const reasons = summary.getByRole("button", { name: "지표 설명" });
+    const tooltip = page.getByRole("tooltip");
+    for (const theme of ["dark", "light"]) {
+      await setTheme(page, theme);
+      // InfoTip opens downward when its trigger is within 260 px of the viewport top.
+      for (const [direction, top] of [["up", 480], ["down", 140]]) {
+        await reasons.evaluate(
+          (element, y) => window.scrollBy({ top: element.getBoundingClientRect().top - y, behavior: "instant" }),
+          top,
+        );
+        await reasons.hover();
+        const [missing, failed] = ["입력 자료 없음", "갱신 실패 — 이전 판정"].map((text) => tooltip.getByText(text));
+        await missing.waitFor();
+        const [tip, trigger, strip] = await Promise.all([
+          tooltip.boundingBox(),
+          reasons.boundingBox(),
+          summary.boundingBox(),
+        ]);
+        assert.ok(
+          direction === "up" ? tip.y + tip.height <= trigger.y + 1 : tip.y >= trigger.y + trigger.height - 1,
+          `The reasons open ${direction}`,
+        );
+        assert.ok(await onScreen(tooltip.getByText("집계에서 뺀 모델")), `Reasons title shown (${direction}, ${theme})`);
+        assert.ok(await onScreen(missing), `First reason shown (${direction}, ${theme})`);
+        assert.ok(await onScreen(failed), `Failed unit's reason shown (${direction}, ${theme})`);
+        const name = `regime-summary-exclusions-${direction}-${theme}`;
+        await page.screenshot({ path: `${output}/${name}.png`, clip: around([tip, strip]) });
+        captures.push(`${name}.png`);
+        await page.mouse.move(0, 0);
+        await tooltip.waitFor({ state: "detached" });
+      }
+    }
+    await setTheme(page, "dark");
+
+    // Model detail: 재계산 대기 with its message; the last decision still shows; the series and the evaluation wait too.
+    await page.goto("/regime/models/lt_filter?region=kr");
+    const now = page.getByRole("region", { name: "지금 국면", exact: true });
+    await now.getByText("재계산 대기", { exact: true }).waitFor();
+    await now.getByText("명세 버전이 바뀌어 다음 재구축 회차를 기다린다", { exact: true }).waitFor();
+    await now.getByText("마지막 실시간 판정은 약세입니다.").waitFor();
+    const pending = "재계산 대기 — 명세 버전이 바뀌어 다음 재구축 회차를 기다린다";
+    const change = page.getByRole("region", { name: "국면의 변화", exact: true });
+    await change.getByText("국면 이력을 그릴 수 없습니다").waitFor();
+    await change.getByText(pending).waitFor();
+    await page.getByRole("region", { name: "판정 지표", exact: true }).getByText(pending).waitFor();
+    const results = page.getByRole("region", { name: "결과", exact: true });
+    await results.getByRole("button", { name: "국면 통계(E1)" }).click();
+    await results.locator("#regime-results-panel").getByText("평가 결과가 아직 없습니다").waitFor();
+    await results.getByText(pending).waitFor();
+
+    // Catalog: each region shows run.json's status — the same 재계산 대기 as the detail.
+    await page.goto("/regime?section=models&region=kr");
+    const lt = page.getByRole("list", { name: "구현된 모델" }).getByRole("link", { name: /Lunde–Timmermann/ });
+    assert.match(await lt.innerText(), /한국[\s\S]*재계산 대기[\s\S]*미국[\s\S]*재계산 대기/);
+    mode = "normal";
+  });
+
+  await check("phase section survives {} responses", async () => {
+    // blank: every /regimes path answers `{}`.
+    mode = "blank";
+    const before = errors.length;
+    await page.goto("/regime?section=phase&region=kr");
+    await visible(page, "국면 보드를 아직 만들지 않았습니다");
+    assert.equal(await page.getByRole("button", { name: "다시 시도" }).count(), 0, "`{}` is not an error");
+    assert.equal(await page.getByRole("region", { name: "국면 지도" }).count(), 0, "No map without a board");
+    // The rest of the section (the existing Insight models) still renders.
+    await page.getByRole("heading", { name: "성장·물가와 위험 압력" }).waitFor();
+    await page.getByRole("button", { name: "국면 모델", exact: true }).click();
+    await visible(page, "국면 모델 목록을 아직 만들지 않았습니다");
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await visible(page, "모델 정보를 아직 만들지 않았습니다");
+
+    // One endpoint at a time answers `{}` while the rest is normal: the map, then the series and the evaluation.
+    mode = "normal";
+    override = (path) => (path === "regimes/map" ? {} : undefined);
+    await page.goto("/regime?section=phase&region=kr");
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+    await page.getByRole("region", { name: "국면 지도" }).getByText("국면 지도를 아직 만들지 않았습니다").waitFor();
+    override = (path) => (/^regimes\/models\/lt_filter\/(series|evaluation)$/.test(path) ? {} : undefined);
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await page.getByRole("region", { name: "지금 국면", exact: true }).getByText("마지막 실시간 판정은 약세입니다.").waitFor();
+    await page.getByRole("region", { name: "국면의 변화", exact: true }).getByText("국면 이력을 그릴 수 없습니다").waitFor();
+    await page.getByRole("region", { name: "판정 지표", exact: true }).getByText("판정 지표를 그릴 수 없습니다").waitFor();
+    const results = page.getByRole("region", { name: "결과", exact: true });
+    await results.getByRole("button", { name: "국면 통계(E1)" }).click();
+    await results.locator("#regime-results-panel").getByText("평가 결과가 아직 없습니다").waitFor();
+    override = null;
+    assert.deepEqual(errors.slice(before), [], "No page errors with `{}` responses");
+  });
+
+  await check("empty and error states", async () => {
+    // available:false — each screen names what is missing, with the backend's detail.
+    mode = "empty";
+    await page.goto("/regime?section=phase&region=kr");
+    await visible(page, "국면 보드를 아직 만들지 않았습니다");
+    await visible(page, "국면 보드를 아직 만들지 않았다 — 다음 국면 회차가 만든다");
+    await page.getByRole("button", { name: "국면 모델", exact: true }).click();
+    await visible(page, "국면 모델 목록을 아직 만들지 않았습니다");
+    await page.goto("/regime/models/lt_filter?region=kr");
+    const now = page.getByRole("region", { name: "지금 국면", exact: true });
+    await now.getByText("아직 판정이 없습니다").waitFor();
+    await now.getByText("재계산 대기", { exact: true }).waitFor();
+    await now.getByText("계산 기록 없음 — 재구축 대기").waitFor();
+    const change = page.getByRole("region", { name: "국면의 변화", exact: true });
+    await change.getByText("국면 이력을 그릴 수 없습니다").waitFor();
+    await change.getByText("국면 산출물이 아직 없다 — 첫 재구축 회차가 만든다").waitFor();
+    const results = page.getByRole("region", { name: "결과", exact: true });
+    await results.getByRole("button", { name: "국면 통계(E1)" }).click();
+    await results.locator("#regime-results-panel").getByText("평가 결과가 아직 없습니다").waitFor();
+    await results.getByText("국면 산출물이 아직 없다 — 첫 재구축 회차가 만든다").waitFor();
+
+    // 503 on every /regimes path: ErrorState with 다시 시도 — which recovers once the backend answers.
+    const failure = (scope, message) => scope.getByRole("alert").filter({ hasText: message });
+    mode = "error";
+    await page.goto("/regime?section=phase&region=kr");
+    const boardError = failure(page, "국면 보드를 불러오지 못했습니다");
+    await boardError.waitFor();
+    mode = "normal";
+    await boardError.getByRole("button", { name: "다시 시도" }).click();
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+    mode = "error";
+    await page.getByRole("button", { name: "국면 모델", exact: true }).click();
+    await failure(page, "국면 모델 목록을 불러오지 못했습니다").getByRole("button", { name: "다시 시도" }).waitFor();
+    await page.goto("/regime/models/lt_filter?region=kr");
+    const detailError = failure(page, "모델 정보를 불러오지 못했습니다");
+    await detailError.getByRole("button", { name: "다시 시도" }).waitFor();
+    mode = "normal";
+    await detailError.getByRole("button", { name: "다시 시도" }).click();
+    await now.getByText("마지막 실시간 판정은 약세입니다.").waitFor();
+
+    // One endpoint failing while the rest answers: the map; the series (02 retries, 03 says why) and the evaluation.
+    override = (path) => (path === "regimes/map" ? SYNTHETIC_FAILURE : undefined);
+    await page.goto("/regime?section=phase&region=kr");
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+    const mapError = failure(page.getByRole("region", { name: "국면 지도" }), "국면 지도를 불러오지 못했습니다");
+    await mapError.getByRole("button", { name: "다시 시도" }).waitFor();
+    override = (path) => (/^regimes\/models\/lt_filter\/(series|evaluation)$/.test(path) ? SYNTHETIC_FAILURE : undefined);
+    await page.goto("/regime/models/lt_filter?region=kr");
+    const seriesError = failure(change, "국면 이력을 불러오지 못했습니다");
+    await seriesError.getByRole("button", { name: "다시 시도" }).waitFor();
+    await page.getByRole("region", { name: "판정 지표", exact: true })
+      .getByText("국면 이력을 불러오지 못해 판정 지표를 그리지 않았습니다", { exact: false }).waitFor();
+    await results.getByRole("button", { name: "국면 통계(E1)" }).click();
+    const evaluationError = failure(results, "평가 결과를 불러오지 못했습니다");
+    await evaluationError.getByRole("button", { name: "다시 시도" }).waitFor();
+    override = null;
+    await seriesError.getByRole("button", { name: "다시 시도" }).click();
+    await change.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
+    await evaluationError.getByRole("button", { name: "다시 시도" }).click();
+    await results.getByRole("table", { name: "상태별 시간 비중과 평균 지속" }).waitFor();
+  });
+
+  await check("mobile 390 and 320 have no horizontal scroll", async () => {
+    mode = "normal";
+    const mobile = await contextFor({ width: 390, height: 844 });
+    const phone = await mobile.newPage();
+    for (const [width, height] of [[390, 844], [320, 740]]) {
+      await phone.setViewportSize({ width, height });
+
+      // 국면 종합: question cards instead of the table; only the map container scrolls sideways. Phone locators stay in
+      // the card list — the hidden desktop table has the same names.
+      await phone.goto("/regime?section=phase&region=kr");
+      const cards = phone.getByRole("list", { name: "시장 국면 모델" });
+      const card = cards.getByRole("link", { name: /Lunde–Timmermann/ });
+      await card.waitFor();
+      assert.equal(await card.getAttribute("href"), "/regime/models/lt_filter?region=kr");
+      assert.match(await card.innerText(), /▼\s*약세/);
+      assert.equal(await phone.getByRole("region", { name: "국면 보드" }).getByRole("table").count(), 0);
+      const phoneMap = phone.getByRole("region", { name: "국면 지도" }).locator("[data-pull-refresh-ignore]");
+      await phoneMap.locator("svg").waitFor();
+      assert.ok(await phoneMap.evaluate((element) => element.scrollWidth > element.clientWidth),
+        "The map scrolls inside its own container");
+      await noOverflow(phone);
+      await bottomNav(phone);
+
+      // 국면 모델: cards and stacked secondary rows.
+      await phone.goto("/regime?section=models&region=kr");
+      await visible(phone, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
+      await phone.getByRole("list", { name: "2차 자료로만 확인된 규칙" }).waitFor();
+      assert.equal(await phone.getByRole("table", { name: "2차 자료로만 확인된 규칙" }).count(), 0, "Rows stack on phones");
+      await noOverflow(phone);
+      await bottomNav(phone);
+      if (width === 390) await shot(phone, "regime-catalog-mobile-dark");
+      if (width === 320) {
+        await shot(phone, "regime-catalog-320-dark");
+        await setTheme(phone, "light");
+        await noOverflow(phone);
+        await shot(phone, "regime-catalog-320-light");
+        await setTheme(phone, "dark");
+      }
+
+      // 모델 상세: chart and indicator panels fit the width once they have measured it.
+      await phone.goto("/regime/models/lt_filter?region=kr&mode=revised");
+      await phone.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
+      await phone.locator("[data-indicator] .recharts-cartesian-grid").first().waitFor();
+      await chartsSettled(phone);
+      await noOverflow(phone);
+      await bottomNav(phone);
+      if (width === 320) {
+        await shot(phone, "regime-detail-320-dark");
+        await setTheme(phone, "light");
+        await noOverflow(phone);
+        await shot(phone, "regime-detail-320-light");
+        await setTheme(phone, "dark");
+      }
+    }
+    await mobile.close();
+  });
+
+  await check("dark and light captures", async () => {
+    mode = "normal";
+    const background = (target) => target.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    /** Captures `name`-dark and `name`-light with the header toggle; the page background changes with the theme. */
+    async function bothThemes(target, name) {
+      assert.equal(await themeOf(target), "dark");
+      const dark = await background(target);
+      await shot(target, `${name}-dark`);
+      await setTheme(target, "light");
+      assert.notEqual(await background(target), dark, "The light theme repaints the page");
+      await shot(target, `${name}-light`);
+      await setTheme(target, "dark");
+    }
+
+    // 국면 종합 (desktop): board with the hatched lag_rule chip, map with its shading.
+    await page.goto("/regime?section=phase&region=kr");
+    const board = page.getByRole("region", { name: "국면 보드" });
+    await board.getByRole("row").filter({ hasText: "시계열 모멘텀" }).locator(".regime-hatch").waitFor();
+    await page.getByRole("region", { name: "국면 지도" }).getByRole("img", { name: /^시장 국면 국면 지도/ }).waitFor();
+    await bothThemes(page, "regime-synthesis");
+
+    // 모델 상세 (desktop): price and both lanes on one axis, indicator panels below.
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await page.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ }).waitFor();
+    await page.locator("[data-indicator] .recharts-cartesian-grid").first().waitFor();
+    await chartsSettled(page);
+    await bothThemes(page, "regime-detail");
+    // The hatch of lag_rule lanes (insight_phase) in both themes.
+    await page.goto("/regime/models/insight_phase?region=us");
+    await page.locator("g[data-hatched]").first().waitFor();
+    await chartsSettled(page);
+    await bothThemes(page, "regime-detail-lag-rule");
+
+    // 국면 종합 on a phone, dark.
+    const mobile = await contextFor({ width: 390, height: 844 });
+    const phone = await mobile.newPage();
+    await phone.goto("/regime?section=phase&region=kr");
+    await phone.getByRole("list", { name: "시장 국면 모델" }).getByRole("link", { name: /Lunde–Timmermann/ }).waitFor();
+    await phone.getByRole("region", { name: "국면 지도" }).locator("svg").first().waitFor();
+    assert.equal(await themeOf(phone), "dark");
+    await shot(phone, "regime-synthesis-mobile-dark");
+    await setTheme(phone, "light");
+    await shot(phone, "regime-synthesis-mobile-light");
+    await mobile.close();
+    for (const name of ["regime-synthesis-dark", "regime-synthesis-light", "regime-detail-dark", "regime-detail-light",
+      "regime-synthesis-mobile-dark"])
+      assert.ok(captures.includes(`${name}.png`), `${name} captured`);
   });
 
   assert.deepEqual(errors, [], "No uncaught browser errors");
   await writeFile(
     `${output}/results.json`,
-    JSON.stringify({ syntheticFixtures: true, passed: results, browserErrors: errors }, null, 2),
+    JSON.stringify({ syntheticFixtures: true, passed: results, captures, browserErrors: errors }, null, 2),
   );
-  console.log(`${results.length} checks passed. Screenshots: ${output}`);
+  console.log(`${results.length} checks passed. Screenshots (${captures.length}): ${output}`);
 } finally {
   await browser.close();
 }

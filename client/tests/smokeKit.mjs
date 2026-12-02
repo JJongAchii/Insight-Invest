@@ -69,11 +69,17 @@ export async function noOverflow(page) {
   );
 }
 
+// A full-page shot keeps fixed bars where the first viewport put them — the market ticker and the phone bottom
+// navigation then cover the middle of the page. They are removed while the shot is taken so the content under them
+// shows (fixed, so nothing else moves). `display` rather than `visibility`: the ticker's cross-origin TradingView frame
+// keeps painting its caption under a hidden parent.
+const FIXED_BARS = 'aside[aria-label="글로벌 시장 시세"], nav[aria-label="주요 탐색"] { display: none !important; }';
+
 export async function capture(page, output, name) {
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     window.scrollTo({ top: 0, behavior: "instant" });
   });
   await page.waitForFunction(() => window.scrollY === 0);
-  await page.screenshot({ path: `${output}/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${output}/${name}.png`, fullPage: true, style: FIXED_BARS });
 }
