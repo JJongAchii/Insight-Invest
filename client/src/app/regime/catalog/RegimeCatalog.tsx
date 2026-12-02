@@ -154,7 +154,7 @@ function NotImplementedTables({ rows }: { rows: RegimeCatalogData["not_implement
             </thead>
             <tbody>
               {items.map((row) => (
-                <tr key={row.name} className="border-b border-edge/60 align-top">
+                <tr key={row.name} className="border-b border-edge align-top">
                   <th scope="row" className="break-words py-2 pr-3 font-medium leading-5 text-ink">{row.name}</th>
                   <td className="break-words py-2 leading-5 text-ink-secondary">{row.reason}</td>
                 </tr>
@@ -189,7 +189,7 @@ function SecondaryOnly({ rows }: { rows: RegimeCatalogData["secondary_only"] }) 
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.name} className="border-b border-edge/60 align-top">
+            <tr key={row.name} className="border-b border-edge align-top">
               <th scope="row" className="break-words py-2 pr-3 font-medium leading-5 text-ink">
                 {row.name}
                 <span className="mt-0.5 block text-xs font-normal text-ink-muted">{row.institution}</span>

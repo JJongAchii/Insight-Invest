@@ -646,6 +646,9 @@ export default function ResultTabs({ modelId, region, spec, badge }: ResultTabsP
     { skip: tab === null },
   );
 
+  // 화면 낭독기에는 짧은 상태 한 줄만 알린다 — 탭 본문(E2는 4×4칸에 여섯 값)을 통째로 읽지 않게. 불러오는 중은
+  // LoadingState가, 실패는 ErrorState(alert)가 스스로 알린다.
+  let status = "";
   let body: React.ReactNode = null;
   if (tab === null) {
     body = <p className="text-sm text-ink-muted">탭을 누르면 평가 결과를 불러옵니다. 첫 화면에는 수치를 싣지 않습니다.</p>;
@@ -654,9 +657,11 @@ export default function ResultTabs({ modelId, region, spec, badge }: ResultTabsP
   } else if (!currentData) {
     body = <LoadingState label="평가 결과를 불러오는 중…" />;
   } else if (!isAvailable<RegimeEvaluation>(currentData)) {
+    status = "평가 결과가 아직 없습니다";
     body = <EmptyState title="평가 결과가 아직 없습니다" hint={detailOf(currentData)} />;
   } else {
     const evaluation = currentData;
+    status = `${TABS.find((item) => item.key === tab)?.label ?? ""} 결과를 표시했습니다`;
     body = (
       <div className="space-y-4">
         {tab === "e1" && <E1Tab evaluation={evaluation} spec={spec} />}
@@ -671,8 +676,15 @@ export default function ResultTabs({ modelId, region, spec, badge }: ResultTabsP
   return (
     <div className="card space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-        <span>신호 성적 요약</span>
-        <ResultBadge badge={badge} />
+        {/* E3(신호 성적)는 기준 사건이 정해진 시장 국면 모델만 계산한다 — 그 밖의 모델에는 "실시간 기록 없음" 배지 대신 그렇게 적는다(RU17). */}
+        {spec.question === "market" ? (
+          <>
+            <span>신호 성적 요약</span>
+            <ResultBadge badge={badge} />
+          </>
+        ) : (
+          <span>신호 성적: 시장 국면 모델에만 계산</span>
+        )}
       </div>
       <div className="segmented-control grid grid-cols-2 sm:flex sm:flex-wrap" role="group" aria-label="결과 항목">
         {TABS.map((item) => (
@@ -687,7 +699,10 @@ export default function ResultTabs({ modelId, region, spec, badge }: ResultTabsP
           </button>
         ))}
       </div>
-      <div id="regime-results-panel" aria-live="polite" aria-busy={tab !== null && isFetching}>
+      <p role="status" aria-live="polite" className="sr-only">
+        {status}
+      </p>
+      <div id="regime-results-panel" aria-busy={tab !== null && isFetching}>
         {body}
       </div>
     </div>

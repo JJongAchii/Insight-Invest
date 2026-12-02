@@ -56,14 +56,15 @@ const QUALITY_NOTE: Record<string, string> = {
   vintage: "실제 빈티지 — 그날까지 공표된 값으로 판정",
   lag_rule: "당시 공표값이 아니라 최신 수정값으로 재현",
 };
-const MODES: { value: RegimeSeriesMode; label: string; note: string }[] = [
-  { value: "realtime", label: "실시간", note: "실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다." },
-  {
-    value: "revised",
-    label: "사후",
-    note: "사후 — 지금 데이터로 다시 그린 이력입니다. 과거로 소급하는 모델은 사후 레인이 더 일찍 바뀝니다.",
-  },
+const MODES: { value: RegimeSeriesMode; label: string }[] = [
+  { value: "realtime", label: "실시간" },
+  { value: "revised", label: "사후" },
 ];
+// 고른 이력의 설명(RU16). 실시간 이력은 시점 품질에 따라 다르다 — lag_rule 모델은 그날 공표된 값이 아니라 발표 시차 규칙만 쓴다.
+const REALTIME_NOTE = "실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다.";
+const REALTIME_LAG_RULE_NOTE =
+  "실시간 — 판정일마다 발표 시차 규칙을 적용해 다시 판정한 이력입니다. 빗금 구간은 당시 공표값이 아니라 최신 수정값으로 재현했습니다.";
+const REVISED_NOTE = "사후 — 지금 데이터로 다시 그린 이력입니다. 과거로 소급하는 모델은 사후 레인이 더 일찍 바뀝니다.";
 const SAME_MARKET = "시장 가격 모델이라 사후 수정이 없어 두 이력이 같습니다";
 const SAME_LAG_RULE = "당시 공표값이 없어 최신 수정값으로 재현한 모델이라 두 이력이 같습니다";
 const PERIODS = [
@@ -164,12 +165,43 @@ function externalUrl(url: unknown): string | null {
   return typeof url === "string" && /^https?:\/\//i.test(url) ? url : null;
 }
 
-/** 두 이력이 같을 때의 주석 — 시장 가격 모델과, 빈티지가 없어 최신 수정값으로 재현한(lag_rule) 모델을 가른다. */
-function sameHistoryNote(series: RegimeSeries | null, detail: RegimeModelDetail | null): string {
-  const lagged = series
+/** 고른 이력에 lag_rule(빈티지가 없어 최신 수정값으로 재현) 구간이 있는가 — 시계열이 오기 전에는 지금 판정의 시점 품질. */
+function hasLagRule(series: RegimeSeries | null, detail: RegimeModelDetail | null): boolean {
+  return series
     ? list<{ quality?: string }>(series.vintage_segments).some((segment) => segment?.quality === "lag_rule")
     : detail?.current?.vintage_quality === "lag_rule";
-  return lagged ? SAME_LAG_RULE : SAME_MARKET;
+}
+
+/** 두 이력이 같을 때의 주석 — 시장 가격 모델과, 빈티지가 없어 최신 수정값으로 재현한(lag_rule) 모델을 가른다. */
+function sameHistoryNote(series: RegimeSeries | null, detail: RegimeModelDetail | null): string {
+  return hasLagRule(series, detail) ? SAME_LAG_RULE : SAME_MARKET;
+}
+
+/** 고른 이력의 설명 한 줄(RU16). */
+function modeNote(mode: RegimeSeriesMode, lagRule: boolean): string {
+  if (mode === "revised") return REVISED_NOTE;
+  return lagRule ? REALTIME_LAG_RULE_NOTE : REALTIME_NOTE;
+}
+
+/**
+ * 목차 링크 — 그 구획으로 스크롤한다. 조각(#) 링크의 기본 이동은 상태가 null인 기록 항목을 만들고 Next는 그 popstate를
+ * 무시하므로, 그 뒤 ?mode=를 바꾸고 뒤로 가면 주소만 돌아가고 화면(useSearchParams)은 그대로 남는다. 그래서 기본 이동을 막고,
+ * 주소의 #구획은 Next가 감싼 replaceState로 바꾼다 — 라우터 상태를 옮겨 적고 기록 항목을 늘리지 않는다. 새 탭 열기 같은
+ * 수정 키 클릭은 브라우저에 맡긴다. 포커스는 구획 제목으로 옮긴다(조각 이동이 하던 순차 탐색 시작점).
+ */
+function jumpToSection(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const section = document.getElementById(id);
+  if (!section) return;
+  event.preventDefault();
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  section.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  window.history.replaceState(null, "", `#${id}`);
+  const heading = document.getElementById(`${id}-title`);
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
 }
 
 // ---- 공용 조각 ------------------------------------------------------------------------------------------
@@ -417,12 +449,14 @@ interface SeriesState {
   retry: () => void;
 }
 
-function ChangeControls({ mode, onMode, period, onPeriod, sameNote }: {
+function ChangeControls({ mode, onMode, period, onPeriod, sameNote, note }: {
   mode: RegimeSeriesMode;
   onMode: (mode: RegimeSeriesMode) => void;
   period: PeriodKey;
   onPeriod: (period: PeriodKey) => void;
   sameNote: string | null;
+  /** 고른 이력의 설명(modeNote). */
+  note: string;
 }) {
   return (
     <div className="space-y-2">
@@ -451,7 +485,7 @@ function ChangeControls({ mode, onMode, period, onPeriod, sameNote }: {
           ))}
         </div>
       </div>
-      <p className="text-xs leading-5 text-ink-secondary">{MODES.find((item) => item.value === mode)?.note}</p>
+      <p className="text-xs leading-5 text-ink-secondary">{note}</p>
     </div>
   );
 }
@@ -480,7 +514,8 @@ function ChangeChart({ state, spec, stateLabels, from }: {
       />
     );
   }
-  return <div className="card">{body}</div>;
+  // data-mode: 그린 시계열의 이력(응답의 mode) — 스모크가 뒤로가기 뒤 어느 이력이 그려졌는지 본다.
+  return <div className="card" data-mode={state.series?.mode}>{body}</div>;
 }
 
 function IndicatorCard({ state, from, mode }: { state: SeriesState; from: string | undefined; mode: RegimeSeriesMode }) {
@@ -708,6 +743,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
           <a
             key={id}
             href={`#${id}`}
+            onClick={(event) => jumpToSection(event, id)}
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
             <span className="font-mono text-[10px] text-primary-300">{index}</span>
@@ -739,6 +775,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
           period={period}
           onPeriod={setPeriod}
           sameNote={same ? sameHistoryNote(seriesState.series, fresh) : null}
+          note={modeNote(mode, hasLagRule(seriesState.series, fresh))}
         />
         <ChangeChart state={seriesState} spec={spec} stateLabels={stateLabels} from={from} />
       </CaseSection>

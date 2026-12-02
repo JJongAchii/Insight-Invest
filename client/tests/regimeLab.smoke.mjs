@@ -224,6 +224,18 @@ try {
     const reasons = page.getByRole("table", { name: /규칙 미공개/ });
     assert.ok((await reasons.getByRole("row").count()) >= 2);
     await reasons.getByText("J.P. Morgan Quant Macro Index").waitFor();
+    // Row lines use the --border token. `edge` is a bare CSS variable, so an opacity variant (border-edge/60) builds no
+    // rule and the line falls back to the bright default.
+    const borderToken = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.borderColor = "var(--border)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return color;
+    });
+    assert.equal(await reasons.getByRole("row").nth(1).evaluate((row) => getComputedStyle(row).borderBottomColor),
+      borderToken, "Catalog table rows draw the --border line");
     const secondary = page.getByRole("table", { name: "2차 자료로만 확인된 규칙" });
     await secondary.getByText("Citi US 주식 전략").waitFor();
     await secondary.getByText("원문 제목, 곡선의 만기 정의, 적중률 계산법").waitFor();
@@ -399,6 +411,40 @@ try {
     await page.waitForURL((url) => url.searchParams.get("region") === "kr");
     await chart.waitFor();
 
+    // A TOC link scrolls to its section without a history entry of its own (a fragment entry has null state, which
+    // Next ignores on popstate), so Back after a mode toggle still restores the mode.
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await chart.waitFor();
+    const entries = await page.evaluate(() => window.history.length);
+    await toc.getByRole("link", { name: /국면의 변화/ }).click();
+    await page.waitForFunction(() => window.location.hash === "#regime-change");
+    assert.equal(await page.evaluate(() => window.history.length), entries, "A TOC link adds no history entry");
+    assert.ok(await page.evaluate(() => {
+      const top = document.getElementById("regime-change").getBoundingClientRect().top;
+      return top >= 0 && top < 200;
+    }), "The TOC link scrolls to its section");
+    assert.equal((await seriesAfter(page, () => revised.click())).get("mode"), "revised");
+    await page.waitForURL((url) => url.searchParams.get("mode") === "revised");
+    await change.locator('[data-mode="revised"]').waitFor();
+    await page.goBack();
+    await page.waitForURL((url) => url.searchParams.get("mode") === null);
+    assert.equal(await pressed(realtime), "true", "Back restores 실시간");
+    await change.locator('[data-mode="realtime"]').waitFor();
+    await change.getByText("실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다.", { exact: true }).waitFor();
+
+    // A lag_rule model (insight_phase): the realtime note names the publication-lag rule and the hatch (RU16).
+    await page.goto("/regime/models/insight_phase?region=us");
+    await change.getByRole("group", { name: /^S&P 500 가격과 실시간·사후 국면 레인/ }).waitFor();
+    assert.equal(await pressed(realtime), "true");
+    await change.getByText(
+      "실시간 — 판정일마다 발표 시차 규칙을 적용해 다시 판정한 이력입니다. 빗금 구간은 당시 공표값이 아니라 최신 수정값으로 재현했습니다.",
+      { exact: true },
+    ).waitFor();
+    assert.equal(await change.getByText("실시간 — 각 판정일에 그날까지 공표된 값만으로 다시 판정한 이력입니다.").count(), 0);
+    assert.ok((await change.locator("g[data-hatched]").count()) > 0, "lag_rule lanes are hatched");
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await chart.waitFor();
+
     // 05: rule, state definitions, substitutions, limitations, sources with evidence and external links.
     const rules = page.getByRole("region", { name: "규칙과 한계", exact: true });
     await rules.getByText("최소 지속기간은 없다", { exact: false }).waitFor();
@@ -458,6 +504,11 @@ try {
     await results.getByText("미측정 — 누수 감사 전", { exact: true }).waitFor();
     assert.equal(modelRequests("evaluation").length, 1);
     assert.match(modelRequests("evaluation")[0], /region=kr/);
+    // Only a short status line is live — a tab switch does not read the whole result body.
+    assert.equal(await results.locator("#regime-results-panel").getAttribute("aria-live"), null);
+    assert.equal(await results.locator("[aria-live]").count(), 1);
+    await results.getByRole("status").filter({ hasText: "국면별 이후 수익률(E2) 결과를 표시했습니다" })
+      .waitFor({ state: "attached" });
     await tabs.getByRole("button", { name: "신호 성적(E3)" }).click();
     await results.getByText("미측정 — 누수 감사 전", { exact: true }).waitFor();
     await tabs.getByRole("button", { name: "국면 통계(E1)" }).click();
@@ -470,6 +521,11 @@ try {
     await results.getByText("원문은 US 자료만 다룬다 — KR 단위에는 대조할 원문 수치가 없다").waitFor();
     assert.equal(await pressed(tabs.getByRole("button", { name: "재현 검증(E6)" })), "true");
     assert.equal(modelRequests("evaluation").length, 1, "Every tab reads the one evaluation");
+
+    // A model outside the market question has no E3 scoring: the summary line says so instead of a badge (RU17).
+    await page.goto("/regime/models/insight_phase?region=us");
+    await results.getByText("신호 성적: 시장 국면 모델에만 계산", { exact: true }).waitFor();
+    assert.equal(await results.locator("[data-kind]").count(), 0, "No E3 badge for a non-market model");
 
     // The gate open (fixture mode measured): E2 table with the fixed entry note, a dimmed short-sample cell; E3 numbers.
     mode = "measured";

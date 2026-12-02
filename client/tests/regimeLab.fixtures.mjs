@@ -280,14 +280,17 @@ const MAP_MONTHS = {
   us: { market: ["2000-02", "2026-10"], stress: ["2023-01", "2026-10"], growth_inflation: ["2015-01", "2026-10"] },
 };
 
+// insight_phase phases by reference month (the map and the model detail share them); null leaves the months empty.
+const PHASE_RUNS = [["2015-01", "goldilocks"], ["2016-03", "reflation"], ["2018-11", "deflation"],
+  ["2019-08", "goldilocks"], ["2020-03", null], ["2020-05", "deflation"], ["2020-11", "reflation"],
+  ["2021-09", "stagflation"], ["2023-04", "deflation"], ["2024-02", "goldilocks"], ["2026-06", "reflation"]];
+
 function mapValues(region, question, id, months) {
   if (question === "market") return marketValues(region, id, months);
   if (id === "insight_gauge")
     return runs(months, [["2023-01", "low"], ["2023-03", "high"], ["2023-06", "low"], ["2025-04", "high"],
       ["2025-06", "low"]]);
-  return runs(months, [["2015-01", "goldilocks"], ["2016-03", "reflation"], ["2018-11", "deflation"],
-    ["2019-08", "goldilocks"], ["2020-03", null], ["2020-05", "deflation"], ["2020-11", "reflation"],
-    ["2021-09", "stagflation"], ["2023-04", "deflation"], ["2024-02", "goldilocks"], ["2026-06", "reflation"]]);
+  return runs(months, PHASE_RUNS);
 }
 
 /** RegimeMap for a question, or the router's unavailable body when the region has no map for it. */
@@ -699,7 +702,17 @@ function weeklyPoints(points) {
 /** RegimeSeries (series_view) for ?mode=&from=&to= — points inside the window, overlapping lanes and segments uncut,
  * weekly when the returned points span more than five calendar years. */
 export function seriesFixture(region, params) {
-  const unit = ltUnit(region);
+  return seriesView(ltUnit(region), region, params, {
+    revisedSame: false,
+    thresholds: [
+      { indicator: "drawdown_pct", label_ko: "약세 전환", value: -15.0 },
+      { indicator: "rise_pct", label_ko: "강세 전환", value: 20.0 },
+    ],
+  });
+}
+
+/** series_view over a synthetic unit (price, lanes, segments and indicators by mode). */
+function seriesView(unit, region, params, { revisedSame, thresholds }) {
   const mode = params.get("mode") === "revised" ? "revised" : "realtime";
   const [from, to] = [params.get("from"), params.get("to")];
   const inside = ([day]) => (!from || day >= from) && (!to || day <= to);
@@ -719,18 +732,131 @@ export function seriesFixture(region, params) {
   return {
     available: true,
     mode,
-    revised_same_as_realtime: false,
+    revised_same_as_realtime: revisedSame,
     downsampled: weekly ? "weekly" : "daily",
     price: { name_ko: INDEX_NAME[region], points: price, available: true },
     lanes: { realtime: unit.lanes.realtime.filter(overlaps), revised: unit.lanes.revised.filter(overlaps) },
     indicators,
-    thresholds: [
-      { indicator: "drawdown_pct", label_ko: "약세 전환", value: -15.0 },
-      { indicator: "rise_pct", label_ko: "강세 전환", value: 20.0 },
-    ],
+    thresholds,
     official: structuredClone(OFFICIAL[region]),
     vintage_segments: unit.segments[mode].filter(overlaps),
   };
+}
+
+// ---- model detail (insight_phase) — a lag_rule model ----------------------------------------------------
+// PHASE_SPEC.to_json() verbatim (server/module/regimes/models/insight.py). Rows follow PHASE_RUNS for 2015-01~2026-10
+// (no rows in 2020-03~04): reference month m is decided at 00:00 on the 20th of m+1 (MonthlyLag(20), the later of the
+// two inputs), every row is lag_rule (no vintages before P1b) and the revised history is the realtime one
+// (revised_policy "same"). The index is the US walk of lt_filter (one prices file per region). Indicator values are
+// placeholders whose signs give the phase. There is no evaluation file yet (the router's missing body).
+
+const PHASE_SPEC = {
+  id: "insight_phase", version: "1", question: "growth_inflation", regions: ["US"], horizon: "coincident",
+  cadence: "monthly", kind: "rule", name_ko: "성장×물가 4국면 (Insight 현행)",
+  name_en: "Growth × inflation four phases (Insight current)", institution: "Insight Invest", authors: "Insight Invest",
+  year: 2026,
+  sources: [{ title: "Insight Invest 현행 성장×물가 국면 판정 (module/regime.py phase_frame · /regime/phase)",
+    url: "server/module/regime.py#phase_frame", evidence: "원문" }],
+  fidelity: "F5",
+  substitutions: [],
+  states: [
+    { code: "goldilocks", label_ko: "골디락스", label_en: "Goldilocks", scale_value: "goldilocks",
+      description_ko: "CLI 3개월 변화가 양이고 CPI YoY 3개월 변화가 0 이하" },
+    { code: "reflation", label_ko: "리플레이션", label_en: "Reflation", scale_value: "reflation",
+      description_ko: "CLI 3개월 변화가 양이고 CPI YoY 3개월 변화도 양" },
+    { code: "stagflation", label_ko: "스태그플레이션", label_en: "Stagflation", scale_value: "stagflation",
+      description_ko: "CLI 3개월 변화가 0 이하이고 CPI YoY 3개월 변화가 양" },
+    { code: "deflation", label_ko: "디플레이션", label_en: "Deflation", scale_value: "deflation",
+      description_ko: "CLI 3개월 변화가 0 이하이고 CPI YoY 3개월 변화도 0 이하" },
+  ],
+  score: null,
+  inputs: [
+    { id: "cli_usa_monthly", source: "OECD CLI(미국, 진폭조정)", availability: "monthly_lag:20",
+      transform_ko: "참조월 값과 3개월 전 값의 차이" },
+    { id: "cpi_us_monthly", source: "FRED CPIAUCSL(미국 소비자물가지수)", availability: "monthly_lag:20",
+      transform_ko: "전년 동월 대비 % 변화의 3개월 차이" },
+  ],
+  rule_ko: "참조월의 OECD 미국 CLI가 3개월 전보다 높으면 성장 상승, 소비자물가(CPIAUCSL)의 전년 동월 대비 변화율이 3개월 전 그 변화율보다 높으면 물가 상승으로 본다. 성장 상승·물가 하락은 골디락스, 성장 상승·물가 상승은 리플레이션, 성장 하락·물가 상승은 스태그플레이션, 성장 하락·물가 하락은 디플레이션이다(같거나 낮으면 하락). 변화·YoY는 월 위치 기준이고 두 입력이 모두 있는 달만 판정한다.",
+  limitations_ko: [
+    "최신 개정값에 공표 시차 규칙(참조월 다음 달 20일)을 씌운 자료다. 빈티지(당시 공표값) 자료는 P1b 전에는 없어 사후 이력도 실시간과 같고, 개정이 큰 CLI에서는 실제 당시 판정과 다를 수 있다. 미국 정부 셧다운(2013년·2025년)으로 BLS 소비자물가 공표가 늦어진 달은 어떤 고정 공표 규칙보다도 늦게 나왔다 — 그 달의 행은 실제 공표 전의 값을 쓸 수 있다.",
+    "국면은 Insight 자체 휴리스틱(F5)이다. 두 지표의 3개월 변화 부호만 쓰므로 변화가 작은 달에는 부호가 자주 뒤집히고, 학술 문헌의 4국면 정의가 아니다.",
+  ],
+  fidelity_targets: [
+    { id: "current_regime_phase", description_ko: "같은 입력에서 현행 화면(module.regime.phase_history)과 월별 국면이 모두 같다",
+      tolerance_ko: "정확히 일치(참조월 기준, 화면은 +1개월 시프트)", kind: "descriptive" },
+  ],
+  variants: [],
+  revised_policy: "same",
+  scale: scaleJson("growth_inflation"),
+};
+// Sign of (cli_delta, cpi_yoy_delta) per phase — growth up/down × inflation up/down (zero counts as down).
+const PHASE_SIGNS = { goldilocks: [1, -1], reflation: [1, 1], stagflation: [-1, 1], deflation: [-1, -1] };
+
+let phaseCache = null;
+
+/** The synthetic insight_phase unit (US): monthly lag_rule rows, lanes as series_view draws them, indicators. */
+function phaseUnit() {
+  if (phaseCache) return phaseCache;
+  const months = monthRange("2015-01", "2026-10");
+  const states = runs(months, PHASE_RUNS);
+  const rows = months.flatMap((ref, i) => (states[i] ? [{ i, ref, state: states[i], day: `${shift(ref, 1)}-20` }] : []));
+  // series_view._history: a row lasts to the next decision; a row with no next month (a gap, or the last row) stops at
+  // the next month's due date (MonthlyLag(20) of m+1 — the 20th of m+2), the last also at the build day.
+  const linked = rows.map((row, k) => k + 1 < rows.length && rows[k + 1].ref === shift(row.ref, 1));
+  const ends = rows.map((row, k) => {
+    const next = k + 1 < rows.length ? rows[k + 1].day : BUILT_DAY;
+    return linked[k] ? next : [next, `${shift(row.ref, 2)}-20`].sort()[0];
+  });
+  const lanes = [];
+  rows.forEach((row, k) => {
+    const last = lanes[lanes.length - 1];
+    if (last && k > 0 && linked[k - 1] && rows[k - 1].state === row.state) last.end = ends[k];
+    else lanes.push({ start: row.day, end: ends[k], state: row.state, scale_value: row.state, flags: [] });
+  });
+  const segments = [{ start: rows[0].day, end: ends[ends.length - 1], quality: "lag_rule" }];
+  const value = (sign, size) => round(sign * size, 4);
+  const indicators = [
+    ["cli_delta", "OECD CLI 3개월 변화", "", (row) => value(PHASE_SIGNS[row.state][0], 0.15 + 0.35 * Math.abs(Math.sin(row.i * 0.7)))],
+    ["cpi_yoy_delta", "CPI 전년 동월 대비 변화율의 3개월 변화", "%p",
+      (row) => value(PHASE_SIGNS[row.state][1], 0.1 + 0.4 * Math.abs(Math.cos(row.i * 0.5)))],
+  ].map(([id, name_ko, unit, at]) => ({ id, name_ko, unit, points: rows.map((row) => [`${row.ref}-01`, at(row)]) }));
+  const last = rows[rows.length - 1];
+  let since = rows.length - 1;
+  while (since > 0 && rows[since - 1].state === last.state) since -= 1;
+  const labels = Object.fromEntries(PHASE_SPEC.states.map((state) => [state.code, state.label_ko]));
+  const symbols = Object.fromEntries(PHASE_SPEC.scale.levels.map((level) => [level.code, level.symbol]));
+  phaseCache = {
+    price: ltUnit("us").price,
+    lanes: { realtime: lanes, revised: lanes },
+    segments: { realtime: segments, revised: segments },
+    indicators,
+    current: {
+      model_id: "insight_phase", name_ko: PHASE_SPEC.name_ko, question: "growth_inflation", horizon: "coincident",
+      cadence: "monthly",
+      state: { code: last.state, label_ko: labels[last.state], scale_value: last.state, symbol: symbols[last.state] },
+      score: null,
+      decision_date: `${last.day}T00:00`,
+      ref_period: last.ref,
+      vintage_quality: "lag_rule",
+      last_change: since > 0 ? { decision_date: `${rows[since].day}T00:00`, from_state: rows[since - 1].state } : null,
+      badge: { ...NO_RECORD },
+      fidelity: "F5",
+      evidence: "원문",
+      unit_status: "ok",
+    },
+  };
+  return phaseCache;
+}
+
+/** /regimes/models/insight_phase[/series|/evaluation] (US) — the same in every fixture mode but error and blank. */
+function phaseFixture(part, params) {
+  const unit = phaseUnit();
+  if (part === "detail")
+    return { available: true, spec: structuredClone(PHASE_SPEC), region: "US", unit_status: "ok", unit_message: null,
+      inputs_as_of: { cli_usa_monthly: "2026-10-01", cpi_us_monthly: "2026-10-01" }, current: structuredClone(unit.current),
+      evaluation_summary: { e1: null, e3_badge: { ...NO_RECORD } } };
+  if (part === "series") return seriesView(unit, "us", params, { revisedSame: true, thresholds: [] });
+  return { available: false, reason: "missing", detail: "평가 산출물이 아직 없다 — 다음 국면 회차가 만든다" };
 }
 
 const NOT_MEASURED = { status: "unmeasured", reason: "leak_audit_pending" };
@@ -832,8 +958,8 @@ export function evaluationFixture(region, mode = "normal") {
 
 /**
  * /regimes/models/{id}[/series|/evaluation] as the router answers: an unknown id is 404, a region the spec does not cover
- * is unknown_region; only lt_filter has a synthetic unit (other registered models answer `{}`). empty: no run.json
- * (series and evaluation missing); stale: the unit waits for a rebuild.
+ * is unknown_region; lt_filter and insight_phase have synthetic units (other registered models answer `{}`). For
+ * lt_filter, empty: no run.json (series and evaluation missing); stale: the unit waits for a rebuild.
  */
 function modelFixture(id, part, region, params, mode) {
   const spec = MODELS[id];
@@ -841,6 +967,7 @@ function modelFixture(id, part, region, params, mode) {
   if (!spec.regions.includes(REGION[region]))
     return { available: false, reason: "unknown_region",
       detail: `${id}는 ${REGION[region]} 지역을 다루지 않는다(명세 지역: ${spec.regions.join(", ")})` };
+  if (id === "insight_phase") return phaseFixture(part, params);
   if (id !== "lt_filter") return {};
   if (part === "detail") return modelDetailFixture(region, mode);
   if (mode === "empty") return { ...NO_RUN };
