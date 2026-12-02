@@ -1,0 +1,106 @@
+// 국면 상태 표현 — 순수 함수. 색만으로 상태를 구분하지 않도록 척도의 symbol을 함께 돌려준다.
+
+const DAY_MS = 86400000;
+
+/** 척도 값 → 0(risk_on) | 1(middle) | 2(risk_off) | null. 순서형 척도의 단일 색상 강도 인덱스다. */
+export function levelIndex(scale, scaleValue) {
+  if (!scale || scaleValue == null) return null;
+  if (scale.risk_on != null && scaleValue === scale.risk_on) return 0;
+  if (scale.middle != null && scaleValue === scale.middle) return 1;
+  if (scale.risk_off != null && scaleValue === scale.risk_off) return 2;
+  return null;
+}
+
+const PHASE_BY_CODE = {
+  goldilocks: "Goldilocks",
+  reflation: "Reflation",
+  stagflation: "Stagflation",
+  deflation: "Deflation",
+};
+
+/**
+ * 상태 표시 스타일. Q3(growth_inflation)는 className "regime-phase"와 phase를 돌려주며,
+ * 색은 호출 쪽이 PHASE_COLORS[phase]로 입힌다. 그 외 척도는 regime-level-0/1/2 클래스다.
+ */
+export function stateStyle(question, scale, scaleValue) {
+  const level = (scale?.levels ?? []).find((l) => l.code === scaleValue);
+  const symbol = level?.symbol ?? "";
+  const label = level?.label_ko ?? (scaleValue ?? "");
+  if (question === "growth_inflation") {
+    return { className: "regime-phase", symbol, label, phase: PHASE_BY_CODE[String(scaleValue).toLowerCase()] ?? null };
+  }
+  const idx = levelIndex(scale, scaleValue);
+  return { className: idx == null ? "" : `regime-level-${idx}`, symbol, label };
+}
+
+function parseStart(iso) {
+  return Date.parse(iso);
+}
+
+/** 종료일은 그날을 포함한다. "YYYY-MM"이면 그 달 말일까지 포함한다. */
+function parseEndExclusive(iso) {
+  if (/^\d{4}-\d{2}$/.test(iso)) {
+    const [y, m] = iso.split("-").map(Number);
+    return Date.UTC(y, m, 1);
+  }
+  return Date.parse(iso) + DAY_MS;
+}
+
+/**
+ * 레인 → 차트 영역. x는 epoch ms이고 [x1, x2) 반개구간이다(레인 end는 그날을 포함하므로 x2 = end + 1일).
+ * [from, to]로 자르고(to도 포함), lag_rule 구간(vintageSegments)에서 경계를 나눠 그 부분만 빗금 처리한다.
+ * flags에 lag_rule 토큰이 있으면 레인 전체를 빗금 처리한다.
+ */
+export function lanesToAreas(lanes, { from, to, vintageSegments } = {}) {
+  const lo = from ? parseStart(from) : -Infinity;
+  const hi = to ? parseEndExclusive(to) : Infinity;
+  const lag = (vintageSegments ?? [])
+    .filter((s) => s.quality === "lag_rule")
+    .map((s) => [parseStart(s.start), parseEndExclusive(s.end)]);
+  const out = [];
+  for (const lane of lanes ?? []) {
+    const a = Math.max(parseStart(lane.start), lo);
+    const b = Math.min(parseEndExclusive(lane.end), hi);
+    if (!(b > a)) continue;
+    const whole = (lane.flags ?? []).includes("lag_rule");
+    if (whole) {
+      out.push({ x1: a, x2: b, scaleValue: lane.scale_value, hatched: true });
+      continue;
+    }
+    const cuts = new Set([a, b]);
+    for (const [s, e] of lag) {
+      if (s > a && s < b) cuts.add(s);
+      if (e > a && e < b) cuts.add(e);
+    }
+    const xs = [...cuts].sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const mid = xs[i];
+      out.push({
+        x1: xs[i], x2: xs[i + 1], scaleValue: lane.scale_value,
+        hatched: lag.some(([s, e]) => mid >= s && mid < e),
+      });
+    }
+  }
+  return out;
+}
+
+/** KST 판정 시각("YYYY-MM-DDTHH:MM")에서 날짜만. */
+export function decisionDay(iso) {
+  return String(iso ?? "").slice(0, 10);
+}
+
+const UNIT_STATUS = {
+  rebuild_pending: "재계산 대기",
+  checkpoint: "재계산 중 — 이어서 진행",
+  failed: "갱신 실패 — 이전 판정",
+  input_missing: "입력 자료 없음",
+  skipped_budget: "예약 갱신 미확인",
+  no_decision: "최근 판정 없음",
+  unknown_state: "상태 정의 변경 — 재계산 대기",
+  ok: "",
+};
+
+/** 단위 상태 → 관찰형 문구. 매핑에 없는 값은 숨기지 않고 원문을 돌려준다. */
+export function unitStatusLabel(status) {
+  return Object.hasOwn(UNIT_STATUS, status) ? UNIT_STATUS[status] : String(status ?? "");
+}

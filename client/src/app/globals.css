@@ -35,6 +35,11 @@ body,
     --surface-overlay: #1c2839;
     --surface-overlay-rgb: 28 40 57;
 
+    --regime-hue: #f97316;
+    --regime-level-0: color-mix(in srgb, var(--regime-hue) 30%, var(--surface));
+    --regime-level-1: color-mix(in srgb, var(--regime-hue) 60%, var(--surface));
+    --regime-level-2: color-mix(in srgb, var(--regime-hue) 100%, var(--surface));
+
     --border: rgba(148, 163, 184, 0.14);
     --border-strong: rgba(148, 163, 184, 0.3);
 
@@ -92,6 +97,8 @@ body,
     --surface-raised-rgb: 255 255 255;
     --surface-overlay: #ffffff;
     --surface-overlay-rgb: 255 255 255;
+
+    --regime-hue: #c2410c;
 
     --border: rgba(15, 23, 42, 0.08);
     --border-strong: rgba(15, 23, 42, 0.18);
@@ -181,6 +188,17 @@ body,
 }
 
 @layer components {
+  .regime-level-0 { background-color: var(--regime-level-0); }
+  .regime-level-1 { background-color: var(--regime-level-1); }
+  .regime-level-2 { background-color: var(--regime-level-2); }
+  .regime-hatch {
+    background-image: repeating-linear-gradient(
+      45deg,
+      rgb(var(--surface-rgb) / 0.55) 0 3px,
+      transparent 3px 7px
+    );
+  }
+
   /* ============================================
      SURFACES
      ============================================ */
