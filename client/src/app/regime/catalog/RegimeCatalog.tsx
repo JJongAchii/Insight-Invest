@@ -86,7 +86,13 @@ function ModelCard({ entry, region }: { entry: Implemented; region: RegimeRegion
       >
         <span className="block font-medium leading-5 text-ink">{spec.name_ko}</span>
         <span className="mt-0.5 block text-xs leading-5 text-ink-muted">
-          {spec.institution} · <span className="num">{spec.year}</span>
+          {spec.institution}
+          {String(spec.institution).includes(String(spec.year)) ? null : (
+            <>
+              {" · "}
+              <span className="num">{spec.year}</span>
+            </>
+          )}
         </span>
         <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
           <span className="badge border border-edge bg-raised text-ink-secondary">{questionLabel(spec.question)}</span>
