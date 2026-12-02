@@ -356,7 +356,7 @@ try {
       assert.match(await cpiCard.locator(".num").innerText(), /^2\.10/);
       assert.ok(page.url().includes("country=us"));
       await page
-        .getByRole("button", { name: "경기 국면 · 위험", exact: true })
+        .getByRole("button", { name: "국면 종합", exact: true })
         .click();
       await visible(page, "성장·물가와 위험 압력");
       await noOverflow(page);

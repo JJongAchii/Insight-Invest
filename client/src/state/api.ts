@@ -1624,6 +1624,380 @@ export interface RegimePhasePerformanceResponse {
   as_of: string;
 }
 
+// Types for the regime model lab (GET /regimes/*) — 백엔드 계획 "API 계약"에 실제 응답의 추가 필드를 더한 모양.
+// 모든 응답은 200이고, 산출물이 없거나 쓸 수 없으면 RegimeUnavailable이다(없는 모델은 404, 잘못된 쿼리는 422).
+/** 응답의 지역 값(대문자). */
+export type RegimeRegion = "KR" | "US";
+/** 요청 쿼리의 지역 값(소문자). */
+export type RegimeRegionParam = "kr" | "us";
+/** 질문 Q1~Q6(계약의 Question). */
+export type RegimeQuestion =
+  | "cycle"
+  | "stress"
+  | "growth_inflation"
+  | "market"
+  | "stock_bond"
+  | "risk_appetite";
+export type RegimeHorizon = "leading" | "coincident" | "confirming" | "market";
+export type RegimeCadence = "daily" | "weekly" | "monthly" | "quarterly";
+/** run.json의 단위 상태. 기록이 없는 단위도 rebuild_pending이다. */
+export type RegimeUnitStatus =
+  | "ok"
+  | "rebuild_pending"
+  | "checkpoint"
+  | "failed"
+  | "skipped_budget"
+  | "input_missing";
+export type RegimeVintageQuality = "vintage" | "lag_rule" | "market";
+export type RegimeFidelity = "F1" | "F2" | "F3" | "F4" | "F5";
+export type RegimeEvidence = "원문" | "원문(사본)" | "2차" | "미확인";
+export type RegimeSeriesMode = "realtime" | "revised";
+
+/** 산출물이 없거나 쓸 수 없다. reason: missing · rebuild_pending · failed · input_missing · unknown_region. */
+export interface RegimeUnavailable {
+  available: false;
+  reason: string;
+  detail: string;
+}
+
+/** 질문 척도. risk_off·middle·risk_on은 척도 값 코드이고, 방향이 없는 척도면 null이다. */
+export interface QuestionScaleJson {
+  question: RegimeQuestion;
+  levels: { code: string; label_ko: string; label_en: string; symbol: string }[];
+  risk_off: string | null;
+  middle: string | null;
+  risk_on: string | null;
+}
+
+/** S1 질문별 요약. 단위 상태가 ok이고 판정이 있는 모델만 센다. */
+export interface QuestionSummary {
+  n_models: number;
+  /** 척도 값 코드 → 개수. 척도의 모든 값을 척도 순서로 싣는다(0 포함). */
+  counts: Record<string, number>;
+  by_horizon: Record<RegimeHorizon, { n: number; risk_off: number }>;
+  /** 집계 모델 가운데 가장 늦은 판정일("YYYY-MM-DDTHH:MM", KST). */
+  latest_decision: string | null;
+  /** 집계에서 뺀 모델. reason은 단위 상태 코드 또는 no_decision · unknown_state다. */
+  excluded: { model_id: string; reason: string }[];
+}
+
+/** S2 보드 행 — 모델 단위의 마지막 실시간 판정. */
+export interface BoardRow {
+  model_id: string;
+  name_ko: string;
+  question: RegimeQuestion;
+  horizon: RegimeHorizon;
+  cadence: RegimeCadence;
+  state: { code: string; label_ko: string; scale_value: string; symbol: string };
+  /** 명세에 점수가 없으면 null. value는 명세 decimals로 반올림한 값이다. */
+  score: { value: number | null; unit: string; decimals: number; label_ko: string } | null;
+  /** "YYYY-MM-DDTHH:MM"(KST). */
+  decision_date: string;
+  ref_period: string;
+  vintage_quality: RegimeVintageQuality;
+  /** 마지막 상태가 시작된 판정일과 그 전 상태. 바뀐 적이 없으면 null. */
+  last_change: { decision_date: string; from_state: string } | null;
+  /** E3 요약 배지. text_ko는 백엔드 문구 그대로 보인다. */
+  badge: { kind: "measured" | "unmeasured" | "no_record"; text_ko: string };
+  fidelity: RegimeFidelity;
+  evidence: RegimeEvidence;
+  unit_status: RegimeUnitStatus;
+}
+
+/** GET /regimes/board?region= */
+export interface RegimeBoard {
+  available: true;
+  region: RegimeRegion;
+  built_at: string;
+  engine_version: string;
+  /** 그 지역에 모델이 없는 질문은 키가 없다. */
+  summaries: Partial<Record<RegimeQuestion, QuestionSummary>>;
+  /** summaries와 같은 키. */
+  scales: Partial<Record<RegimeQuestion, QuestionScaleJson>>;
+  /** 질문 → 모델 id 순. */
+  rows: BoardRow[];
+}
+
+/** 모델 명세(계약의 ModelSpecJson = ModelSpec.to_json). scale은 그 질문의 척도다. */
+export interface RegimeModelSpecJson {
+  id: string;
+  version: string;
+  question: RegimeQuestion;
+  regions: RegimeRegion[];
+  horizon: RegimeHorizon;
+  cadence: RegimeCadence;
+  kind: "rule" | "published" | "estimated";
+  name_ko: string;
+  name_en: string;
+  institution: string;
+  authors: string;
+  year: number;
+  sources: { title: string; url: string; evidence: RegimeEvidence }[];
+  fidelity: RegimeFidelity;
+  substitutions: string[];
+  states: {
+    code: string;
+    label_ko: string;
+    label_en: string;
+    scale_value: string;
+    description_ko: string;
+  }[];
+  /** thresholds는 [이름, 값] 쌍이다. */
+  score: { name_ko: string; unit: string; decimals: number; thresholds: [string, number][] } | null;
+  inputs: { id: string; source: string; availability: string; transform_ko: string }[];
+  rule_ko: string;
+  limitations_ko: string[];
+  fidelity_targets: {
+    id: string;
+    description_ko: string;
+    tolerance_ko: string;
+    kind: "descriptive" | "performance";
+  }[];
+  /** 첫 원소가 기본 변형이다. */
+  variants: string[];
+  /** same이면 사후 이력이 실시간과 같다. */
+  revised_policy: "same" | "separate";
+  scale: QuestionScaleJson;
+}
+
+/** GET /regimes/catalog */
+export interface RegimeCatalog {
+  available: true;
+  /** 질문(Q1~Q6) → 모델 id 순. regions는 명세의 지역 순이다. */
+  implemented: {
+    spec: RegimeModelSpecJson;
+    regions: {
+      region: RegimeRegion;
+      unit_status: RegimeUnitStatus;
+      state: BoardRow["state"] | null;
+      decision_date: string | null;
+    }[];
+  }[];
+  /** 설계 §7.8. */
+  not_implemented: { group: string; name: string; reason: string }[];
+  /** 설계 §7.9. */
+  secondary_only: {
+    name: string;
+    institution: string;
+    rule: string;
+    source_type: string;
+    blocked: string;
+  }[];
+}
+
+/** E1 국면 통계(계약의 E1Summary). 키는 상태 코드다. 판정 행이 없으면 n = 0이고 duration_unit 밖의 값은 null이다. */
+export interface RegimeE1Summary {
+  /** 상태 → 시간 비중(%). */
+  time_share: Record<string, number> | null;
+  /** 상태 → 평균 지속기간(duration_unit). 그 상태의 구간이 없으면 null. */
+  mean_duration: Record<string, number | null> | null;
+  duration_unit: "days" | "months";
+  transitions_per_year: number | null;
+  /** 앞 상태 → 다음 상태 → 전이 확률(0~1). */
+  transition_matrix: Record<string, Record<string, number | null>> | null;
+  /** RCM(0~100) — 2상태 확률 모형(jpm_hmm)만. */
+  rcm: number | null;
+  n: number;
+  start: string | null;
+  end: string | null;
+  /** "single_state"(상태가 하나뿐) 또는 null. */
+  note: string | null;
+}
+
+/** GET /regimes/models/{id}?region= */
+export interface RegimeModelDetail {
+  available: true;
+  spec: RegimeModelSpecJson;
+  region: RegimeRegion;
+  unit_status: RegimeUnitStatus;
+  unit_message: string | null;
+  /** 입력 키 → 마지막 관측일. */
+  inputs_as_of: Record<string, string>;
+  /** 첫 재구축 전이거나 보드에 행이 없으면 null. */
+  current: BoardRow | null;
+  evaluation_summary: { e1: RegimeE1Summary | null; e3_badge: BoardRow["badge"] };
+}
+
+/**
+ * 같은 상태가 이어진 구간. start·end는 판정일("YYYY-MM-DD", KST)이다.
+ * flags는 peak · trough · unconfirmed · window_lag_8m 같은 토큰이다(key=value 기록 토큰은 빠진다).
+ * lag_rule 구간은 flags가 아니라 RegimeSeries.vintage_segments가 알린다.
+ */
+export interface Lane {
+  start: string;
+  end: string;
+  state: string;
+  scale_value: string;
+  flags: string[];
+}
+
+/** 사후 연표 구간. start·end는 "YYYY-MM"(진행 중이면 end null), 발표일은 "YYYY-MM-DD" 또는 null이다. */
+export interface Span {
+  start: string;
+  end: string | null;
+  announced_start: string | null;
+  announced_end: string | null;
+}
+
+/** 공식 사후 연표(지도 음영). bear_markets_available이 false면 bear_markets []는 "판정 못함"이다. */
+export interface RegimeOfficialSpans {
+  recessions: Span[];
+  bear_markets: Span[];
+  bear_markets_available: boolean;
+}
+
+/** GET /regimes/models/{id}/series?region=&mode=&from=&to= */
+export interface RegimeSeries {
+  available: true;
+  mode: RegimeSeriesMode;
+  revised_same_as_realtime: boolean;
+  /** 가격·지표 점이 5년을 넘게 걸치면 weekly(주마다 마지막 관측)다. */
+  downsampled: "daily" | "weekly";
+  /** points는 [날짜, 종가]. 지수 종가 파일이 없으면 points []와 available false다. */
+  price: { name_ko: string; points: [string, number][]; available: boolean };
+  /** 두 레인을 늘 담는다(revised_policy same이면 같다). 창과 겹치는 레인은 자르지 않고 싣는다. */
+  lanes: { realtime: Lane[]; revised: Lane[] };
+  indicators: { id: string; name_ko: string; unit: string; points: [string, number][] }[];
+  /** indicator는 선을 그을 지표 패널의 id다(점수면 "score"). */
+  thresholds: { indicator: string; label_ko: string; value: number }[];
+  official: RegimeOfficialSpans;
+  vintage_segments: { start: string; end: string; quality: RegimeVintageQuality }[];
+}
+
+/** 수치가 없는 e2·e3 — 누수 감사 전(unmeasured, reason "leak_audit_pending") 또는 대상 아님(not_applicable, e3만). */
+export interface RegimeEvalNoFigures {
+  status: "unmeasured" | "not_applicable";
+  reason?: string;
+}
+
+/** E2 칸 — 판정 다음 세션 종가에 들어가 h세션 뒤의 수익률(%). mean·median·std·diff_vs_all·ci90은 2자리다. */
+export interface RegimeE2Cell {
+  mean: number | null;
+  median: number | null;
+  /** 상승(r > 0) 비율(%). */
+  hit_rate: number | null;
+  std: number | null;
+  /** 상태 평균 − all 평균. all 칸이거나 진입이 있는 상태가 둘 미만이면 null. */
+  diff_vs_all: number | null;
+  /** 90% 구간 [하한, 상한]. 진입 수가 블록 길이 이하이면 null. */
+  ci90: [number, number] | null;
+  n_obs: number;
+  n_episodes: number;
+  /** n_episodes < 3. */
+  insufficient: boolean;
+}
+/** E2 기간(세션 수). JSON 키라 문자열이다("21" ≈ 1개월 … "252" ≈ 12개월). */
+export type RegimeE2Horizon = "21" | "63" | "126" | "252";
+export type RegimeE2Cells = Partial<Record<RegimeE2Horizon, RegimeE2Cell>>;
+
+/** 측정한 E2. 상태 코드(명세 순서) → 기간별 칸이 아래 키와 같은 층에 있어 값을 객체로 좁혀 읽는다. */
+export interface RegimeE2Measured {
+  status: "measured";
+  /** 평가 자산(같은 지역 지수 가격). */
+  asset: string;
+  all: RegimeE2Cells;
+  entry_rule: string;
+  price_kind: string;
+  note: string | null;
+  [state: string]: RegimeE2Cells | string | null;
+}
+
+/** 측정한 E3 — Q4(시장) 모델의 사후 약세장 포착. 월은 "YYYY-MM", 지연은 개월(음수 = 선행)이다. */
+export interface RegimeE3Measured {
+  status: "measured";
+  n_events: number;
+  caught: number;
+  missed: number;
+  false_alarms: number;
+  extra_signals: number;
+  delays: number[];
+  mean_delay: number | null;
+  median_delay: number | null;
+  per_event: {
+    peak: string;
+    trough: string | null;
+    caught: boolean;
+    first_signal: string | null;
+    delay: number | null;
+  }[];
+  start: string;
+  end: string;
+  pre_months: number;
+  risk_off: string;
+  n_episodes: number;
+  events_outside_sample: number;
+}
+
+/** e2·e3 값 — 측정값, 수치 없음, 또는 그 품질의 실시간 행이 없을 때 null. */
+export type RegimeE2 = RegimeE2Measured | RegimeEvalNoFigures | null;
+export type RegimeE3 = RegimeE3Measured | RegimeEvalNoFigures | null;
+
+/** E6 재현 목표 하나. computed·expected는 키를 맞춘 객체다(미측정·목표 없음이면 null일 수 있다). */
+export interface RegimeE6Result {
+  target_id: string | null;
+  status: "pass" | "mismatch" | "qualitative" | "no_target" | "unmeasured";
+  computed: Record<string, unknown> | null;
+  expected: Record<string, unknown> | null;
+  tolerance_ko: string | null;
+  note: string | null;
+}
+
+/** evaluation.json(계약의 EvaluationJson). e1·e2·e3는 vintage·market 실시간 행으로 낸 값이다. */
+export interface RegimeEvaluationJson {
+  protocol: string;
+  protocol_version: number;
+  model_id: string;
+  region: RegimeRegion;
+  model_version: string;
+  variant: string | null;
+  computed_at: string;
+  /** measured가 아니면 E2·E3 수치를 보이지 않는다. */
+  guard: { status: "measured" | "unmeasured"; reason: string | null };
+  sample: {
+    start: string | null;
+    end: string | null;
+    n_decisions: number;
+    quality_segments: {
+      quality: RegimeVintageQuality;
+      start: string;
+      end: string;
+      n_decisions: number;
+    }[];
+  };
+  counts: { models: number; regions: number; variants: number };
+  e1: RegimeE1Summary;
+  e2: RegimeE2;
+  e3: RegimeE3;
+  /** lag_rule 실시간 행으로 따로 낸 E1·E2·E3("사후값 기반"). 그 행이 없으면 null. */
+  lag_rule: { e1: RegimeE1Summary; e2: RegimeE2; e3: RegimeE3 } | null;
+  e6: RegimeE6Result[];
+}
+
+/** GET /regimes/models/{id}/evaluation?region= */
+export interface RegimeEvaluation extends RegimeEvaluationJson {
+  available: true;
+}
+
+/** GET /regimes/map?region=&question= — S3 월말 국면 지도. */
+export interface RegimeMap {
+  available: true;
+  region: RegimeRegion;
+  question: RegimeQuestion;
+  scale: QuestionScaleJson;
+  /** "YYYY-MM". */
+  months: string[];
+  /** values는 months와 같은 길이의 척도 값 코드다(상태가 없는 달은 null). */
+  models: { model_id: string; name_ko: string; values: (string | null)[] }[];
+  shading: RegimeOfficialSpans;
+}
+
+/** /regimes 응답이 쓸 수 있는 본문인가 — available이 true일 때만 참이다. available:false · `{}` · undefined는 거짓이다. */
+export function isAvailable<T extends { available: true }>(
+  x: T | RegimeUnavailable | object | undefined
+): x is T {
+  return typeof x === "object" && x !== null && "available" in x && x.available === true;
+}
+
 // Types for optimization operations
 export interface OptimizationPayload {
   meta_id: number[];
@@ -2372,6 +2746,55 @@ export const api = createApi({
       query: () => "/regime/phase/performance",
     }),
 
+    // Regime model lab endpoints (/regimes) — 산출물이 없으면 200 + RegimeUnavailable
+    fetchRegimesBoard: builder.query<
+      RegimeBoard | RegimeUnavailable,
+      { region: RegimeRegionParam }
+    >({
+      query: ({ region }) => `/regimes/board?${new URLSearchParams({ region })}`,
+    }),
+    fetchRegimesCatalog: builder.query<RegimeCatalog | RegimeUnavailable, void>({
+      query: () => "/regimes/catalog",
+    }),
+    fetchRegimeModel: builder.query<
+      RegimeModelDetail | RegimeUnavailable,
+      { id: string; region: RegimeRegionParam }
+    >({
+      query: ({ id, region }) =>
+        `/regimes/models/${encodeURIComponent(id)}?${new URLSearchParams({ region })}`,
+    }),
+    fetchRegimeModelSeries: builder.query<
+      RegimeSeries | RegimeUnavailable,
+      {
+        id: string;
+        region: RegimeRegionParam;
+        mode: RegimeSeriesMode;
+        from?: string;
+        to?: string;
+      }
+    >({
+      query: ({ id, region, mode, from, to }) => {
+        const query = new URLSearchParams({ region, mode });
+        if (from) query.set("from", from);
+        if (to) query.set("to", to);
+        return `/regimes/models/${encodeURIComponent(id)}/series?${query}`;
+      },
+    }),
+    fetchRegimeModelEvaluation: builder.query<
+      RegimeEvaluation | RegimeUnavailable,
+      { id: string; region: RegimeRegionParam }
+    >({
+      query: ({ id, region }) =>
+        `/regimes/models/${encodeURIComponent(id)}/evaluation?${new URLSearchParams({ region })}`,
+    }),
+    fetchRegimesMap: builder.query<
+      RegimeMap | RegimeUnavailable,
+      { region: RegimeRegionParam; question: string }
+    >({
+      query: ({ region, question }) =>
+        `/regimes/map?${new URLSearchParams({ region, question })}`,
+    }),
+
     // Price endpoints for stock search
     fetchSparklines: builder.query<SparklineResponse, string>({
       query: (metaIds) => `/price/sparklines?meta_ids=${metaIds}`,
@@ -2984,6 +3407,13 @@ export const {
   useFetchRegimeGaugeQuery,
   useFetchRegimeKrQuery,
   useFetchRegimePhasePerformanceQuery,
+  // Regime model lab hooks (/regimes)
+  useFetchRegimesBoardQuery,
+  useFetchRegimesCatalogQuery,
+  useFetchRegimeModelQuery,
+  useFetchRegimeModelSeriesQuery,
+  useFetchRegimeModelEvaluationQuery,
+  useFetchRegimesMapQuery,
   // Price/Stock search hooks
   useFetchSparklinesQuery,
   useFetchPriceHistoryQuery,

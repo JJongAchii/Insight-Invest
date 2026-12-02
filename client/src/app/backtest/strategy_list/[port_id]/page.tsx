@@ -29,49 +29,13 @@ import { Activity, ArrowLeft, Radio, ShieldAlert } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
+import CaseSection from "@/components/ui/CaseSection";
 import PeriodBarChart from "@/components/charts/PeriodBarChart";
 import { calculatePeriodReturns, NavPoint } from "@/components/charts/returns";
 
 interface StrategyDetailProps {
   params: Promise<{ port_id: string }>;
 }
-
-interface CaseSectionProps {
-  id: string;
-  index: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}
-
-/** Numbering reflects the actual review order of a saved strategy case file. */
-const CaseSection: React.FC<CaseSectionProps> = ({
-  id,
-  index,
-  eyebrow,
-  title,
-  description,
-  children,
-}) => (
-  <section id={id} className="scroll-mt-24" aria-labelledby={`${id}-title`}>
-    <header className="mb-4 grid gap-2 border-t border-edge pt-6 md:grid-cols-[4rem_minmax(0,1fr)] md:gap-4">
-      <span className="font-mono text-xs font-semibold text-primary-300">{index}</span>
-      <div>
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-          {eyebrow}
-        </p>
-        <div className="mt-1 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-5">
-          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-[-0.025em] text-ink">
-            {title}
-          </h2>
-          <p className="max-w-2xl text-sm leading-6 text-ink-muted">{description}</p>
-        </div>
-      </div>
-    </header>
-    <div className="space-y-6 md:pl-20">{children}</div>
-  </section>
-);
 
 interface ReturnBarRow {
   [series: string]: string | number | null;

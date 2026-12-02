@@ -4,25 +4,27 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
+import { pushQuery } from "@/lib/urlQuery";
 import PhaseQuadrant from "./PhaseQuadrant";
 import RiskGauge from "./RiskGauge";
 import PhaseTimeline from "./PhaseTimeline";
 import PhasePerformance from "./PhasePerformance";
 import USIndicators from "./USIndicators";
 import KoreaMacro from "./KoreaMacro";
+import RegimeSynthesis from "./synthesis/RegimeSynthesis";
+import RegimeCatalog from "./catalog/RegimeCatalog";
 
 function RegimeContent() {
   const params = useSearchParams();
-  const section = params.get("section") === "phase" ? "phase" : "indicators";
+  const sectionParam = params.get("section");
+  const section =
+    sectionParam === "phase" || sectionParam === "models"
+      ? sectionParam
+      : "indicators";
   const country = params.get("country") === "kr" ? "kr" : "us";
+  const region = params.get("region") === "kr" ? "kr" : "us";
   const [historyOpen, setHistoryOpen] = useState(false);
-  const updateView = (values: Record<string, string>) => {
-    const url = new URL(window.location.href);
-    Object.entries(values).forEach(([key, value]) =>
-      url.searchParams.set(key, value),
-    );
-    window.history.pushState(null, "", url);
-  };
+  const updateView = pushQuery;
 
   return (
     <div className="flex flex-col gap-6 pb-10">
@@ -44,7 +46,14 @@ function RegimeContent() {
             aria-pressed={section === "phase"}
             onClick={() => updateView({ section: "phase" })}
           >
-            경기 국면 · 위험
+            국면 종합
+          </button>
+          <button
+            type="button"
+            aria-pressed={section === "models"}
+            onClick={() => updateView({ section: "models" })}
+          >
+            국면 모델
           </button>
         </div>
         {section === "indicators" && (
@@ -67,6 +76,26 @@ function RegimeContent() {
             </button>
           </div>
         )}
+        {section !== "indicators" && (
+          <div className="flex gap-2" role="group" aria-label="국면 지역">
+            <button
+              type="button"
+              className="filter-chip"
+              aria-pressed={region === "kr"}
+              onClick={() => updateView({ region: "kr" })}
+            >
+              한국
+            </button>
+            <button
+              type="button"
+              className="filter-chip"
+              aria-pressed={region === "us"}
+              onClick={() => updateView({ region: "us" })}
+            >
+              미국
+            </button>
+          </div>
+        )}
       </div>
       {section === "indicators" ? (
         <>
@@ -75,10 +104,16 @@ function RegimeContent() {
           </p>
           {country === "us" ? <USIndicators /> : <KoreaMacro />}
         </>
+      ) : section === "models" ? (
+        <RegimeCatalog region={region} />
       ) : (
         <>
+          <RegimeSynthesis region={region} />
           <section className="space-y-4" aria-labelledby="regime-current">
             <div>
+              <p className="text-xs font-medium text-ink-muted">
+                Insight 자체 모델
+              </p>
               <h2 id="regime-current" className="text-lg font-semibold">
                 성장·물가와 위험 압력
               </h2>

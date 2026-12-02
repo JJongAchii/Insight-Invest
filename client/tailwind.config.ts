@@ -7,6 +7,9 @@ const config: Config = {
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
+  // 국면 상태 클래스는 src/lib/regimeScale.mjs가 `regime-level-${i}`로 조립해 콘텐츠 검색에 보이지 않는다.
+  // 목록에 없으면 globals.css의 @layer components 규칙이 빌드에서 빠진다.
+  safelist: ["regime-level-0", "regime-level-1", "regime-level-2", "regime-hatch"],
   theme: {
     extend: {
       colors: {
