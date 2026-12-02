@@ -1,4 +1,4 @@
-"""읽기 전용 /regimes API — 보드·카탈로그·모델·시계열·평가·지도 (설계 §8.7, API 계약, ADR-0040).
+"""읽기 전용 /regimes API — 보드·카탈로그·모델·시계열·평가·지도 (설계 §8.7, API 계약, ADR-0042).
 
 산출물은 임시 APP_DATA에 RegimeStore로 쓰고 라우터 함수를 직접 부른다(기존 API 시험과 같다). 모델은 실제로 등록된
 명세를 쓰고 timeline·지표는 손으로 만든다 — 레이크·운영 S3·모델 계산 없음. 경로 등록과 쿼리 별칭(from)만
@@ -1048,7 +1048,7 @@ def _evaluation(model_id, region, version="1"):
         "insufficient": False,
     }
     return {
-        "protocol": "ADR-0039",
+        "protocol": "ADR-0041",
         "protocol_version": 1,
         "model_id": model_id,
         "region": region,
@@ -1165,7 +1165,7 @@ def test_evaluation_missing_or_other_version(store):
     assert (stale["available"], stale["reason"]) == (False, "rebuild_pending")
 
 
-# ---- 누수 감사 관문의 표시(ADR-0039 E0.6 "계산·표시", R59) ---------------------------------------------
+# ---- 누수 감사 관문의 표시(ADR-0041 E0.6 "계산·표시", R59) ---------------------------------------------
 
 UNMEASURED_E = {"status": "unmeasured", "reason": "leak_audit_pending"}
 UNMEASURED_BADGE = {"kind": "unmeasured", "text_ko": "누수 감사 전 — 미측정"}

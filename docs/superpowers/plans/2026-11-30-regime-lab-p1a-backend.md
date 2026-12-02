@@ -18,7 +18,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-27-regime-model-lab-design.md`. 이 계획이 구현하는 곳은 다음과 같다.
 - 모델: §7.3 `insight_phase`, §7.4 P1a 행, §7.7 `insight_gauge`
-- 평가: §8.4 (ADR-0039로 고정됨)
+- 평가: §8.4 (ADR-0041로 고정됨)
 - 종합·산출물·API: §8.5 S1~S3, §8.6, §8.7
 - 재현 목표: §10.1
 - 단계 정의: §11 P1a
@@ -623,7 +623,7 @@ def test_rcm_bounds():
     - `"all": {h: ...}`
     - `"entry_rule": "next_session_close"`, `"price_kind": "price_index"`
   - 단위: 수익률은 %다.
-  - 진입 세션: `price.obs.available_at > decision_date`인 첫 관측이다(ADR-0039 E2). 청산은 진입 세션에서 h세션 뒤 종가다.
+  - 진입 세션: `price.obs.available_at > decision_date`인 첫 관측이다(ADR-0041 E2). 청산은 진입 세션에서 h세션 뒤 종가다.
   - 부트스트랩: 상태별 수익 열을 판정일 순으로 놓고 circular block을 뽑는다.
     - 블록 = 일간 모델이면 h관측, 월간이면 ceil(h/21)관측.
     - `numpy.random.default_rng(seed)`를 쓴다.
@@ -745,7 +745,7 @@ def test_score_signals_catch_lead_and_false_alarm():
   - `models/{id}/{region}/evaluation.json`(= `EvaluationJson`)
 
 ```json
-{"protocol": "ADR-0039", "protocol_version": 1, "model_version": "1", "computed_at": "…",
+{"protocol": "ADR-0041", "protocol_version": 1, "model_version": "1", "computed_at": "…",
  "guard": {"status": "measured" | "unmeasured", "reason": null | "leak_audit_pending"},
  "sample": {"start": "…", "end": "…", "n_decisions": 0, "quality_segments": [{"quality": "market", "start": "…", "end": "…"}]},
  "counts": {"models": 10, "regions": 2, "variants": 4},

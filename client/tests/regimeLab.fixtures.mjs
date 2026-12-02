@@ -934,7 +934,7 @@ function phaseEvaluation() {
   const [first, last] = [rows[0].ref, rows[rows.length - 1].ref];
   return {
     available: true,
-    protocol: "ADR-0039",
+    protocol: "ADR-0041",
     protocol_version: 1,
     model_id: "insight_phase",
     region: "US",
@@ -1039,7 +1039,7 @@ export function evaluationFixture(region, mode = "normal") {
   const measured = mode === "measured";
   return {
     available: true,
-    protocol: "ADR-0039",
+    protocol: "ADR-0041",
     protocol_version: 1,
     model_id: "lt_filter",
     region: REGION[region],

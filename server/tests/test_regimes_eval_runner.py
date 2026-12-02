@@ -1,4 +1,4 @@
-"""평가 실행기 — 관문 적용 evaluation.json, 품질 구간 분리(R47), 실행 전체 개수(R48), 예산 내 처리 (ADR-0039).
+"""평가 실행기 — 관문 적용 evaluation.json, 품질 구간 분리(R47), 실행 전체 개수(R48), 예산 내 처리 (ADR-0041).
 
 합성 자료와 임시 APP_DATA만 쓴다(레이크·운영 S3 없음). 지역 지수는 손으로 만든 월 로그 수준이라 PS 사후 약세장이
 2002-07 → 2003-10 하나다(test_regimes_e3.test_q4_events_from_price와 같은 수준).
@@ -266,7 +266,7 @@ def test_runner_writes_unmeasured_without_audit(store):
         }
     ]
     ev = store.read_evaluation("jpm_hmm", "US")
-    assert (ev["protocol"], ev["protocol_version"]) == ("ADR-0039", 1)
+    assert (ev["protocol"], ev["protocol_version"]) == ("ADR-0041", 1)
     assert (ev["model_id"], ev["region"], ev["model_version"]) == ("jpm_hmm", "US", "1")
     assert ev["computed_at"] == COMPUTED_AT
     assert ev["guard"] == {"status": "unmeasured", "reason": "leak_audit_pending"}
