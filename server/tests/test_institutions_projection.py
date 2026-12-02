@@ -7,6 +7,7 @@ from botocore.exceptions import ClientError
 from institutions_pdf import make_pdf
 
 from module import institutions_projection as projection
+from module.institutions_text import parser_version
 
 BUCKET = "insight-invest-datalake"
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
@@ -115,11 +116,20 @@ def _add_doc(
 
 
 def _health(
-    s3, series_id, *, status="ok", overdue=False, last_attempt_at="2026-11-30T08:53:00+00:00"
+    s3,
+    series_id,
+    *,
+    status="ok",
+    overdue=False,
+    last_attempt_at="2026-11-30T08:53:00+00:00",
+    firm="J.P. Morgan",
+    title="Weekly Market Recap",
 ):
     s3.objects[f"institutions/health/{series_id}.json"] = json.dumps(
         {
             "series_id": series_id,
+            "firm": firm,
+            "title": title,
             "status": status,
             "overdue": overdue,
             "reason": "" if status == "ok" else f"{status} reason",
@@ -280,12 +290,28 @@ def test_status_counts_from_health():
     _run(s3)
 
     status = json.loads(s3.objects[projection.STATUS_KEY])
-    assert status["series"] == {"total": 4, "ok": 1, "overdue": 1, "stopped": 1, "failed": 1}
+    assert status["series"] == {
+        "total": 4,
+        "ok": 1,
+        "overdue": 1,
+        "stopped": 1,
+        "failed": 1,
+        "waiting": 0,
+        "unreadable": 0,
+    }
     assert status["last_collected_at"] == "2026-11-30T08:58:00+00:00"
     assert status["stopped"] == [
-        {"series_id": "c", "status": "blocked", "reason": "blocked reason"}
+        {
+            "series_id": "c",
+            "firm": "J.P. Morgan",
+            "title": "Weekly Market Recap",
+            "status": "blocked",
+            "reason": "blocked reason",
+        }
     ]
     assert status["overdue"] == ["b"]
+    # named so an alert can tell a failed attempt or an unreadable file from a recovery
+    assert (status["failed"], status["unreadable"]) == (["d"], [])
 
 
 class Killed(BaseException):
@@ -407,7 +433,7 @@ def test_listing_documents_keep_their_title_and_name_their_series():
     assert (item["title"], item["title_source"]) == ("Rates Are Still Restrictive", "listing")
     assert item["series_title"] == "The Daily Spark"
     assert (item["published_at"], item["backfill"]) == ("2026-11-27T13:00:00+00:00", True)
-    assert (item["text_status"], item["issue_date"]) == ("unsupported", None)
+    assert (item["text_status"], item["issue_date"]) == ("ok", None)  # articles are read since 1-C
 
 
 def test_listing_titles_are_not_replaced_by_pdf_metadata():
@@ -452,5 +478,271 @@ def test_retired_series_are_left_out_of_the_status_counts():
     _run(s3)
 
     status = json.loads(s3.objects[projection.STATUS_KEY])
-    assert status["series"] == {"total": 1, "ok": 1, "overdue": 0, "stopped": 0, "failed": 0}
+    assert status["series"] == {
+        "total": 1,
+        "ok": 1,
+        "overdue": 0,
+        "stopped": 0,
+        "failed": 0,
+        "waiting": 0,
+        "unreadable": 0,
+    }
     assert (status["stopped"], status["overdue"]) == ([], [])
+
+
+ARTICLE_PAGE = (
+    "<!DOCTYPE html><html><head><title>Rates note</title></head><body><article>"
+    "<h1>Rates are still restrictive</h1>"
+    "<p>Real policy rates remain well above most estimates of neutral, and the gap has widened "
+    "since the summer as inflation expectations eased faster than the policy rate itself.</p>"
+    "<p>Credit spreads tell the same story: investment-grade spreads sit near their tightest "
+    "levels of the cycle while default rates in leveraged loans keep drifting higher.</p>"
+    "</article></body></html>"
+).encode()
+NEW_ITEM_FIELDS = ("parser_version", "source_pages", "media_url", "media_type")
+
+
+def _text_key(record) -> str:
+    return f"{projection.TEXT_PREFIX}{record['revisions'][-1]['sha256']}.json"
+
+
+def test_stale_text_is_extracted_again_but_current_pdf_text_is_kept():
+    s3 = FakeS3()
+    _, article = _add_doc(
+        s3,
+        n=1,
+        series_id="gs-insights",
+        firm="Goldman Sachs",
+        title="Rates Are Still Restrictive",
+        fmt="html",
+        channel="sitemap",
+        raw=ARTICLE_PAGE,
+        issue_key="item:0123456789abcdef",
+        extra=LISTING,
+    )
+    _, report = _add_doc(s3, n=2)
+    _run(s3)
+    # What 1-B left behind: the article unsupported under the one parser version it had, and
+    # items that carry no parser version at all.
+    stale = json.loads(s3.objects[_text_key(article)])
+    stale.update(parser_version="pypdf-6.18.0+1", status="unsupported", pages=[])
+    s3.objects[_text_key(article)] = json.dumps(stale).encode()
+    payload = json.loads(s3.objects[projection.DOCUMENTS_KEY])
+    for item in payload["documents"]:
+        for field in NEW_ITEM_FIELDS:
+            item.pop(field, None)
+        if item["format"] == "html":
+            item.update(text_status="unsupported", pages=None)
+    s3.objects[projection.DOCUMENTS_KEY] = json.dumps(payload).encode()
+    s3.puts.clear()
+    s3.reads.clear()
+
+    summary = _run(s3)
+
+    items = {d["format"]: d for d in _documents(s3)}
+    assert items["html"]["text_status"] == "ok"
+    assert items["html"]["parser_version"] == parser_version("html")
+    assert items["pdf"]["parser_version"] == parser_version("pdf")
+    assert items["pdf"]["text_status"] == "ok"
+    assert _text_key(article) in s3.puts and _text_key(report) not in s3.puts
+    assert report["revisions"][-1]["raw_key"] not in s3.reads
+    assert summary["extracted"] == 1
+
+
+def test_stale_text_waiting_for_the_budget_keeps_its_old_state():
+    s3 = FakeS3()
+    _, article = _add_doc(
+        s3,
+        n=1,
+        series_id="gs-insights",
+        fmt="html",
+        channel="sitemap",
+        raw=ARTICLE_PAGE,
+        issue_key="item:0123456789abcdef",
+        extra=LISTING,
+    )
+    _run(s3)
+    stale = json.loads(s3.objects[_text_key(article)])
+    stale.update(parser_version="pypdf-6.18.0+1", status="unsupported", pages=[])
+    s3.objects[_text_key(article)] = json.dumps(stale).encode()
+    payload = json.loads(s3.objects[projection.DOCUMENTS_KEY])
+    payload["documents"][0].update(text_status="unsupported", pages=None, parser_version=None)
+    s3.objects[projection.DOCUMENTS_KEY] = json.dumps(payload).encode()
+
+    summary = _run(s3, clock=Clock(step=150.0), budget=100.0)
+
+    item = _documents(s3)[0]
+    assert item["text_status"] == "unsupported"  # not pending while it waits
+    assert summary["backlog"] == 1 and summary["extracted"] == 0
+
+
+def _episode(media_url="https://cdn.example.com/ep-1.mp3") -> bytes:
+    return json.dumps(
+        {
+            "schema_version": 1,
+            "title": "Giving Thanks After a Bumpy Year in Markets",
+            "url": "",
+            "published_at": "2026-11-27T15:00:00+00:00",
+            "media_url": media_url,
+            "media_type": "audio/mpeg",
+            "summary": "The hosts look back on a bumpy year for rates, credit and equities.",
+        }
+    ).encode()
+
+
+def test_items_carry_source_pages_and_audio():
+    s3 = FakeS3()
+    _add_doc(s3, n=1, raw=make_pdf(["p1", "p2", "p3"]))
+    _, episode = _add_doc(
+        s3,
+        n=2,
+        series_id="gs-the-markets",
+        firm="Goldman Sachs",
+        title="Giving Thanks After a Bumpy Year in Markets",
+        fmt="podcast",
+        channel="podcast",
+        raw=_episode(),
+        issue_key="item:fedcba9876543210",
+        extra={**LISTING, "series_title": "The Markets"},
+    )
+
+    _run(s3)
+
+    items = {d["format"]: d for d in _documents(s3)}
+    assert items["pdf"]["source_pages"] == 3
+    assert items["podcast"]["source_pages"] == 1
+    assert (items["podcast"]["media_url"], items["podcast"]["media_type"]) == (
+        "https://cdn.example.com/ep-1.mp3",
+        "audio/mpeg",
+    )
+    text = json.loads(s3.objects[_text_key(episode)])
+    assert (text["source_pages"], text["media_url"], text["media_type"]) == (
+        1,
+        "https://cdn.example.com/ep-1.mp3",
+        "audio/mpeg",
+    )
+
+    episode["house_view"] = True  # a changed record keeps them without reading the original
+    s3.objects[f"institutions/docs/{episode['doc_id']}.json"] = json.dumps(episode).encode()
+    s3.reads.clear()
+    _run(s3)
+
+    item = next(d for d in _documents(s3) if d["format"] == "podcast")
+    assert (item["media_url"], item["source_pages"]) == ("https://cdn.example.com/ep-1.mp3", 1)
+    assert episode["revisions"][-1]["raw_key"] not in s3.reads
+
+
+def test_a_record_that_cannot_be_read_keeps_its_last_projection():
+    s3 = FakeS3()
+    kept, record = _add_doc(s3, n=1)
+    _add_doc(s3, n=2, series_id="ssga-chart-pack")
+    _run(s3)
+    record["house_view"] = True  # a new ETag, so the next run reads this record again
+    key = f"institutions/docs/{kept}.json"
+    s3.objects[key] = json.dumps(record).encode()
+    s3.fail_get[key] = "InternalError"
+
+    summary = _run(s3)
+
+    items = {d["doc_id"]: d for d in _documents(s3)}
+    assert kept in items
+    assert items[kept]["house_view"] is False  # the last projection, not the unread change
+    assert [entry["key"] for entry in summary["unreadable"]] == [key]
+    assert summary["invalid"] == []
+
+
+def test_a_record_that_is_not_json_is_still_invalid():
+    s3 = FakeS3()
+    broken, _ = _add_doc(s3, n=1)
+    s3.objects[f"institutions/docs/{broken}.json"] = b"{not json"
+
+    summary = _run(s3)
+
+    assert [entry["key"] for entry in summary["invalid"]] == [f"institutions/docs/{broken}.json"]
+    assert summary["unreadable"] == []
+
+
+def test_status_counts_waiting_and_unreadable_series_and_names_stopped_ones():
+    s3 = FakeS3()
+    _health(s3, "a")
+    _health(s3, "b", status="never_run")
+    _health(s3, "c", status="blocked", firm="Stifel", title="Sightlines")
+    _health(s3, "d")
+    s3.fail_get["institutions/health/d.json"] = "InternalError"
+    s3.objects["institutions/health/e.json"] = b"{not json"
+
+    _run(s3)
+
+    status = json.loads(s3.objects[projection.STATUS_KEY])
+    assert status["series"] == {
+        "total": 5,
+        "ok": 1,
+        "overdue": 0,
+        "stopped": 1,
+        "failed": 0,
+        "waiting": 1,
+        "unreadable": 2,
+    }
+    assert status["stopped"] == [
+        {
+            "series_id": "c",
+            "firm": "Stifel",
+            "title": "Sightlines",
+            "status": "blocked",
+            "reason": "blocked reason",
+        }
+    ]
+    assert (status["failed"], status["unreadable"]) == ([], ["d", "e"])
+
+
+def test_records_carry_their_priority_when_the_collector_sends_it():
+    s3 = FakeS3()
+    flagship, _ = _add_doc(s3, n=1, extra={"priority": "flagship"})
+    odd, _ = _add_doc(s3, n=2, series_id="ssga-chart-pack", extra={"priority": "urgent"})
+    plain, _ = _add_doc(s3, n=3, series_id="cboe-vix-history")
+
+    _run(s3)
+
+    priorities = {d["doc_id"]: d["priority"] for d in _documents(s3)}
+    assert priorities == {flagship: "flagship", odd: None, plain: None}
+
+
+ANALYSIS = {
+    "analysis_status": "ok",
+    "analysis_key": "sha:parser:prompt:review",
+    "analysis_attempts": 0,
+    "analysis_retry_at": None,
+    "analysis_error": "",
+    "topics": ["us_equities"],
+    "korea": True,
+    "view_count": 2,
+    "forecast_count": 1,
+}
+
+
+def test_analysis_fields_survive_a_refreshed_record_but_reset_on_a_new_revision():
+    s3 = FakeS3()
+    doc_id, record = _add_doc(s3, n=1)
+    _run(s3)
+    payload = json.loads(s3.objects[projection.DOCUMENTS_KEY])
+    payload["documents"][0].update(ANALYSIS)  # what the analysis step writes
+    s3.objects[projection.DOCUMENTS_KEY] = json.dumps(payload).encode()
+
+    record["house_view"] = True  # a refreshed record of the same revision
+    s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+    _run(s3)
+    refreshed = _documents(s3)[0]
+
+    revised = make_pdf(["A revised body"])
+    sha = _sha(revised)
+    raw_key = f"institutions/raw/{record['series_id']}/2026/11/{sha}.pdf"
+    s3.objects[raw_key] = revised
+    record["revisions"].append(
+        {"sha256": sha, "raw_key": raw_key, "seen_at": "2026-11-29T00:00:00+00:00", "bytes": 9}
+    )
+    s3.objects[f"institutions/docs/{doc_id}.json"] = json.dumps(record).encode()
+    _run(s3)
+    new_revision = _documents(s3)[0]
+
+    assert {k: refreshed.get(k) for k in ANALYSIS} == ANALYSIS
+    assert all(new_revision.get(k) is None for k in ANALYSIS)

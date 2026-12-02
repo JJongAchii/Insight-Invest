@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from datastore import institutions as store
+from module import institutions_alerts
 
 
 @pytest.fixture(autouse=True)
@@ -72,3 +73,26 @@ def test_a_transient_read_error_does_not_wipe_saved_marks(app_data, monkeypatch)
     with pytest.raises(OSError):
         store.set_read("b" * 64, read=True)
     assert (app_data / store.STATE_FILE).read_bytes() == before
+
+
+def test_alert_settings_live_in_one_file_and_a_damaged_one_reads_as_none(app_data):
+    assert store.load_alert_settings() is None
+
+    store.save_alert_settings({"schema_version": 1, "collection": True, "series": []})
+
+    assert json.loads((app_data / "institutions_alerts.json").read_text())["collection"] is True
+    assert store.load_alert_settings()["collection"] is True
+    (app_data / "institutions_alerts.json").write_text("{not json")
+    assert store.load_alert_settings() is None
+    # the API and the poller reach the same object
+    assert store.ALERTS_FILE == institutions_alerts.SETTINGS_FILE
+    assert institutions_alerts.SETTINGS_KEY == f"app/{store.ALERTS_FILE}"
+
+
+def test_views_files_are_read_from_app_data(app_data):
+    (app_data / "institutions/views").mkdir(parents=True)
+    result = {"schema_version": 1, "key": "k", "views": []}
+    (app_data / f"institutions/views/{'e' * 64}.json").write_text(json.dumps(result))
+
+    assert store.load_views("e" * 64) == result
+    assert store.load_views("f" * 64) is None

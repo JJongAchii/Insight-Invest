@@ -1,11 +1,14 @@
 import hashlib
+import json
 from urllib.parse import parse_qs, urlsplit
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.routers import institutions as router_module
+from module import institutions_analyst, institutions_extraction
 
 client = TestClient(app)
 
@@ -176,7 +179,15 @@ def test_status_and_docs_are_awaiting_before_the_first_projection(store, monkeyp
     docs = client.get("/institutions/docs").json()
 
     assert status["state"] == "awaiting" and status["documents"] == 0
-    assert status["series"] == {"total": 0, "ok": 0, "overdue": 0, "stopped": 0, "failed": 0}
+    assert status["series"] == {
+        "total": 0,
+        "ok": 0,
+        "overdue": 0,
+        "stopped": 0,
+        "failed": 0,
+        "waiting": 0,
+        "unreadable": 0,
+    }
     assert docs["state"] == "awaiting" and docs["items"] == [] and docs["total"] == 0
 
 
@@ -394,6 +405,7 @@ def test_text_is_pending_before_extraction(store):
         "error": "",
         "parser_version": None,
         "total_pages": 0,
+        "source_pages": 0,
         "start": 1,
         "pages": [],
     }
@@ -469,3 +481,333 @@ def test_docs_expose_publication_time_and_backfill(store):
     assert (older["published_at"], older["backfill"]) == (None, False)
     detail = client.get(f"/institutions/docs/{LISTING_DOC}").json()
     assert (detail["published_at"], detail["backfill"]) == ("2026-11-27T13:00:00+00:00", True)
+
+
+@pytest.fixture
+def alert_store(store, monkeypatch):
+    saved = {"payload": None}
+    subscriptions = {"rows": [{"subscription_id": "phone"}]}
+    monkeypatch.setattr(router_module.store, "load_alert_settings", lambda: saved["payload"])
+    monkeypatch.setattr(
+        router_module.store, "save_alert_settings", lambda payload: saved.update(payload=payload)
+    )
+    monkeypatch.setattr(router_module.action_push, "config", lambda: {"enabled": True})
+    monkeypatch.setattr(
+        router_module.notification_store,
+        "list_subscriptions",
+        lambda active_only=True: pd.DataFrame(subscriptions["rows"]),
+    )
+    return {"saved": saved, "subscriptions": subscriptions}
+
+
+def test_alert_settings_round_trip(alert_store):
+    assert client.get("/institutions/alerts").json() == {
+        "collection": False,
+        "series": [],
+        "push_ready": True,
+    }
+
+    on = client.put("/institutions/alerts/collection", json={"enabled": True}).json()
+    followed = client.put(
+        "/institutions/alerts/series/jpm-am-weekly-market-recap", json={"enabled": True}
+    ).json()
+
+    assert on == {"collection": True, "series": [], "push_ready": True}
+    assert followed == {
+        "collection": True,
+        "series": ["jpm-am-weekly-market-recap"],
+        "push_ready": True,
+    }
+    stored = alert_store["saved"]["payload"]
+    assert (stored["schema_version"], stored["series"]) == (1, ["jpm-am-weekly-market-recap"])
+    assert client.get("/institutions/alerts").json() == followed
+    unfollowed = client.put(
+        "/institutions/alerts/series/jpm-am-weekly-market-recap", json={"enabled": False}
+    ).json()
+    assert unfollowed == {"collection": True, "series": [], "push_ready": True}
+
+
+def test_push_is_not_ready_without_an_active_subscription(alert_store):
+    alert_store["subscriptions"]["rows"] = []
+
+    assert client.get("/institutions/alerts").json()["push_ready"] is False
+
+
+def test_following_an_unknown_series_is_404(alert_store):
+    unknown = client.put("/institutions/alerts/series/no-such-series", json={"enabled": True})
+    malformed = client.put("/institutions/alerts/series/Bad_Series", json={"enabled": True})
+
+    assert unknown.status_code == 404
+    assert malformed.status_code == 422
+    assert alert_store["saved"]["payload"] is None
+
+
+def test_text_reports_the_source_page_count(store):
+    doc = DOCUMENTS[0]
+    store["texts"][doc["latest_sha"]]["source_pages"] = 340
+
+    cut = client.get(f"/institutions/docs/{doc['doc_id']}/text").json()
+    del store["texts"][doc["latest_sha"]]["source_pages"]  # text written before 1-C
+    older = client.get(f"/institutions/docs/{doc['doc_id']}/text").json()
+
+    assert (cut["total_pages"], cut["source_pages"]) == (25, 340)
+    assert (older["total_pages"], older["source_pages"]) == (25, 25)
+
+
+def test_podcast_detail_carries_the_audio_address(store):
+    episode = _item(
+        "6" * 64,
+        series_id="gs-the-markets",
+        firm="Goldman Sachs",
+        title="The Markets",
+        first_seen_at="2026-11-30T08:00:00+00:00",
+        fmt="podcast",
+        channel="podcast",
+    )
+    episode.update(media_url="https://cdn.example.com/ep-1.mp3", media_type="audio/mpeg")
+    store["payload"]["documents"]["documents"] = [episode, *DOCUMENTS]
+
+    detail = client.get(f"/institutions/docs/{episode['doc_id']}").json()
+    listed = client.get("/institutions/docs").json()["items"][0]
+
+    assert (detail["media_url"], detail["media_type"]) == (
+        "https://cdn.example.com/ep-1.mp3",
+        "audio/mpeg",
+    )
+    assert listed["doc_id"] == episode["doc_id"]
+    assert listed["media_url"] == "https://cdn.example.com/ep-1.mp3"
+
+
+def test_a_series_gone_from_the_library_can_still_be_unfollowed(alert_store):
+    alert_store["saved"]["payload"] = {
+        "schema_version": 1,
+        "collection": False,
+        "series": ["merrill-cio-weekly-letter"],
+    }
+
+    response = client.put(
+        "/institutions/alerts/series/merrill-cio-weekly-letter", json={"enabled": False}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["series"] == []
+
+
+EVIDENCE = [{"page": 3, "text": "We remain overweight U.S. equities over the next 12 months."}]
+KOREA_LINE = "한국 수출 기업이 AI 투자의 수혜를 본다."
+
+
+def _views_file(item, **overrides):
+    result = {
+        "schema_version": 1,
+        "doc_id": item["doc_id"],
+        "sha256": item["latest_sha"],
+        "key": institutions_analyst.analysis_key(item),
+        "prompt_version": institutions_extraction.PROMPT_VERSION,
+        "scope": "excerpt",
+        "source_chars": 90_000,
+        "analyzed_chars": 48_000,
+        "pages": [1, 12],
+        "analyzed_at": "2026-12-01T09:05:00+00:00",
+        "summary": [{"text": "미국 주식 비중 확대를 유지한다.", "evidence": EVIDENCE}],
+        "views": [
+            {
+                "topic": "us_equities",
+                "stance": "확대",
+                "stance_index": 0,
+                "horizon": "tactical",
+                "speaker": "house",
+                "reason": "이익 성장이 이어진다.",
+                "evidence": EVIDENCE,
+            },
+            {
+                "topic": "credit",
+                "stance": "축소",
+                "stance_index": 2,
+                "horizon": "tactical",
+                "speaker": "guest",
+                "reason": "스프레드가 좁다.",
+                "evidence": EVIDENCE,
+            },
+        ],
+        "mentions": [{"topic": "ai_cycle", "evidence": EVIDENCE}],
+        "forecasts": [
+            {
+                "variable": "sp500_level",
+                "period": "2027",
+                "basis": "year_end",
+                "comparable": True,
+                "value": 7400,
+                "value_high": None,
+                "unit": "index",
+                "speaker": "house",
+                "evidence": EVIDENCE,
+            },
+            {
+                "variable": "us_10y",
+                "period": "2027",
+                "basis": "year_end",
+                "comparable": True,
+                "value": 4.5,
+                "value_high": None,
+                "unit": "pct",
+                "speaker": "guest",
+                "evidence": EVIDENCE,
+            },
+        ],
+        "korea_mentions": [{"text": KOREA_LINE, "evidence": EVIDENCE}],
+    }
+    result.update(overrides)
+    return result
+
+
+@pytest.fixture
+def views(store, monkeypatch):
+    files: dict[str, dict] = {}
+    monkeypatch.setattr(router_module.store, "load_views", lambda sha: files.get(sha))
+    house = {**DOCUMENTS[0], "house_view": True, "parser_version": "pypdf-6.18.0+1"}
+    store["payload"]["documents"]["documents"] = [house, *DOCUMENTS[1:]]
+    return {"files": files, "doc": house, "store": store}
+
+
+def test_analysis_is_served_with_stances_and_keeps_its_evidence(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert (body["status"], body["verified"], body["scope"], body["pages"]) == (
+        "ok",
+        False,
+        "excerpt",
+        [1, 12],
+    )
+    # The screen shows no quoted sentences, but a client from before that change still reads
+    # them: the server and the client deploy separately.
+    assert body["summary"] == [{"text": "미국 주식 비중 확대를 유지한다.", "evidence": EVIDENCE}]
+    (view,) = body["views"]
+    assert view == {
+        "topic": "us_equities",
+        "topic_name": "미국 주식",
+        "stances": ["확대", "중립", "축소"],
+        "stance": "확대",
+        "stance_index": 0,
+        "horizon": "tactical",
+        "speaker": "house",
+        "kind": "house",
+        "reason": "이익 성장이 이어진다.",
+        "evidence": EVIDENCE,
+    }
+    assert body["mentions"] == [
+        {"topic": "ai_cycle", "topic_name": "AI 투자 사이클", "evidence": EVIDENCE}
+    ]
+    (forecast,) = body["forecasts"]
+    assert (forecast["variable_name"], forecast["comparable"], forecast["value"]) == (
+        "S&P 500 지수",
+        True,
+        7400,
+    )
+    assert forecast["evidence"] == EVIDENCE
+    assert body["korea_mentions"] == [{"text": KOREA_LINE, "evidence": EVIDENCE}]
+
+
+def test_views_come_in_topic_order(views):
+    doc = views["doc"]
+    stored = _views_file(doc)
+    house = stored["views"][0]
+    stored["views"] = [
+        {**house, "topic": "ai_cycle", "stance": "지속"},
+        house,
+        {**house, "topic": "fed_policy", "stance": "동결", "stance_index": 1},
+    ]
+    views["files"][doc["latest_sha"]] = stored
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [v["topic"] for v in body["views"]] == ["us_equities", "fed_policy", "ai_cycle"]
+    assert body["views"][1]["stances"] == ["인하 지속", "동결", "인상 쪽"]
+
+
+def test_korea_mentions_of_v1_results_pass_through_without_a_korean_line(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc, korea_mentions=[{"evidence": EVIDENCE}])
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["korea_mentions"] == [{"evidence": EVIDENCE}]  # the screen skips a line-less one
+
+
+def test_views_of_a_series_that_is_not_a_house_view_are_individual(views):
+    doc = {**views["doc"], "house_view": False}
+    views["store"]["payload"]["documents"]["documents"][0] = doc
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [v["kind"] for v in body["views"]] == ["individual"]
+
+
+def test_guest_views_are_not_served(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [v["speaker"] for v in body["views"]] == ["house"]
+
+
+def test_guest_forecasts_are_not_served(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert [(f["variable"], f["speaker"]) for f in body["forecasts"]] == [("sp500_level", "house")]
+
+
+def test_analysis_of_an_older_revision_is_not_shown(views):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc, key="older-sha:pypdf-6.18.0+1:v0:r0")
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["status"] == "pending"
+    assert body["summary"] == body["views"] == body["forecasts"] == []
+
+
+def test_unverified_until_the_prompt_version_is_accepted(views, monkeypatch):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+    monkeypatch.setattr(
+        institutions_extraction,
+        "ACCEPTED_PROMPT_VERSIONS",
+        {institutions_extraction.PROMPT_VERSION: "2026-12-05"},
+    )
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["verified"] is True
+
+
+def test_analysis_status_without_a_file(views):
+    doc = views["doc"]
+    waiting = {**doc, "analysis_status": "waiting_budget"}
+    views["store"]["payload"]["documents"]["documents"][0] = waiting
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+    views["store"]["payload"]["documents"]["documents"][0] = doc
+    untouched = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["status"] == "waiting_budget" and body["views"] == []
+    assert untouched["status"] == "pending" and untouched["verified"] is False
+    assert client.get(f"/institutions/docs/{LINK_ONLY}/analysis").status_code == 404
+
+
+def test_a_document_that_may_no_longer_be_read_hides_its_analysis(views):
+    doc = {**views["doc"], "ai_use": "metadata_only"}
+    views["store"]["payload"]["documents"]["documents"][0] = doc
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    assert body["status"] == "not_allowed" and body["views"] == [] and body["summary"] == []

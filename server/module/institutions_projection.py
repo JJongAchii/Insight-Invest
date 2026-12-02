@@ -1,9 +1,11 @@
 """Project the institutions collector's documents for the library screen (ADR-0038).
 
 Reads quant-data's `institutions/docs/*.json` (refetching only keys whose ETag changed) and
-`institutions/health/*.json`, extracts text for new revisions into
-`app/institutions/text/{sha256}.json`, and writes `app/institutions/documents.json` and
-`app/institutions/status.json` only when their content changes.
+`institutions/health/*.json`, extracts text for new revisions (and again when a format's parser
+version changes) into `app/institutions/text/{sha256}.json`, and writes
+`app/institutions/documents.json` only when its content changes and `app/institutions/status.json`
+every run. A record S3 fails to hand over keeps its last projection; only malformed records are
+invalid.
 """
 
 from __future__ import annotations
@@ -13,10 +15,12 @@ import re
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from module.institutions_text import PARSER_VERSION, Extracted, display_title, extract
+from module.institutions_text import Extracted, display_title, extract, parser_version
+from module.institutions_views import ANALYSIS_FIELDS, PRIORITIES
 
 DOCS_PREFIX = "institutions/docs/"
 HEALTH_PREFIX = "institutions/health/"
@@ -34,7 +38,19 @@ RAW_PREFIX = "institutions/raw/"
 UNFINISHED = "추출이 끝나지 않았습니다(시간 초과나 메모리 부족으로 보입니다)"
 _STOPPED = {"blocked", "review_required", "robots_disallowed"}
 _REQUIRED = ("doc_id", "series_id", "firm", "title", "format", "channel", "first_seen_at")
-_CARRIED = ("title", "title_source", "pages", "text_status", "text_error", "text_file")
+_CARRIED = (
+    "title",
+    "title_source",
+    "pages",
+    "text_status",
+    "text_error",
+    "text_file",
+    "parser_version",
+    "source_pages",
+    "media_url",
+    "media_type",
+    *ANALYSIS_FIELDS,  # the analysis of this revision (ADR-0040)
+)
 
 
 def _missing(exc: Exception) -> bool:
@@ -48,7 +64,7 @@ def _get(s3: Any, bucket: str, key: str) -> bytes:
     return s3.get_object(Bucket=bucket, Key=key)["Body"].read()
 
 
-def _get_json(s3: Any, bucket: str, key: str) -> dict | None:
+def get_json(s3: Any, bucket: str, key: str) -> dict | None:
     try:
         return json.loads(_get(s3, bucket, key))
     except Exception as exc:
@@ -57,7 +73,7 @@ def _get_json(s3: Any, bucket: str, key: str) -> dict | None:
         raise
 
 
-def _put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
+def put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
     s3.put_object(
         Bucket=bucket,
         Key=key,
@@ -81,13 +97,25 @@ def _list_json(s3: Any, bucket: str, prefix: str) -> list[dict]:
         token = response["NextContinuationToken"]
 
 
+@dataclass(frozen=True)
+class _Unread:
+    """An object S3 did not hand over (a transient error): not a statement about its content."""
+
+    error: str
+
+
 def _read_many(s3: Any, bucket: str, keys: list[str]) -> list[Any]:
-    """Parsed JSON per key, or the exception that reading it raised."""
+    """Parsed JSON per key; `_Unread` when the object could not be read, or the ValueError that
+    parsing it raised."""
 
     def read(key: str) -> Any:
         try:
-            return json.loads(_get(s3, bucket, key))
+            body = _get(s3, bucket, key)
         except Exception as exc:  # reported per key by the caller
+            return _Unread(f"{type(exc).__name__}: {exc}"[:300])
+        try:
+            return json.loads(body)
+        except ValueError as exc:  # not JSON (or not UTF-8): a format error
             return exc
 
     if not keys:
@@ -167,6 +195,8 @@ def _item(record: dict, *, etag: str, prior: dict | None) -> dict:
         "url": record.get("url") or "",
         "final_url": record.get("final_url") or "",
         "house_view": bool(record.get("house_view")),
+        # The collector's analysis priority when its record carries one (ADR-0040).
+        "priority": record.get("priority") if record.get("priority") in PRIORITIES else None,
         "display": rights.get("display", "full"),
         "ai_use": rights.get("ai_use", "metadata_only"),
         "revisions": revisions,
@@ -175,6 +205,10 @@ def _item(record: dict, *, etag: str, prior: dict | None) -> dict:
         "text_status": "pending",
         "text_error": "",
         "text_file": False,
+        "parser_version": "",
+        "source_pages": None,
+        "media_url": "",
+        "media_type": "",
         "source_etag": etag,
     }
     if (
@@ -191,6 +225,10 @@ def _apply_text(item: dict, text: dict) -> None:
     item["text_error"] = text.get("error", "")
     item["pages"] = len(text.get("pages") or []) or None
     item["text_file"] = True
+    item["parser_version"] = text.get("parser_version") or ""
+    item["source_pages"] = text.get("source_pages") or None
+    item["media_url"] = text.get("media_url") or ""
+    item["media_type"] = text.get("media_type") or ""
     if item["title_source"] == "listing":
         return  # the listing named the document; PDF metadata is a worse guess
     item["title"], item["title_source"] = display_title(
@@ -205,27 +243,39 @@ def _text_payload(item: dict, now: datetime, result: Extracted) -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
         "sha256": item["latest_sha"],
-        "parser_version": PARSER_VERSION,
+        "parser_version": parser_version(item["format"]),
         "status": result.status,
         "error": result.error,
         "pages": list(result.pages),
         "title_meta": result.title_meta,
+        "source_pages": result.source_pages,
+        "media_url": result.media_url,
+        "media_type": result.media_type,
         "extracted_at": now.isoformat(timespec="seconds"),
     }
 
 
+def _needs_text(item: dict) -> bool:
+    return (
+        item["text_status"] == "pending"
+        or (item["text_status"] == "failed" and not item["text_file"])
+        or item.get("parser_version") != parser_version(item["format"])
+    )
+
+
 def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
-    """Fill the item's text fields; True when this call extracted the text."""
+    """Fill the item's text fields; True when this call extracted the text. A text file written
+    by another parser version is extracted again and overwritten."""
     key = f"{TEXT_PREFIX}{item['latest_sha']}.json"
-    existing = _get_json(s3, bucket, key)
-    if existing is not None:
+    existing = get_json(s3, bucket, key)
+    if existing is not None and existing.get("parser_version") == parser_version(item["format"]):
         _apply_text(item, existing)
         return False
     raw = _get(s3, bucket, item["revisions"][-1]["raw_key"])
-    _put_json(s3, bucket, key, _text_payload(item, now, Extracted("failed", (), "", UNFINISHED)))
+    put_json(s3, bucket, key, _text_payload(item, now, Extracted("failed", (), "", UNFINISHED)))
     result = extract(raw, fmt=item["format"])
     text = _text_payload(item, now, result)
-    _put_json(s3, bucket, key, text)
+    put_json(s3, bucket, key, text)
     _apply_text(item, text)
     return True
 
@@ -236,14 +286,24 @@ def _seen(item: dict) -> datetime:
 
 def _status(s3: Any, bucket: str, now: datetime) -> dict:
     keys = [o["Key"] for o in _list_json(s3, bucket, HEALTH_PREFIX)]
+    results = _read_many(s3, bucket, keys)
     # Series switched off in the registry are marked retired by the collector: not counted.
-    records = [
-        r
-        for r in _read_many(s3, bucket, keys)
-        if isinstance(r, dict) and r.get("status") != "retired"
-    ]
-    counts = {"total": len(records), "ok": 0, "overdue": 0, "stopped": 0, "failed": 0}
-    stopped, overdue = [], []
+    records = [r for r in results if isinstance(r, dict) and r.get("status") != "retired"]
+    unreadable = sorted(
+        key.rsplit("/", 1)[-1].removesuffix(".json")
+        for key, r in zip(keys, results, strict=True)
+        if not isinstance(r, dict)
+    )
+    counts = {
+        "total": len(records) + len(unreadable),
+        "ok": 0,
+        "overdue": 0,
+        "stopped": 0,
+        "failed": 0,
+        "waiting": 0,
+        "unreadable": len(unreadable),
+    }
+    stopped, overdue, failed = [], [], []
     for record in sorted(records, key=lambda r: str(r.get("series_id"))):
         status = record.get("status")
         if status in _STOPPED:
@@ -251,12 +311,17 @@ def _status(s3: Any, bucket: str, now: datetime) -> dict:
             stopped.append(
                 {
                     "series_id": record.get("series_id"),
+                    "firm": record.get("firm", ""),
+                    "title": record.get("title", ""),
                     "status": status,
                     "reason": record.get("reason", ""),
                 }
             )
         elif status == "failed":
             counts["failed"] += 1
+            failed.append(record.get("series_id"))
+        elif status == "never_run":  # reset, or switched on and waiting for its first visit
+            counts["waiting"] += 1
         elif record.get("overdue"):
             counts["overdue"] += 1
             overdue.append(record.get("series_id"))
@@ -276,6 +341,9 @@ def _status(s3: Any, bucket: str, now: datetime) -> dict:
         "series": counts,
         "stopped": stopped,
         "overdue": overdue,
+        # Named so the alert step can tell a failed attempt or an unreadable file from a recovery.
+        "failed": failed,
+        "unreadable": unreadable,
     }
 
 
@@ -285,10 +353,10 @@ def _write_if_changed(s3: Any, bucket: str, key: str, payload: dict) -> bool:
     def body(value: dict) -> dict:
         return {k: v for k, v in value.items() if k != "generated_at"}
 
-    current = _get_json(s3, bucket, key)
+    current = get_json(s3, bucket, key)
     if current is not None and body(current) == body(payload):
         return False
-    _put_json(s3, bucket, key, payload)
+    put_json(s3, bucket, key, payload)
     return True
 
 
@@ -304,7 +372,7 @@ def reconcile(
     now = now.astimezone(UTC)
     objects = _list_json(s3, bucket, DOCS_PREFIX)
     etags = {o["Key"]: o.get("ETag") or "" for o in objects}
-    current = _get_json(s3, bucket, DOCUMENTS_KEY) or {}
+    current = get_json(s3, bucket, DOCUMENTS_KEY) or {}
     prior_items = (
         current.get("documents", []) if current.get("schema_version") == SCHEMA_VERSION else []
     )
@@ -318,7 +386,13 @@ def reconcile(
         k for k in etags if not etags[k] or prior.get(doc_id(k), {}).get("source_etag") != etags[k]
     ]
     invalid: list[dict] = []
+    unreadable: list[dict] = []
     for key, record in zip(refresh, _read_many(s3, bucket, refresh), strict=True):
+        if isinstance(record, _Unread):
+            # A read error says nothing about the record: its last projection stays, and the
+            # changed ETag makes the next run read it again.
+            unreadable.append({"key": key, "error": record.error})
+            continue
         error = (
             f"{type(record).__name__}: {record}"[:300]
             if isinstance(record, Exception)
@@ -334,12 +408,12 @@ def reconcile(
     ordered.sort(key=_seen, reverse=True)
     extracted, backlog, text_failed = 0, 0, []
     for item in ordered:
-        if item["text_status"] != "pending" and not (
-            item["text_status"] == "failed" and not item["text_file"]
-        ):
+        if not _needs_text(item):
             continue
         if clock() - started > extract_budget_seconds:
-            item["text_status"] = "pending"
+            if not item["text_file"]:
+                item["text_status"] = "pending"
+            # else: an older parser's text stays on screen until the next run replaces it
             backlog += 1
             continue
         try:
@@ -359,7 +433,7 @@ def reconcile(
         "documents": ordered,
     }
     wrote_documents = _write_if_changed(s3, bucket, DOCUMENTS_KEY, documents)
-    _put_json(s3, bucket, STATUS_KEY, _status(s3, bucket, now))  # heartbeat: every run
+    put_json(s3, bucket, STATUS_KEY, _status(s3, bucket, now))  # heartbeat: every run
     wrote_status = True
     return {
         "documents": len(ordered),
@@ -368,6 +442,7 @@ def reconcile(
         "text_failed": text_failed,
         "backlog": backlog,
         "invalid": invalid,
+        "unreadable": unreadable,
         "wrote_documents": wrote_documents,
         "wrote_status": wrote_status,
     }

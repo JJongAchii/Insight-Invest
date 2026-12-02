@@ -1,18 +1,23 @@
-"""Institutions library poller Lambda (ADR-0038).
+"""Institutions library poller Lambda (ADR-0038, ADR-0039, ADR-0040).
 
 Every 10 minutes, five minutes after the quant-data collector, project its document records into
-`app/institutions/` and extract text for new revisions. Invalid records fail the run after the
-summary is printed, so a broken contract is never reported as "nothing new".
+`app/institutions/` and extract text for new revisions, then raise the reader's alerts (stopped
+collection, new issues of followed series) through Web Push, and last, in the time left, extract
+key points, views and forecasts. Invalid records fail the run after the summary is printed, so a
+broken contract is never reported as "nothing new"; a failing alert or analysis step is reported
+in the summary and never fails the run.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from module import institutions_projection
+from module import action_push, institutions_alerts, institutions_analyst, institutions_projection
 
 DEFAULT_BUCKET = "insight-invest-datalake"
 
@@ -26,6 +31,63 @@ def _client() -> Any:
 DEFAULT_BUDGET_SECONDS = 200.0
 WRITE_MARGIN_SECONDS = 60.0  # kept for writing documents.json and status.json after extraction
 MIN_BUDGET_SECONDS = 10.0
+ANALYSIS_SECONDS = 280.0  # without a Lambda context (tests, a manual run)
+ANALYSIS_MARGIN_SECONDS = 20.0  # kept for the summary and the document-list write
+
+
+def _error(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"[:300]
+
+
+def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
+    projection = institutions_projection
+    documents = (projection.get_json(s3, bucket, projection.DOCUMENTS_KEY) or {}).get("documents")
+    status = projection.get_json(s3, bucket, projection.STATUS_KEY) or {}
+    settings = institutions_alerts.parse_settings(
+        projection.get_json(s3, bucket, institutions_alerts.SETTINGS_KEY)
+    )
+    stored = projection.get_json(s3, bucket, institutions_alerts.STATE_KEY)
+    state = stored if isinstance(stored, dict) else {}
+    remembered_stops = state.get("stopped_since")
+    remembered_docs = state.get("documents")
+    stop_events, stopped_since = institutions_alerts.alert_events(
+        settings=settings,
+        status=status,
+        stopped_since=remembered_stops if isinstance(remembered_stops, dict) else {},
+        now=now,
+    )
+    doc_events, tracked = institutions_alerts.issue_events(
+        settings=settings,
+        documents=documents if isinstance(documents, list) else [],
+        tracked=remembered_docs if isinstance(remembered_docs, dict) else None,
+        now=now,
+    )
+    # Saved before sending: a send that fails half-way is offered again by the next run under the
+    # same event ids, and a failed alert step leaves the documents undecided for the next run.
+    remembered = {"stopped_since": stopped_since, "documents": tracked}
+    if state.get("schema_version") != institutions_alerts.SCHEMA_VERSION or any(
+        state.get(key) != value for key, value in remembered.items()
+    ):
+        projection.put_json(
+            s3,
+            bucket,
+            institutions_alerts.STATE_KEY,
+            {
+                "schema_version": institutions_alerts.SCHEMA_VERSION,
+                **remembered,
+                "updated_at": now.isoformat(timespec="seconds"),
+            },
+        )
+    events = stop_events + doc_events
+    push = None
+    if events:
+        push = action_push.dispatch(
+            events,
+            notification_title="기관 리서치",
+            digest_url="/institutions",
+            tag_prefix="insight-institutions",
+        )
+    return {"events": len(events), "push": push}
 
 
 def run(
@@ -33,14 +95,36 @@ def run(
     s3: Any | None = None,
     now: datetime | None = None,
     budget_seconds: float = DEFAULT_BUDGET_SECONDS,
+    remaining: Callable[[], float] | None = None,
 ) -> dict:
+    started = time.monotonic()
+    if remaining is None:
+
+        def remaining() -> float:
+            return ANALYSIS_SECONDS - (time.monotonic() - started)
+
+    client = s3 if s3 is not None else _client()
+    bucket = os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET)
+    now = (now or datetime.now(UTC)).astimezone(UTC)
     summary = institutions_projection.reconcile(
-        s3=s3 if s3 is not None else _client(),
-        bucket=os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET),
-        now=now or datetime.now(UTC),
-        extract_budget_seconds=budget_seconds,
+        s3=client, bucket=bucket, now=now, extract_budget_seconds=budget_seconds
     )
-    return {"ok": not summary["invalid"], **summary}
+    result = {"ok": not summary["invalid"], **summary}
+    try:
+        result["alerts"] = _alerts(client, bucket, now)
+    except Exception as exc:  # alerts never fail the projection or the status heartbeat
+        result["alerts"] = {"error": _error(exc)}
+    try:
+        result["analysis"] = institutions_analyst.run(
+            s3=client,
+            bucket=bucket,
+            now=now,
+            remaining=remaining,
+            api_key=os.environ.get("OPENAI_API_KEY", "").strip() or None,
+        )
+    except Exception as exc:  # nor does the analysis step
+        result["analysis"] = {"error": _error(exc)}
+    return result
 
 
 def _budget(context: Any) -> float:
@@ -51,8 +135,15 @@ def _budget(context: Any) -> float:
     return max(MIN_BUDGET_SECONDS, min(DEFAULT_BUDGET_SECONDS, seconds))
 
 
+def _remaining(context: Any) -> Callable[[], float] | None:
+    left = getattr(context, "get_remaining_time_in_millis", None)
+    if left is None:
+        return None
+    return lambda: left() / 1000 - ANALYSIS_MARGIN_SECONDS
+
+
 def handler(event: dict | None, context: Any) -> dict:  # noqa: ARG001
-    result = run(budget_seconds=_budget(context))
+    result = run(budget_seconds=_budget(context), remaining=_remaining(context))
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     if not result["ok"]:
         raise RuntimeError(f"invalid institutions records: {result['invalid'][:5]}")
