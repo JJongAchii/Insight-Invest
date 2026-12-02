@@ -51,11 +51,11 @@ canonical record는 변경하지 않는다.
 배치 EC2는 각 수집 회차에만 켜지고 완료 후 스스로 꺼진다.
 
 ```
-[배치 — 평일 09:00·19:00 KST]              [서빙 — 요청 시에만]
+[배치 — 평일 09:00·15:40·21:00 KST, 토 10:00]              [서빙 — 요청 시에만]
 
 EventBridge Scheduler                      S3  insight-invest-datalake/
- qdata-collector-start (Scheduler 2개)          ├─ qdata/      clean 미러 (KR·US·매크로)
-   cron(0 9 ...) + cron(0 19 ...) MON-FRI      ├─ qdata-raw/  raw 증분 + 파이프라인 로그
+ qdata-collector-start (시작 4개, 토요일은 예정)├─ qdata/      clean 미러 (KR·US·매크로)
+   평일 09:00·15:40·21:00 + 토 10:00(승인 후 생성 예정) ├─ qdata-raw/  raw 증분 + 파이프라인 로그
       │ ec2:startInstances                     └─ app/        meta·인사이트·포트폴리오 parquet
       ▼                                             ▲│ 읽기/저장 (pyarrow 푸시다운)
 EC2  qdata-collector (t4g.large, ARM)              ││
@@ -69,14 +69,14 @@ EC2  qdata-collector (t4g.large, ARM)              ││
  ExecStopPost: 로그 S3 업로드 + shutdown
 
  qdata-collector-failsafe-stop
-   10:40·20:40 KST — 파이프라인이 죽어도 인스턴스가 방치되지 않게 하는 보험
+   10:40·16:20·22:40 KST(+토 11:40 예정) — 파이프라인이 죽어도 인스턴스가 방치되지 않게 하는 보험
 ```
 
 디버깅용으로 EC2에 `touch /data/NOAUTO` 해두면 부팅해도 파이프라인·종료를 건너뛴다.
 
 홈과 Data Trust는 기준일뿐 아니라 마지막 예약 회차의 파일 생성 여부도 확인한다.
 평일 US 09:00·19:00, KR 19:00 회차가 100분 안에 반영되지 않으면 `예약 갱신 미확인`을
-표시한다. 휴장일에도 배치는 최신 자료를 확인하며, 유지보수 종료 시 NOAUTO 해제와
+표시한다 (코드의 이 확인은 아직 19:00 기준이다 — 21:00 전환 전부터 있던 상태이며 여기서 바꾸지 않았다). 휴장일에도 배치는 최신 자료를 확인하며, 유지보수 종료 시 NOAUTO 해제와
 일일 수집 재개를 확인해야 한다.
 
 ⚠️ `run_pipeline.sh`는 quant-data 레포에 있고, 스크립트가 **자기 자신을 pull**한다.
@@ -90,9 +90,21 @@ Insight-Invest 쪽 변경은 pull 이후 서브프로세스로 새로 호출되�
 | 저장 | 포트폴리오 기록 = `app/portfolio/*.parquet` read-modify-write | 단일 사용자 전제 |
 | 인증 | 앱 레벨 `X-API-Key` 미들웨어 (`API_TOKEN` 환경변수) | `/`·`/health`만 공개 |
 | 배포 | GitHub Actions → ECR → CloudFormation (`infra/template.yaml`) | 서빙 스택. 배치 EC2는 CFN 밖 (콘솔 생성) |
-| 배치 | EC2 `qdata-collector` + EventBridge Scheduler 2개 | 코드 갱신은 `git pull` — 배포 절차 없음 |
+| 배치 | EC2 `qdata-collector` + EventBridge Scheduler (평일 시작·failsafe 정지 쌍 3개, 토요일 1쌍은 승인 후 생성 예정) | 코드 갱신은 `git pull` — 배포 절차 없음 |
 | 프론트 | Next.js 16 (Vercel) | PWA·iOS Home Screen·Web Push |
 | 리서치 피드 | Research Radar canonical S3 → 10분 투영 Lambda → `app/research_feed.json` | 원문은 공개 URL, 읽음·보관·미확인 상태만 별도 저장 |
+
+EC2 기동 일정(모두 Asia/Seoul):
+
+| 일정 | 시각 | 회차(mode) | failsafe 정지 |
+|------|------|-----------|---------------|
+| 평일 아침 | 09:00 | `us_morning` | 10:40 |
+| 평일 장 마감 | 15:40 | `krx_close` | 16:20 |
+| 평일 저녁 | 21:00 | `full` | 22:40 |
+| 토요일 국면 재구축 | 10:00 | `regime_rebuild` | 11:40 |
+
+토요일 두 일정(`qdata-collector-start-sat-regime`, `qdata-collector-failsafe-stop-sat-regime`)은
+승인 후 생성 예정이다 (quant-data `docs/requests/2026-11-30-regime-rebuild-schedule.md`).
 
 ### Web Push
 
@@ -134,11 +146,11 @@ iPhone Safari와 홈 화면 PWA에서는 페이지 최상단에서 아래로 당
 | 데이터 | 소스 | 갱신 |
 |--------|------|------|
 | KR 전 종목 (KOSPI+KOSDAQ, 상폐 포함, 2016~) | qdata KRX 패널 | 매일 (배치 EC2 → S3 sync) |
-| US 종목·ETF (앱 meta 등록분, 2008~) | qdata Massive 전종목 가격 + 분할·배당 | 매일 09:00·19:00 KST 배치 → `app/us_prices.parquet` |
+| US 종목·ETF (앱 meta 등록분, 2008~) | qdata Massive 전종목 가격 + 분할·배당 | 매일 09:00·21:00 KST 배치 → `app/us_prices.parquet` |
 | FRED 매크로 (레짐 대시보드) | qdata FRED 단일 원천(필요 시계열 1980~ 직접 수집) | 매일 |
-| 한국 금리·환율·CPI | qdata ECOS | 평일 19:00 KST 배치 초반 우선 발행 · 일간 관측일/월간 기준월 표시 |
+| 한국 금리·환율·CPI | qdata ECOS | 평일 21:00 KST 배치 초반 우선 발행 · 일간 관측일/월간 기준월 표시 |
 | 통합 종목 마스터 | qdata KRX 주식·ETF + Massive 티커 참조 → `app/asset_master.parquet` | 매일 |
-| US 실적 일정·발표 | Finnhub Earnings Calendar + qdata 활성 US 종목 참조 + SEC 공식 제출 페이지 | 평일 09:00·19:00 KST 우선 배치 · 주요 기업 50개 + 내 종목, 과거 결과 누적 |
+| US 실적 일정·발표 | Finnhub Earnings Calendar + qdata 활성 US 종목 참조 + SEC 공식 제출 페이지 | 평일 09:00·21:00 KST 우선 배치 · 주요 기업 50개 + 내 종목, 과거 결과 누적 |
 | 앱 자산 ID / 포트폴리오 | `app/asset_id_registry.parquet` / `app/portfolio/` | 신규 상장·앱 저장 시 |
 | 뉴스 | ai-company 편집 발행본 `app/market_desk/board.json` | 뉴스 게시 직후, 그 밖에는 5분(야간·주말 30분)마다 |
 | 장중 시장 지도 | KRX 장중 스냅샷 → `app/kr_intraday_map.json`(당일만), 거래대금 기준선 `insight/kr_value_baseline.parquet` | 장중 10분 · 기준선은 야간 배치 |

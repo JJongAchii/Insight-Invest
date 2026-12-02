@@ -1,0 +1,180 @@
+import json
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from module.regimes.output import ModelOutput
+from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS, RegimeStore
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    return RegimeStore()
+
+
+def _output(complete=True):
+    timeline = pd.DataFrame(
+        {
+            "decision_date": pd.to_datetime(["2008-11-01 07:00", "2008-12-01 07:00"]),
+            "ref_period": ["2008-10-31", "2008-11"],
+            "mode": ["realtime", "backfill"],
+            "state": ["bear", "bull"],
+            "score": [np.nan, 0.5],
+            "flags": ["", "x"],
+            "vintage_quality": ["exact", "revised"],
+        }
+    )[TIMELINE_COLUMNS]
+    indicators = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2008-10-31"]),
+            "mode": ["realtime"],
+            "indicator": ["ret"],
+            "value": [-0.1],
+        }
+    )[INDICATOR_COLUMNS]
+    return ModelOutput(
+        timeline=timeline,
+        indicators=indicators,
+        params={"2009-01-30": {"a": 1}},
+        variants={"alt": timeline.copy()},
+        complete=complete,
+    )
+
+
+def test_write_unit_then_read_timeline_round_trips(store):
+    out = _output()
+    store.write_unit("dm_bear", "us", out)
+    got = store.read_timeline("dm_bear", "us")
+    assert list(got.columns) == TIMELINE_COLUMNS
+    assert got["decision_date"].dtype == out.timeline["decision_date"].dtype
+    assert got["decision_date"].iloc[0] == pd.Timestamp("2008-11-01 07:00")
+    assert np.isnan(got["score"].iloc[0])
+    assert got["ref_period"].tolist() == ["2008-10-31", "2008-11"]
+    pd.testing.assert_frame_equal(got, out.timeline)
+    assert store.read_params("dm_bear", "us") == {"2009-01-30": {"a": 1}}
+
+
+def test_incomplete_output_writes_params_only(store, tmp_path):
+    store.write_unit("dm_bear", "us", _output(complete=False))
+    base = tmp_path / "regimes/v1/models/dm_bear/us"
+    assert (base / "params/2009-01-30.json").exists()
+    assert not (base / "timeline.parquet").exists()
+    assert not (base / "indicators.parquet").exists()
+    assert not (base / "variants").exists()
+    assert store.read_timeline("dm_bear", "us") is None
+
+
+def _spy_writes(monkeypatch):
+    from module.regimes import store as store_module
+
+    written = []
+    real_parquet, real_json = store_module.storage.write_parquet, store_module.storage.write_json
+
+    def parquet(df, *parts, **kwargs):
+        written.append("/".join(parts[-2:]) if parts[-2] == "variants" else parts[-1])
+        return real_parquet(df, *parts, **kwargs)
+
+    def write_json(obj, *parts):
+        written.append("/".join(parts[-2:]))
+        return real_json(obj, *parts)
+
+    monkeypatch.setattr(store_module.storage, "write_parquet", parquet)
+    monkeypatch.setattr(store_module.storage, "write_json", write_json)
+    return written
+
+
+def test_write_unit_writes_timeline_last(store, monkeypatch):
+    # 끊겨도 새 timeline 옆에 낡은 indicators·variants가 남지 않게 timeline을 맨 마지막에 쓴다
+    written = _spy_writes(monkeypatch)
+    store.write_unit("dm_bear", "us", _output())
+    assert written == [
+        "params/2009-01-30.json",
+        "indicators.parquet",
+        "variants/alt.parquet",
+        "timeline.parquet",
+    ]
+
+
+def test_write_unit_interrupted_before_timeline_keeps_previous_timeline(store, monkeypatch):
+    first = _output()
+    store.write_unit("dm_bear", "us", first)
+    from module.regimes import store as store_module
+
+    real_parquet = store_module.storage.write_parquet
+
+    def fail_on_timeline(df, *parts, **kwargs):
+        if parts[-1] == "timeline.parquet":
+            raise OSError("connection reset")
+        return real_parquet(df, *parts, **kwargs)
+
+    monkeypatch.setattr(store_module.storage, "write_parquet", fail_on_timeline)
+    second = _output()
+    second.timeline["state"] = ["bull", "bear"]
+    with pytest.raises(OSError):
+        store.write_unit("dm_bear", "us", second)
+    pd.testing.assert_frame_equal(store.read_timeline("dm_bear", "us"), first.timeline)
+
+
+def test_incomplete_output_write_order_is_params_only(store, monkeypatch):
+    written = _spy_writes(monkeypatch)
+    store.write_unit("dm_bear", "us", _output(complete=False))
+    assert written == ["params/2009-01-30.json"]
+
+
+def test_has_timeline_tracks_complete_writes(store):
+    assert store.has_timeline("dm_bear", "us") is False
+    store.write_unit("dm_bear", "us", _output(complete=False))
+    assert store.has_timeline("dm_bear", "us") is False  # params만 쓴 체크포인트
+    store.write_unit("dm_bear", "us", _output())
+    assert store.has_timeline("dm_bear", "us") is True
+
+
+def test_missing_reads_return_none_or_empty(store):
+    assert store.read_run() is None
+    assert store.read_timeline("x", "kr") is None
+    assert store.read_params("x", "kr") == {}
+
+
+def test_run_and_registry(store, tmp_path):
+    store.write_run({"status": "ok"})
+    assert store.read_run() == {"status": "ok"}
+    store.write_registry([])
+    reg = json.loads((tmp_path / "regimes/v1/registry.json").read_text())
+    assert reg == {"version": 1, "models": []}
+
+
+def test_ledger_never_overwrites(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    store = RegimeStore()
+    assert store.write_ledger(date(2026, 12, 1), {"rows": [1]}) is True
+    assert store.write_ledger(date(2026, 12, 1), {"rows": [2]}) is False
+    assert json.loads((tmp_path / "regimes/v1/ledger/2026/2026-12-01.json").read_text())[
+        "rows"
+    ] == [1]
+
+
+def test_read_run_and_timeline_propagate_store_errors(store, monkeypatch):
+    def boom(*a, **k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("module.regimes.store.storage.read_json", boom)
+    monkeypatch.setattr("module.regimes.store.storage.read_parquet", boom)
+    with pytest.raises(PermissionError):
+        store.read_run()
+    with pytest.raises(PermissionError):
+        store.read_timeline("dm_bear", "us")
+
+
+def test_read_params_lists_only_json_files(store, tmp_path):
+    d = tmp_path / "regimes/v1/models/dm_bear/us/params"
+    d.mkdir(parents=True)
+    (d / "2009-01-30.json").write_text('{"a": 1}')
+    (d / "2010-01-29.json").write_text('{"a": 2}')
+    (d / "notes.txt").write_text("x")
+    assert store.read_params("dm_bear", "us") == {
+        "2009-01-30": {"a": 1},
+        "2010-01-29": {"a": 2},
+    }
