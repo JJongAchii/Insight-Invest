@@ -313,6 +313,72 @@ export function mapFixture(region, question, mode = "normal") {
   };
 }
 
+// ---- catalog --------------------------------------------------------------------------------------------
+
+const SOURCE_EVIDENCE = {
+  cgh_state: ["2차", "원문(사본)"], dd_proietti: ["원문(사본)"], dm_bear: ["원문"], ghm_cycle: ["원문", "2차"],
+  insight_gauge: [], insight_phase: ["미확인"], jpm_hmm: ["원문(사본)"], lt_filter: ["원문(사본)", "2차"],
+  ps_dating: ["원문"], tsmom: ["원문"],
+};
+const INSTITUTION = { jpm_hmm: ["J.P. Morgan Asset Management", 2018], insight_gauge: ["Insight Invest", 2025],
+  insight_phase: ["Insight Invest", 2025] };
+
+/** api_view.catalog_view — implemented in question → id order with per-region unit status and board state. */
+function catalogImplemented(mode) {
+  const kr = boardFixture("kr", mode).rows;
+  const us = boardFixture("us", mode).rows;
+  return QUESTIONS.flatMap((question) =>
+    Object.keys(MODELS).filter((id) => MODELS[id].question === question).sort().map((id) => {
+      const spec = MODELS[id];
+      const [institution, year] = INSTITUTION[id] ?? ["Fixture Institute", 2000];
+      return {
+        spec: {
+          id, version: "1", question, regions: spec.regions, horizon: spec.horizon, cadence: spec.cadence, kind: "rule",
+          name_ko: spec.name_ko, name_en: id, institution, authors: "Fixture", year,
+          sources: SOURCE_EVIDENCE[id].map((evidence, i) => ({ title: `Source ${i + 1}`, url: "https://example.invalid", evidence })),
+          fidelity: spec.fidelity, substitutions: [],
+          states: Object.entries(spec.states).map(([code, [label_ko, scale_value]]) =>
+            ({ code, label_ko, label_en: code, scale_value, description_ko: "" })),
+          score: null, inputs: [], rule_ko: "", limitations_ko: [], fidelity_targets: [], variants: ["default"],
+          revised_policy: "same", scale: scaleJson(question),
+        },
+        regions: spec.regions.map((region) => {
+          const row = (region === "KR" ? kr : us).find((item) => item.model_id === id);
+          return { region, unit_status: row?.unit_status ?? UNITS[region.toLowerCase()][id] ?? "rebuild_pending", state: row?.state ?? null,
+            decision_date: row?.decision_date ?? null };
+        }),
+      };
+    }));
+}
+
+// unimplemented.json — three groups (long Korean reasons, as in the real file) and the secondary-only rows.
+const NOT_IMPLEMENTED = [
+  { group: "규칙 미공개", name: "J.P. Morgan Quant Macro Index",
+    reason: "국면 규칙 미확인 — 2차 조사에서도 공개 자료 없음(7개 지표·50개 신호만). 구성의 출처 문서는 고객 전용" },
+  { group: "규칙 미공개", name: "J.P. Morgan Private Bank 5요인 침체 확률",
+    reason: "다섯 벡터의 입력은 원문에 다 있다: 곡선(2s10s·5s30s·3m3m18m 선도 스프레드, probit), 민간 부채상환비율(BIS), 경기 모멘텀. 곡선 말고는 모형 형태가 없고, 계수·시계·시장 벡터의 임계가 미공개이며, 공표 수치는 주관 조정값(2024-12 자료: 모형 30% 미만, 곡선 제외 12%, 주관 20%)" },
+  { group: "모형 없음", name: "Marcellino–Stock–Watson 직접 예측",
+    reason: "국면 판정이 아니라 지표 예측이라 상태 모형이 없다" },
+  { group: "입력 전용·유료", name: "Bloomberg Recession Probability",
+    reason: "입력 자료가 유료 단말 전용이라 재현할 수 없다" },
+];
+const SECONDARY_ONLY = [
+  { name: 'Panic/Euphoria Model ("Levkovich Index")', institution: "Citi US 주식 전략",
+    rule: "주간 9개 시장 심리 입력의 합성. Panic < −0.17, Euphoria > +0.45~+0.47(Citi 자체 2012-09·2013-02 차트 판독). 역발상: Euphoria 뒤 12개월 하락 확률 80~83%",
+    source_type: 'Citi 원문 차트(2012-09·2013-02, "The Other PE", 1987-01부터)와 언론(CNBC 2016·2019)',
+    blocked: "집계·가중·정규화(Citi 원문에도 공개 안 됨), 주간 이력, 유료 입력 둘(Investors Intelligence, CRB)" },
+  { name: "침체 트리거 4개", institution: "Deutsche Bank Research (Jim Reid 팀, 2023-09)",
+    rule: "단기금리 24개월 +2.5%p (3년 안 침체 적중 69%), 물가 24개월 +3%p (77%), 수익률곡선 역전 (74.1%), 유가 12개월 +25%·24개월 +50%",
+    source_type: "언론(Fortune 2023-09-28, fetch 도구). DB 원문은 고객 전용",
+    blocked: "원문 제목, 곡선의 만기 정의, 적중률 계산법" },
+];
+
+/** RegimeCatalog (api_view.catalog_view). */
+export function catalogFixture(mode = "normal") {
+  return { available: true, implemented: catalogImplemented(mode), not_implemented: NOT_IMPLEMENTED,
+    secondary_only: SECONDARY_ONLY };
+}
+
 /**
  * Backend answer for `path` (after /api/backend/). mode: normal · empty (available:false) · stale (a failed unit) ·
  * error (503 on every regimes path) · blank (`{}` on every regimes path). Other paths use the app-shell fixtures,
@@ -328,6 +394,10 @@ export function fixtureFor(path, params, mode = "normal") {
     return mode === "empty"
       ? { available: false, reason: "missing", detail: "국면 보드를 아직 만들지 않았다 — 다음 국면 회차가 만든다" }
       : boardFixture(region, mode);
+  if (path === "regimes/catalog")
+    return mode === "empty"
+      ? { available: false, reason: "missing", detail: "국면 모델 목록을 아직 만들지 않았다" }
+      : catalogFixture(mode);
   if (path === "regimes/map") return mapFixture(region, params.get("question"), mode);
   return {};
 }

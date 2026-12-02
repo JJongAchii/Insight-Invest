@@ -4,7 +4,6 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
-import EmptyState from "@/components/ui/EmptyState";
 import { pushQuery } from "@/lib/urlQuery";
 import PhaseQuadrant from "./PhaseQuadrant";
 import RiskGauge from "./RiskGauge";
@@ -13,6 +12,7 @@ import PhasePerformance from "./PhasePerformance";
 import USIndicators from "./USIndicators";
 import KoreaMacro from "./KoreaMacro";
 import RegimeSynthesis from "./synthesis/RegimeSynthesis";
+import RegimeCatalog from "./catalog/RegimeCatalog";
 
 function RegimeContent() {
   const params = useSearchParams();
@@ -105,10 +105,7 @@ function RegimeContent() {
           {country === "us" ? <USIndicators /> : <KoreaMacro />}
         </>
       ) : section === "models" ? (
-        <EmptyState
-          title="국면 모델 카탈로그"
-          hint="국면 모델 목록을 준비하고 있습니다."
-        />
+        <RegimeCatalog region={region} />
       ) : (
         <>
           <RegimeSynthesis region={region} />

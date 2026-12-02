@@ -177,6 +177,98 @@ try {
     await mobile.close();
   });
 
+  await check("catalog lists implemented, not implemented and secondary groups", async () => {
+    mode = "normal";
+    await page.goto("/regime?section=models&region=kr");
+    await visible(page, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
+    assert.equal(await pressed(page.getByRole("button", { name: "국면 모델", exact: true })), "true");
+
+    // Implemented models: cards with the strongest evidence tag, per-region state, status badge and a detail link.
+    const cards = page.getByRole("list", { name: "구현된 모델" });
+    assert.equal(await cards.getByRole("link").count(), 10);
+    const lt = cards.getByRole("link", { name: /Lunde–Timmermann/ });
+    assert.equal(await lt.getAttribute("href"), "/regime/models/lt_filter?region=kr");
+    const ltText = await lt.innerText();
+    assert.match(ltText, /충실도\s*F1\s*·\s*증거\s*원문\(사본\)/);
+    assert.match(ltText, /한국[\s\S]*▼\s*약세[\s\S]*판정 2026-/);
+    assert.match(ltText, /미국[\s\S]*판정 2026-/);
+    const cgh = cards.getByRole("link", { name: /UP\/DOWN/ });
+    assert.match(await cgh.innerText(), /증거\s*원문\(사본\)/, "Strongest of 2차 and 원문(사본)");
+    const hmm = await cards.getByRole("link", { name: /Gaussian HMM/ }).innerText();
+    assert.match(hmm, /입력 자료 없음/, "A non-ok unit shows its status label");
+    const gauge = cards.getByRole("link", { name: /리스크오프 게이지/ });
+    assert.equal(await gauge.getAttribute("href"), "/regime/models/insight_gauge?region=us", "US-only model links its region");
+    const gaugeText = await gauge.innerText();
+    assert.ok(!gaugeText.includes("한국"), "A region the model does not cover shows nothing");
+
+    // Filters are component state (not the URL) and combine.
+    const url = page.url();
+    const evidence = page.getByRole("group", { name: "증거" });
+    await evidence.getByRole("button", { name: "원문", exact: true }).click();
+    assert.equal(await pressed(evidence.getByRole("button", { name: "원문", exact: true })), "true");
+    assert.equal(await cards.getByRole("link").count(), 4);
+    await evidence.getByRole("button", { name: "미확인" }).click();
+    assert.equal(await cards.getByRole("link").count(), 2);
+    await page.getByRole("group", { name: "충실도" }).getByRole("button", { name: "F5" }).click();
+    assert.equal(await cards.getByRole("link").count(), 2);
+    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "금융 스트레스" }).click();
+    assert.equal(await cards.getByRole("link").count(), 1);
+    await page.getByRole("group", { name: "질문" }).getByRole("button", { name: "시장 국면" }).click();
+    await page.getByText("조건에 맞는 모델이 없습니다").waitFor();
+    assert.equal(page.url(), url, "Filter state stays out of the URL");
+    for (const name of ["질문", "충실도", "증거"])
+      await page.getByRole("group", { name }).getByRole("button", { name: "전체" }).click();
+    assert.equal(await cards.getByRole("link").count(), 10);
+
+    // §7.8 grouped tables and §7.9 table.
+    for (const group of ["규칙 미공개", "모형 없음", "입력 전용·유료"])
+      await page.getByRole("heading", { level: 3, name: new RegExp(group) }).waitFor();
+    const reasons = page.getByRole("table", { name: /규칙 미공개/ });
+    assert.ok((await reasons.getByRole("row").count()) >= 2);
+    await reasons.getByText("J.P. Morgan Quant Macro Index").waitFor();
+    const secondary = page.getByRole("table", { name: "2차 자료로만 확인된 규칙" });
+    await secondary.getByText("Citi US 주식 전략").waitFor();
+    await secondary.getByText("원문 제목, 곡선의 만기 정의, 적중률 계산법").waitFor();
+    assert.equal(await page.getByRole("list", { name: "2차 자료로만 확인된 규칙" }).isVisible(), false);
+    await noOverflow(page);
+    await capture(page, output, "regime-catalog-dark");
+    await page.getByRole("button", { name: "라이트 모드로 전환" }).click();
+    await capture(page, output, "regime-catalog-light");
+    await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+
+    // US region follows ?region=.
+    await page.getByRole("button", { name: "미국", exact: true }).click();
+    await page.waitForURL((u) => u.searchParams.get("region") === "us");
+    assert.equal(await cards.getByRole("link", { name: /Lunde–Timmermann/ }).getAttribute("href"), "/regime/models/lt_filter?region=us");
+
+    // Empty, error and blank answers show a state, not a crash.
+    for (const [fixture, text] of [["empty", "국면 모델 목록을 아직 만들지 않았습니다"], ["error", "국면 모델 목록을 불러오지 못했습니다"],
+      ["blank", "국면 모델 목록을 아직 만들지 않았습니다"]]) {
+      mode = fixture;
+      await page.reload();
+      await visible(page, text);
+    }
+    mode = "normal";
+
+    // Narrow screens: cards and stacked secondary rows, no document scroll at 390 and 320 px.
+    const mobile = await contextFor({ width: 390, height: 844 });
+    const phone = await mobile.newPage();
+    await phone.goto("/regime?section=models&region=kr");
+    await visible(phone, "구현 10개 · 구현하지 않음 4개 · 원문 확인 전 2개");
+    const stacked = phone.getByRole("list", { name: "2차 자료로만 확인된 규칙" });
+    await stacked.waitFor();
+    assert.equal(await phone.getByRole("table", { name: "2차 자료로만 확인된 규칙" }).count(), 0, "Rows stack on phones");
+    await noOverflow(phone);
+    await capture(phone, output, "regime-catalog-mobile-dark");
+    await phone.setViewportSize({ width: 320, height: 740 });
+    await noOverflow(phone);
+    await capture(phone, output, "regime-catalog-320-dark");
+    await phone.getByRole("button", { name: /라이트|밝은|light/i }).click();
+    await noOverflow(phone);
+    await capture(phone, output, "regime-catalog-320-light");
+    await mobile.close();
+  });
+
   assert.deepEqual(errors, [], "No uncaught browser errors");
   await writeFile(
     `${output}/results.json`,
