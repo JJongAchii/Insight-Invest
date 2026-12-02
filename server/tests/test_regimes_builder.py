@@ -14,6 +14,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import build_insights as bi  # noqa: E402
 
+from module.regimes import registry  # noqa: E402
 from module.regimes.engine import RunOptions, UnitResult  # noqa: E402
 from module.regimes.pit import loaders  # noqa: E402
 from module.regimes.store import RegimeStore  # noqa: E402
@@ -28,6 +29,33 @@ def _isolated_app_data(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def _restore_regime_options(monkeypatch):
     monkeypatch.setattr(bi, "_REGIME_OPTIONS", None)  # main()이 바꿔도 teardown에서 복원
+
+
+class _NoLake:
+    """레이크를 읽지 않는 로더 — 종합이 지역 지수를 로더로 읽으므로, 가짜 엔진 테스트도 운영 레이크에 닿지 않게
+    모든 키를 없는 입력으로 본다. 입력이 필요한 테스트는 QdataLoader를 다시 바꿔 끼운다."""
+
+    def load(self, key):
+        raise loaders.InputMissing(f"{key}: 테스트에는 레이크가 없다")
+
+
+@pytest.fixture(autouse=True)
+def _no_lake(monkeypatch):
+    monkeypatch.setattr(loaders, "QdataLoader", _NoLake)
+
+
+SYNTHESIS_SKIPPED = "regime_lab synthesis skipped — run.json 없음"
+NOTHING_PENDING = "regime_lab rebuild: nothing pending — statuses carried from run.json"
+
+
+@pytest.fixture
+def only_dm_bear():
+    """등록된 모델을 그대로 쓰는 테스트는 dm_bear만 등록한 레지스트리에서 돈다 — 모델이 늘어도
+    단위 목록·로그 줄 수가 그대로다."""
+    dm_bear = registry.get_model("dm_bear")  # isolated() 안에서는 레지스트리가 비어 있다
+    with registry.isolated():
+        registry.register(dm_bear)
+        yield
 
 
 def _unit(model_id, cadence, last_ref, status="ok", region="KR", message=None):
@@ -262,7 +290,7 @@ def test_build_regime_lab_logs_each_unit_and_summary_incremental(monkeypatch, ca
         "regime_lab incremental x_daily/KR skipped_budget last_ref=2026-11-26 msg=시간 예산 240초 소진",
     ]
     assert re.fullmatch(_summary("incremental", ok=1, pending=1, skipped=1), lines[3])
-    assert len(lines) == 4
+    assert lines[4:] == [SYNTHESIS_SKIPPED]  # 가짜 엔진은 run.json을 쓰지 않는다
 
 
 def test_build_regime_lab_logs_on_preserved_and_error_paths(monkeypatch, capsys):
@@ -275,7 +303,8 @@ def test_build_regime_lab_logs_on_preserved_and_error_paths(monkeypatch, capsys)
         lines[0]
         == "regime_lab incremental a/KR rebuild_pending last_ref=None msg=기록 없음 — 재구축 대기"
     )
-    assert re.fullmatch(_summary("incremental", pending=1), lines[1]) and len(lines) == 2
+    assert re.fullmatch(_summary("incremental", pending=1), lines[1])
+    assert lines[2:] == [SYNTHESIS_SKIPPED]
 
     failed = [_unit("a", "monthly", None, "failed", message="ValueError: 첫 줄\n둘째 줄")]
     monkeypatch.setattr(bi, "_regime_run_engine", lambda *a, **k: failed)
@@ -285,10 +314,11 @@ def test_build_regime_lab_logs_on_preserved_and_error_paths(monkeypatch, capsys)
     assert (
         lines[0] == "regime_lab incremental a/KR failed last_ref=None msg=ValueError: 첫 줄 둘째 줄"
     )
-    assert re.fullmatch(_summary("incremental", failed=1), lines[1]) and len(lines) == 2
+    assert re.fullmatch(_summary("incremental", failed=1), lines[1])
+    assert lines[2:] == [SYNTHESIS_SKIPPED]
 
 
-def test_build_regime_lab_logs_rebuild_without_pending(monkeypatch, capsys):
+def test_build_regime_lab_logs_rebuild_without_pending(monkeypatch, capsys, only_dm_bear):
     RegimeStore().write_run(
         {
             "units": {
@@ -305,14 +335,27 @@ def test_build_regime_lab_logs_rebuild_without_pending(monkeypatch, capsys):
     monkeypatch.setattr(bi, "_REGIME_OPTIONS", bi._regime_options("rebuild", 3600, None))
     assert bi.build_regime_lab() is not None
     lines = _log_lines(capsys)
-    assert lines[:2] == [
+    assert lines[:3] == [
+        NOTHING_PENDING,  # R7 — 단위 줄이 이전 run.json 기록이라는 것을 먼저 적는다
         "regime_lab rebuild dm_bear/KR ok last_ref=2026-10 msg=None",
         "regime_lab rebuild dm_bear/US input_missing last_ref=None msg=load_prices: '^GSPC'",
     ]
-    assert re.fullmatch(_summary("rebuild", ok=1, input_missing=1), lines[2]) and len(lines) == 3
+    assert re.fullmatch(_summary("rebuild", ok=1, input_missing=1), lines[3])
+    # 대기 단위가 없어도 평가·종합은 돈다(R7) — ok 기록인데 timeline이 없으면 그 단위 평가만 실패한다
+    assert lines[4] == (
+        "regime_lab evaluate dm_bear/KR failed guard=None "
+        "msg=ValueError: dm_bear/KR: run.json은 ok인데 timeline이 없다"
+    )
+    assert re.fullmatch(
+        r"regime_lab evaluate: ok 0 · failed 1 · skipped 0 · elapsed \d+\.\ds", lines[5]
+    )
+    assert lines[6:] == [
+        "regime_lab synthesis KR rows=0 counted=0 excluded=1 states=0 prices=input_missing",
+        "regime_lab synthesis US rows=0 counted=0 excluded=1 states=0 prices=input_missing",
+    ]
 
 
-def test_build_regime_lab_logs_skip_with_preserved_last_ref(monkeypatch, capsys):
+def test_build_regime_lab_logs_skip_with_preserved_last_ref(monkeypatch, capsys, only_dm_bear):
     RegimeStore().write_run(
         {"units": {"dm_bear/KR": {"status": "ok", "last_ref_period": "2026-10"}}}
     )
@@ -368,7 +411,7 @@ class _SyntheticLoader:
         return as_market_series(key, synthetic_daily_prices(), self._REGION[key])
 
 
-def test_real_dm_bear_rebuild_then_incremental(monkeypatch, tmp_path, capsys):
+def test_real_dm_bear_rebuild_then_incremental(monkeypatch, tmp_path, capsys, only_dm_bear):
     monkeypatch.setattr(loaders, "QdataLoader", _SyntheticLoader)
     now = pd.Timestamp("2026-12-01 21:30")  # KST naive — 원장 날짜
 
@@ -392,11 +435,14 @@ def test_real_dm_bear_rebuild_then_incremental(monkeypatch, tmp_path, capsys):
     assert nightly["history_changed_rows"].tolist() == [0, 0]  # 같은 입력이면 이력이 그대로다
     files = [p.relative_to(ledger).as_posix() for p in ledger.rglob("*.json")]
     assert files == ["2026/2026-12-01.json"]
-    rows = json.loads((ledger / files[0]).read_text())["rows"]
-    assert [(r["model_id"], r["region"], r["ref_period"]) for r in rows] == [
-        ("dm_bear", "KR", "2010-12"),
-        ("dm_bear", "US", "2010-12"),
-    ]
+    # 원장은 엔진 행이 아니라 그날 보드 스냅샷이다(Task 15, R9)
+    snapshot = json.loads((ledger / files[0]).read_text())
+    assert snapshot["schema"] == "board-v1"
+    assert [
+        (region, row["model_id"], row["ref_period"], row["unit_status"])
+        for region, board in snapshot["boards"].items()
+        for row in board["rows"]
+    ] == [("KR", "dm_bear", "2010-12", "ok"), ("US", "dm_bear", "2010-12", "ok")]
     run_json = store.read_run()
     assert {k: u["status"] for k, u in run_json["units"].items()} == {
         "dm_bear/KR": "ok",
@@ -406,4 +452,5 @@ def test_real_dm_bear_rebuild_then_incremental(monkeypatch, tmp_path, capsys):
     lines = _log_lines(capsys)
     assert "regime_lab rebuild dm_bear/US ok last_ref=2010-12 msg=None" in lines
     assert "regime_lab incremental dm_bear/KR ok last_ref=2010-12 msg=None" in lines
-    assert re.fullmatch(_summary("incremental", ok=2), lines[-1])
+    assert any(re.fullmatch(_summary("incremental", ok=2), line) for line in lines)
+    assert lines[-1] == "regime_lab ledger 2026-12-01 written"

@@ -75,21 +75,18 @@ def _ecos() -> pd.DataFrame:
 # ── 4국면 (성장 × 물가) ──────────────────────────────────────────────────────
 
 
-def phase_history() -> pd.DataFrame:
-    """월간 국면 히스토리 (1998-01~).
+def phase_frame(cli: pd.Series, cpi: pd.Series) -> pd.DataFrame:
+    """성장(CLI 3개월 변화) × 물가(CPI YoY 3개월 변화) 국면 — 참조월 기준, 시프트하지 않는다.
 
     컬럼: cli, cli_delta, cpi_yoy, cpi_yoy_delta, growth_up, inflation_up, phase.
-    인덱스: 월간 Period. CLI·CPI 모두 참조월 다음 달 중순 발표라 인덱스를
-    1개월 앞으로 시프트해 '알려진 시점' 기준으로 정렬한다 (look-ahead 방지).
-    2026-08 이전에는 CPI만 시차가 빠져 있어 국면이 실제 발표보다 2~6주 먼저
-    바뀌어 보였다 — test_regime_lag가 회귀를 막는다.
+    인덱스: 참조월 Period. 두 입력 모두 값과 변화율이 있는 달만 남긴다(dropna).
+    변화·YoY는 위치 기준(diff(3)·pct_change(12))이라 빠진 달이 있으면 그만큼 어긋난다.
     """
-    cli = _cli("USA").copy()
-    cli.index = pd.PeriodIndex(cli.index, freq="M") + 1  # 발표 시차 1개월
+    cli = cli.copy()
+    cli.index = pd.PeriodIndex(cli.index, freq="M")
     cli_delta = cli.diff(3)
 
-    cpi = _cpi()
-    cpi = cpi.set_axis(pd.PeriodIndex(cpi.index, freq="M") + 1)  # 발표 시차 1개월
+    cpi = cpi.set_axis(pd.PeriodIndex(cpi.index, freq="M"))
     cpi_yoy = cpi.pct_change(12) * 100
     cpi_yoy_delta = cpi_yoy.diff(3)
 
@@ -101,11 +98,24 @@ def phase_history() -> pd.DataFrame:
             "cpi_yoy_delta": cpi_yoy_delta,
         }
     ).dropna()
-    df = df.loc[pd.Period(PHASE_START, freq="M") :]
     df["growth_up"] = df["cli_delta"] > 0
     df["inflation_up"] = df["cpi_yoy_delta"] > 0
     df["phase"] = [_PHASES[(g, i)] for g, i in zip(df["growth_up"], df["inflation_up"])]
     return df
+
+
+def phase_history() -> pd.DataFrame:
+    """월간 국면 히스토리 (1998-01~).
+
+    컬럼: cli, cli_delta, cpi_yoy, cpi_yoy_delta, growth_up, inflation_up, phase.
+    인덱스: 월간 Period. CLI·CPI 모두 참조월 다음 달 중순 발표라 phase_frame의
+    참조월 인덱스를 1개월 앞으로 시프트해 '알려진 시점' 기준으로 정렬한다 (look-ahead 방지).
+    2026-08 이전에는 CPI만 시차가 빠져 있어 국면이 실제 발표보다 2~6주 먼저
+    바뀌어 보였다 — test_regime_lag가 회귀를 막는다.
+    """
+    df = phase_frame(_cli("USA"), _cpi())
+    df.index = df.index + 1  # 발표 시차 1개월
+    return df.loc[pd.Period(PHASE_START, freq="M") :]
 
 
 def current_phase() -> dict:
@@ -131,12 +141,44 @@ def _percentile(series: pd.Series, value: float) -> float:
     return float((s < value).mean() * 100)
 
 
+def _hy_oas() -> pd.Series | None:
+    """표시용 미국 HY OAS(BAMLH0A0HYM2). 원천이 없으면 None — 게이지는 HYG−IEF 상대수익으로 대신 표시한다."""
+    try:
+        return _fred("BAMLH0A0HYM2")
+    except (KeyError, IndexError, FileNotFoundError):
+        return None
+
+
 def risk_gauge() -> dict:
-    """리스크오프 게이지 0~100 (높을수록 위험회피). 4개 지표 동일가중."""
+    """리스크오프 게이지 0~100 (높을수록 위험회피). 4개 지표 동일가중.
+
+    원천을 읽어 risk_gauge_from에 넘긴다(읽는 순서는 추출 전과 같다).
+    """
+    curve = _fred("T10Y2Y")
+    hyg_ief = _hyg_ief()
+    hy_oas = _hy_oas()
+    vix = _fred("VIXCLS")
+    unrate = _fred("UNRATE")
+    return risk_gauge_from(curve, hyg_ief, vix, unrate, hy_oas)
+
+
+def risk_gauge_from(
+    curve: pd.Series,
+    hyg_ief: pd.DataFrame,
+    vix: pd.Series,
+    unrate: pd.Series,
+    hy_oas: pd.Series | None = None,
+) -> dict:
+    """원천을 받아 리스크오프 게이지를 계산한다 — 원천을 읽지 않는 순수 계산이고 risk_gauge()와 같은 dict다.
+
+    curve: FRED T10Y2Y, hyg_ief: HYG·IEF 수정 종가(열 HYG·IEF), vix: FRED VIXCLS, unrate: FRED UNRATE,
+    hy_oas: 표시용 FRED BAMLH0A0HYM2(None이거나 비면 HYG−IEF 상대수익으로 대신 표시하고 점수와는 무관하다).
+    빈 값(NaN)은 각 입력에서 버린다. 국면 모델 랩의 재현 검증(E6 current_risk_gauge)이 같은 입력으로 부른다.
+    """
     components = []
 
     # 1) 장단기 금리차 — 낮을수록(역전) 침체 신호
-    curve = _fred("T10Y2Y").dropna()
+    curve = curve.dropna()
     level = float(curve.iloc[-1])
     components.append(
         {
@@ -153,15 +195,15 @@ def risk_gauge() -> dict:
     )
 
     # 2) 하이일드 상대강도 (HYG−IEF 126일 상대수익) — 낮을수록 크레딧 스트레스
-    px = _hyg_ief().dropna()
+    px = hyg_ief.dropna()
     rel = (px["HYG"] / px["HYG"].shift(126) - 1) - (px["IEF"] / px["IEF"].shift(126) - 1)
     rel = rel.dropna()
     rel_latest = float(rel.iloc[-1])
-    try:
-        oas = _fred("BAMLH0A0HYM2").dropna()
+    oas = None if hy_oas is None else hy_oas.dropna()
+    if oas is not None and len(oas):
         hy_value = float(oas.iloc[-1])  # 표시용 OAS 레벨
         hy_as_of = oas.index.max().strftime("%Y-%m-%d")
-    except (KeyError, IndexError, FileNotFoundError):
+    else:  # 원천이 없거나(_hy_oas) 비었다 — 추출 전 except (KeyError, IndexError, FileNotFoundError)
         hy_value = rel_latest
         hy_as_of = rel.index.max().strftime("%Y-%m-%d")
     components.append(
@@ -179,7 +221,7 @@ def risk_gauge() -> dict:
     )
 
     # 3) VIX — 높을수록 위험
-    vix = _fred("VIXCLS").dropna()
+    vix = vix.dropna()
     vix_latest = float(vix.iloc[-1])
     components.append(
         {
@@ -196,7 +238,7 @@ def risk_gauge() -> dict:
     )
 
     # 4) 실업률 모멘텀 — 최근 12개월 저점 대비 상승폭 (Sahm 룰 근사)
-    unrate = _fred("UNRATE").dropna()
+    unrate = unrate.dropna()
     gap = unrate - unrate.rolling(12, min_periods=12).min()
     gap = gap.dropna()
     gap_latest = float(gap.iloc[-1])

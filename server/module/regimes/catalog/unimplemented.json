@@ -1,0 +1,246 @@
+{
+  "not_implemented": [
+    {
+      "group": "규칙 미공개",
+      "name": "J.P. Morgan Quant Macro Index",
+      "reason": "국면 규칙 미확인 — 2차 조사에서도 공개 자료 없음(7개 지표·50개 신호만). 사용자가 제공한 2020-06 Macro Quant 컨퍼런스 요약(32쪽 전체 확인)에도 없고, 구성의 출처 문서(\"Framework for style investing\")는 고객 전용"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "J.P. Morgan Private Bank 5요인 침체 확률",
+      "reason": "다섯 벡터의 입력은 원문에 다 있다: 곡선(2s10s·5s30s·3m3m18m 선도 스프레드, probit), 민간 부채상환비율(BIS), 경기 모멘텀(실질 민간 국내 최종판매 전년비와 주별 동행지수 3개월 확산), 비금융 기업 이윤율, 위험자산 가격·심리. 벡터별 모형을 동등 평균(약 150개 분기)한다는 것도 원문이다. 곡선 말고는 모형 형태가 없고, 계수·시계·시장 벡터의 임계가 미공개이며, 공표 수치는 주관 조정값(2024-12 자료: 모형 30% 미만, 곡선 제외 12%, 주관 20%)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "J.P. Morgan Asia ex-Japan 섹터 로테이터 (2015)",
+      "reason": "거시 Up/Down 규칙 비공개(\"salesperson 문의\") — 추세 창(Up 12개월·Down 3개월)만 공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "J.P. Morgan 변동성 위기 규칙 (2013)",
+      "reason": "실현변동성 30% 또는 z > 2 중 z-score 창과, 내재변동성 곡선 \"역전\"의 만기가 미기재"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "J.P. Morgan LCPI·LCVI",
+      "reason": "risk-seeking·neutral 경계 미공개(구성은 1차 조사의 중앙은행 서술)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "BlackRock DYNF 경제 국면 판정",
+      "reason": "입력(12개월 앞 GDP 컨센서스 나우캐스트·침체 확률, 주식 수익률·Risk Tolerance Index, 금리·변동성)과 국면→팩터 지도(Recovery → 가치·소형, Expansion → 모멘텀·성장, Slowdown·Contraction → 퀄리티·저변동)는 BlackRock 원문(2026-06), 국면을 정하는 규칙은 \"assessment\"로만 서술"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "BlackRock BII 6국면 거시 프레임워크·미국 침체 확률 (2020-01)",
+      "reason": "국면 정의(Goldilocks, Hawkish squeeze, Reflation, Running hot, Slowdown, Stagflation, Recession)는 원문, 분류 규칙 미공개; 침체 확률은 4분기 평균 성장률·FCI·금융취약성지수를 쓰나 임계와 추정식 미공개(2020-01 약 25%)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "BlackRock 조건부 수익률곡선 규칙 (BII 2018)",
+      "reason": "\"정책금리가 중립금리보다 크게 높을 때만 역전이 침체 신호\" — '크게'의 수준 미정의"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Fidelity 경기 국면 모형",
+      "reason": "\"확률적·모형 기반\"이라고만 공개, 변수·식 미공개; 국면별 지표 표와 자산·섹터 지도는 원문(편집판마다 크기가 달라 부호만 쓸 것)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Amundi 하우스 프레임워크",
+      "reason": "판정 규칙 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Nomura Damocles",
+      "reason": "가중 미공개(2차 조사에서 갱신 없음)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Morgan Stanley Cycle Indicator",
+      "reason": "정의(지표마다 자기 이력 안 백분위의 가중평균; 고용·실업, 산업생산, 소비자신뢰, 2s10s, 대출 증가, M&A 발표, 가동률)와 2019-06 Downturn·2020-04 Repair 판정은 MS 원문, 가중치와 국면 전환 규칙(60% 초과·3개월 연속)은 미공개·2차"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Morgan Stanley Global Risk Demand Index",
+      "reason": "위험자산 대비 안전자산 성과라는 정의만 MS 원문, 구성 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "SSGA Market Regime Indicator",
+      "reason": "입력(주식·통화 내재변동성, 위험채권 스프레드), 5국면(Euphoria~Crisis), 0~100% 척도, 분기말 판정은 원문. 결합 공식·가중·정규화 미공개(10/33/66/90% 경계는 차트 축에서 읽은 노트 추론). 2017 SEC 제출 문서: 입력 3개·5국면, Euphoria는 \"10% 미만의 시간\"; 2026 월간 노트는 입력이 더 넓고 \"신호 강도에 비례\"해 배분"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Vanguard K-means 5국면",
+      "reason": "군집 대상이 VCMM 모의 1만 경로(비공개 엔진)이고 VLEI 비공개 — 역사 자료 K-means는 원문과 다른 절차"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Man Numeric MacroScope",
+      "reason": "입력 목록·거리·기간 미공개(공개 재현판은 `man_similarity`)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Windham 위험 환경 (fragile / neutral / resilient)",
+      "reason": "Absorption Ratio와 과거 손실기와의 통계적 거리를 쓰나 임계 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Syzygy(구 Research Affiliates) 적응형 거시 국면 (2026)",
+      "reason": "초록만 공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "UBS 침체 확률 묶음",
+      "reason": "16개 실물 변수는 일부만, 요인 → 확률 변환은 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Goldman Sachs 시장 내재 침체 확률",
+      "reason": "입력(신용 스프레드, VIX, 곡선, 연준 인하 가격)만 보도되고 결합 방식 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Goldman Sachs GLI·Swirlogram",
+      "reason": "4국면 규칙(GLI 성장률 × 가속도, 둘 다 0 기준)과 구성 10개(한국 수출 포함)는 GS 원문, 합성 방식(이중 HP 평활·동일가중)은 ECB 서술(2차), 구성 중 GSCI 산업금속·PMI·Baltic Dry는 유료; 2014 차트 뒤 공개 판독 없음"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Goldman Sachs Current Activity Indicator",
+      "reason": "2011년 시작, 전월비 연율, 넓은 지표 패널의 제1주성분을 GDP 성장 단위로 바꾼다는 방식만 공개, 입력·가중 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Goldman Sachs Risk Appetite Indicator",
+      "reason": "27개 계열의 1년 롤링 z-score, 모멘텀 = 3개월 변화의 z-score, 매수 구간 ≤ −2, 주성분 \"Global growth\"·\"Monetary policy\"는 GS 원문(AI 입력 금지 문서, 사용자 허락으로 사용), 합성 방식 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Goldman Sachs Bull/Bear Market Indicator",
+      "reason": "6개 입력의 역사적 백분위 평균, 70% = 위험 구간은 GS 원문, 백분위 창과 곡선 정의 미공개"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Goldman Sachs 침체 확률 모형 (2018)",
+      "reason": "국가 패널 OLS(국가 더미, 직전 침체 상태, 시계 h = 0·4·8·12분기, 2.5~97.5%로 절단)는 GS 원문, 입력에 GS CAI(비공개)가 들어감"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Goldman Sachs 주가 낙폭 위험 모형 (GOAL)",
+      "reason": "목표(3개월 −10%·12개월 −20% 최대낙폭), 변수 목록, 경보 30%·강한 경보 45%는 GS 원문, 입력에 Conference Board LEI·ISM(유료)과 GS RAI(비공개)가 들어감"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Citi Macro Risk Index",
+      "reason": "지수 구성 미공개(20일·100일 이동평균 교차 규칙만 Bloomberg 보도)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Citi Bear Market Checklist",
+      "reason": "18개 항목 비공개; 점수 규칙(빨강 1·주황 0.5), 10 미만 = 저가 매수·10 초과 = 경계, 2026-05 글로벌 8.5/18은 Citi 원문(대담 기록)"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "Citi Global Quant Macro 국면 모형·POLLS",
+      "reason": "성장·물가·금융여건을 쓴다는 것과 2026-10-13 POLLS 발동만 Citi 원문(대담 기록), 규칙 미공개"
+    },
+    {
+      "group": "규칙 미공개",
+      "name": "한국 공식 침체 확률 (한국은행 2022-12 통화신용정책보고서 참고 상자, NABO 2024 위탁 연구)",
+      "reason": "한국은행은 NY Fed probit을 원용했고 값은 그림뿐; NABO 결과는 공식 견해가 아니며 표본 외 RMSE 약 0.48; 정기 공표 시리즈 없음"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "BofA Bull & Bear · US Regime Indicator · FMS 현금 규칙",
+      "reason": "전용 포지셔닝·EPS 수정·FMS 설문(현금 ≤ 4.0% 매도, ≥ 5.0% 매수); US Regime Indicator 판독은 하위 통신 보도뿐"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Two Sigma GMM",
+      "reason": "전용 Factor Lens; 2021-10 이후 갱신 없음"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Conference Board LEI 3Ds",
+      "reason": "규칙은 원문 확인(2001 Handbook: 6개월 연율 < −3.5%·확산 < 50; 2026: 확산 ≤ 50·연율 < −4.3%), LEI·구성 자료가 유료(연 $2,460)이고 빈티지 비공개 → 라이선스가 생기면 F2 후보"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "J.P. Morgan PMI 4국면 (Guide to the Markets – Asia 3Q 2021·1Q 2026)",
+      "reason": "규칙(Turnaround = PMI 50 미만·상승, Expansion = 50 초과·상승, Cooling = 50 초과·하락, Contraction = 50 미만·하락)과 1998-02~2025-12 국면별 자산 수익표(335개월: 35/128/119/53)는 J.P. Morgan 원문. 입력인 J.P.Morgan 글로벌 제조업 PMI(S&P Global) 이력이 유료라 라이선스가 생기면 F2 후보. 공개 대체(OECD CLI 100 기준)로 바꾸면 같은 논리의 `oecd_cli_phase`와 겹쳐 따로 만들지 않는다"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "J.P. Morgan 글로벌 PMI 회전 규칙 (Investment Strategies No. 58 등)",
+      "reason": "PMI 하위지수(신규주문·재고) 유료"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Citi Earnings Revision Index",
+      "reason": "정의(순상향 ÷ 전체 수정, −60% \"침체 수준\")는 Citi 원문, 입력이 유료 애널리스트 컨센서스"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Morgan Stanley Business Conditions Index",
+      "reason": "MS 북미 주식 애널리스트 월간 설문(MS 원문 정의), 33 = 양의 실질 성장 임계는 Bloomberg 보도"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "Morgan Stanley MSRISK·MSRISKVOL",
+      "reason": "Conference Board LEI(유료)에 국면전환 모형; 신호 임계 95%·변동성 신호 300%는 MS 원문, 모형 사양 미공개"
+    },
+    {
+      "group": "입력 전용·유료",
+      "name": "State Street Behavioral Risk Scorecard·Risk Appetite Indicator",
+      "reason": "규칙은 원문이나 입력이 State Street 수탁 자금 흐름(전용)"
+    },
+    {
+      "group": "모형 없음",
+      "name": "Apollo 침체 확률·지표 묶음",
+      "reason": "이코노미스트 판단과 컨센서스(Bloomberg 설문) 추적뿐, 규칙 기반 모형 없음 → 기관 리서치 탭 영역"
+    },
+    {
+      "group": "모형 없음",
+      "name": "J.P. Morgan·Goldman Sachs 판단형 침체 확률, J.P. Morgan AM GFICC 시나리오 확률·MAS 국면 판단",
+      "reason": "위원회 판단, 정의·임계 없음 → 기관 리서치 탭 영역(§2 비목표)"
+    }
+  ],
+  "secondary_only": [
+    {
+      "name": "Panic/Euphoria Model (\"Levkovich Index\")",
+      "institution": "Citi US 주식 전략",
+      "rule": "주간 9개 시장 심리 입력(NYSE 공매도 비율, 신용융자, Nasdaq/NYSE 거래량, II·AAII 강세 비율, 개인 MMF, 풋/콜, CRB 선물, 휘발유 가격, 풋/콜 프리미엄 비율)의 합성. Panic < −0.17, Euphoria > +0.45~+0.47(Citi 자체 2012-09·2013-02 차트 판독; 0.38은 2025년 언론에만 나와 날짜와 함께 따로 기록). 역발상: Euphoria 뒤 12개월 하락 확률 80~83%, Panic 뒤 상승 확률 95% 이상(2012~2019 백테스트)",
+      "source_type": "Citi 원문 차트(2012-09·2013-02, \"The Other PE\", 1987-01부터)와 언론(CNBC 2016·2019, Yahoo Finance 2025 — fetch 도구 추출), 보관 기사(Business Insider 2013 archive)",
+      "blocked": "집계·가중·정규화(Citi 원문에도 공개 안 됨), 주간 이력, 유료 입력 둘(Investors Intelligence, CRB)"
+    },
+    {
+      "name": "침체 트리거 4개",
+      "institution": "Deutsche Bank Research (Jim Reid 팀, 2023-09)",
+      "rule": "단기금리 24개월 +2.5%p (3년 안 침체 적중 69%), 물가 24개월 +3%p (77%), 수익률곡선 역전 (74.1%, 1953년 침체 이후 79.9%), 유가 12개월 +25%·24개월 +50% (45.9%·48.2%); 1854년 이후 미국 침체 34회; 2023-09 네 개 모두 발동",
+      "source_type": "언론(Fortune 2023-09-28, fetch 도구). DB 원문은 고객 전용",
+      "blocked": "원문 제목, 곡선의 만기 정의, 적중률 계산법"
+    },
+    {
+      "name": "4국면 신용/주식 사이클",
+      "institution": "Citigroup Investment Research (2007-10)",
+      "rule": "스프레드 방향 × 주가 방향: 국면 1 스프레드↓·주가↓, 2 둘 다 ↑(미성숙 강세), 3 스프레드↑·주가↑(성숙 강세), 4 둘 다 ↓. 국면 2는 2003-03, 국면 3은 2007-06-12(HY 스프레드 바닥)부터",
+      "source_type": "언론(MoneyWeek 2007-11-07, Citi 논문 직접 인용)",
+      "blocked": "전환점 판정 알고리즘(원 논문도 사후 날짜만 — 노트의 필터는 추론), 저자"
+    },
+    {
+      "name": "약세장 신호(signposts)",
+      "institution": "BofA Global Research (Savita Subramanian)",
+      "rule": "2020년 19개 항목(연준 인상 ≥ 75bp, 신용 긴축, 12개월 ≥ 11%·24개월 ≥ 30% 수익, 저품질·모멘텀·성장 우위, Rule of 20, 최근 3개월 VIX > 20 등) — 1968년 이후 80% 발동 시 약세장. 2025~26년 10개 항목 — 약 70%, 1990년 이후 약세장 전 평균 7개",
+      "source_type": "언론(CNBC 2020·2026, Fortune 2025, Bloomberg 2026)",
+      "blocked": "10개 항목 목록, 여러 항목의 임계, 19 → 10 변경으로 일관된 이력 없음"
+    },
+    {
+      "name": "위험선호 횡단면 기울기 (`risk_appetite_slope`, §7.6에서 이동)",
+      "institution": "Credit Suisse GRAI (Bank of Canada 서술)",
+      "rule": "다수 주식·채권 지수의 6개월 초과수익을 12개월 변동성에 회귀한 기울기 → panic / euphoria",
+      "source_type": "중앙은행 서술(2차, 1차 조사)",
+      "blocked": "원문, panic·euphoria 경계"
+    }
+  ]
+}

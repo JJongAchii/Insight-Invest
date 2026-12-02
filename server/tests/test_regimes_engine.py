@@ -1,7 +1,7 @@
 """엔진 — 증분·버전 재구축·체크포인트·예산·격리. 가짜 모델 두 개와 가짜 clock으로 규칙을 고정한다."""
 
 import json
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import numpy as np
 import pandas as pd
@@ -17,6 +17,7 @@ from module.regimes.engine import (
     run_engine,
     validate_indicators,
     validate_timeline,
+    validate_variants,
 )
 from module.regimes.pit.loaders import InputMissing
 from module.regimes.pit.series import PitSeries
@@ -46,6 +47,7 @@ def _spec(
     kind=Kind.RULE,
     cadence=Cadence.DAILY,
     revised_policy="same",
+    variants=(),
 ):
     return ModelSpec(
         id=model_id,
@@ -72,6 +74,7 @@ def _spec(
         rule_ko="값 > 0 → 강세",
         limitations_ko=(),
         fidelity_targets=(),
+        variants=variants,
         revised_policy=revised_policy,
     )
 
@@ -517,6 +520,134 @@ def test_engine_gives_each_unit_its_own_inputs(store):
     assert set(expected["state"]) == {"bull", "bear"}
 
 
+class _SpyRule(_FakeRule):
+    """받은 입력의 마지막 공표 시각을 지역마다 적어 둔다."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.last_available = {}
+
+    def compute(self, data, ctx):
+        self.last_available[ctx.region] = max(s.obs["available_at"].max() for s in data.values())
+        return super().compute(data, ctx)
+
+
+def test_engine_caps_inputs_at_run_time(store):
+    # 회차 시각 now 뒤에 공표되는 관측은 쓰지 않는다 — now 뒤 판정일의 행도 없다 (R36)
+    loader = _loader()  # 2020-01-01~2020-06-30 영업일 — 레이크에는 now 뒤 공표값까지 있다
+    # KST naive — KRX 3/31 종가(18:00)는 공표됐고 미국 3/31 종가(4/1 07:00)는 아직이다
+    now = pd.Timestamp("2020-03-31 20:00")
+    model = _SpyRule("a")
+    by = {r.region: r for r in _run([model], loader, store, "rebuild", now=now)}
+    assert {r.status for r in by.values()} == {"ok"}
+    assert model.last_available == {
+        "KR": pd.Timestamp("2020-03-31 18:00"),
+        "US": pd.Timestamp("2020-03-31 07:00"),  # 3/30 종가
+    }
+    for region in ("KR", "US"):
+        assert store.read_timeline("a", region)["decision_date"].max() <= now
+    assert (by["KR"].last_decision_date, by["US"].last_decision_date) == (
+        "2020-03-31T18:00:00",
+        "2020-03-31T07:00:00",
+    )
+    assert by["KR"].inputs_as_of == {"kospi_daily": "2020-03-31"}  # 자른 입력의 마지막 관측일
+    assert by["US"].inputs_as_of == {"spx_daily": "2020-03-30"}
+    assert loader.series["kospi_daily"].obs["available_at"].max() > now  # 로더 원본은 그대로다
+
+    # tz가 있는 now는 KST로 바꿔 자른다 — UTC 11:00 = KST 20:00
+    utc = _SpyRule("b")
+    _run([utc], loader, store, "rebuild", now=pd.Timestamp("2020-03-31 11:00", tz="UTC"))
+    assert utc.last_available == model.last_available
+    for region in ("KR", "US"):
+        pd.testing.assert_frame_equal(
+            store.read_timeline("b", region), store.read_timeline("a", region)
+        )
+
+    # now 앞에 공표된 관측이 없으면 입력이 없는 것이다
+    early = _SpyRule("c", regions=("KR",))
+    [missing] = _run([early], loader, store, "rebuild", now=pd.Timestamp("2020-01-01 17:59"))
+    assert (missing.status, early.calls) == ("input_missing", 0)
+    assert "kospi_daily" in missing.message and "2020-01-01 17:59" in missing.message
+
+
+class _GaugeLikeRule(_FakeRule):
+    """insight_gauge처럼 판정 시각을 공표 시각 이후 첫 07:00으로 올려 잡는다. 사후 이력은 따로 내고(separate) 비기본
+    변형 "alt"도 같은 판정일에 낸다."""
+
+    def __init__(self, model_id):
+        super().__init__(model_id, regions=("KR",))
+        self.spec = _spec(
+            model_id, regions=("KR",), revised_policy="separate", variants=("base", "alt")
+        )
+
+    def compute(self, data, ctx):
+        self.calls += 1
+        obs = data["kospi_daily"].obs
+        seven = obs["available_at"].dt.normalize() + pd.offsets.Hour(7)
+        decided = seven.where(seven >= obs["available_at"], seven + pd.offsets.Day(1))
+        realtime = pd.DataFrame(
+            {
+                "decision_date": decided,
+                "ref_period": obs["ref_period"].dt.strftime("%Y-%m-%d"),
+                "mode": "realtime",
+                "state": np.where(obs["value"] > 0, "bull", "bear"),
+                "score": obs["value"],
+                "flags": "",
+                "vintage_quality": obs["quality"],
+            }
+        )[TIMELINE_COLUMNS]
+        timeline = pd.concat([realtime, realtime.assign(mode="revised")], ignore_index=True)
+        indicators = pd.DataFrame(
+            {
+                "date": obs["ref_period"],
+                "mode": "realtime",
+                "indicator": "value",
+                "value": obs["value"],
+            }
+        )[INDICATOR_COLUMNS]
+        return ModelOutput(timeline, indicators, variants={"alt": realtime.copy()})
+
+
+def test_engine_drops_rows_decided_after_run_time(store):
+    # 입력을 회차 시각까지 잘라도(R36) 판정을 공표 뒤 첫 07:00으로 올리는 모델은 회차 뒤 판정을 낸다 — 엔진이
+    # 실시간·사후 행과 변형 행에서 그것을 버린다(R53). 00:00~07:00 KST에 수동으로 돌린 회차가 그 예다
+    days = pd.bdate_range("2020-01-06", "2020-01-17")
+    obs = pd.DataFrame(
+        {
+            "ref_period": days,
+            "available_at": days,  # 그날 00:00 공표(MonthlyLag처럼)
+            "value": np.linspace(-1.0, 1.0, len(days)),
+            "quality": "market",
+        }
+    )
+    loader = _DictLoader({"kospi_daily": PitSeries("kospi_daily", obs)})
+    model = _GaugeLikeRule("gauge")
+    [night] = _run([model], loader, store, "rebuild", now=pd.Timestamp("2020-01-15 03:00"))
+    assert night.status == "ok"
+    timeline = store.read_timeline("gauge", "KR")
+    seventh = pd.Timestamp("2020-01-14 07:00")  # 1/15 00:00 값의 판정(1/15 07:00)은 아직이다
+    for mode in ("realtime", "revised"):
+        lane = timeline[timeline["mode"] == mode]
+        assert (len(lane), lane["decision_date"].max()) == (7, seventh)  # 1/6~1/14 영업일
+    assert store.read_variant("gauge", "KR", "alt")["decision_date"].max() == seventh
+    assert night.last_decision_date == "2020-01-14T07:00:00"
+    # 1/15 값은 읽었다 — 판정 행만 아직이다. 지표는 판정 행이 아니라 그대로 둔다
+    assert night.inputs_as_of == {"kospi_daily": "2020-01-15"}
+    assert store.read_indicators("gauge", "KR")["date"].max() == pd.Timestamp("2020-01-15")
+
+    # 07:00이 지난 회차는 그 판정을 쓴다
+    [morning] = _run([model], loader, store, "incremental", now=pd.Timestamp("2020-01-15 08:00"))
+    assert (morning.status, morning.last_decision_date) == ("ok", "2020-01-15T07:00:00")
+    later = store.read_timeline("gauge", "KR")
+    assert (later["decision_date"] <= pd.Timestamp("2020-01-15 08:00")).all()
+    last_by_mode = later.groupby("mode")["decision_date"].max()
+    assert last_by_mode.tolist() == [pd.Timestamp("2020-01-15 07:00")] * 2  # realtime·revised
+
+    # 판정일이 회차 시각과 같으면 회차 뒤가 아니다 — 그 행을 쓴다
+    [sharp] = _run([model], loader, store, "incremental", now=pd.Timestamp("2020-01-16 07:00"))
+    assert (sharp.status, sharp.last_decision_date) == ("ok", "2020-01-16T07:00:00")
+
+
 def test_engine_failure_keeps_previous_files(store):
     loader = _loader()
     models = [_FakeRule(m, regions=("KR",)) for m in ("a", "b", "c", "d")]
@@ -545,10 +676,10 @@ def test_engine_write_failure_is_recorded_as_failed(store, monkeypatch):
     _run(models, loader, store, "rebuild")
     real_write = store.write_unit
 
-    def flaky(model_id, region, output):
+    def flaky(model_id, region, output, **kwargs):
         if model_id == "b":
             raise OSError("disk full")
-        real_write(model_id, region, output)
+        real_write(model_id, region, output, **kwargs)
 
     monkeypatch.setattr(store, "write_unit", flaky)
     results = _run(models, loader, store, "incremental")
@@ -606,14 +737,83 @@ def test_engine_writes_only_new_params(store, monkeypatch):
     clock = _Clock()
     model = _FakeEstimated(clock)
     _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
-    assert len(written) == 5
+    assert written == [f"{d}.json" for d in _MONTH_ENDS] + ["_all.json"]  # 재추정 파일 뒤에 색인
     written.clear()
     for _ in range(2):
         [result] = _run([model], _loader(end="2020-05-29"), store, "incremental", clock=clock)
         assert result.status == "ok"
-    assert written == []  # 새 재추정이 없으면 params 파일을 다시 쓰지 않는다
+    assert written == []  # 새 재추정이 없으면 params 파일도 색인도 다시 쓰지 않는다
     [result] = _run([model], _loader(end="2020-06-30"), store, "incremental", clock=clock)
-    assert result.status == "ok" and written == ["2020-06-30.json"]  # 새 월말 하나만 쓴다
+    # 새 월말 하나와 색인만 쓴다
+    assert result.status == "ok" and written == ["2020-06-30.json", "_all.json"]
+
+
+_MONTH_ENDS = ["2020-01-31", "2020-02-28", "2020-03-31", "2020-04-30", "2020-05-29"]
+
+
+def _envelope(body, version="1"):
+    return {"model_version": version, "engine_version": ENGINE_VERSION, "params": body}
+
+
+def _index(tmp_path, model_id="est", region="KR"):
+    path = tmp_path / "regimes/v1/models" / model_id / region / "params/_all.json"
+    return json.loads(path.read_text())
+
+
+def test_engine_params_index_holds_every_current_version_refit(store, tmp_path):
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
+    index = _index(tmp_path)
+    assert list(index) == _MONTH_ENDS
+    # 색인 본문은 재추정 파일과 같은 버전 봉투다
+    for refit in _MONTH_ENDS:
+        per_file = tmp_path / f"regimes/v1/models/est/KR/params/{refit}.json"
+        assert index[refit] == json.loads(per_file.read_text())
+
+    # 증분: 이미 있던 재추정(prior.params)과 새 월말을 함께 담는다
+    [result] = _run([model], _loader(end="2020-06-30"), store, "incremental", clock=clock)
+    assert result.status == "ok" and list(_index(tmp_path)) == [*_MONTH_ENDS, "2020-06-30"]
+
+    # 버전을 올린 재구축은 새 버전 모수만 색인에 둔다
+    v2 = _FakeEstimated(clock, version="2")
+    [rebuilt] = _run([v2], _loader(end="2020-06-30"), store, "rebuild", clock=clock)
+    assert rebuilt.status == "ok"
+    assert {body["model_version"] for body in _index(tmp_path).values()} == {"2"}
+
+
+def test_engine_checkpoint_writes_params_index(store, tmp_path):
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    loader = _loader(end="2020-05-29")
+    [first] = _run([model], loader, store, "rebuild", clock=clock, budget_s=25.0)
+    assert first.status == "checkpoint"
+    index = _index(tmp_path)
+    assert list(index) == _MONTH_ENDS[:3]
+    assert all(body == _envelope(body["params"]) for body in index.values())
+    [second] = _run([model], loader, store, "rebuild", clock=clock, budget_s=25.0)
+    assert second.status == "ok" and list(_index(tmp_path)) == _MONTH_ENDS
+    assert model.fits == len(_MONTH_ENDS)  # 색인으로 이어받아 다시 적합하지 않는다
+
+
+def test_engine_reads_params_through_the_index_once(store, monkeypatch):
+    clock = _Clock()
+    model = _FakeEstimated(clock)
+    _run([model], _loader(end="2020-05-29"), store, "rebuild", clock=clock)
+    from module.regimes import store as store_module
+
+    params_reads = []
+    real_read_json = store_module.storage.read_json
+
+    def spy(*parts):
+        if "params" in parts:
+            params_reads.append(parts[-1])
+        return real_read_json(*parts)
+
+    monkeypatch.setattr(store_module.storage, "read_json", spy)
+    [result] = _run([model], _loader(end="2020-05-29"), store, "incremental", clock=clock)
+    assert result.status == "ok" and model.fits == len(_MONTH_ENDS)
+    assert params_reads == ["_all.json"]  # 재추정 파일 다섯 개가 아니라 색인 하나
 
 
 def test_engine_noop_rebuild_does_not_read_timelines(store, monkeypatch, tmp_path):
@@ -802,6 +1002,133 @@ _DAYS = ["2020-01-02 18:00", "2020-01-03 18:00"]
 def test_validate_timeline_rejects_bad_frames(frame, match):
     with pytest.raises(ValueError, match=match):
         validate_timeline(frame, _spec("a", revised_policy="separate"))
+
+
+@pytest.mark.parametrize(
+    "cadence, refs",
+    [
+        pytest.param(Cadence.DAILY, ["2020-01", "2020-02"], id="daily-month"),
+        pytest.param(Cadence.DAILY, ["2020-1-2", "2020-01-03"], id="daily-unpadded"),
+        pytest.param(Cadence.DAILY, ["2020-02-30", "2020-03-02"], id="daily-no-such-day"),
+        pytest.param(Cadence.DAILY, ["2020-01-02 00:00:00", "2020-01-03"], id="daily-with-time"),
+        pytest.param(
+            Cadence.DAILY, list(pd.to_datetime(["2020-01-02", "2020-01-03"])), id="daily-timestamp"
+        ),
+        pytest.param(Cadence.MONTHLY, ["2020-01-31", "2020-02-29"], id="monthly-day"),
+        pytest.param(Cadence.MONTHLY, ["2020-1", "2020-02"], id="monthly-unpadded"),
+        pytest.param(Cadence.MONTHLY, ["2020-12", "2020-13"], id="monthly-no-such-month"),
+    ],
+)
+def test_validate_timeline_rejects_ref_period_format_of_cadence(cadence, refs):
+    with pytest.raises(ValueError, match=f"{cadence.value} 모델의 ref_period는"):
+        validate_timeline(_timeline(ref_period=refs), _spec("a", cadence=cadence))
+
+
+@pytest.mark.parametrize(
+    "cadence, refs",
+    [
+        (Cadence.DAILY, ["2020-01-02", "2020-01-03"]),
+        (Cadence.MONTHLY, ["2020-01", "2020-02"]),
+        (Cadence.WEEKLY, ["2020-W01", "2020-W02"]),  # 주간·분기는 아직 형식을 보지 않는다
+        (Cadence.QUARTERLY, ["2020Q1", "2020Q2"]),
+    ],
+)
+def test_validate_timeline_accepts_ref_period_format_of_cadence(cadence, refs):
+    validate_timeline(_timeline(ref_period=refs), _spec("a", cadence=cadence))
+
+
+def test_validate_timeline_checks_ref_period_under_copy_on_write():
+    # pandas 3는 copy-on-write가 기본이다 — to_numpy()가 읽기 전용 배열을 주므로 그 배열에 쓰면 깨진다
+    daily, monthly = _spec("a", cadence=Cadence.DAILY), _spec("a", cadence=Cadence.MONTHLY)
+    with pd.option_context("mode.copy_on_write", True):
+        validate_timeline(_timeline(), daily)
+        validate_timeline(_timeline(ref_period=["2020-01", "2020-02"]), monthly)
+        with pytest.raises(ValueError, match="daily 모델의 ref_period는"):
+            validate_timeline(_timeline(ref_period=["2020-01-02", "2020-02-30"]), daily)
+
+
+_VARIANTS = (
+    "base",
+    "alt",
+    "wide",
+)  # 첫 원소가 기본 변형 — timeline에 담고 variants에는 넣지 않는다
+
+
+def test_validate_variants_accepts_every_non_default_variant():
+    spec = _spec("a", revised_policy="separate", variants=_VARIANTS)
+    # 아직 행이 없는 변형도 timeline 모양의 빈 표로 낸다
+    validate_variants({"alt": _timeline(), "wide": _timeline().iloc[:0]}, spec)
+    validate_variants({}, _spec("a"))  # 변형이 없는 모델
+
+
+@pytest.mark.parametrize(
+    "variants, match",
+    [
+        pytest.param({"alt": _timeline()}, r"빠진 변형 \['wide'\]", id="missing"),
+        pytest.param(
+            {"alt": _timeline(), "wide": _timeline(), "base": _timeline()},
+            r"남는 변형 \['base'\]",
+            id="default-in-variants",
+        ),
+        pytest.param(
+            {"alt": _timeline(), "wide": _timeline(), "zoom": _timeline()},
+            r"남는 변형 \['zoom'\]",
+            id="unknown-name",
+        ),
+        pytest.param(
+            {"alt": _timeline(mode=["realtime", "revised"]), "wide": _timeline()},
+            r"variants\['alt'\]에는 realtime 행만",
+            id="revised-rows",
+        ),
+        pytest.param(
+            {"alt": _timeline(), "wide": _timeline(state=["bull", "sideways"])},
+            r"variants\['wide'\].*없는 state",
+            id="broken-frame",
+        ),
+        pytest.param(
+            {"alt": _timeline(ref_period=["2020-01", "2020-02"]), "wide": _timeline()},
+            r"variants\['alt'\].*ref_period",
+            id="ref-period-format",
+        ),
+    ],
+)
+def test_validate_variants_rejects_bad_variants(variants, match):
+    with pytest.raises(ValueError, match=match):
+        validate_variants(variants, _spec("a", revised_policy="separate", variants=_VARIANTS))
+
+
+def test_validate_variants_rejects_variants_of_a_model_without_them():
+    with pytest.raises(ValueError, match=r"남는 변형 \['alt'\]"):
+        validate_variants({"alt": _timeline()}, _spec("a"))
+
+
+class _VariantRule(_FakeRule):
+    """변형 alt·wide도 내는 일간 규칙(KR). drop에 준 변형은 빠뜨린다(고장 난 모델)."""
+
+    def __init__(self, model_id, drop=None):
+        super().__init__(model_id, regions=("KR",))
+        self.spec = replace(self.spec, variants=_VARIANTS)
+        self.drop = drop
+
+    def compute(self, data, ctx):
+        out = super().compute(data, ctx)
+        names = [name for name in self.spec.variants[1:] if name != self.drop]
+        return ModelOutput(out.timeline, out.indicators, variants={n: out.timeline for n in names})
+
+
+def test_engine_writes_every_variant_and_fails_a_unit_missing_one(store, tmp_path):
+    results = _run(
+        [_VariantRule("good"), _VariantRule("gap", drop="wide")], _loader(), store, "rebuild"
+    )
+    assert _statuses(results) == {"gap/KR": "failed", "good/KR": "ok"}
+    gap = next(r for r in results if r.model_id == "gap")
+    assert "variants" in gap.message and "wide" in gap.message
+    units = tmp_path / "regimes" / "v1" / "models"
+    assert sorted(p.name for p in (units / "good" / "KR" / "variants").iterdir()) == [
+        "alt.parquet",
+        "wide.parquet",
+    ]
+    assert not (units / "gap" / "KR").exists()  # 계약을 어긴 단위는 아무 파일도 쓰지 않는다
 
 
 def _indicators(**columns):

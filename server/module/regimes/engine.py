@@ -20,7 +20,9 @@ mode·reason·skipped_at만 바꾼다.
 params 파일은 `{"model_version", "engine_version", "params"}`로 감싸 쓰고, `prior.params`에는 현재
 모델·엔진 버전이 쓴 것만 싣는다. 저장소는 옛 params 파일을 지우지 않으므로, 이 표시가 있어야
 버전을 올린 재구축이 옛 모수를 이어받지 않고 체크포인트가 같은 버전에서만 이어진다.
-prior.params에 이미 있는 재추정일은 다시 쓰지 않는다(새 재추정만 쓴다).
+prior.params에 이미 있는 재추정일은 다시 쓰지 않는다(새 재추정만 쓴다). 새 재추정을 쓸 때(완결·체크포인트
+둘 다) params/_all.json 색인도 다시 쓴다 — 현재 버전 params 전체(이미 있던 것 + 새 것)를 봉투째 담아, 다음
+회차가 재추정일 파일 수백 개 대신 색인 하나만 읽는다(야간 증분 4분 상한, 설계 §8.3).
 """
 
 from __future__ import annotations
@@ -34,9 +36,9 @@ from typing import Callable, Literal, Mapping, Protocol, Sequence
 import pandas as pd
 
 from module.regimes.output import ModelOutput
-from module.regimes.pit.loaders import InputLoader, InputMissing
+from module.regimes.pit.loaders import CappedLoader, InputLoader, InputMissing
 from module.regimes.pit.series import PitSeries
-from module.regimes.spec import ModelSpec, VintageQuality
+from module.regimes.spec import Cadence, ModelSpec, VintageQuality
 from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS, RegimeStore
 
 __all__ = [
@@ -50,6 +52,7 @@ __all__ = [
     "run_engine",
     "validate_indicators",
     "validate_timeline",
+    "validate_variants",
 ]
 
 ENGINE_VERSION = "1"
@@ -60,6 +63,11 @@ _PENDING = ("rebuild_pending", "checkpoint")
 _TIMELINE_MODES = {"same": {"realtime"}, "separate": {"realtime", "revised"}}
 _QUALITIES = {q.value for q in VintageQuality}
 _CAUSE = " (직전: "  # rebuild_pending 메시지에 덧붙이는 직전 실패 사유의 머리
+# cadence → (보일 형식, 정규식, strptime 형식). 주간·분기 ref_period는 아직 형식을 보지 않는다
+_REF_PERIOD_FORMATS = {
+    Cadence.DAILY: ("YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}", "%Y-%m-%d"),
+    Cadence.MONTHLY: ("YYYY-MM", r"\d{4}-\d{2}", "%Y-%m"),
+}
 # run.json `libraries`에 적는 배포판
 _LIBRARIES = ("pandas", "numpy", "exchange_calendars", "qdata")
 
@@ -79,7 +87,8 @@ class ComputeContext:
 class RegimeModel(Protocol):
     """국면 모델. compute는 언제나 완결된 전체 산출물을 돌려준다 — 저장소가 파일을 통째로 바꾼다.
     추정형 모델은 ctx.deadline에 닿으면 BudgetExceeded(partial)를 낸다. 엔진은 prior.params에 없는
-    재추정일의 params만 쓴다 — 이미 있는 재추정일의 값은 바꾸지 않는다."""
+    재추정일의 params만 쓴다 — 이미 있는 재추정일의 값은 바꾸지 않는다. 명세에 variants가 있으면 회차마다
+    모든 비기본 변형을 variants에 담는다(행이 아직 없는 변형은 timeline 모양의 빈 표, validate_variants)."""
 
     spec: ModelSpec
 
@@ -109,6 +118,7 @@ def validate_timeline(df: pd.DataFrame, spec: ModelSpec) -> None:
     _check_modes(df, spec, "timeline")
     if df["ref_period"].isna().any():
         raise ValueError(f"{spec.id}: ref_period에 빈 값이 있다")
+    _check_ref_period(df["ref_period"], spec)
     quality = set(df["vintage_quality"]) - _QUALITIES
     if quality:
         raise ValueError(
@@ -127,11 +137,62 @@ def validate_timeline(df: pd.DataFrame, spec: ModelSpec) -> None:
         raise ValueError(f"{spec.id}: (mode, decision_date)가 오름차순이 아니거나 중복된다")
 
 
+def _check_ref_period(refs: pd.Series, spec: ModelSpec) -> None:
+    """ref_period 문자열 형식 — 일간 YYYY-MM-DD, 월간 YYYY-MM이고 실제로 있는 날·달이어야 한다.
+    주간·분기는 아직 보지 않는다. 어긋나면 ValueError."""
+    rule = _REF_PERIOD_FORMATS.get(spec.cadence)
+    if rule is None or refs.empty:
+        return
+    shown, pattern, fmt = rule
+    # 문자열이 아닌 값(Timestamp 등)은 빈 문자열로 바꿔 형식에서 떨어뜨린다
+    text = refs.astype(object)
+    text = text.where(text.map(lambda v: isinstance(v, str)), "")
+    shaped = text.str.fullmatch(pattern)
+    # 제자리 쓰기 없이 만든다 — copy-on-write(pandas 3 기본)에서는 to_numpy() 결과가 읽기 전용이다
+    parsed = pd.to_datetime(text.where(shaped), format=fmt, errors="coerce")
+    ok = (shaped & parsed.notna()).to_numpy(dtype=bool)
+    if not ok.all():
+        bad = refs[~ok]
+        raise ValueError(
+            f"{spec.id}: {spec.cadence.value} 모델의 ref_period는 {shown} 문자열이어야 한다 — "
+            f"어긋난 행 {len(bad)}개(첫 {bad.iloc[0]!r})"
+        )
+
+
 def validate_indicators(df: pd.DataFrame, spec: ModelSpec) -> None:
     """indicators 계약을 검사한다(열·mode). 어긋나면 ValueError."""
     if list(df.columns) != INDICATOR_COLUMNS:
         raise ValueError(f"{spec.id}: indicators 열 {list(df.columns)} ≠ {INDICATOR_COLUMNS}")
     _check_modes(df, spec, "indicators")
+
+
+def validate_variants(variants: Mapping[str, pd.DataFrame], spec: ModelSpec) -> None:
+    """비기본 변형 표의 계약을 검사한다. 어긋나면 ValueError.
+
+    - 이름 집합은 spec.variants[1:]과 같아야 한다. 첫 원소(기본 변형)는 timeline에 담으므로 넣지 않는다.
+      행이 아직 없는 변형도 timeline 모양의 빈 표로 낸다 — 회차마다 이름이 같아야 누수 가드의 비교와
+      저장소의 변형 파일이 어긋나지 않는다.
+    - 표마다 timeline 계약(validate_timeline)을 따르고 realtime 행만 담는다.
+    """
+    expected = spec.variants[1:]
+    missing = [name for name in expected if name not in variants]
+    extra = sorted(set(variants) - set(expected))
+    if missing or extra:
+        raise ValueError(
+            f"{spec.id}: variants 이름이 명세의 비기본 변형(명세 {list(expected)})과 다르다 — "
+            f"빠진 변형 {missing} · 남는 변형 {extra}"
+        )
+    for name in expected:
+        frame = variants[name]
+        try:
+            validate_timeline(frame, spec)
+        except ValueError as exc:
+            raise ValueError(
+                f"{spec.id}: variants[{name!r}]도 timeline 계약을 따라야 한다 — {exc}"
+            ) from exc
+        modes = sorted(map(str, set(frame["mode"]) - {"realtime"}))
+        if modes:
+            raise ValueError(f"{spec.id}: variants[{name!r}]에는 realtime 행만 담는다: {modes}")
 
 
 def _check_modes(df: pd.DataFrame, spec: ModelSpec, frame: str) -> None:
@@ -150,7 +211,9 @@ class RunOptions:
     mode: Literal["incremental", "rebuild", "skip"]
     budget_s: float = 240.0
     reason: str | None = None
-    now: pd.Timestamp | None = None  # 원장 날짜(KST)를 정한다. None이면 지금
+    # 회차 시각 — 입력 상한(available_at ≤ now인 관측만 쓴다, R36)과 원장 날짜(KST)를 정한다. naive면 KST로
+    # 보고, None이면 지금이다
+    now: pd.Timestamp | None = None
     host: str | None = None
     commit: str | None = None
     write_ledger: bool = True  # False면 엔진이 원장을 쓰지 않는다(P1a는 빌더가 보드 스냅샷을 쓴다)
@@ -195,6 +258,9 @@ def run_engine(
     - skip: 계산하지 않고 run.json의 mode·reason·skipped_at만 바꾼 뒤 []를 돌려준다.
     - 예산: 단위를 시작하기 전에 clock() ≥ deadline이면 시작하지 않는다(증분 skipped_budget,
       재구축은 대기 상태 유지).
+    - 입력 시점 상한(R36): 모든 입력을 available_at ≤ options.now까지 잘라(CappedLoader) 계산한다 — 회차 시각
+      뒤에 공표되는 값을 쓰지 않는다. 자른 뒤 관측이 없으면 input_missing. 계산한 timeline·variants에서 판정일이
+      now 뒤인 행은 버린다(R53) — 판정 시각을 공표 뒤 첫 07:00처럼 올려 잡는 모델도 회차 뒤 판정을 쓰지 않는다.
     """
     ordered = sorted(models, key=lambda m: m.spec.id)
     ids = [m.spec.id for m in ordered]
@@ -208,7 +274,7 @@ def run_engine(
     started_at = _now()
     deadline = clock() + options.budget_s
     prev_units = (prev_run or {}).get("units", {})
-    inputs = _Inputs(loader)
+    inputs = _Inputs(loader, options.now)
     records: dict[str, dict] = {}
     ledger_rows: list[dict] = []
     acted = False
@@ -327,8 +393,13 @@ def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
             raise ValueError("compute가 complete=False를 돌려줬다 — 중단은 BudgetExceeded로 알린다")
         validate_timeline(output.timeline, spec)
         validate_indicators(output.indicators, spec)
+        validate_variants(output.variants, spec)
+        output = _decided_by(output, inputs.cap)
         record, row = _ok_record(spec, region, output.timeline, old, inputs, data, options)
-        store.write_unit(spec.id, region, _stamped(output, spec.version, known=params))
+        fresh = _stamped(output, spec.version, known=params)
+        store.write_unit(
+            spec.id, region, fresh, params_index=_params_index(fresh, spec.version, known=params)
+        )
     except BudgetExceeded as exc:
         return _checkpoint(store, spec, region, prev, exc, known=params), None
     except InputMissing as exc:
@@ -339,12 +410,37 @@ def _compute_unit(model, region, prev, options, store, inputs, deadline, clock):
     return record, row
 
 
+def _decided_by(output: ModelOutput, cap: pd.Timestamp) -> ModelOutput:
+    """판정일이 회차 시각 cap 뒤인 timeline(실시간·사후)·variants 행을 뺀다(R53).
+
+    입력을 cap까지 잘라도(R36) 판정 시각을 공표 뒤 첫 07:00처럼 올려 잡는 모델(insight_gauge)은 cap 뒤 판정일의 행을
+    낼 수 있다 — 00:00~07:00 KST에 돈 회차가 그날 07:00 판정을 쓰지 않게 한다. 지표(indicators)는 판정 행이 아니라
+    그대로 둔다. 남는 행의 순서는 바꾸지 않으므로 timeline 계약은 그대로다."""
+
+    def until(frame: pd.DataFrame) -> pd.DataFrame:
+        if frame.empty:
+            return frame
+        keep = (frame["decision_date"] <= cap).to_numpy()
+        return frame if keep.all() else frame[keep].reset_index(drop=True)
+
+    return dataclasses.replace(
+        output,
+        timeline=until(output.timeline),
+        variants={name: until(frame) for name, frame in output.variants.items()},
+    )
+
+
 def _checkpoint(store, spec, region, prev, exc: BudgetExceeded, known: Mapping) -> dict:
     """partial의 새 params만 쓰고 checkpoint로 둔다. 쓰기에 실패하면 failed."""
     try:
         partial = exc.partial
         fresh = _stamped(partial, spec.version, known=known)
-        store.write_unit(spec.id, region, dataclasses.replace(fresh, complete=False))
+        store.write_unit(
+            spec.id,
+            region,
+            dataclasses.replace(fresh, complete=False),
+            params_index=_params_index(fresh, spec.version, known=known),
+        )
     except Exception as err:
         return _record(spec, region, prev, "failed", _describe(err))
     detail = f" ({exc})" if str(exc) else ""
@@ -445,21 +541,40 @@ def _current_params(store: RegimeStore, spec: ModelSpec, region: str) -> dict[st
     return current
 
 
+def _envelope(body: dict, model_version: str) -> dict:
+    return {"model_version": model_version, "engine_version": ENGINE_VERSION, "params": body}
+
+
 def _stamped(output: ModelOutput, model_version: str, known: Mapping) -> ModelOutput:
     """known(prior.params)에 없는 재추정일의 params만 남겨 버전 표시를 붙인다 — 그대로인 것은 다시 쓰지 않는다."""
     params = {
-        refit: {"model_version": model_version, "engine_version": ENGINE_VERSION, "params": body}
+        refit: _envelope(body, model_version)
         for refit, body in output.params.items()
         if refit not in known
     }
     return dataclasses.replace(output, params=params)
 
 
-class _Inputs:
-    """한 실행에서 키마다 한 번만 로드한다(실패도 기억한다). 단위마다 obs 사본을 준다."""
+def _params_index(fresh: ModelOutput, model_version: str, known: Mapping) -> dict[str, dict]:
+    """params/_all.json 본문 — 이미 있던 현재 버전 params(known)와 새 재추정(fresh.params, 봉투째)을 재추정일
+    순으로 모은다. 새 재추정이 없으면 빈 dict다(색인 내용이 그대로라 다시 쓰지 않는다)."""
+    if not fresh.params:
+        return {}
+    index = {refit: _envelope(body, model_version) for refit, body in known.items()}
+    index.update(fresh.params)
+    return dict(sorted(index.items()))
 
-    def __init__(self, loader: InputLoader) -> None:
-        self._loader = loader
+
+class _Inputs:
+    """한 실행에서 키마다 한 번만 로드한다(실패도 기억한다). 단위마다 obs 사본을 준다.
+
+    입력은 회차 시각 now까지 공표된 관측만 읽는다(CappedLoader, R36). cap은 그 상한(KST naive)이고 계산한 행의
+    판정일 상한으로도 쓴다(R53)."""
+
+    def __init__(self, loader: InputLoader, now: pd.Timestamp | None) -> None:
+        capped = CappedLoader(loader, now)
+        self._loader = capped
+        self.cap = capped.cap
         self._series: dict[str, PitSeries] = {}
         self._errors: dict[str, Exception] = {}
 

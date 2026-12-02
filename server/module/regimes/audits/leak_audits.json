@@ -1,0 +1,10 @@
+{"audits": [
+  {"model_id": "cgh_state", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "dd_proietti", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "dm_bear", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "ghm_cycle", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "jpm_hmm", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "lt_filter", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "ps_dating", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"},
+  {"model_id": "tsmom", "model_version": "1", "verdict": "pass", "audited_commit": "8c23fd2c7f5d2fe25945703fc3b1709da2919ac7", "date": "2026-12-02", "report": "docs/reviews/2026-12-02-regime-lab-p1a-leak-audit.md"}
+]}

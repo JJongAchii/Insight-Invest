@@ -117,3 +117,20 @@ class PitSeries:
         if self.obs.empty:
             return None
         return pd.Timestamp(self.obs["ref_period"].max())
+
+
+def single_vintage_obs(series: PitSeries) -> pd.DataFrame:
+    """ref_period마다 빈티지가 하나인 관측(시장 종가 등)을 (ref_period, available_at) 순으로 돌려준다.
+
+    빈티지가 둘 이상인 ref_period가 있으면 ValueError다 — 마지막 빈티지를 고르면 판정 시각(첫 빈티지의
+    available_at) 뒤에 나온 값을 그 판정에 쓰게 된다.
+    """
+    obs = series.obs.sort_values(["ref_period", "available_at"], kind="mergesort")
+    repeated = obs["ref_period"].duplicated()
+    if repeated.any():
+        first = pd.Timestamp(obs.loc[repeated, "ref_period"].iloc[0]).date()
+        raise ValueError(
+            f"{series.series_id}: 시장 종가는 ref_period마다 빈티지 하나여야 한다 — "
+            f"빈티지가 둘 이상인 ref_period {int(repeated.sum())}개(첫 {first})"
+        )
+    return obs

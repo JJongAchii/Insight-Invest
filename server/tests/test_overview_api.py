@@ -138,11 +138,15 @@ def test_calculation_contracts_do_not_overstate_kr_etf_or_execution_timing():
 @pytest.mark.parametrize(
     "now,dataset,expected",
     [
-        ("2026-09-07 10:39", "us_prices", "2026-09-04 19:00"),
+        ("2026-09-07 10:39", "us_prices", "2026-09-04 21:00"),
         ("2026-09-07 10:40", "us_prices", "2026-09-07 09:00"),
-        ("2026-09-07 20:39", "breadth_daily", "2026-09-04 19:00"),
-        ("2026-09-07 20:40", "breadth_daily", "2026-09-07 19:00"),
-        ("2026-09-06 21:00", "us_prices", "2026-09-04 19:00"),
+        ("2026-09-07 22:39", "breadth_daily", "2026-09-04 21:00"),
+        ("2026-09-07 22:40", "breadth_daily", "2026-09-07 21:00"),
+        ("2026-09-07 22:40", "us_prices", "2026-09-07 21:00"),
+        ("2026-09-07 19:30", "breadth_daily", "2026-09-04 21:00"),
+        # 토 10:00 재구축 회차는 평일 회차 목록에 없다: 주말 내내 금요일 21:00이 기준이다.
+        ("2026-09-05 10:30", "breadth_daily", "2026-09-04 21:00"),
+        ("2026-09-06 21:00", "us_prices", "2026-09-04 21:00"),
     ],
 )
 def test_refresh_deadline_respects_batch_window_and_weekend(now, dataset, expected):
@@ -157,9 +161,11 @@ def test_refresh_deadline_respects_batch_window_and_weekend(now, dataset, expect
     [
         ("breadth_daily", "2026-09-03", "2026-09-03T19:24:00+09:00", "warn"),
         ("us_prices", "2026-09-02", "2026-09-04T09:11:00+09:00", "warn"),
-        ("breadth_daily", "2026-09-07", "2026-09-07T19:24:00+09:00", "ok"),
+        ("breadth_daily", "2026-09-07", "2026-09-07T21:24:00+09:00", "ok"),
+        # 22:00 시점의 기준은 금요일 21:00 회차: 그 전의 19:24 기록은 놓친 회차다.
+        ("breadth_daily", "2026-09-04", "2026-09-04T19:24:00+09:00", "warn"),
         # US Labor Day: a fresh scheduled check can legitimately retain Friday's data.
-        ("us_prices", "2026-09-04", "2026-09-07T19:24:00+09:00", "ok"),
+        ("us_prices", "2026-09-04", "2026-09-07T09:24:00+09:00", "ok"),
         ("breadth_daily", "2026-09-07", None, "unknown"),
     ],
 )
@@ -209,3 +215,68 @@ def test_us_age_uses_settled_et_day_across_kst_midnight_and_dst(
     us = next(row for row in overview._data_status() if row["dataset"] == "us_prices")
     assert us["market_sessions_old"] == elapsed
     assert us["level"] == level
+
+
+def _kst_clock(now):
+    current = pd.Timestamp(now, tz="Asia/Seoul")
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            return current.tz_convert(tz).to_pydatetime()
+
+    return Clock
+
+
+@pytest.mark.parametrize(
+    "now,built_at,level",
+    [
+        # 21:00 회차의 완료 기한은 22:40(failsafe)이다. 그 직전까지는 이전 회차가 기준.
+        ("2026-09-07 22:39", "2026-09-04T21:20:00+09:00", "ok"),
+        ("2026-09-07 22:39", "2026-09-04T20:59:00+09:00", "warn"),
+        ("2026-09-07 22:40", "2026-09-04T21:20:00+09:00", "warn"),
+        ("2026-09-07 22:40", "2026-09-07T21:20:00+09:00", "ok"),
+        # 토요일 10:00 재구축은 월요일 21:00 회차를 대신하지 않는다.
+        ("2026-09-07 22:40", "2026-09-05T10:20:00+09:00", "warn"),
+        # 월요일 오전에는 금요일 21:00 회차가 기준이라 토요일 기록은 최신으로 인정된다.
+        ("2026-09-07 10:00", "2026-09-05T10:20:00+09:00", "ok"),
+        # 금요일 21:00 이전의 기록은 토요일 일정과 무관하게 놓친 회차다.
+        ("2026-09-07 10:00", "2026-09-04T20:59:00+09:00", "warn"),
+    ],
+)
+def test_weekday_full_batch_is_2100_and_saturday_rebuild_does_not_shift_it(
+    monkeypatch, now, built_at, level
+):
+    monkeypatch.setattr(overview, "datetime", _kst_clock(now))
+    sidecar = pd.DataFrame(
+        [{"dataset": "breadth_daily", "status": "ok", "as_of": "2026-09-04", "built_at": built_at}]
+    )
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+    row = next(r for r in overview._data_status() if r["dataset"] == "breadth_daily")
+    assert row["level"] == level
+
+
+def _regime_sidecar(status, as_of="2026-11-27", built_at="2026-11-30T21:20:00+09:00"):
+    return pd.DataFrame(
+        [{"dataset": "regime_lab", "status": status, "as_of": as_of, "built_at": built_at}]
+    )
+
+
+def test_overview_lists_regime_lab(monkeypatch):
+    monkeypatch.setattr(overview, "datetime", _kst_clock("2026-11-30 22:00"))
+    sidecar = _regime_sidecar("ok")
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+    rows = overview._data_status()
+    row = next(r for r in rows if r["dataset"] == "regime_lab")
+    assert row["label"] == "국면 모델"
+    assert row["level"] == "ok"
+    assert row["expected_lag_sessions"] == 2
+
+
+def test_overview_regime_lab_preserved_is_warn(monkeypatch):
+    monkeypatch.setattr(overview, "datetime", _kst_clock("2026-11-30 22:00"))
+    sidecar = _regime_sidecar("preserved")
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+    row = next(r for r in overview._data_status() if r["dataset"] == "regime_lab")
+    assert row["level"] == "warn"
+    assert row["detail"] == "이전 파일 보존"

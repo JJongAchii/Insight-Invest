@@ -1,9 +1,15 @@
+import dataclasses
+
 import pandas as pd
 import pytest
 
+from module.regimes import registry
+from module.regimes.engine import ModelOutput
 from module.regimes.pit.calendar import MonthlyLag, kr_close_available, us_close_available
-from module.regimes.pit.series import PitSeries
-from module.regimes.testing import as_market_series, synthetic_daily_prices
+from module.regimes.pit.series import PitSeries, single_vintage_obs
+from module.regimes.spec import InputSpec
+from module.regimes.store import INDICATOR_COLUMNS, TIMELINE_COLUMNS
+from module.regimes.testing import as_market_series, run_model, synthetic_daily_prices
 
 
 def _lagged_cpi():
@@ -104,6 +110,36 @@ def test_last_session_unsupported_year_returns_none():
     from module.regimes.pit.calendar import last_session_of_month
 
     assert last_session_of_month("KR", pd.Period("2300-01", "M")) is None
+
+
+@_XC
+def test_month_last_sessions_builds_one_calendar_for_the_span(monkeypatch):
+    import exchange_calendars
+
+    from module.regimes.pit.calendar import last_session_of_month, month_last_sessions
+
+    sessions = month_last_sessions("KR", 1995, 2000)
+    assert len(sessions) == 72
+    # 1998년까지는 토요일에도 거래했다
+    assert sessions[pd.Period("1995-09", "M")] == pd.Timestamp("1995-09-30")
+    assert sessions[pd.Period("2000-12", "M")] == pd.Timestamp("2000-12-26")  # 연말 휴장
+    for month in pd.period_range("2000-01", "2000-12", freq="M"):
+        assert sessions[month] == last_session_of_month("KR", month)  # 해마다 만든 달력과 같다
+    assert month_last_sessions("US", 1975, 1975)[pd.Period("1975-01", "M")] == pd.Timestamp(
+        "1975-01-31"
+    )
+    with pytest.raises(TypeError):
+        sessions[pd.Period("1995-01", "M")] = pd.Timestamp("1995-01-01")  # 캐시는 읽기 전용
+    with pytest.raises(ValueError):
+        month_last_sessions("KR", 2049, 2060)  # XKRX 휴장일은 2050년까지만 있다
+
+    def no_new_calendar(*args, **kwargs):
+        raise AssertionError("이미 만든 달력의 범위 안이다")
+
+    # 이미 덮은 범위의 요청은 달력을 다시 만들지 않고, 요청한 해만 돌려준다
+    monkeypatch.setattr(exchange_calendars, "get_calendar", no_new_calendar)
+    inner = month_last_sessions("KR", 1996, 1997)
+    assert sorted({month.year for month in inner}) == [1996, 1997] and len(inner) == 24
 
 
 def test_qdata_loader_converts_missing_to_input_missing(monkeypatch):
@@ -336,12 +372,127 @@ def test_pit_series_eq_is_identity():
     assert a != b and a == a
 
 
+def test_single_vintage_obs_keeps_order_and_rejects_repeated_vintages():
+    s = as_market_series("p", synthetic_daily_prices("2020-01-01", "2020-01-10"), "KR")
+    obs = single_vintage_obs(s)
+    assert obs.equals(s.obs) and obs["ref_period"].is_monotonic_increasing
+    # 같은 종가일의 늦은 빈티지(정정) — 마지막 것을 고르면 판정 뒤에 나온 값을 쓰게 된다
+    late = s.obs.iloc[[2]].assign(available_at=s.obs["available_at"].iloc[2] + pd.offsets.Day(3))
+    revised = PitSeries("p", pd.concat([s.obs, late], ignore_index=True))
+    with pytest.raises(ValueError) as caught:
+        single_vintage_obs(revised)
+    assert str(caught.value) == (
+        "p: 시장 종가는 ref_period마다 빈티지 하나여야 한다 — 빈티지가 둘 이상인 ref_period 1개"
+        "(첫 2020-01-03)"
+    )
+
+
 def test_as_market_series_validates_region_and_drops_nan():
     with pytest.raises(ValueError):
         as_market_series("p", synthetic_daily_prices("2020-01-01", "2020-01-10"), "JP")
     px = synthetic_daily_prices("2020-01-01", "2020-01-10")
     px.iloc[2] = float("nan")
     assert len(as_market_series("p", px, "US").obs) == len(px) - 1
+
+
+# ---- testing.run_model — 모델 테스트용 실행기 ----------------------------------------------------
+
+
+def _empty_frame(columns):
+    return pd.DataFrame({c: [] for c in columns})
+
+
+class _Echo:
+    """입력 x 하나(명세 availability를 고른다)를 받아 compute에 들어온 입력·맥락을 기억하는 가짜 모델.
+
+    dm_bear 명세를 고쳐 쓰므로 registry.isolated() 밖에서 만든다."""
+
+    def __init__(self, availability):
+        base = registry.get_model("dm_bear").spec
+        self.spec = dataclasses.replace(
+            base, id="echo", regions=("US",), inputs=(InputSpec("x", "합성", availability, "값"),)
+        )
+        self.seen = None
+
+    def inputs(self, region):
+        return ("x",)
+
+    def compute(self, data, ctx):
+        self.seen = (dict(data), ctx)
+        return ModelOutput(_empty_frame(TIMELINE_COLUMNS), _empty_frame(INDICATOR_COLUMNS))
+
+
+def _run_echo(model, inputs, region="US"):
+    with registry.isolated():
+        registry.register(model)
+        return run_model("echo", inputs, region)
+
+
+@pytest.mark.parametrize(
+    "availability, day, ref, available, quality",
+    [
+        ("kr_close", "2024-08-02", "2024-08-02", "2024-08-02 18:00", "market"),
+        ("us_close", "2024-08-02", "2024-08-02", "2024-08-03 07:00", "market"),
+        # FRED 일간: 미국 날짜 d + 2일 07:00 KST
+        ("fred_daily", "2024-08-02", "2024-08-02", "2024-08-04 07:00", "market"),
+        # 월간: 참조월 월초 ref_period, 다음 달 day일 00:00 공표
+        ("monthly_lag:15", "2024-07-31", "2024-07-01", "2024-08-15", "lag_rule"),
+        # 시장 금리 월간(R38): 같은 공표 규칙, quality market
+        ("monthly_lag_market:15", "2024-07-31", "2024-07-01", "2024-08-15", "market"),
+    ],
+)
+def test_run_model_converts_series_by_the_input_availability(
+    availability, day, ref, available, quality
+):
+    model = _Echo(availability)
+    _run_echo(model, {"x": pd.Series([5.0], index=pd.DatetimeIndex([day]))})
+    data, ctx = model.seen
+    assert data["x"].series_id == "x"
+    assert data["x"].obs[["ref_period", "available_at", "value", "quality"]].values.tolist() == [
+        [pd.Timestamp(ref), pd.Timestamp(available), 5.0, quality]
+    ]
+    assert (ctx.region, ctx.prior, ctx.deadline) == ("US", None, None)
+
+
+def test_run_model_passes_a_ready_pit_series_through():
+    model = _Echo("vintage")
+    ready = PitSeries(
+        "x",
+        pd.DataFrame(
+            {
+                "ref_period": pd.to_datetime(["2024-07-01", "2024-07-01"]),
+                "available_at": pd.to_datetime(["2024-08-02", "2024-09-06"]),  # 두 빈티지
+                "value": [1.0, 1.5],
+                "quality": "vintage",
+            }
+        ),
+    )
+    _run_echo(model, {"x": ready})
+    assert model.seen[0]["x"] is ready
+
+
+def test_run_model_rejects_inputs_it_cannot_place():
+    one = pd.Series([1.0], index=pd.DatetimeIndex(["2024-08-02"]))
+    with pytest.raises(ValueError, match="PitSeries"):  # 빈티지 입력은 Series 하나로 만들 수 없다
+        _run_echo(_Echo("vintage"), {"x": one})
+    with pytest.raises(ValueError, match="입력 키"):
+        _run_echo(_Echo("us_close"), {"x": one, "y": one})
+    with pytest.raises(ValueError, match="입력 키"):
+        _run_echo(_Echo("us_close"), {})
+    with pytest.raises(ValueError, match="지역"):
+        _run_echo(_Echo("us_close"), {"x": one}, region="KR")
+
+
+def test_run_model_checks_the_engine_contract():
+    class _StrayVariant(_Echo):
+        """변형이 없는 명세인데 변형을 낸다 — 엔진이 받지 않는 산출물."""
+
+        def compute(self, data, ctx):
+            out = super().compute(data, ctx)
+            return ModelOutput(out.timeline, out.indicators, variants={"alt": out.timeline})
+
+    with pytest.raises(ValueError, match="variants"):
+        _run_echo(_StrayVariant("us_close"), {"x": pd.Series([1.0], index=[pd.Timestamp("2024")])})
 
 
 def _fake_kospi(monkeypatch, master):

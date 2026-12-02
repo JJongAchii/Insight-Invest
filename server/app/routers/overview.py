@@ -26,6 +26,7 @@ CORE_DATASETS = {
     "flows_summary": "KR 수급",
     "factor_current": "KR 팩터",
     "valuation_daily": "KR 밸류에이션",
+    "regime_lab": "국면 모델",
 }
 
 EXPECTED_LAG_SESSIONS = {
@@ -34,6 +35,7 @@ EXPECTED_LAG_SESSIONS = {
     "flows_summary": 2,
     "factor_current": 2,
     "valuation_daily": 2,
+    "regime_lab": 2,
 }
 
 
@@ -127,9 +129,10 @@ def _required_batch_start(dataset: str, now: pd.Timestamp) -> pd.Timestamp:
     """평일 예약 회차 중 완료 기한(기동 후 100분)이 지난 마지막 시작 시각.
 
     휴장일에도 수집기는 확인·빌드를 실행한다. 거래일을 추정하는 대신 built_at으로
-    그 확인이 실제 수행됐는지 본다. 09:00 US / 19:00 full, 10:40·20:40 failsafe와 일치.
+    그 확인이 실제 수행됐는지 본다. 09:00 US / 21:00 full, 10:40·22:40 failsafe와 일치.
+    토 10:00 재구축은 평일 회차가 아니므로 여기 넣지 않는다.
     """
-    hours = (9, 19) if dataset == "us_prices" else (19,)
+    hours = (9, 21) if dataset == "us_prices" else (21,)
     starts = (
         day + pd.Timedelta(hours=hour)
         for day in pd.bdate_range(end=now.normalize(), periods=2)
