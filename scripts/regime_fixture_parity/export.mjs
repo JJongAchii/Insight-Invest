@@ -39,8 +39,21 @@ const phase = {
   kr: fixtureFor("regimes/models/insight_phase", p("region=kr")),
 };
 const catalog = { normal: fixtureFor("regimes/catalog", p("")), stale: fixtureFor("regimes/catalog", p(""), "stale") };
+// Mode us_input_missing: every US unit input_missing and never computed (KR as normal).
+const MISSING = "us_input_missing";
+const missing = {
+  board: fixtureFor("regimes/board", p("region=us"), MISSING),
+  maps: Object.fromEntries(["market", "stress", "growth_inflation"].map((question) =>
+    [question, fixtureFor("regimes/map", p(`region=us&question=${question}`), MISSING)])),
+  catalog: fixtureFor("regimes/catalog", p(""), MISSING),
+  ...Object.fromEntries(["lt_filter", "insight_phase"].map((id) => [id, {
+    detail: fixtureFor(`regimes/models/${id}`, p("region=us"), MISSING),
+    series: fixtureFor(`regimes/models/${id}/series`, p("region=us&mode=realtime"), MISSING),
+    evaluation: fixtureFor(`regimes/models/${id}/evaluation`, p("region=us"), MISSING),
+  }])),
+};
 const other = { ticker: fixtureFor("insight/index", p("")), actions: fixtureFor("actions", p("")), phase: fixtureFor("regime/phase", p("")) };
-writeFileSync(join(HERE, "fixtures.json"), JSON.stringify({ lt, phase, catalog }));
+writeFileSync(join(HERE, "fixtures.json"), JSON.stringify({ lt, phase, catalog, missing }));
 writeFileSync(join(HERE, "daily.json"), JSON.stringify(daily));
 console.log("other paths:", JSON.stringify(other.ticker), Object.keys(other.actions), Object.keys(other.phase));
 console.log("phase eval keys:", Object.keys(phase.evaluation).join(","));

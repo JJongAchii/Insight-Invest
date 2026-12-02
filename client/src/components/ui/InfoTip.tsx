@@ -10,6 +10,8 @@ interface InfoTipProps {
   /** Custom popover content, overrides the dictionary lookup. */
   children?: React.ReactNode;
   className?: string;
+  /** Accessible name of the trigger. Defaults to "{entry title} 설명", or "지표 설명" for custom content. */
+  label?: string;
 }
 
 /**
@@ -22,6 +24,7 @@ const InfoTip: React.FC<InfoTipProps> = ({
   helpKey,
   children,
   className = "",
+  label,
 }) => {
   const [open, setOpen] = useState(false);
   const [below, setBelow] = useState(false);
@@ -91,7 +94,7 @@ const InfoTip: React.FC<InfoTipProps> = ({
       <span
         role="button"
         tabIndex={0}
-        aria-label={entry ? `${entry.title} 설명` : "지표 설명"}
+        aria-label={label ?? (entry ? `${entry.title} 설명` : "지표 설명")}
         aria-expanded={open}
         className="inline-flex items-center outline-none"
         onFocus={show}

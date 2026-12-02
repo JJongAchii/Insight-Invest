@@ -120,10 +120,24 @@ const LAST = {
 const UNITS = { kr: { jpm_hmm: "input_missing" }, us: {} };
 
 /**
+ * Fixture mode us_input_missing — the production state while the US index backfill has not landed: every US unit is
+ * input_missing and has never been computed. The US board has no rows and counts nothing (each question lists its
+ * models as excluded), every US map question has no months (build_map over empty daily states), the catalog's US
+ * regions read input_missing without a state, and lt_filter·insight_phase US answer with that status. KR is normal.
+ */
+const allInputMissing = (region, mode) => mode === "us_input_missing" && region === "us";
+// The loader's InputMissing message for the first input each unit reads (pit/loaders.py) — run.json keeps it.
+const INPUT_MISSING_MESSAGE = {
+  lt_filter: "spx_daily: ^GSPC 시세 없음",
+  insight_phase: "cli_usa_monthly: OECD CLI USA 값 없음",
+};
+
+/**
  * The unit status in run.json now (api_view.unit_record) — what the catalog and the model detail show. stale: lt_filter
  * waits for a rebuild; its board row is the one the synthesis wrote earlier, when the unit had failed.
  */
 function runStatus(region, id, mode) {
+  if (allInputMissing(region, mode)) return "input_missing";
   if (mode === "stale" && id === "lt_filter") return "rebuild_pending";
   return UNITS[region][id] ?? "ok";
 }
@@ -181,9 +195,11 @@ function boardRow(region, id, status) {
 
 /**
  * RegimeBoard as the router answers (api_view.board_view): mode "stale" marks lt_filter failed — its row stays (previous
- * decision) and S1 excludes it; outside mode "measured" lt_filter's measured badge reads as the unmeasured one.
+ * decision) and S1 excludes it; outside mode "measured" lt_filter's measured badge reads as the unmeasured one; mode
+ * "us_input_missing" leaves the US board without rows (no unit has a timeline) and every US model excluded.
  */
 export function boardFixture(region, mode = "normal") {
+  const missing = allInputMissing(region, mode);
   const units = { ...UNITS[region], ...(mode === "stale" ? { lt_filter: "failed" } : {}) };
   const gated = gateClosed(mode);
   const rows = [];
@@ -200,8 +216,8 @@ export function boardFixture(region, mode = "normal") {
     };
     const scale = scaleJson(question);
     for (const id of members) {
-      const status = units[id] ?? "ok";
-      const row = boardRow(region, id, status);
+      const status = missing ? "input_missing" : (units[id] ?? "ok");
+      const row = missing ? null : boardRow(region, id, status);
       if (row && gated.includes(id)) row.badge = gatedBadge(row.badge);
       if (row) rows.push(row);
       if (row && status === "ok") {
@@ -328,14 +344,17 @@ function mapValues(region, question, id, months) {
   return runs(months, PHASE_RUNS);
 }
 
-/** RegimeMap for a question, or the router's unavailable body when the region has no map for it. */
+/**
+ * RegimeMap for a question, or the router's unavailable body when the region has no map for it. us_input_missing: no US
+ * unit has daily states, so build_map writes no months and every model with no values.
+ */
 export function mapFixture(region, question, mode = "normal") {
   const range = MAP_MONTHS[region]?.[question];
   if (mode === "empty")
     return { available: false, reason: "missing", detail: "국면 지도를 아직 만들지 않았다 — 다음 국면 회차가 만든다" };
   if (!range)
     return { available: false, reason: "missing", detail: `${REGION[region]} 국면 지도에 이 질문(${question})의 모델이 없다` };
-  const months = monthRange(...range);
+  const months = allInputMissing(region, mode) ? [] : monthRange(...range);
   return {
     available: true,
     region: REGION[region],
@@ -1043,9 +1062,23 @@ export function evaluationFixture(region, mode = "normal") {
 }
 
 /**
+ * A unit that has never been computed because an input is missing: model_detail with the run.json status and message
+ * (no board row, so no current decision and the no-record badge), and unit_block's input_missing body for the series and
+ * the evaluation (no artifact on disk).
+ */
+function inputMissingFixture(id, part) {
+  const message = INPUT_MISSING_MESSAGE[id];
+  if (part !== "detail") return { available: false, reason: "input_missing", detail: `입력 자료 없음 — ${message}` };
+  return { available: true, spec: structuredClone(id === "lt_filter" ? LT_SPEC : PHASE_SPEC), region: "US",
+    unit_status: "input_missing", unit_message: message, inputs_as_of: {}, current: null,
+    evaluation_summary: { e1: null, e3_badge: { ...NO_RECORD } } };
+}
+
+/**
  * /regimes/models/{id}[/series|/evaluation] as the router answers: an unknown id is 404, a region the spec does not cover
  * is unknown_region; lt_filter and insight_phase have synthetic units (other registered models answer `{}`). For
- * lt_filter, empty: no run.json (series and evaluation missing); stale: the unit waits for a rebuild.
+ * lt_filter, empty: no run.json (series and evaluation missing); stale: the unit waits for a rebuild. us_input_missing:
+ * both US units have never been computed (input_missing).
  */
 function modelFixture(id, part, region, params, mode) {
   const spec = MODELS[id];
@@ -1053,6 +1086,7 @@ function modelFixture(id, part, region, params, mode) {
   if (!spec.regions.includes(REGION[region]))
     return { available: false, reason: "unknown_region",
       detail: `${id}는 ${REGION[region]} 지역을 다루지 않는다(명세 지역: ${spec.regions.join(", ")})` };
+  if (allInputMissing(region, mode) && Object.hasOwn(INPUT_MISSING_MESSAGE, id)) return inputMissingFixture(id, part);
   if (id === "insight_phase") return phaseFixture(part, params);
   if (id !== "lt_filter") return {};
   if (part === "detail") return modelDetailFixture(region, mode);
@@ -1069,7 +1103,8 @@ const SHELL_PATHS = new Set(["regime/phase", "regime/gauge", "regime/kr", "regim
 
 /**
  * Backend answer for `path` (after /api/backend/). mode: normal · measured (as normal, with the leak gate open for
- * lt_filter) · empty (available:false) · stale (a failed board row, the unit waiting for a rebuild) · error (503 on every
+ * lt_filter) · empty (available:false) · stale (a failed board row, the unit waiting for a rebuild) · us_input_missing
+ * (every US unit input_missing, KR normal — the production state before the US index backfill) · error (503 on every
  * regimes path) · blank (`{}` on every regimes path). The existing regime/* paths (phase · gauge · kr · info · data) and
  * the shell's badge counts use the app-shell fixtures; every other path is `{}`. A `__status` other than 200 is sent as
  * that HTTP status with `{detail}`.

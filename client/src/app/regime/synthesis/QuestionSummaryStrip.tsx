@@ -6,12 +6,15 @@ import InfoTip from "@/components/ui/InfoTip";
 import { decisionDay, unitStatusLabel } from "@/lib/regimeScale.mjs";
 import { QUESTION_KO, stateLook } from "./parts";
 
+/** 모델 id → 이름(보드 행, 행이 없으면 카탈로그). 카탈로그를 불러오는 중이면 null이다(useModelNames). */
+export type ModelNameOf = (modelId: string) => string | null;
+
 interface QuestionSummaryStripProps {
   questions: RegimeQuestion[];
   summaries: Partial<Record<RegimeQuestion, QuestionSummary>>;
   scales: Partial<Record<RegimeQuestion, QuestionScaleJson>>;
-  /** 모델 id → 이름(보드 행). 집계 제외 사유에 쓴다. */
-  names: Map<string, string>;
+  /** 집계 제외 사유에 적을 모델 이름. */
+  nameOf: ModelNameOf;
 }
 
 // 열 수는 질문 수를 따른다(Tailwind가 찾을 수 있게 클래스 이름을 그대로 적는다).
@@ -70,24 +73,26 @@ function PhaseCounts({
 }
 
 function ExcludedNote({
+  question,
   excluded,
-  names,
+  nameOf,
 }: {
+  question: RegimeQuestion;
   excluded: QuestionSummary["excluded"];
-  names: Map<string, string>;
+  nameOf: ModelNameOf;
 }) {
   return (
     <span className="inline-flex items-center gap-1">
       집계 제외 {excluded.length}개
-      <InfoTip>
+      <InfoTip label={`${QUESTION_KO[question]} 집계 제외 사유`}>
         <span className="mb-1 block text-[13px] font-semibold text-ink">집계에서 뺀 모델</span>
         {excluded.map((item) => {
-          // 판정 행이 없는 모델은 보드에 이름이 없어 모델 id로 적는다.
-          const name = names.get(item.model_id);
+          // 판정 행이 없는 모델의 이름은 카탈로그에서 온다. 카탈로그를 쓸 수 없을 때만 모델 id다.
+          const name = nameOf(item.model_id);
           return (
             <span key={item.model_id} className="flex gap-1.5">
-              <span className={name ? "text-ink-secondary" : "font-mono text-ink-secondary"}>
-                {name ?? item.model_id}
+              <span className={name === item.model_id ? "font-mono text-ink-secondary" : "text-ink-secondary"}>
+                {name ?? "…"}
               </span>
               <span className="text-ink-muted">{unitStatusLabel(item.reason) || item.reason}</span>
             </span>
@@ -105,12 +110,12 @@ function SummaryTile({
   question,
   summary,
   scale,
-  names,
+  nameOf,
 }: {
   question: RegimeQuestion;
   summary: QuestionSummary;
   scale: QuestionScaleJson | undefined;
-  names: Map<string, string>;
+  nameOf: ModelNameOf;
 }) {
   const counts = summary.counts ?? {};
   const total = summary.n_models ?? 0;
@@ -144,7 +149,7 @@ function SummaryTile({
   const parts = [
     detail && <span key="detail">{detail}</span>,
     <span key="day" className="num">{day ? `기준 ${day}` : "집계한 판정 없음"}</span>,
-    excluded.length > 0 && <ExcludedNote key="excluded" excluded={excluded} names={names} />,
+    excluded.length > 0 && <ExcludedNote key="excluded" question={question} excluded={excluded} nameOf={nameOf} />,
   ].filter(Boolean);
   return (
     <StatTile
@@ -166,7 +171,7 @@ function SummaryTile({
 }
 
 /** S1 — `.metric-strip` 안 질문별 타일. */
-export default function QuestionSummaryStrip({ questions, summaries, scales, names }: QuestionSummaryStripProps) {
+export default function QuestionSummaryStrip({ questions, summaries, scales, nameOf }: QuestionSummaryStripProps) {
   const shown = questions.filter((question) => summaries[question]);
   if (shown.length === 0) return null;
   // 타일은 .metric-strip의 직계 자식이어야 띠 모양(경계·배경)을 받는다 — 감싸지 않는다.
@@ -184,7 +189,7 @@ export default function QuestionSummaryStrip({ questions, summaries, scales, nam
           question={question}
           summary={summaries[question] as QuestionSummary}
           scale={scales[question]}
-          names={names}
+          nameOf={nameOf}
         />
       ))}
     </div>

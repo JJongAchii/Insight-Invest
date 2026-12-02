@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
-import { fixtureFor } from "./regimeLab.fixtures.mjs";
+import { MODELS, fixtureFor } from "./regimeLab.fixtures.mjs";
 import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir, visible } from "./smokeKit.mjs";
 
 // Regime lab screens (/regime 국면 종합 · 국면 모델 · 모델 상세) against synthetic /regimes fixtures.
@@ -18,7 +18,8 @@ const errors = [];
 const requests = [];
 /** Screenshots written to the output directory. */
 const captures = [];
-// Fixture mode for /regimes paths: normal · measured · empty · stale · error · blank (regimeLab.fixtures.mjs).
+// Fixture mode for /regimes paths: normal · measured · empty · stale · us_input_missing · error · blank
+// (regimeLab.fixtures.mjs).
 let mode = "normal";
 /** Answer for chosen paths in one step (`{}` or a 503 for one endpoint while the rest follow `mode`); undefined → fixture. */
 let override = null;
@@ -192,6 +193,57 @@ try {
     assert.ok((await map.locator("svg text").allTextContents()).includes("◐"), "Wide cells carry the symbol");
     await map.getByText("약세장 연표를 만들 지수 자료가 없어 음영을 그리지 않았습니다").waitFor();
     await shot(page, "regime-synthesis-us-dark");
+  });
+
+  await check("every US unit without input reads as one empty state with its reasons", async () => {
+    // The production state before the US index backfill: every US unit is input_missing, so the US board has no rows and
+    // counts nothing. The home and insight links open /regime?section=phase, whose region is us by default.
+    mode = "us_input_missing";
+    const usModels = Object.entries(MODELS).filter(([, model]) => model.regions.includes("US"));
+    for (const [width, height] of [[1440, 1000], [320, 740]]) {
+      const context = await contextFor({ width, height });
+      const target = await context.newPage();
+      requests.length = 0;
+      await target.goto("/regime?section=phase");
+      const empty = target.getByRole("region", { name: "미국 국면 판정이 아직 없습니다" });
+      await empty.waitFor();
+      // The reasons grouped under their status label, every excluded model by its catalog name — never by id.
+      const group = empty.getByRole("listitem").filter({ hasText: "입력 자료 없음" });
+      await group.getByText("판정에 쓰는 입력 자료가 아직 없습니다", { exact: false }).waitFor();
+      await group.getByText(`모델 ${usModels.length}개`, { exact: false }).waitFor();
+      for (const [, model] of usModels) await group.getByText(model.name_ko, { exact: true }).waitFor();
+      const text = await empty.innerText();
+      for (const [id] of usModels) assert.ok(!text.includes(id), `${id} reads by name`);
+      assert.ok(requests.some((request) => request.startsWith("/api/backend/regimes/catalog")), "Names come from the catalog");
+      // Nothing that reads as a count or a cause it does not have: no "0개 가운데" headline, no zero tiles, no board
+      // hint, no exclusion popover (the reasons are inline), and the collapsed map is not even asked for.
+      assert.equal(await target.getByText(/시장 국면 모델 \d+개 가운데/).count(), 0, "No headline without counted models");
+      assert.equal(await target.getByRole("group", { name: "질문별 요약" }).count(), 0, "No zero tiles");
+      assert.equal(await target.getByRole("region", { name: "국면 보드" }).count(), 0, "The board collapses");
+      assert.equal(await target.getByRole("region", { name: "국면 지도" }).count(), 0, "The map collapses");
+      assert.equal(await target.getByRole("button", { name: /집계 제외/ }).count(), 0, "No exclusion popover");
+      assert.ok(!requests.some((request) => request.startsWith("/api/backend/regimes/map")), "No map request");
+      // The Insight models below the lab still render.
+      await target.getByRole("heading", { name: "성장·물가와 위험 압력" }).waitFor();
+      await noOverflow(target);
+      await shot(target, `regime-synthesis-us-input-missing-${width}-dark`);
+      await context.close();
+    }
+
+    // KR still counts its models; the one without a row (jpm_hmm, input_missing) is named in the exclusion popover by its
+    // catalog name, behind a trigger that says what it opens.
+    await page.goto("/regime?section=phase&region=kr");
+    await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+    const reasons = page.getByRole("group", { name: "질문별 요약" }).getByRole("button", { name: "시장 국면 집계 제외 사유" });
+    await reasons.hover();
+    const tooltip = page.getByRole("tooltip");
+    const name = tooltip.getByText(MODELS.jpm_hmm.name_ko, { exact: true });
+    await name.waitFor();
+    assert.ok(await onScreen(name), "The excluded model's name is painted");
+    assert.ok(!(await tooltip.innerText()).includes("jpm_hmm"), "No raw id in the popover");
+    await page.mouse.move(0, 0);
+    await tooltip.waitFor({ state: "detached" });
+    mode = "normal";
   });
 
   await check("region and section are shareable and back works", async () => {
@@ -631,8 +683,9 @@ try {
     assert.equal(await board.getByRole("table").getByText("갱신 실패 — 이전 판정", { exact: true }).count(), 1,
       "Only the failed unit");
 
-    // Exclusion reasons open outside the strip, upward and downward, in both themes, observational wording.
-    const reasons = summary.getByRole("button", { name: "지표 설명" });
+    // Exclusion reasons open outside the strip, upward and downward, in both themes, observational wording. The trigger
+    // names what it opens (not the generic "지표 설명").
+    const reasons = summary.getByRole("button", { name: "시장 국면 집계 제외 사유" });
     const tooltip = page.getByRole("tooltip");
     for (const theme of ["dark", "light"]) {
       await setTheme(page, theme);
@@ -657,6 +710,8 @@ try {
         assert.ok(await onScreen(tooltip.getByText("집계에서 뺀 모델")), `Reasons title shown (${direction}, ${theme})`);
         assert.ok(await onScreen(missing), `First reason shown (${direction}, ${theme})`);
         assert.ok(await onScreen(failed), `Failed unit's reason shown (${direction}, ${theme})`);
+        // jpm_hmm has no board row: its name comes from the catalog.
+        assert.ok(await onScreen(tooltip.getByText(MODELS.jpm_hmm.name_ko, { exact: true })), `Rowless model named (${direction})`);
         const name = `regime-summary-exclusions-${direction}-${theme}`;
         await page.screenshot({ path: `${output}/${name}.png`, clip: around([tip, strip]) });
         captures.push(`${name}.png`);
@@ -752,8 +807,9 @@ try {
     mode = "normal";
     await boardError.getByRole("button", { name: "다시 시도" }).click();
     await visible(page, "시장 국면 모델 7개 가운데 3개가 약세");
+    // The recovered board asked for the catalog (a rowless model's name), so the catalog error needs a fresh page load.
     mode = "error";
-    await page.getByRole("button", { name: "국면 모델", exact: true }).click();
+    await page.goto("/regime?section=models&region=kr");
     await failure(page, "국면 모델 목록을 불러오지 못했습니다").getByRole("button", { name: "다시 시도" }).waitFor();
     await page.goto("/regime/models/lt_filter?region=kr");
     const detailError = failure(page, "모델 정보를 불러오지 못했습니다");

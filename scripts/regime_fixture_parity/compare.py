@@ -167,6 +167,35 @@ for key, stale in (("normal", False), ("stale", True)):
     py = [(m["spec"]["id"], m["regions"]) for m in json.loads(json.dumps(view))["implemented"]]
     js = [(m["spec"]["id"], m["regions"]) for m in fx["catalog"][key]["implemented"]]
     check(f"catalog {key} regions", py, js)
+
+# ---- us_input_missing: every US unit input_missing and never computed (no timeline, no evaluation) --------------------
+# The board, the map and the unit bodies are built from scratch by the backend functions; KR stays as in normal.
+fm = fx["missing"]
+specs = [m.spec for m in registry.all_models()]
+messages = {"lt_filter": "spx_daily: ^GSPC 시세 없음", "insight_phase": "cli_usa_monthly: OECD CLI USA 값 없음"}
+run_missing = {"engine_version": "1", "units": {
+    f"{spec.id}/US": {"status": "input_missing", "message": messages.get(spec.id, f"{spec.id}: 관측이 없다"),
+                      "model_version": spec.version, "inputs_as_of": {}}
+    for spec in specs if "US" in spec.regions}}
+board = synthesis.build_board("US", specs, run_missing, {}, {}, built_at=fm["board"]["built_at"])
+check("missing board", json.loads(json.dumps(api_view.board_view(board, frozenset(registry.model_ids())))), fm["board"])
+no_states = pd.DataFrame(columns=synthesis.STATES_DAILY_COLUMNS)
+for question, entry in fm["maps"].items():
+    maps = synthesis.build_map("US", no_states, specs, entry["shading"])
+    check(f"missing map {question}", json.loads(json.dumps(api_view.map_view(maps[question]))), entry)
+catalog_run = run_json(False)
+catalog_run["units"].update({key: {"status": "input_missing"} for key in run_missing["units"]})
+view = api_view.catalog_view(specs, catalog_run, {"KR": fx["lt"]["kr"]["board"], "US": fm["board"]},
+                             {"not_implemented": [], "secondary_only": []})
+check("missing catalog regions", [(m["spec"]["id"], m["regions"]) for m in json.loads(json.dumps(view))["implemented"]],
+      [(m["spec"]["id"], m["regions"]) for m in fm["catalog"]["implemented"]])
+for spec in (LT_SPEC, PHASE_SPEC):
+    unit = fm[spec.id]
+    check(f"missing {spec.id} detail", json.loads(json.dumps(api_view.model_detail(spec, "US", run_missing, board, None))),
+          unit["detail"])
+    for part, artifact_ko in (("series", "시계열"), ("evaluation", "평가")):
+        check(f"missing {spec.id} {part}", api_view.unit_block(spec, "US", run_missing, has_artifact=False,
+                                                               artifact_ko=artifact_ko), unit[part])
 print("problems:", problems)
 
 # ---- catalog specs of the two models with a detail fixture are spec.to_json(), the detail's body -------------------
