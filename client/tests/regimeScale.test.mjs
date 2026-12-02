@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decisionDay, lanesToAreas, levelIndex, stateStyle, unitStatusLabel } from "../src/lib/regimeScale.mjs";
+import {
+  decisionDay, lanesToAreas, levelIndex, seriesWindow, spansToAreas, stateStyle, unitStatusLabel,
+} from "../src/lib/regimeScale.mjs";
 
 const market = { levels: [{ code: "bull", symbol: "▲", label_ko: "강세" }, { code: "uncertain", symbol: "◆", label_ko: "불확실" }, { code: "bear", symbol: "▼", label_ko: "약세" }],
                  risk_off: "bear", middle: "uncertain", risk_on: "bull" };
@@ -65,4 +67,54 @@ test("stateStyle returns the backend symbol; Q3 carries phase", () => {
   const p = stateStyle("growth_inflation", q3, "goldilocks");
   assert.equal(p.symbol, "●");
   assert.equal(p.phase, "Goldilocks");
+});
+
+test("a lane or lag_rule segment without a readable end runs to the window end, one day without one", () => {
+  const lanes = [{ start: "2020-03-02", end: null, state: "bear", scale_value: "bear", flags: [] },
+    { start: "2020-01-01", end: "garbage", state: "bull", scale_value: "bull", flags: [] }];
+  const areas = lanesToAreas(lanes, { from: "2020-01-01", to: "2020-06-30" });
+  assert.deepEqual(areas.map((a) => [a.scaleValue, a.x2]),
+    [["bear", Date.UTC(2020, 6, 1)], ["bull", Date.UTC(2020, 6, 1)]]);
+  const [open] = lanesToAreas([lanes[0]], {});
+  assert.equal(open.x2 - open.x1, 86400000);
+  const split = lanesToAreas([{ start: "2020-01-01", end: "2020-12-31", state: "x", scale_value: "bull", flags: [] }],
+    { from: "2020-01-01", to: "2020-12-31", vintageSegments: [{ start: "2020-07-01", end: null, quality: "lag_rule" }] });
+  assert.deepEqual(split.map((a) => [a.x1, a.x2, a.hatched]),
+    [[Date.UTC(2020, 0, 1), Date.UTC(2020, 6, 1), false], [Date.UTC(2020, 6, 1), Date.UTC(2021, 0, 1), true]]);
+});
+
+test("official spans cover whole months, run to the window end while ongoing, and drop outside the window", () => {
+  const spans = [
+    { start: "2007-12", end: "2009-06", announced_start: "2008-12-01", announced_end: "2010-09-20" },
+    { start: "1990-07", end: "1991-03", announced_start: null, announced_end: null },
+    { start: "2026-08", end: null, announced_start: null, announced_end: null },
+  ];
+  assert.deepEqual(spansToAreas(spans, { from: "2008-06-15", to: "2026-11-28" }).map((a) => [a.x1, a.x2]), [
+    [Date.UTC(2008, 5, 15), Date.UTC(2009, 6, 1)],
+    [Date.UTC(2026, 7, 1), Date.UTC(2026, 10, 29)],
+  ]);
+  assert.deepEqual(spansToAreas(undefined, { from: "2020-01-01", to: "2020-12-31" }), []);
+});
+
+test("series window: clipped points set the left edge, not the lanes that overlap it; lanes reach the build day", () => {
+  const lane = (start, end) => ({ start, end, state: "bull", scale_value: "bull", flags: [] });
+  // 5-year window: the current lane began before the window and runs to the build day after the last close.
+  assert.deepEqual(seriesWindow({
+    price: { points: [["2021-12-02", 4500], ["2026-11-27", 6000]], available: true },
+    indicators: [{ id: "x", points: [["2021-11-30", 1]] }],
+    lanes: { realtime: [lane("2019-03-01", "2026-11-28")], revised: [] },
+    vintage_segments: [{ start: "2019-03-01", end: "2026-11-28", quality: "market" }],
+  }), { from: "2021-11-30", to: "2026-11-28" });
+  // Whole history: a model younger than the index starts at its first (revised, backdated) lane.
+  assert.deepEqual(seriesWindow({
+    price: { points: [["1990-01-02", 300], ["2026-11-27", 6000]], available: true },
+    indicators: [],
+    lanes: { realtime: [lane("2000-02-16", "2026-11-28")], revised: [lane("2000-01-06", "2026-11-28")] },
+  }), { from: "2000-01-06", to: "2026-11-28" });
+  // No price and no indicator points: the lanes alone.
+  assert.deepEqual(seriesWindow({ price: { points: [], available: false }, lanes: { realtime: [lane("2020-01-01", null)] } }),
+    { from: "2020-01-01", to: "2020-01-01" });
+  assert.equal(seriesWindow({}), null);
+  assert.equal(seriesWindow(undefined), null);
+  assert.equal(seriesWindow({ price: { points: [["bad", 1]] }, lanes: { realtime: [], revised: [] } }), null);
 });

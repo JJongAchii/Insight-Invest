@@ -47,20 +47,40 @@ function parseEndExclusive(iso) {
 }
 
 /**
+ * 구간의 배타적 끝. 끝을 읽지 못하면(null·잘못된 값) 진행 중으로 보고 창의 끝(hi)까지, 창의 끝도 없으면 시작한 날
+ * 하루다 — 끝을 모르는 구간도 사라지지 않는다.
+ */
+function endOr(iso, start, hi) {
+  const end = parseEndExclusive(iso);
+  if (Number.isFinite(end)) return end;
+  return Number.isFinite(hi) ? hi : start + DAY_MS;
+}
+
+function list(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+/**
  * 레인 → 차트 영역. x는 epoch ms이고 [x1, x2) 반개구간이다(레인 end는 그날을 포함하므로 x2 = end + 1일).
  * [from, to]로 자르고(to도 포함), lag_rule 구간(vintageSegments)에서 경계를 나눠 그 부분만 빗금 처리한다.
- * flags에 lag_rule 토큰이 있으면 레인 전체를 빗금 처리한다.
+ * flags에 lag_rule 토큰이 있으면 레인 전체를 빗금 처리한다. 끝을 읽지 못하는 레인·구간은 창의 끝(to)까지다.
  */
 export function lanesToAreas(lanes, { from, to, vintageSegments } = {}) {
   const lo = from ? parseStart(from) : -Infinity;
   const hi = to ? parseEndExclusive(to) : Infinity;
-  const lag = (vintageSegments ?? [])
-    .filter((s) => s.quality === "lag_rule")
-    .map((s) => [parseStart(s.start), parseEndExclusive(s.end)]);
+  const lag = list(vintageSegments)
+    .filter((s) => s?.quality === "lag_rule")
+    .map((s) => {
+      const start = parseStart(s.start);
+      return [start, endOr(s.end, start, hi)];
+    })
+    .filter(([s, e]) => Number.isFinite(s) && e > s);
   const out = [];
-  for (const lane of lanes ?? []) {
-    const a = Math.max(parseStart(lane.start), lo);
-    const b = Math.min(parseEndExclusive(lane.end), hi);
+  for (const lane of list(lanes)) {
+    const start = parseStart(lane?.start);
+    if (!Number.isFinite(start)) continue; // 시작을 모르면 놓을 자리가 없다
+    const a = Math.max(start, lo);
+    const b = Math.min(endOr(lane.end, start, hi), hi);
     if (!(b > a)) continue;
     const whole = (lane.flags ?? []).includes("lag_rule");
     if (whole) {
@@ -82,6 +102,63 @@ export function lanesToAreas(lanes, { from, to, vintageSegments } = {}) {
     }
   }
   return out;
+}
+
+/**
+ * 사후 연표 구간(공식 침체·약세장) → 차트 영역 [x1, x2). start·end가 "YYYY-MM"이면 그 달 전체이고, 진행 중(end
+ * null)이면 창의 끝(to)까지다. [from, to]로 자르고 창 밖 구간은 뺀다. 발표일 선은 구간이 창 밖이어도 창 안에 올 수
+ * 있으므로 호출 쪽이 구간 전체에서 따로 고른다.
+ */
+export function spansToAreas(spans, { from, to } = {}) {
+  const lo = from ? parseStart(from) : -Infinity;
+  const hi = to ? parseEndExclusive(to) : Infinity;
+  const out = [];
+  for (const span of list(spans)) {
+    const start = parseStart(span?.start);
+    if (!Number.isFinite(start)) continue;
+    const a = Math.max(start, lo);
+    const b = Math.min(endOr(span.end, start, hi), hi);
+    if (b > a) out.push({ x1: a, x2: b });
+  }
+  return out;
+}
+
+function isoDay(ms) {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * 시계열 응답(RegimeSeries)이 그릴 시간 창 { from, to }("YYYY-MM-DD", 둘 다 포함). 응답에는 요청한 창이 없어 자료에서
+ * 정한다. 그릴 날짜가 없으면 null이다.
+ * - 왼쪽 끝: 가격·지표 점의 첫 날과 레인의 첫 시작 가운데 늦은 날. 점은 서버가 요청 창으로 자르지만 레인은 창과
+ *   겹치면 자르지 않고 오므로(5년 창의 지금 레인이 7년 전에 시작했을 수 있다) 레인만으로는 창을 넓히지 않는다.
+ *   거꾸로 지수 이력이 모델보다 길면 모델의 첫 판정부터다(사후 레인은 소급해 더 일찍 시작할 수 있다).
+ *   점이 없으면 레인만, 레인이 없으면 점만 쓴다.
+ * - 오른쪽 끝: 점의 마지막 날과 레인 끝 가운데 늦은 날(마지막 레인은 산출물을 쓴 날까지 이어진다).
+ */
+export function seriesWindow(series) {
+  let pointLo = Infinity;
+  let pointHi = -Infinity;
+  for (const points of [series?.price?.points, ...list(series?.indicators).map((item) => item?.points)]) {
+    for (const point of list(points)) {
+      const t = parseStart(Array.isArray(point) ? point[0] : undefined);
+      if (!Number.isFinite(t)) continue;
+      pointLo = Math.min(pointLo, t);
+      pointHi = Math.max(pointHi, t);
+    }
+  }
+  let laneLo = Infinity;
+  let laneHi = -Infinity;
+  for (const lane of [...list(series?.lanes?.realtime), ...list(series?.lanes?.revised)]) {
+    const start = parseStart(lane?.start);
+    if (!Number.isFinite(start)) continue;
+    laneLo = Math.min(laneLo, start);
+    laneHi = Math.max(laneHi, endOr(lane.end, start, NaN));
+  }
+  const lo = Math.max(pointLo === Infinity ? -Infinity : pointLo, laneLo === Infinity ? -Infinity : laneLo);
+  const hi = Math.max(pointHi + DAY_MS, laneHi); // 배타적 끝
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+  return { from: isoDay(lo), to: isoDay(Math.max(hi, lo + DAY_MS) - DAY_MS) };
 }
 
 /** KST 판정 시각("YYYY-MM-DDTHH:MM")에서 날짜만. */
