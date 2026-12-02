@@ -128,13 +128,14 @@ function PanelChart({ panel, width, lo, hi, axis, plotWidth }: {
   plotWidth: number;
 }) {
   const xOf = (t: number) => ((t - lo) / (hi - lo)) * plotWidth;
+  // 이름은 SVG <title>이 아니라 aria-label이다 — <title>은 직접 만든 툴팁 옆에 브라우저 기본 툴팁을 하나 더 띄운다.
   return (
     <LineChart
       width={width}
       height={PANEL_H}
       data={panel.rows}
       margin={{ top: TOP, right: RIGHT, bottom: 0, left: 0 }}
-      title={`${panel.name} ${isoDay(lo)}~${isoDay(hi - 86_400_000)}`}
+      aria-label={`${panel.name} ${isoDay(lo)}~${isoDay(hi - 86_400_000)}`}
     >
       <CartesianGrid stroke="var(--grid-line)" verticalPoints={axis.ticks.map((t) => AXIS_W + xOf(t))} />
       <XAxis

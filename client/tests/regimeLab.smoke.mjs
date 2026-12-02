@@ -21,7 +21,10 @@ const captures = [];
 // Fixture mode for /regimes paths: normal · measured · empty · stale · us_input_missing · error · blank
 // (regimeLab.fixtures.mjs).
 let mode = "normal";
-/** Answer for chosen paths in one step (`{}` or a 503 for one endpoint while the rest follow `mode`); undefined → fixture. */
+/**
+ * Answer for chosen paths in one step (`{}` or a 503 for one endpoint while the rest follow `mode`), called with the path
+ * and the query; undefined → fixture.
+ */
 let override = null;
 
 function contextFor(viewport) {
@@ -31,7 +34,7 @@ function contextFor(viewport) {
     errors,
     answer: (path, url) => {
       requests.push(url.pathname + url.search);
-      return override?.(path) ?? fixtureFor(path, url.searchParams, mode);
+      return override?.(path, url.searchParams) ?? fixtureFor(path, url.searchParams, mode);
     },
   });
 }
@@ -51,6 +54,7 @@ const REALTIME_MARKET = "실시간 — 각 판정일에 그날까지 공표된 �
 const REALTIME_LAG_RULE =
   "실시간 — 판정일마다 발표 시차 규칙을 적용해 다시 판정한 이력입니다. 빗금 구간은 당시 공표값이 아니라 최신 수정값으로 재현했습니다.";
 const LT_SERIES = "regimes/models/lt_filter/series";
+const UNCONFIRMED = "미확정 — 다음 자료로 바뀔 수 있음";
 const SYNTHETIC_FAILURE = { __status: 503, detail: "Synthetic failure" };
 
 const pressed = (locator) => locator.getAttribute("aria-pressed");
@@ -117,6 +121,22 @@ const chartsSettled = (target) =>
     return charts.length > 0 &&
       charts.every(([root, svg]) => Math.abs(svg.getBoundingClientRect().width - root.getBoundingClientRect().width) < 1);
   });
+/**
+ * The lt_filter series with its last revised lane flagged `unconfirmed` — the flag ps_dating and dd_proietti put on the
+ * end of their revised history (a turning point may still appear). lt_filter never sets it; its series only carries it.
+ */
+function withUnconfirmedTail(series) {
+  const revised = series.lanes.revised.map((lane, i, all) =>
+    (i === all.length - 1 ? { ...lane, flags: [...lane.flags, "unconfirmed"] } : lane));
+  return { ...series, lanes: { ...series.lanes, revised } };
+}
+/** Which lane of the regime chart is marked as the selected history, and the drawn opacity of each lane. */
+const laneState = (scope) =>
+  scope.locator("[data-lane]").evaluateAll((lanes) => Object.fromEntries(lanes.map((lane) => [
+    lane.getAttribute("data-lane"),
+    { selected: lane.getAttribute("data-selected"), opacity: Number(getComputedStyle(lane.querySelector("g.regime-lane")).opacity),
+      cells: lane.querySelectorAll("g[data-state]").length, marked: lane.textContent.includes("선택") },
+  ])));
 /** Clicks and returns the query of the lt_filter series request the click sends. */
 const seriesAfter = async (target, click) => {
   const [request] = await Promise.all([
@@ -459,6 +479,12 @@ try {
     const change = page.getByRole("region", { name: "국면의 변화", exact: true });
     const chart = change.getByRole("group", { name: /^KOSPI 가격과 실시간·사후 국면 레인/ });
     await chart.waitFor();
+    // The selected history's lane (사후) is marked 선택 at full opacity; the realtime lane stays drawn, dimmed.
+    await change.locator('[data-lane="revised"][data-selected="true"]').waitFor();
+    let lanes = await laneState(change);
+    assert.deepEqual([lanes.revised.selected, lanes.revised.marked, lanes.revised.opacity], ["true", true, 1]);
+    assert.deepEqual([lanes.realtime.selected, lanes.realtime.marked], ["false", false]);
+    assert.ok(lanes.realtime.opacity < 1 && lanes.realtime.cells > 0, `The other lane is dimmed yet drawn (${JSON.stringify(lanes)})`);
     const [series] = modelRequests("lt_filter", "series");
     assert.match(series, /region=kr/);
     assert.match(series, /mode=revised/);
@@ -483,6 +509,13 @@ try {
     const [chartBox, panelBox] = await Promise.all([gridBox(chart), gridBox(panels.nth(2))]);
     assert.ok(Math.abs(chartBox.left - panelBox.left) < 1 && Math.abs(chartBox.width - panelBox.width) < 1,
       `Indicator panels share the chart's plot box (${JSON.stringify([chartBox, panelBox])})`);
+    // Chart and panel names are aria-labels: an SVG <title> would open a second, native tooltip beside the custom one.
+    assert.deepEqual([...new Set(await page.locator("svg.recharts-surface > title").allTextContents())], [""],
+      "No chart names itself with an SVG <title>");
+    await change.getByRole("img", { name: "실시간 국면 레인", exact: true }).waitFor();
+    await change.getByRole("img", { name: "사후 국면 레인 — 지금 데이터로 다시 그린 이력", exact: true }).waitFor();
+    assert.match(await chart.locator("svg.recharts-surface").first().getAttribute("aria-label"), /^KOSPI 종가\(로그 눈금\) \d{4}-/);
+    assert.match(await panels.first().locator("svg.recharts-surface").getAttribute("aria-label"), /^구간 최고가 \d{4}-/);
 
     // Reload keeps the revised lane selected.
     await page.reload();
@@ -490,12 +523,16 @@ try {
     assert.equal(await pressed(revised), "true");
     await chart.waitFor();
 
-    // Toggle → ?mode=realtime and a realtime series; back restores revised.
+    // Toggle → ?mode=realtime and a realtime series, which moves the emphasis to the realtime lane; back restores revised.
     const realtimeQuery = await seriesAfter(page, () => realtime.click());
     assert.equal(realtimeQuery.get("mode"), "realtime");
     await page.waitForURL((url) => url.searchParams.get("mode") === "realtime");
     assert.equal(await pressed(realtime), "true");
     await chart.waitFor();
+    await change.locator('[data-lane="realtime"][data-selected="true"]').waitFor();
+    lanes = await laneState(change);
+    assert.ok(lanes.realtime.marked && lanes.realtime.opacity === 1 && !lanes.revised.marked && lanes.revised.opacity < 1,
+      `The toggle moves the emphasis (${JSON.stringify(lanes)})`);
     await page.goBack();
     await page.waitForURL((url) => url.searchParams.get("mode") === "revised");
     assert.equal(await pressed(revised), "true");
@@ -593,6 +630,27 @@ try {
       assert.match(await link.getAttribute("href"), /^https:\/\//);
     }
     await noOverflow(page);
+
+    // A revised tail flagged unconfirmed stays its own cell and reads 미확정 in the shared tooltip; a confirmed day does not.
+    override = (path, params) => (path === LT_SERIES ? withUnconfirmedTail(fixtureFor(path, params, mode)) : undefined);
+    await page.goto("/regime/models/lt_filter?region=kr&mode=revised");
+    await chart.waitFor();
+    await chartsSettled(page);
+    assert.ok((await change.locator('[data-lane="revised"] g[data-unconfirmed]').count()) > 0, "The unconfirmed tail is a cell");
+    assert.equal(await change.locator('[data-lane="realtime"] g[data-unconfirmed]').count(), 0);
+    await chart.scrollIntoViewIfNeeded();
+    const plot = await chart.locator(".recharts-cartesian-grid").first().boundingBox();
+    const tip = chart.locator(".recharts-tooltip-wrapper").filter({ hasText: "사후" });
+    await page.mouse.move(plot.x + plot.width - 1, plot.y + plot.height / 2);
+    await tip.getByText(UNCONFIRMED, { exact: true }).waitFor();
+    assert.equal(await tip.getByText("미확정").count(), 1, "Only the revised lane is unconfirmed");
+    const lastDay = await tip.locator("p").first().innerText();
+    await page.mouse.move(plot.x + 2, plot.y + plot.height / 2);
+    await tip.getByText(lastDay, { exact: true }).waitFor({ state: "detached" });
+    await tip.getByText("사후", { exact: true }).waitFor();
+    assert.equal(await tip.getByText("미확정").count(), 0, "A confirmed day reads no 미확정");
+    await page.mouse.move(0, 0);
+    override = null;
 
     // An unknown model is a 404: a plain empty state with a way back to the catalog.
     await page.goto("/regime/models/no_such_model?region=kr");
@@ -774,6 +832,27 @@ try {
     await page.goto("/regime?section=models&region=kr");
     const lt = page.getByRole("list", { name: "구현된 모델" }).getByRole("link", { name: /Lunde–Timmermann/ });
     assert.match(await lt.innerText(), /한국[\s\S]*재계산 대기[\s\S]*미국[\s\S]*재계산 대기/);
+    mode = "normal";
+  });
+
+  await check("a unit without input names that cause on its detail", async () => {
+    // Every US unit input_missing: 01 says the input data is not there yet (not that a rebuild will make the decision),
+    // beside the status badge and run.json's message; 02 shows the series' input_missing detail.
+    mode = "us_input_missing";
+    await page.goto("/regime/models/lt_filter?region=us");
+    const now = page.getByRole("region", { name: "지금 국면", exact: true });
+    await now.getByText("아직 판정이 없습니다").waitFor();
+    await now.getByText("입력 자료 없음", { exact: true }).waitFor();
+    await now.getByText("spx_daily: ^GSPC 시세 없음", { exact: true }).waitFor();
+    await now.getByText("판정에 쓰는 입력 자료가 아직 없어 이 지역의 판정을 계산하지 못했습니다.", { exact: true }).waitFor();
+    assert.equal(await now.getByText("재구축 회차", { exact: false }).count(), 0, "No rebuild promised for missing input");
+    const change = page.getByRole("region", { name: "국면의 변화", exact: true });
+    await change.getByText("국면 이력을 그릴 수 없습니다").waitFor();
+    await change.getByText("입력 자료 없음 — spx_daily: ^GSPC 시세 없음").waitFor();
+    // A unit that waits for a rebuild keeps the rebuild wording (fixture mode empty: no run.json yet).
+    mode = "empty";
+    await page.goto("/regime/models/lt_filter?region=kr");
+    await now.getByText("재구축 회차가 이 모델의 판정을 만들면 마지막 실시간 판정이 여기에 표시됩니다.", { exact: true }).waitFor();
     mode = "normal";
   });
 

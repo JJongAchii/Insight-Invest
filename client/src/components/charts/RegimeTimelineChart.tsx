@@ -5,7 +5,8 @@
 // 움직인다. 레인은 모델 상태마다 칸이고(이름은 stateLabels), 척도 강도(성장·물가는 사분면 색)로 칠해 상태가 시작되는
 // 곳에 척도 기호를 적는다 — 색만으로 가르지 않는다. 레인 하나는 ReferenceArea 하나가 그린다(칸 수에 선형).
 // lag_rule 구간(vintage_segments)은 pattern#regime-hatch 빗금이다. 공식 침체·약세장은 가격 단의 음영이고
-// 침체 발표일은 점선과 "발표"다.
+// 침체 발표일은 점선과 "발표"다. 두 레인을 늘 그리되 시계열의 이력(series.mode)인 레인을 강조한다 — 제목에 "선택"
+// 표시, 다른 레인은 흐리게. 단의 이름은 SVG <title>이 아니라 aria-label이다(<title>은 브라우저 기본 툴팁을 하나 더 띄운다).
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
@@ -17,7 +18,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { QuestionScaleJson, RegimeSeries, Span } from "@/state/api";
+import type { QuestionScaleJson, RegimeSeries, RegimeSeriesMode, Span } from "@/state/api";
 import { lanesToAreas, mergeAreas, spansToAreas, timeDomain } from "@/lib/regimeScale.mjs";
 import { stateLook, type StateLook } from "@/app/regime/synthesis/parts";
 import EmptyState from "@/components/ui/EmptyState";
@@ -52,6 +53,9 @@ const GRID_ROWS = 600;
 const TICK_ROOM = { year: 52, month: 72 };
 /** 이보다 좁은 빈 구간은 화면에 보이지 않으므로 "상태 없음" 범례를 달지 않는다(px). */
 const GAP_MIN_PX = 2;
+/** 고르지 않은 이력 레인의 불투명도 — 흐리되 상태와 기호는 읽힌다. */
+const DIMMED_LANE = 0.45;
+const UNCONFIRMED_NOTE = "미확정 — 다음 자료로 바뀔 수 있음";
 const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600];
 const LOG_STEPS = [[1], [1, 2, 5], [1, 2, 3, 5, 7], [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9]];
 // 순서가 없는 척도(주식–채권·위험선호)의 칸 — 국면 지도와 같은 중립색을 표면에 섞어 불투명하게 칠한다
@@ -86,6 +90,8 @@ interface MergedArea {
   state: string;
   scaleValue: string;
   hatched: boolean;
+  /** 사후 이력 끝의 미확정 칸(flags unconfirmed — ps_dating·dd_proietti). 다음 자료로 바뀔 수 있다. */
+  unconfirmed: boolean;
   /** 앞 칸에 잇닿는다. */
   touches: boolean;
   /** 상태가 바뀌거나 빈 곳 뒤에서 시작하는 칸 — 시작에 기호를 적는다(lag_rule 경계에서는 다시 적지 않는다). */
@@ -129,6 +135,8 @@ interface ChartModel {
   priceTicks: number[];
   realtime: LaneCell[];
   revised: LaneCell[];
+  /** 시계열의 이력(series.mode) — 그 레인을 강조하고 다른 레인을 흐리게 그린다. */
+  selected: RegimeSeriesMode;
   legend: LegendState[];
   /** 공식 침체 연표가 왔는가(official이 없는 옛·수작업 응답이면 음영도 범례도 없다). */
   recessionsKnown: boolean;
@@ -188,6 +196,7 @@ function laneCells(
       ...area,
       state,
       scaleValue,
+      unconfirmed: Boolean(area.unconfirmed),
       look,
       fill,
       label: stateLabels?.[state] || look.label || state,
@@ -387,6 +396,7 @@ function buildChart(
     priceTicks: hasPrice ? logTicks(priceDomain) : [],
     realtime,
     revised,
+    selected: series?.mode === "revised" ? "revised" : "realtime",
     legend: legendStates([...realtime, ...revised], scale, stateLabels),
     recessionsKnown: Array.isArray(official?.recessions),
     recessions: spansToAreas(recessionSpans, range),
@@ -479,24 +489,31 @@ interface AreaShapeProps {
  * 레인 한 줄 — 창 전체를 덮는 ReferenceArea 하나의 shape다. 칸마다 ReferenceArea를 두면 Recharts가 칸마다 store에
  * 등록해 칸 수의 제곱으로 느려지므로, 받은 x·width(= 축의 [lo, hi])에 칸의 날짜를 선형으로 옮겨 한 번에 그린다
  * (scale="time"은 ms에 선형이라 축과 같은 x다). 아래부터 상태 없음 점선, 칸 칠, lag_rule 빗금, 상태가 바뀐 곳의
- * 1px 표면색 구분선(칠이 같을 때), 상태가 시작되는 칸의 기호다.
+ * 1px 표면색 구분선(칠이 같을 때), 상태가 시작되는 칸의 기호다. 고르지 않은 이력의 레인은 통째로 흐리다(dimmed).
  */
-function LaneShape({ x = 0, y = 0, width = 0, height = 0, clipPath, cells, lo, hi }: AreaShapeProps & {
+function LaneShape({ x = 0, y = 0, width = 0, height = 0, clipPath, cells, lo, hi, dimmed }: AreaShapeProps & {
   cells: LaneCell[];
   lo: number;
   hi: number;
+  dimmed: boolean;
 }) {
   if (!(width > 0 && height > 0 && hi > lo)) return <g />;
   const k = width / (hi - lo);
   const mid = y + height / 2;
   return (
-    <g clipPath={clipPath} className="regime-lane">
+    <g clipPath={clipPath} className="regime-lane" opacity={dimmed ? DIMMED_LANE : undefined}>
       <line x1={x} x2={x + width} y1={mid} y2={mid} stroke="var(--border-strong)" strokeDasharray="2 3" />
       {cells.map((cell, i) => {
         const cx = x + (cell.x1 - lo) * k;
         const cw = (cell.x2 - cell.x1) * k;
         return (
-          <g key={i} data-state={cell.state} data-scale-value={cell.scaleValue} data-hatched={cell.hatched || undefined}>
+          <g
+            key={i}
+            data-state={cell.state}
+            data-scale-value={cell.scaleValue}
+            data-hatched={cell.hatched || undefined}
+            data-unconfirmed={cell.unconfirmed || undefined}
+          >
             <rect x={cx} y={y} width={cw} height={height} fill={cell.fill} shapeRendering="crispEdges" />
             {cell.hatched && (
               <rect x={cx} y={y} width={cw} height={height} fill="url(#regime-hatch)" shapeRendering="crispEdges" />
@@ -563,6 +580,8 @@ function TooltipLane({ name, cell }: { name: string; cell: LaneCell | null }) {
         )}
         {cell?.hatched && <span className="text-[10px] font-normal text-ink-muted">최신 수정값 재현</span>}
       </dd>
+      {/* 두 열에 걸친 줄 — 값 열을 넓히지 않아 좁은 화면에서도 툴팁이 차트 안에 든다. */}
+      {cell?.unconfirmed && <dd className="col-span-2 -mt-0.5 text-right text-[10px] text-warning">{UNCONFIRMED_NOTE}</dd>}
     </>
   );
 }
@@ -594,11 +613,31 @@ function TimelineTooltip({ chart, active, label }: TimelineTooltipProps) {
   );
 }
 
-function TierHeader({ title, note, aside }: { title: string; note?: string; aside?: string }) {
+/**
+ * 단 제목 줄. selected는 레인만 받는다 — 고른 이력이면 제목을 진하게 하고 "선택" 표시를 붙이며(색만으로 가르지
+ * 않는다), 고르지 않은 이력이면 제목을 흐리게 한다.
+ */
+function TierHeader({ title, note, aside, selected }: {
+  title: string;
+  note?: string;
+  aside?: string;
+  selected?: boolean;
+}) {
+  const tone = selected === undefined
+    ? "font-medium text-ink-secondary"
+    : selected
+      ? "font-semibold text-ink"
+      : "font-medium text-ink-muted";
   return (
     <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-3 text-xs leading-5">
       <p className="min-w-0">
-        <span className="font-medium text-ink-secondary">{title}</span>
+        <span className={tone}>{title}</span>
+        {selected && (
+          <span className="ml-1.5 inline-flex items-center gap-1 rounded border border-primary-300/50 px-1 text-[10px] font-semibold leading-4 text-primary-300">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary-300" />
+            선택
+          </span>
+        )}
         {note && <span className="ml-2 text-ink-muted">{note}</span>}
       </p>
       {aside && <span className="num text-[11px] text-ink-muted">{aside}</span>}
@@ -686,7 +725,7 @@ function PriceTier({ chart, width, plotWidth, axis, height }: TierProps & { heig
       data={chart.rows}
       syncId="regime"
       margin={{ top: PRICE_TOP, right: RIGHT, bottom: PRICE_BOTTOM, left: chart.hasPrice ? 0 : AXIS_W }}
-      title={`${chart.priceName} 종가(로그 눈금) ${chart.from}~${chart.to}`}
+      aria-label={`${chart.priceName} 종가(로그 눈금) ${chart.from}~${chart.to}`}
     >
       <CartesianGrid
         stroke="var(--grid-line)"
@@ -735,9 +774,11 @@ function PriceTier({ chart, width, plotWidth, axis, height }: TierProps & { heig
   );
 }
 
-function LaneTier({ chart, width, axis, cells, title, withAxis }: TierProps & {
+function LaneTier({ chart, width, axis, cells, label, dimmed, withAxis }: TierProps & {
   cells: LaneCell[];
-  title: string;
+  /** 레인 그림의 접근 이름(role="img"). */
+  label: string;
+  dimmed: boolean;
   withAxis: boolean;
 }) {
   const { lo, hi } = chart;
@@ -748,10 +789,10 @@ function LaneTier({ chart, width, axis, cells, title, withAxis }: TierProps & {
         x1={lo}
         x2={hi}
         ifOverflow="hidden"
-        shape={(props: AreaShapeProps) => <LaneShape {...props} cells={cells} lo={lo} hi={hi} />}
+        shape={(props: AreaShapeProps) => <LaneShape {...props} cells={cells} lo={lo} hi={hi} dimmed={dimmed} />}
       />
     ),
-    [cells, lo, hi],
+    [cells, lo, hi, dimmed],
   );
   return (
     <LineChart
@@ -761,7 +802,8 @@ function LaneTier({ chart, width, axis, cells, title, withAxis }: TierProps & {
       syncId="regime"
       margin={{ top: 0, right: RIGHT, bottom: 0, left: AXIS_W }}
       accessibilityLayer={false}
-      title={title}
+      role="img"
+      aria-label={label}
     >
       {timeXAxis({ chart, axis }, withAxis)}
       <BandYAxis />
@@ -871,18 +913,41 @@ export default function RegimeTimelineChart({
           </p>
         )}
       </div>
-      <TierHeader title="실시간" note={chart.realtime.length > 0 ? undefined : "판정 없음"} />
-      <div style={{ height: LANE_H }}>
-        {width > 0 && <LaneTier {...tier} cells={chart.realtime} title="실시간 국면 레인" withAxis={false} />}
+      <div data-lane="realtime" data-selected={chart.selected === "realtime"}>
+        <TierHeader
+          title="실시간"
+          note={chart.realtime.length > 0 ? undefined : "판정 없음"}
+          selected={chart.selected === "realtime"}
+        />
+        <div style={{ height: LANE_H }}>
+          {width > 0 && (
+            <LaneTier
+              {...tier}
+              cells={chart.realtime}
+              label="실시간 국면 레인"
+              dimmed={chart.selected !== "realtime"}
+              withAxis={false}
+            />
+          )}
+        </div>
       </div>
-      <TierHeader
-        title="사후"
-        note={`지금 데이터로 다시 그린 이력${chart.revised.length > 0 ? "" : " · 판정 없음"}`}
-      />
-      <div style={{ height: LANE_H + X_AXIS_H }}>
-        {width > 0 && (
-          <LaneTier {...tier} cells={chart.revised} title="사후 국면 레인 — 지금 데이터로 다시 그린 이력" withAxis />
-        )}
+      <div data-lane="revised" data-selected={chart.selected === "revised"}>
+        <TierHeader
+          title="사후"
+          note={`지금 데이터로 다시 그린 이력${chart.revised.length > 0 ? "" : " · 판정 없음"}`}
+          selected={chart.selected === "revised"}
+        />
+        <div style={{ height: LANE_H + X_AXIS_H }}>
+          {width > 0 && (
+            <LaneTier
+              {...tier}
+              cells={chart.revised}
+              label="사후 국면 레인 — 지금 데이터로 다시 그린 이력"
+              dimmed={chart.selected !== "revised"}
+              withAxis
+            />
+          )}
+        </div>
       </div>
       <p className="text-[11px] leading-5 text-ink-muted" style={{ paddingLeft: AXIS_W }}>
         레인은 판정일 기준{chart.weekly ? " · 5년 초과 구간은 주간 값" : ""}

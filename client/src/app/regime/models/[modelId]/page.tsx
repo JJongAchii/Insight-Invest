@@ -67,6 +67,11 @@ const REALTIME_LAG_RULE_NOTE =
 const REVISED_NOTE = "사후 — 지금 데이터로 다시 그린 이력입니다. 과거로 소급하는 모델은 사후 레인이 더 일찍 바뀝니다.";
 const SAME_MARKET = "시장 가격 모델이라 사후 수정이 없어 두 이력이 같습니다";
 const SAME_LAG_RULE = "당시 공표값이 없어 최신 수정값으로 재현한 모델이라 두 이력이 같습니다";
+// 판정이 아직 없을 때의 설명 — 단위 상태가 원인을 알리면 그 원인을 적는다(입력 자료 없음은 재구축이 아니라 자료를 기다린다).
+const NO_DECISION_NOTE: Record<string, string> = {
+  input_missing: "판정에 쓰는 입력 자료가 아직 없어 이 지역의 판정을 계산하지 못했습니다.",
+};
+const NO_DECISION_DEFAULT = "재구축 회차가 이 모델의 판정을 만들면 마지막 실시간 판정이 여기에 표시됩니다.";
 const PERIODS = [
   { key: "5y", label: "5년", years: 5 },
   { key: "10y", label: "10년", years: 10 },
@@ -385,7 +390,7 @@ function NowCard({ detail, spec }: { detail: RegimeModelDetail; spec: Spec }) {
           {statusNote && <span>{statusNote}</span>}
         </div>
         <p className="text-xs leading-5 text-ink-muted">
-          재구축 회차가 이 모델의 판정을 만들면 마지막 실시간 판정이 여기에 표시됩니다.
+          {status && Object.hasOwn(NO_DECISION_NOTE, status) ? NO_DECISION_NOTE[status] : NO_DECISION_DEFAULT}
         </p>
       </div>
     );

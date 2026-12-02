@@ -150,6 +150,35 @@ test("RU10 a lag_rule split of one state is two cells with one start; a lane wit
   assert.deepEqual(mergeAreas(undefined), []);
 });
 
+test("RU20 an unconfirmed revised tail keeps its flag through the merge and is no new start", () => {
+  // ps_dating / dd_proietti flag the last rows of the revised history `unconfirmed` (a turning point may still appear);
+  // series_view splits lanes on flags, so the tail is its own lane — "peak,unconfirmed" on a turning point inside it.
+  const lane = (start, end, state, flags = []) => ({ start, end, state, scale_value: state, flags });
+  const areas = lanesToAreas([
+    lane("2020-01-01", "2020-06-01", "bull"),
+    lane("2020-06-01", "2020-06-02", "bull", ["peak"]),
+    lane("2020-06-02", "2020-09-01", "bear"),
+    lane("2020-09-01", "2020-10-01", "bear", ["unconfirmed"]),
+    lane("2020-10-01", "2020-10-02", "bear", ["trough", "unconfirmed"]),
+    lane("2020-10-02", "2020-12-31", "bull", ["unconfirmed"]),
+  ], { from: "2020-01-01", to: "2020-12-31" });
+  assert.deepEqual(areas.map((a) => a.unconfirmed), [false, false, false, true, true, true]);
+  const cells = mergeAreas(areas);
+  // [state, unconfirmed, starts, touches] — the confirmed bear and its unconfirmed tail stay two cells (the tooltip reads
+  // the flag per cell) with one symbol; flags other than unconfirmed (peak, trough) still merge away.
+  assert.deepEqual(cells.map((c) => [c.state, c.unconfirmed, c.starts, c.touches]), [
+    ["bull", false, true, false], ["bear", false, true, true], ["bear", true, false, true], ["bull", true, true, true]]);
+  assert.deepEqual(cells.map((c) => [c.x1, c.x2]), [
+    [Date.UTC(2020, 0, 1), Date.UTC(2020, 5, 3)], [Date.UTC(2020, 5, 2), Date.UTC(2020, 8, 2)],
+    [Date.UTC(2020, 8, 1), Date.UTC(2020, 9, 3)], [Date.UTC(2020, 9, 2), Date.UTC(2021, 0, 1)]]);
+  // A lag_rule split keeps the flag on both parts; areas without the field (older callers) merge as confirmed.
+  const split = lanesToAreas([lane("2020-01-01", "2020-12-31", "bear", ["unconfirmed"])],
+    { from: "2020-01-01", to: "2020-12-31", vintageSegments: [{ start: "2020-07-01", end: null, quality: "lag_rule" }] });
+  assert.deepEqual(split.map((a) => [a.hatched, a.unconfirmed]), [[false, true], [true, true]]);
+  assert.deepEqual(mergeAreas([{ x1: 0, x2: 2, state: "x", hatched: false }, { x1: 2, x2: 3, state: "x", hatched: false,
+    unconfirmed: false }]).length, 1);
+});
+
 test("RU11 time domain: the requested window wins, else the data window; nothing to draw or an inverted window → null", () => {
   const series = {
     price: { points: [["2021-12-02", 1], ["2026-11-27", 2]], available: true },

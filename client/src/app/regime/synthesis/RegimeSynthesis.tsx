@@ -110,15 +110,14 @@ function NoDecisionState({
             {groups.map(({ reason, ids }) => {
               const names = ids.map((id) => ({ id, name: nameOf(id) }));
               const pending = names.some((item) => item.name === null);
+              const note = Object.hasOwn(REASON_NOTE, reason) ? REASON_NOTE[reason] : null;
               return (
                 <li key={reason} className="rounded-xl border border-edge bg-raised/40 p-3.5">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <UnitStatusBadge status={reason} />
                     <span className="num text-xs text-ink-muted">모델 {ids.length}개</span>
                   </p>
-                  {REASON_NOTE[reason] && (
-                    <p className="mt-1.5 text-sm leading-6 text-ink-secondary">{REASON_NOTE[reason]}</p>
-                  )}
+                  {note && <p className="mt-1.5 text-sm leading-6 text-ink-secondary">{note}</p>}
                   {pending ? (
                     <p className="mt-2 text-xs text-ink-muted">모델 이름을 불러오는 중…</p>
                   ) : (
