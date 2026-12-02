@@ -764,6 +764,10 @@ def lab(tmp_path, monkeypatch):
     """dm_bear만 등록한 레지스트리·합성 로더·임시 APP_DATA에서 build_regime_lab 한 회차를 돌린다."""
     monkeypatch.setenv("APP_DATA", str(tmp_path))
     monkeypatch.setattr(bi, "_REGIME_OPTIONS", None)
+    # R62 — 패키지 감사 기록과 분리: 빈 감사 파일을 가리킨다(감사가 필요한 시험은 자기 파일로 다시 덮는다)
+    empty_audits = tmp_path / "empty_leak_audits.json"
+    empty_audits.write_text(json.dumps({"audits": []}))
+    monkeypatch.setattr(gate, "DEFAULT_PATH", empty_audits)
     dm_bear = registry.get_model("dm_bear")  # isolated() 안에서는 레지스트리가 비어 있다
 
     def run(mode, now=NOW, budget_s=None, loader=None):
