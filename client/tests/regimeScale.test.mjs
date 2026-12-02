@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  decisionDay, lanesToAreas, levelIndex, seriesWindow, spansToAreas, stateStyle, unitStatusLabel,
+  decisionDay, lanesToAreas, levelIndex, mergeAreas, seriesWindow, spansToAreas, stateStyle, timeDomain,
+  unitStatusLabel,
 } from "../src/lib/regimeScale.mjs";
 
 const market = { levels: [{ code: "bull", symbol: "▲", label_ko: "강세" }, { code: "uncertain", symbol: "◆", label_ko: "불확실" }, { code: "bear", symbol: "▼", label_ko: "약세" }],
@@ -117,4 +118,50 @@ test("series window: clipped points set the left edge, not the lanes that overla
   assert.equal(seriesWindow({}), null);
   assert.equal(seriesWindow(undefined), null);
   assert.equal(seriesWindow({ price: { points: [["bad", 1]] }, lanes: { realtime: [], revised: [] } }), null);
+});
+
+test("RU10 lanes keep the model state: flag-split runs of one state merge, correction→rebound (same scale) stay apart", () => {
+  const lane = (start, end, state, scale_value, flags = []) => ({ start, end, state, scale_value, flags });
+  const areas = lanesToAreas([
+    lane("2020-01-01", "2020-03-01", "bull_phase", "bull"),
+    lane("2020-03-01", "2020-03-02", "bull_phase", "bull", ["peak"]),
+    lane("2020-03-02", "2020-05-01", "correction", "uncertain"),
+    lane("2020-05-01", "2020-07-01", "rebound", "uncertain"),
+    lane("2020-08-03", "2020-09-01", "rebound", "uncertain"),
+  ], { from: "2020-01-01", to: "2020-12-31" });
+  assert.deepEqual(areas.map((a) => a.state), ["bull_phase", "bull_phase", "correction", "rebound", "rebound"]);
+  const cells = mergeAreas(areas);
+  // [state, starts (a symbol goes here), touches (abuts the previous cell)]
+  assert.deepEqual(cells.map((c) => [c.state, c.starts, c.touches]), [
+    ["bull_phase", true, false], ["correction", true, true], ["rebound", true, true], ["rebound", true, false]]);
+  assert.equal(cells[0].x2, Date.UTC(2020, 2, 3)); // the one-day peak lane is merged in
+  assert.equal(cells[2].scaleValue, "uncertain");
+});
+
+test("RU10 a lag_rule split of one state is two cells with one start; a lane without a state uses its scale value", () => {
+  const split = mergeAreas(lanesToAreas(
+    [{ start: "2020-01-01", end: "2020-12-31", state: "neutral", scale_value: "low", flags: [] }],
+    { from: "2020-01-01", to: "2020-12-31", vintageSegments: [{ start: "2020-07-01", end: "2020-12-31", quality: "lag_rule" }] }));
+  assert.deepEqual(split.map((c) => [c.state, c.hatched, c.starts, c.touches]),
+    [["neutral", false, true, false], ["neutral", true, false, true]]);
+  const bare = lanesToAreas([{ start: "2020-01-01", end: "2020-02-01", scale_value: "bull", flags: [] },
+    { start: "2020-02-01", end: "2020-03-01", scale_value: "bear", flags: [] }], {});
+  assert.deepEqual(mergeAreas(bare).map((c) => c.state), ["bull", "bear"]);
+  assert.deepEqual(mergeAreas(undefined), []);
+});
+
+test("RU11 time domain: the requested window wins, else the data window; nothing to draw or an inverted window → null", () => {
+  const series = {
+    price: { points: [["2021-12-02", 1], ["2026-11-27", 2]], available: true },
+    lanes: { realtime: [{ start: "2019-03-01", end: "2026-11-28", state: "bull", scale_value: "bull", flags: [] }], revised: [] },
+  };
+  assert.deepEqual(timeDomain(series),
+    { from: "2021-12-02", to: "2026-11-28", lo: Date.UTC(2021, 11, 2), hi: Date.UTC(2026, 10, 29) });
+  assert.deepEqual(timeDomain(series, { from: "2021-11-28" }),
+    { from: "2021-11-28", to: "2026-11-28", lo: Date.UTC(2021, 10, 28), hi: Date.UTC(2026, 10, 29) });
+  assert.deepEqual(timeDomain(series, { from: "2016-11-28", to: "2026-06-30" }),
+    { from: "2016-11-28", to: "2026-06-30", lo: Date.UTC(2016, 10, 28), hi: Date.UTC(2026, 6, 1) });
+  assert.deepEqual(timeDomain(series, { from: "", to: undefined }), timeDomain(series));
+  assert.equal(timeDomain({}, { from: "2021-01-01", to: "2021-12-31" }), null);
+  assert.equal(timeDomain(series, { from: "2027-01-01", to: "2026-01-01" }), null);
 });

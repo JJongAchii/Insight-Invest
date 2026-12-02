@@ -64,6 +64,7 @@ function list(value) {
  * 레인 → 차트 영역. x는 epoch ms이고 [x1, x2) 반개구간이다(레인 end는 그날을 포함하므로 x2 = end + 1일).
  * [from, to]로 자르고(to도 포함), lag_rule 구간(vintageSegments)에서 경계를 나눠 그 부분만 빗금 처리한다.
  * flags에 lag_rule 토큰이 있으면 레인 전체를 빗금 처리한다. 끝을 읽지 못하는 레인·구간은 창의 끝(to)까지다.
+ * state는 모델 상태 코드다(척도 값이 같은 상태도 가른다). 상태가 없는 레인은 척도 값을 쓴다.
  */
 export function lanesToAreas(lanes, { from, to, vintageSegments } = {}) {
   const lo = from ? parseStart(from) : -Infinity;
@@ -82,9 +83,10 @@ export function lanesToAreas(lanes, { from, to, vintageSegments } = {}) {
     const a = Math.max(start, lo);
     const b = Math.min(endOr(lane.end, start, hi), hi);
     if (!(b > a)) continue;
+    const state = lane.state ?? lane.scale_value;
     const whole = (lane.flags ?? []).includes("lag_rule");
     if (whole) {
-      out.push({ x1: a, x2: b, scaleValue: lane.scale_value, hatched: true });
+      out.push({ x1: a, x2: b, state, scaleValue: lane.scale_value, hatched: true });
       continue;
     }
     const cuts = new Set([a, b]);
@@ -96,12 +98,35 @@ export function lanesToAreas(lanes, { from, to, vintageSegments } = {}) {
     for (let i = 0; i + 1 < xs.length; i++) {
       const mid = xs[i];
       out.push({
-        x1: xs[i], x2: xs[i + 1], scaleValue: lane.scale_value,
+        x1: xs[i], x2: xs[i + 1], state, scaleValue: lane.scale_value,
         hatched: lag.some(([s, e]) => mid >= s && mid < e),
       });
     }
   }
   return out;
+}
+
+/**
+ * lanesToAreas의 영역 → 그릴 칸. x1 순으로 놓고, 잇닿거나 겹친(레인 끝과 다음 시작은 하루 겹친다) 영역 가운데 상태와
+ * 빗금이 같은 것을 하나로 합친다 — peak·trough 같은 flags로만 나뉜 레인이다. 척도 값이 같아도 상태가 다르면(조정→반등,
+ * 낮음→중립) 합치지 않는다. 칸마다 touches(앞 칸에 잇닿음)와 starts(상태가 바뀌거나 빈 곳 뒤에서 시작해 기호를 적을
+ * 칸)를 단다. lag_rule 경계에서 나뉜 같은 상태의 칸은 starts가 아니다.
+ */
+export function mergeAreas(areas) {
+  const merged = [];
+  for (const area of [...list(areas)].sort((a, b) => a.x1 - b.x1)) {
+    const last = merged[merged.length - 1];
+    if (last && last.state === area.state && last.hatched === area.hatched && area.x1 <= last.x2) {
+      last.x2 = Math.max(last.x2, area.x2);
+    } else {
+      merged.push({ ...area });
+    }
+  }
+  return merged.map((area, i) => {
+    const previous = merged[i - 1];
+    const touches = Boolean(previous && previous.x2 >= area.x1);
+    return { ...area, touches, starts: !(touches && previous.state === area.state) };
+  });
 }
 
 /**
@@ -159,6 +184,22 @@ export function seriesWindow(series) {
   const hi = Math.max(pointHi + DAY_MS, laneHi); // 배타적 끝
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
   return { from: isoDay(lo), to: isoDay(Math.max(hi, lo + DAY_MS) - DAY_MS) };
+}
+
+/**
+ * 국면 차트의 시간축 { from, to, lo, hi }. 요청한 창(from·to, "YYYY-MM-DD", 포함)이 있으면 그것을, 없는 쪽은 자료의 창
+ * (seriesWindow)을 쓴다. lo·hi는 epoch ms이고 hi는 to 다음 날 0시(배타)다 — XAxis domain [lo, hi].
+ * 그릴 자료가 없거나 창이 뒤집히면 null. 지표 패널처럼 국면 차트와 x를 맞출 차트가 같은 값을 쓴다.
+ */
+export function timeDomain(series, { from, to } = {}) {
+  const data = seriesWindow(series);
+  if (!data) return null;
+  const start = Number.isFinite(parseStart(from)) ? from : data.from;
+  const end = Number.isFinite(parseStart(to)) ? to : data.to;
+  const lo = parseStart(start);
+  const hi = parseEndExclusive(end);
+  if (!(hi > lo)) return null;
+  return { from: start, to: end, lo, hi };
 }
 
 /** KST 판정 시각("YYYY-MM-DDTHH:MM")에서 날짜만. */

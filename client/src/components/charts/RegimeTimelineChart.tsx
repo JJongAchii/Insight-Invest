@@ -2,8 +2,9 @@
 
 // 국면 차트 — 가격(로그)·실시간 레인·사후 레인을 같은 연속 시간축(epoch ms, scale="time")에 쌓는다(설계 §9.4).
 // 세 단은 같은 행(rows)·창·눈금·좌우 여백을 쓰고, syncId "regime"(index 동기화, 행이 같다)으로 커서와 툴팁이 함께
-// 움직인다. 레인은 척도 강도(성장·물가는 사분면 색)로 칠하고 상태가 시작되는 곳에 기호를 적는다 — 색만으로 가르지
-// 않는다. lag_rule 구간(vintage_segments)은 pattern#regime-hatch 빗금이다. 공식 침체·약세장은 가격 단의 음영이고
+// 움직인다. 레인은 모델 상태마다 칸이고(이름은 stateLabels), 척도 강도(성장·물가는 사분면 색)로 칠해 상태가 시작되는
+// 곳에 척도 기호를 적는다 — 색만으로 가르지 않는다. 레인 하나는 ReferenceArea 하나가 그린다(칸 수에 선형).
+// lag_rule 구간(vintage_segments)은 pattern#regime-hatch 빗금이다. 공식 침체·약세장은 가격 단의 음영이고
 // 침체 발표일은 점선과 "발표"다.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,15 +18,19 @@ import {
   YAxis,
 } from "recharts";
 import type { QuestionScaleJson, RegimeSeries, Span } from "@/state/api";
-import { lanesToAreas, seriesWindow, spansToAreas } from "@/lib/regimeScale.mjs";
+import { lanesToAreas, mergeAreas, spansToAreas, timeDomain } from "@/lib/regimeScale.mjs";
 import { stateLook, type StateLook } from "@/app/regime/synthesis/parts";
 import EmptyState from "@/components/ui/EmptyState";
 
 const DAY = 86_400_000;
-/** 가격 y축 폭. 레인은 같은 폭을 왼쪽 여백으로 비워 세 단의 그림 영역이 같은 x에서 시작한다. */
-const AXIS_W = 48;
-/** 오른쪽 여백 — 끝 눈금 글자가 들어갈 자리. 세 단이 같다. */
-const RIGHT = 16;
+/**
+ * 가격 y축 폭 = 그림 영역의 왼쪽 시작(px). 레인은 같은 폭을 왼쪽 여백으로 비워 세 단의 그림 영역이 같은 x에서 시작한다.
+ * 같은 x에 맞출 차트(지표 패널)는 YAxis width={AXIS_W}(축이 없으면 margin.left={AXIS_W})와 margin.right={RIGHT},
+ * XAxis domain [lo, hi](regimeScale.mjs timeDomain)를 쓴다 — syncId "regime"에는 들어오지 않는다(RU9).
+ */
+export const AXIS_W = 48;
+/** 오른쪽 여백(px) — 끝 눈금 글자가 들어갈 자리. 세 단이 같다. */
+export const RIGHT = 16;
 const LANE_H = 28;
 const X_AXIS_H = 24;
 /** 단 제목 줄 높이(가격·실시간·사후). height에서 뺀다. */
@@ -67,20 +72,41 @@ export interface RegimeTimelineChartProps {
   question: string;
   /** 세 단(제목 줄·가격·두 레인·시간축)의 높이 합(px). 범례와 주석은 그 아래에 붙는다. */
   height?: number;
+  /** 모델 상태 코드 → 이름(spec.states의 label_ko). 툴팁·범례가 척도 라벨 대신 모델 상태 이름을 쓴다(RU10). */
+  stateLabels?: Record<string, string>;
+  /** 요청한 창("YYYY-MM-DD", 포함). 주면 시간축이 이 창이고, 없는 쪽은 자료에서 정한다(timeDomain, RU11). */
+  from?: string;
+  to?: string;
 }
 
-interface LaneArea {
+/** lanesToAreas → mergeAreas를 거친 칸. state는 모델 상태 코드, scaleValue는 그 척도 값이다. */
+interface MergedArea {
   x1: number;
   x2: number;
+  state: string;
   scaleValue: string;
   hatched: boolean;
+  /** 앞 칸에 잇닿는다. */
+  touches: boolean;
+  /** 상태가 바뀌거나 빈 곳 뒤에서 시작하는 칸 — 시작에 기호를 적는다(lag_rule 경계에서는 다시 적지 않는다). */
+  starts: boolean;
 }
 
-interface LaneCell extends LaneArea {
+interface LaneCell extends MergedArea {
   look: StateLook;
   fill: string;
-  /** 상태가 바뀌거나 빈 곳 뒤에서 시작하는 구간 — 시작에 기호를 적는다(lag_rule 경계에서는 다시 적지 않는다). */
-  starts: boolean;
+  /** 모델 상태 이름(stateLabels), 없으면 척도 라벨. */
+  label: string;
+  /** 앞 칸과 상태는 다르지만 칠이 같다(조정→반등, 낮음→중립) — 시작에 1px 표면색 구분선(RU12). */
+  divider: boolean;
+}
+
+/** 범례 항목 — 레인에 그려진 모델 상태(기호·칠·이름). */
+interface LegendState {
+  key: string;
+  look: StateLook;
+  fill: string;
+  label: string;
 }
 
 interface Row {
@@ -103,6 +129,7 @@ interface ChartModel {
   priceTicks: number[];
   realtime: LaneCell[];
   revised: LaneCell[];
+  legend: LegendState[];
   /** 공식 침체 연표가 왔는가(official이 없는 옛·수작업 응답이면 음영도 범례도 없다). */
   recessionsKnown: boolean;
   recessions: { x1: number; x2: number }[];
@@ -135,33 +162,66 @@ function inkOn(look: StateLook): string {
   return look.level === 2 ? "var(--surface)" : "var(--text-primary)";
 }
 
-/** 레인 영역 → 칸. 같은 상태·빗금이 잇닿은 영역(flags로만 나뉜 레인, 하루 겹침)은 하나로 합친다. */
-function laneCells(areas: LaneArea[], question: string, scale: QuestionScaleJson | undefined): LaneCell[] {
-  const merged: LaneArea[] = [];
-  for (const area of [...areas].sort((a, b) => a.x1 - b.x1)) {
-    const scaleValue = String(area.scaleValue ?? "");
-    const last = merged[merged.length - 1];
-    if (last && last.scaleValue === scaleValue && last.hatched === area.hatched && area.x1 <= last.x2) {
-      last.x2 = Math.max(last.x2, area.x2);
-    } else {
-      merged.push({ ...area, scaleValue });
-    }
-  }
+/**
+ * 레인 영역 → 칸(mergeAreas: 같은 모델 상태·빗금이 잇닿으면 합친다). 칠과 기호는 척도 값에서, 이름은 모델 상태에서
+ * 온다. 앞 칸과 상태는 다른데 칠이 같으면 구분선을 단다.
+ */
+function laneCells(
+  areas: unknown,
+  question: string,
+  scale: QuestionScaleJson | undefined,
+  stateLabels: Record<string, string> | undefined,
+): LaneCell[] {
   const looks = new Map<string, StateLook>();
-  return merged.map((area, i) => {
-    let look = looks.get(area.scaleValue);
+  const cells: LaneCell[] = [];
+  for (const area of mergeAreas(areas) as MergedArea[]) {
+    const scaleValue = String(area.scaleValue ?? "");
+    const state = String(area.state ?? scaleValue);
+    let look = looks.get(scaleValue);
     if (!look) {
-      look = stateLook(question, scale, area.scaleValue);
-      looks.set(area.scaleValue, look);
+      look = stateLook(question, scale, scaleValue);
+      looks.set(scaleValue, look);
     }
-    const previous = merged[i - 1];
-    return {
+    const fill = fillOf(look);
+    const previous = cells[cells.length - 1];
+    cells.push({
       ...area,
+      state,
+      scaleValue,
       look,
-      fill: fillOf(look),
-      starts: !(previous && previous.scaleValue === area.scaleValue && previous.x2 >= area.x1),
-    };
+      fill,
+      label: stateLabels?.[state] || look.label || state,
+      divider: area.touches && area.starts && previous?.fill === fill,
+    });
+  }
+  return cells;
+}
+
+/**
+ * 범례 — 레인에 그려진 모델 상태를 기호·칠·이름으로. 척도 순서(위험 낮은 쪽부터), 같은 척도 값 안에서는 stateLabels
+ * 순서(명세 순서), 그다음 처음 나온 순서다. 이름·칠·기호가 같은 항목은 하나로 둔다.
+ */
+function legendStates(
+  cells: LaneCell[],
+  scale: QuestionScaleJson | undefined,
+  stateLabels: Record<string, string> | undefined,
+): LegendState[] {
+  const levelRank = new Map((scale?.levels ?? []).map((level, i) => [level.code, i]));
+  const stateRank = new Map(Object.keys(stateLabels ?? {}).map((code, i) => [code, i]));
+  const seen = new Map<string, LegendState & { rank: [number, number, number] }>();
+  cells.forEach((cell, i) => {
+    const key = `${cell.label}|${cell.fill}|${cell.look.symbol}`;
+    if (seen.has(key)) return;
+    const rank: [number, number, number] = [
+      levelRank.get(cell.scaleValue) ?? levelRank.size,
+      stateRank.get(cell.state) ?? stateRank.size,
+      i,
+    ];
+    seen.set(key, { key, look: cell.look, fill: cell.fill, label: cell.label, rank });
   });
+  return [...seen.values()]
+    .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2])
+    .map(({ key, look, fill, label }) => ({ key, look, fill, label }));
 }
 
 /** t가 든 칸. 레인 끝은 다음 레인 시작과 하루 겹치므로 늦게 시작한 칸(그날 바뀐 상태)이 앞선다. */
@@ -295,15 +355,17 @@ function buildChart(
   series: RegimeSeries | undefined,
   scale: QuestionScaleJson | undefined,
   question: string,
+  stateLabels: Record<string, string> | undefined,
+  requested: { from?: string; to?: string },
 ): ChartModel | null {
-  const range = seriesWindow(series);
-  if (!range) return null;
-  const lo = Date.parse(range.from);
-  const hi = Date.parse(range.to) + DAY;
+  const domain = timeDomain(series, requested);
+  if (!domain) return null;
+  const { lo, hi } = domain;
+  const range = { from: domain.from, to: domain.to };
   // lag_rule 구간은 vintage_segments만 알린다(RU6). 시점 품질은 날짜(입력 빈티지 유무)의 성질이라 두 레인에 같이 댄다.
-  const laneWindow = { from: range.from, to: range.to, vintageSegments: series?.vintage_segments };
-  const realtime = laneCells(lanesToAreas(series?.lanes?.realtime, laneWindow), question, scale);
-  const revised = laneCells(lanesToAreas(series?.lanes?.revised, laneWindow), question, scale);
+  const laneWindow = { ...range, vintageSegments: series?.vintage_segments };
+  const realtime = laneCells(lanesToAreas(series?.lanes?.realtime, laneWindow), question, scale, stateLabels);
+  const revised = laneCells(lanesToAreas(series?.lanes?.revised, laneWindow), question, scale, stateLabels);
   const prices = pricePoints(series?.price?.points, lo, hi);
   const hasPrice = series?.price?.available !== false && prices.length > 0;
   const rows = hasPrice ? prices : gridRows(lo, hi, [...realtime, ...revised]);
@@ -325,6 +387,7 @@ function buildChart(
     priceTicks: hasPrice ? logTicks(priceDomain) : [],
     realtime,
     revised,
+    legend: legendStates([...realtime, ...revised], scale, stateLabels),
     recessionsKnown: Array.isArray(official?.recessions),
     recessions: spansToAreas(recessionSpans, range),
     bears: bearsKnown ? spansToAreas(list<Span>(official?.bear_markets), range) : [],
@@ -402,7 +465,8 @@ function HatchPattern() {
   );
 }
 
-interface CellShapeProps {
+/** ReferenceArea가 shape에 넘기는 사각형(그림 좌표). */
+interface AreaShapeProps {
   x?: number;
   y?: number;
   width?: number;
@@ -410,34 +474,70 @@ interface CellShapeProps {
   clipPath?: string;
 }
 
-/** 레인 칸 — 척도 칠, lag_rule 빗금, 상태가 시작되는 칸의 기호. */
-function CellShape({ x = 0, y = 0, width = 0, height = 0, clipPath, cell }: CellShapeProps & { cell: LaneCell }) {
-  if (!(width > 0 && height > 0)) return <g />;
+/**
+ * 레인 한 줄 — 창 전체를 덮는 ReferenceArea 하나의 shape다. 칸마다 ReferenceArea를 두면 Recharts가 칸마다 store에
+ * 등록해 칸 수의 제곱으로 느려지므로, 받은 x·width(= 축의 [lo, hi])에 칸의 날짜를 선형으로 옮겨 한 번에 그린다
+ * (scale="time"은 ms에 선형이라 축과 같은 x다). 아래부터 상태 없음 점선, 칸 칠, lag_rule 빗금, 상태가 바뀐 곳의
+ * 1px 표면색 구분선(칠이 같을 때), 상태가 시작되는 칸의 기호다.
+ */
+function LaneShape({ x = 0, y = 0, width = 0, height = 0, clipPath, cells, lo, hi }: AreaShapeProps & {
+  cells: LaneCell[];
+  lo: number;
+  hi: number;
+}) {
+  if (!(width > 0 && height > 0 && hi > lo)) return <g />;
+  const k = width / (hi - lo);
+  const mid = y + height / 2;
   return (
-    <g clipPath={clipPath} data-scale-value={cell.scaleValue} data-hatched={cell.hatched || undefined}>
-      <rect x={x} y={y} width={width} height={height} fill={cell.fill} shapeRendering="crispEdges" />
-      {cell.hatched && (
-        <rect x={x} y={y} width={width} height={height} fill="url(#regime-hatch)" shapeRendering="crispEdges" />
-      )}
-      {cell.starts && cell.look.symbol && width >= SYMBOL_MIN_W && (
-        <text
-          x={x + 4}
-          y={y + height / 2}
-          dominantBaseline="central"
-          fontSize={11}
-          fontWeight={600}
-          fill={inkOn(cell.look)}
-          pointerEvents="none"
-        >
-          {cell.look.symbol}
-        </text>
-      )}
+    <g clipPath={clipPath} className="regime-lane">
+      <line x1={x} x2={x + width} y1={mid} y2={mid} stroke="var(--border-strong)" strokeDasharray="2 3" />
+      {cells.map((cell, i) => {
+        const cx = x + (cell.x1 - lo) * k;
+        const cw = (cell.x2 - cell.x1) * k;
+        return (
+          <g key={i} data-state={cell.state} data-scale-value={cell.scaleValue} data-hatched={cell.hatched || undefined}>
+            <rect x={cx} y={y} width={cw} height={height} fill={cell.fill} shapeRendering="crispEdges" />
+            {cell.hatched && (
+              <rect x={cx} y={y} width={cw} height={height} fill="url(#regime-hatch)" shapeRendering="crispEdges" />
+            )}
+            {cell.divider && (
+              <rect
+                x={cx - 0.5}
+                y={y}
+                width={1}
+                height={height}
+                fill="var(--surface)"
+                shapeRendering="crispEdges"
+                data-divider
+              />
+            )}
+            {cell.starts && cell.look.symbol && cw >= SYMBOL_MIN_W && (
+              <text
+                x={cx + 4}
+                y={mid}
+                dominantBaseline="central"
+                fontSize={11}
+                fontWeight={600}
+                fill={inkOn(cell.look)}
+                pointerEvents="none"
+              >
+                {cell.look.symbol}
+              </text>
+            )}
+          </g>
+        );
+      })}
     </g>
   );
 }
 
-/** 상태 표시(기호 + 라벨) — 칸과 같은 칠 위의 기호, 라벨은 글자색. 범례와 툴팁이 쓴다. */
-function StateKey({ look, fill, hatched = false }: { look: StateLook; fill: string; hatched?: boolean }) {
+/** 상태 표시(기호 + 이름) — 칸과 같은 칠 위의 척도 기호, 이름은 글자색. 범례와 툴팁이 쓴다. */
+function StateKey({ look, fill, label, hatched = false }: {
+  look: StateLook;
+  fill: string;
+  label: string;
+  hatched?: boolean;
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
@@ -447,7 +547,7 @@ function StateKey({ look, fill, hatched = false }: { look: StateLook; fill: stri
       >
         {look.symbol}
       </span>
-      <span>{look.label}</span>
+      <span>{label}</span>
     </span>
   );
 }
@@ -457,7 +557,7 @@ function TooltipLane({ name, cell }: { name: string; cell: LaneCell | null }) {
     <>
       <dt className="text-ink-muted">{name}</dt>
       <dd className="flex flex-col items-end gap-0.5 font-semibold text-ink">
-        {cell ? <StateKey look={cell.look} fill={cell.fill} hatched={cell.hatched} /> : (
+        {cell ? <StateKey look={cell.look} fill={cell.fill} label={cell.label} hatched={cell.hatched} /> : (
           <span className="font-normal text-ink-muted">상태 없음</span>
         )}
         {cell?.hatched && <span className="text-[10px] font-normal text-ink-muted">최신 수정값 재현</span>}
@@ -639,20 +739,18 @@ function LaneTier({ chart, width, axis, cells, title, withAxis }: TierProps & {
   title: string;
   withAxis: boolean;
 }) {
-  const areas = useMemo(
-    () =>
-      cells.map((cell, i) => (
-        <ReferenceArea
-          key={`${i}-${cell.x1}`}
-          x1={cell.x1}
-          x2={cell.x2}
-          fill={cell.fill}
-          fillOpacity={1}
-          ifOverflow="hidden"
-          shape={(props: CellShapeProps) => <CellShape {...props} cell={cell} />}
-        />
-      )),
-    [cells],
+  const { lo, hi } = chart;
+  // 레인 전체가 ReferenceArea 하나다(칸 수에 선형). 칸이 같으면 같은 요소라 크기 변화에도 store 등록을 다시 하지 않는다.
+  const lane = useMemo(
+    () => (
+      <ReferenceArea
+        x1={lo}
+        x2={hi}
+        ifOverflow="hidden"
+        shape={(props: AreaShapeProps) => <LaneShape {...props} cells={cells} lo={lo} hi={hi} />}
+      />
+    ),
+    [cells, lo, hi],
   );
   return (
     <LineChart
@@ -666,27 +764,19 @@ function LaneTier({ chart, width, axis, cells, title, withAxis }: TierProps & {
     >
       {timeXAxis({ chart, axis }, withAxis)}
       <BandYAxis />
-      {/* 상태 없음 — 칸이 덮지 않는 곳에만 보이는 점선(칸 아래 층) */}
-      <ReferenceLine y={0.5} stroke="var(--border-strong)" strokeDasharray="2 3" zIndex={50} />
-      {areas}
+      {lane}
       <Tooltip content={() => null} cursor={CURSOR} isAnimationActive={false} />
     </LineChart>
   );
 }
 
-function ChartLegend({ chart, question, scale, plotWidth }: {
-  chart: ChartModel;
-  question: string;
-  scale?: QuestionScaleJson;
-  plotWidth: number;
-}) {
+function ChartLegend({ chart, plotWidth }: { chart: ChartModel; plotWidth: number }) {
   const gapShown = (chart.widestGap / (chart.hi - chart.lo)) * plotWidth >= GAP_MIN_PX;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-secondary">
-      {(scale?.levels ?? []).map((level) => {
-        const look = stateLook(question, scale, level.code);
-        return <StateKey key={level.code} look={look} fill={fillOf(look)} />;
-      })}
+      {chart.legend.map((item) => (
+        <StateKey key={item.key} look={item.look} fill={item.fill} label={item.label} />
+      ))}
       {gapShown && (
         <span className="inline-flex items-center gap-1.5">
           <svg width="18" height="6" aria-hidden>
@@ -726,13 +816,25 @@ function ChartLegend({ chart, question, scale, plotWidth }: {
 }
 
 /**
- * 가격(로그)·실시간 레인·사후 레인을 한 시간축에 쌓은 국면 차트. series의 창은 자료에서 정한다(seriesWindow).
- * 가격이 없으면 선 없이 음영과 레인만 그리고, 레인·점이 모두 없으면 빈 상태다.
+ * 가격(로그)·실시간 레인·사후 레인을 한 시간축에 쌓은 국면 차트. 시간축은 요청한 창(from·to), 없는 쪽은 자료의 창이다
+ * (timeDomain). 레인과 툴팁·범례는 모델 상태(stateLabels)로 이름을 단다. 가격이 없으면 선 없이 음영과 레인만 그리고,
+ * 레인·점이 모두 없으면 빈 상태다.
  */
-export default function RegimeTimelineChart({ series, scale, question, height = 320 }: RegimeTimelineChartProps) {
+export default function RegimeTimelineChart({
+  series,
+  scale,
+  question,
+  height = 320,
+  stateLabels,
+  from,
+  to,
+}: RegimeTimelineChartProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(rootRef);
-  const chart = useMemo(() => buildChart(series, scale, question), [series, scale, question]);
+  const chart = useMemo(
+    () => buildChart(series, scale, question, stateLabels, { from, to }),
+    [series, scale, question, stateLabels, from, to],
+  );
   const plotWidth = Math.max(0, width - AXIS_W - RIGHT);
   const axis = useMemo(() => (chart ? timeAxis(chart.lo, chart.hi, plotWidth) : null), [chart, plotWidth]);
 
@@ -784,7 +886,7 @@ export default function RegimeTimelineChart({ series, scale, question, height = 
       <p className="text-[11px] leading-5 text-ink-muted" style={{ paddingLeft: AXIS_W }}>
         레인은 판정일 기준{chart.weekly ? " · 5년 초과 구간은 주간 값" : ""}
       </p>
-      <ChartLegend chart={chart} question={question} scale={scale} plotWidth={plotWidth} />
+      <ChartLegend chart={chart} plotWidth={plotWidth} />
       {chart.bearsKnown === false && (
         <p className="mt-2 text-xs text-ink-muted">약세장 연표를 만들 지수 자료 없음</p>
       )}
