@@ -2,7 +2,8 @@
 
 The poller writes `institutions/documents.json`, `institutions/status.json` and
 `institutions/text/{sha256}.json` under APP_DATA; the API reads them here and keeps the user's
-read/saved marks in one parquet object outside the poller's prefix.
+read/saved marks in one parquet object outside the poller's prefix, and the alert settings
+(ADR-0039) in one JSON object the poller only reads.
 """
 
 import logging
@@ -17,6 +18,8 @@ DOCUMENTS_FILE = ("institutions", "documents.json")
 STATUS_FILE = ("institutions", "status.json")
 STATE_FILE = "institutions_read_state.parquet"
 STATE_COLUMNS = ["doc_id", "read_at", "saved_at"]
+# The poller reads the same object as `module.institutions_alerts.SETTINGS_KEY`.
+ALERTS_FILE = "institutions_alerts.json"
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +43,12 @@ def load_status() -> dict | None:
 
 def load_text(sha256: str) -> dict | None:
     parts = ("institutions", "text", f"{sha256}.json")
+    return storage.read_json(*parts) if storage.exists(*parts) else None
+
+
+def load_views(sha256: str) -> dict | None:
+    """The extracted key points, views and forecasts of one revision (ADR-0040)."""
+    parts = ("institutions", "views", f"{sha256}.json")
     return storage.read_json(*parts) if storage.exists(*parts) else None
 
 
@@ -99,3 +108,20 @@ def set_read(doc_id: str, *, read: bool) -> dict[str, bool]:
 
 def set_saved(doc_id: str, *, saved: bool) -> dict[str, bool]:
     return _set(doc_id, column="saved_at", enabled=saved)
+
+
+def load_alert_settings() -> dict | None:
+    """The stored alert settings; None when there are none yet or the file is damaged (alerts are
+    then off, and the next save replaces it). Other read errors are raised: a save must not
+    overwrite settings it could not read."""
+    if not storage.exists(ALERTS_FILE):
+        return None
+    try:
+        return storage.read_json(ALERTS_FILE)
+    except ValueError:
+        logger.warning("institutions alert settings are not JSON, reading them as off")
+        return None
+
+
+def save_alert_settings(payload: dict) -> None:
+    storage.write_json(payload, ALERTS_FILE)
