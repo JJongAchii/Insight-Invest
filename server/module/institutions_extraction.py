@@ -18,17 +18,22 @@ import httpx
 
 from module.institutions_views import BASES, TOPICS, VARIABLES, Passage
 
-MODEL = "gpt-5-mini"
+MODEL = "gpt-6.1-terra"
 # v1 failed its acceptance (docs/institutions/acceptance-institution-views-v1.md); v2 defines each
 # topic and stance, says what is not a view, and checks a forecast's basis, grid and speaker.
-PROMPT_VERSION = "institution-views-v2"
-REVIEW_PROMPT_VERSION = "institution-views-review-v2"
+# v3 moves both calls to Terra. A new key keeps saved GPT-5 mini results out of reanalysis.
+PROMPT_VERSION = "institution-views-v3"
+REVIEW_PROMPT_VERSION = "institution-views-review-v3"
 REASONING_EFFORT = "medium"
 REVIEW_REASONING_EFFORT = "medium"
 MAX_OUTPUT_TOKENS = 10_000
 REVIEW_MAX_OUTPUT_TOKENS = 5_000  # up to 50 claims; reasoning counts in it
-INPUT_NANOUSD_PER_TOKEN = 250
-OUTPUT_NANOUSD_PER_TOKEN = 2_000
+# GPT-6.1 Terra Standard rates, including prompt cache reads and writes.
+INPUT_NANOUSD_PER_TOKEN = 1_000
+CACHED_INPUT_NANOUSD_PER_TOKEN = 50
+CACHE_WRITE_30M_NANOUSD_PER_TOKEN = 1_250
+CACHE_WRITE_12H_NANOUSD_PER_TOKEN = 2_500
+OUTPUT_NANOUSD_PER_TOKEN = 5_000
 RESPONSES_URL = "https://api.openai.com/v1/responses"
 CONNECT_TIMEOUT = 10.0  # the answer may take minutes; a connection should not
 # Prompt versions whose output passed the quality acceptance (§8.8), with the approval date.
@@ -349,11 +354,34 @@ def request_payload(
     )
 
 
-def reservation_nanousd(payload: dict, *, input_rate: int, output_rate: int) -> int:
+def reservation_nanousd(payload: dict) -> int:
     """The worst case of one call. UTF-8 bytes bound the text tokens conservatively; the extra
-    4,000 covers message framing."""
+    4,000 covers message framing. Reserve at the highest cache write rate."""
     request_bytes = len(json.dumps(payload, ensure_ascii=False).encode())
-    return (request_bytes + 4_000) * input_rate + payload["max_output_tokens"] * output_rate
+    return (request_bytes + 4_000) * CACHE_WRITE_12H_NANOUSD_PER_TOKEN + (
+        payload["max_output_tokens"] * OUTPUT_NANOUSD_PER_TOKEN
+    )
+
+
+def usage_nanousd(usage: dict) -> int:
+    cached = usage.get("cached_input_tokens", 0)
+    write_30m = usage.get("cache_write_30m_tokens", 0)
+    write_12h = usage.get("cache_write_12h_tokens", 0)
+    # A write without a reported lifetime is charged at the highest write rate.
+    write_12h += max(0, usage.get("cache_write_tokens", 0) - write_30m - write_12h)
+    input_tokens = usage["input_tokens"]
+    uncached = input_tokens - cached - write_30m - write_12h
+    if uncached < 0:
+        # Inconsistent counters cannot justify a discount on any input tokens.
+        input_cost = input_tokens * CACHE_WRITE_12H_NANOUSD_PER_TOKEN
+    else:
+        input_cost = (
+            uncached * INPUT_NANOUSD_PER_TOKEN
+            + cached * CACHED_INPUT_NANOUSD_PER_TOKEN
+            + write_30m * CACHE_WRITE_30M_NANOUSD_PER_TOKEN
+            + write_12h * CACHE_WRITE_12H_NANOUSD_PER_TOKEN
+        )
+    return input_cost + usage["output_tokens"] * OUTPUT_NANOUSD_PER_TOKEN
 
 
 def _output_text(body: dict) -> str:
@@ -373,6 +401,16 @@ def _usage(body: dict) -> dict:
         for name in ("input_tokens", "output_tokens")
         if type(usage.get(name)) is int
     }
+    input_details = usage.get("input_tokens_details") or {}
+    write_details = input_details.get("cache_write_tokens_details") or {}
+    for name, tokens in {
+        "cached_input_tokens": input_details.get("cached_tokens"),
+        "cache_write_tokens": input_details.get("cache_write_tokens"),
+        "cache_write_30m_tokens": write_details.get("ttl_30m_tokens"),
+        "cache_write_12h_tokens": write_details.get("ttl_12h_tokens"),
+    }.items():
+        if type(tokens) is int and tokens > 0:
+            measured[name] = tokens
     reasoning = (usage.get("output_tokens_details") or {}).get("reasoning_tokens")
     if type(reasoning) is int:
         measured["reasoning_tokens"] = reasoning

@@ -113,8 +113,8 @@ RAW = {
     ],
     "korea_mentions": [{"text_ko": "한국 기업이 수혜를 본다.", "evidence_ids": [2]}],
 }
-EXTRACT_USAGE = {"input_tokens": 1_000, "output_tokens": 500}  # 1,250,000 nanoUSD
-REVIEW_USAGE = {"input_tokens": 200, "output_tokens": 50}  # 150,000 nanoUSD
+EXTRACT_USAGE = {"input_tokens": 1_000, "output_tokens": 500}  # 3,500,000 nanoUSD
+REVIEW_USAGE = {"input_tokens": 200, "output_tokens": 50}  # 450,000 nanoUSD
 
 
 class Model:
@@ -226,17 +226,20 @@ def test_the_acceptance_sample_and_house_views_go_first(monkeypatch):
 def test_a_call_is_reserved_before_it_starts_and_the_cap_is_never_crossed(monkeypatch):
     s3 = FakeS3()
     _store(s3, [_item(1)])
-    model = Model(s3)
+    model = Model(s3, usage={
+        **EXTRACT_USAGE,
+        "cached_input_tokens": 200,
+        "cache_write_30m_tokens": 300,
+        "cache_write_12h_tokens": 100,
+    })
 
     summary = _run(s3, model)
 
-    reservation = extraction.reservation_nanousd(
-        model.payloads[0], input_rate=250, output_rate=2_000
-    )
+    reservation = extraction.reservation_nanousd(model.payloads[0])
     assert model.reserved_at_call[0] >= reservation  # reserved and written before the call
-    assert summary["reserved_nanousd"] == 1_250_000 + 150_000  # settled to the real cost
+    assert summary["reserved_nanousd"] == 3_535_000 + 450_000  # settled to the real cost
     ledger = s3.json(f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json")
-    assert ledger["reserved_nanousd"] == 1_400_000
+    assert ledger["reserved_nanousd"] == 3_985_000
 
     near_cap = FakeS3()
     _store(near_cap, [_item(1)])
@@ -362,7 +365,7 @@ def test_results_land_in_the_views_file_and_the_document_list():
     assert (result["scope"], result["pages"]) == ("full", [1, 1])
     assert [v["speaker"] for v in result["views"]] == ["house", "guest"]  # stored, shown later
     assert result["forecasts"][0]["value"] == 7400
-    assert result["cost_nanousd"] == 1_400_000 and result["review"]["checked"] == 3
+    assert result["cost_nanousd"] == 3_950_000 and result["review"]["checked"] == 3
     listed = _documents(s3)[item["doc_id"]]
     assert listed["analysis_status"] == "ok" and listed["analysis_attempts"] == 0
     assert listed["topics"] == ["us_equities", "ai_cycle"]  # guest views do not count
@@ -402,7 +405,7 @@ def test_a_request_refused_for_one_document_is_released_and_counted():
     assert rejected["analysis_status"] == "failed"
     assert "HTTP 400 context_length_exceeded" in rejected["analysis_error"]
     assert documents[_item(2)["doc_id"]]["analysis_status"] == "ok"
-    assert _ledger(s3)["reserved_nanousd"] == 1_400_000  # the refused call is not billed
+    assert _ledger(s3)["reserved_nanousd"] == 3_950_000  # the refused call is not billed
 
 
 @pytest.mark.parametrize(
@@ -487,9 +490,7 @@ def test_a_review_that_does_not_fit_the_budget_waits_without_losing_the_extracti
     _store(probe, [_item(1)])
     sizing = Model(probe)
     _run(probe, sizing)
-    reservation = extraction.reservation_nanousd(
-        sizing.payloads[0], input_rate=250, output_rate=2_000
-    )
+    reservation = extraction.reservation_nanousd(sizing.payloads[0])
     monkeypatch.setattr(analyst, "REVIEW_RESERVE_BOUND", 0)
     monkeypatch.setenv(
         "INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD", f"{reservation / 1_000_000_000:.9f}"
@@ -529,7 +530,7 @@ def test_a_failed_call_that_reports_its_usage_is_settled_to_it():
 
     _run(s3, Model(s3, fail=cut))
 
-    assert _ledger(s3)["reserved_nanousd"] == 500 * 250 + 9_000 * 2_000
+    assert _ledger(s3)["reserved_nanousd"] == 500 * 1_000 + 9_000 * 5_000
 
 
 def test_a_started_document_has_time_for_both_calls_and_its_writes():
