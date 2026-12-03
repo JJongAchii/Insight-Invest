@@ -1,0 +1,84 @@
+.library {
+  --rule: var(--border-strong);
+  max-width: 1170px;
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 56px) clamp(0px, 1.6vw, 26px) 48px;
+  color: var(--text-primary);
+}
+.library a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.library a:hover { color: var(--primary-soft); }
+.masthead, .sectionHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 14px; }
+.masthead h1 { font-size: clamp(30px, 4vw, 52px); line-height: 1.16; font-weight: 740; letter-spacing: -.055em; }
+.masthead > a, .sectionHead a, .back, .empty a, .actions a, .record a, .sources h3 a, .folio, .read {
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.masthead > a, .sectionHead > span, .back, .status, .publisher { color: var(--text-muted); font-size: .88rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: clamp(16px, 3vw, 38px); margin-top: 24px; border-bottom: 1px solid var(--rule); }
+.tabs a { padding: 10px 0 13px; color: var(--text-secondary); font-weight: 560; font-size: .99rem; }
+.tabs a[aria-current] { color: var(--text-primary); box-shadow: inset 0 -2px var(--primary-soft); }
+.feature { padding: clamp(28px, 4vw, 56px) 0; display: grid; grid-template-columns: 1.65fr 1fr; gap: clamp(30px, 6vw, 80px); align-items: center; border-bottom: 1px solid var(--rule); }
+.feature h2, .heading h2, .index h3, .arrivals h3 { text-wrap: pretty; }
+.feature h2 { font-size: clamp(26px, 3vw, 43px); font-weight: 660; letter-spacing: -.05em; line-height: 1.43; word-break: keep-all; }
+.meta { display: flex; flex-wrap: wrap; gap: .45em; align-items: center; margin: 0 0 10px; color: var(--primary-soft); font-size: .83rem; font-weight: 600; }
+.meta span, .byline span { color: var(--text-muted); }
+.synopsis, .margin p, .note p, .question div, .takeaway p, .index p, .sources p, .record p, .empty p, .arrivals p {
+  line-height: 1.8; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere;
+}
+.synopsis { margin-top: 12px; max-width: 56ch; font-size: 1.04rem; }
+.read { margin-top: 20px; color: var(--primary-soft); font-weight: 650; }
+.margin { padding: 8px 0 8px 23px; border-left: 2px solid var(--primary); }
+.margin h3, .note h4 { font-size: 1.12rem; line-height: 1.55; font-weight: 650; margin: 8px 0 5px; }
+.folio { font-family: var(--font-data); color: var(--primary-soft); font-size: .83rem; font-weight: 600; }
+.shelf, .collection { margin-top: 30px; }
+.shelf > h2, .sectionHead h2, .empty h2, .empty h3 { font-size: 1.22rem; font-weight: 650; letter-spacing: -.025em; }
+.index { padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(24px, 4vw, 56px); margin-top: 12px; }
+.index li, .sources li, .arrivals li { min-width: 0; border-bottom: 1px solid var(--border); }
+.index li > a, .arrivals li > a { display: block; position: relative; padding: 21px 24px 21px 0; }
+.index h3, .arrivals h3, .heading h2 { font-family: Georgia, "Times New Roman", serif; }
+.index h3, .arrivals h3 { font-size: clamp(20px, 2vw, 28px); line-height: 1.2; }
+.index p, .arrivals p { margin: 7px 0; }
+.corner { position: absolute; right: 1px; top: 23px; color: var(--text-muted); }
+.detail { padding-top: 23px; }
+.heading { padding: 26px 0; border-bottom: 1px solid var(--rule); }
+.heading h2 { font-size: clamp(32px, 4vw, 53px); line-height: 1.08; letter-spacing: -.025em; overflow-wrap: anywhere; max-width: 28ch; }
+.byline { margin: 12px 0 0; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 16px; }
+.actions a, .sectionHead a, .record a, .empty a { color: var(--primary-soft); font-weight: 550; }
+.reading { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); gap: clamp(32px, 5vw, 84px); padding-top: 27px; align-items: start; }
+.question h3, .annotations > h3, .takeaway h3, .record dt { color: var(--text-muted); font-size: .9rem; font-weight: 630; }
+.question > p { margin: 9px 0; font-size: 1.4rem; font-weight: 620; line-height: 1.55; letter-spacing: -.035em; word-break: keep-all; }
+.note { border-bottom: 1px solid var(--border); padding: 17px 0; }
+.note h4 { margin: 4px 0; }
+.takeaway { margin-top: 21px; padding-left: 14px; border-left: 2px solid var(--primary); }
+.takeaway p { margin-top: 5px; }
+.empty { padding: 48px 16px; text-align: center; background: var(--surface); border-radius: 8px; margin-top: 18px; }
+.empty > svg { margin: 0 auto 12px; color: var(--primary-soft); }
+.empty p { margin: 7px 0 15px; }
+.sources, .arrivals { border-top: 1px solid var(--rule); margin-top: 17px; }
+.sources li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 0; }
+.sources h3 { font-weight: 650; font-size: 1.12rem; }
+.sources p { margin-top: 4px; }
+.status { text-align: right; }
+.status strong { display: block; color: var(--warning); }
+.record { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; margin-top: 25px; }
+.record dd { min-width: 0; }
+.memo { border-top: 1px solid var(--rule); margin-top: 32px; padding-top: 20px; }
+.memo label { font-weight: 650; font-size: 1.12rem; }
+.memo > p, .memo span { color: var(--text-muted); font-size: .9rem; }
+.memo textarea { display: block; width: 100%; max-width: 78ch; margin: 10px 0; padding: 10px 14px; color: var(--text-primary); background: var(--surface); border: 1px solid var(--rule); border-radius: 5px; }
+.memo > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.memo button { padding: 7px 12px; border: 1px solid var(--rule); border-radius: 4px; }
+.memo button:disabled { color: var(--text-muted); }
+@media (max-width: 720px) {
+  .library { padding: 18px 0 28px; }
+  .feature, .reading { grid-template-columns: 1fr; gap: 22px; }
+  .feature { padding: 26px 0; }
+  .margin { padding: 2px 0 2px 13px; }
+  .index { grid-template-columns: 1fr; }
+  .tabs { gap: 18px; margin-top: 14px; }
+  .tabs a { font-size: .92rem; }
+  .sources li { align-items: start; flex-direction: column; gap: 7px; }
+  .status { text-align: left; }
+  .record { grid-template-columns: 1fr; gap: 4px; }
+  .record dd { margin-bottom: 10px; }
+}

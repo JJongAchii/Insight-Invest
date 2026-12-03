@@ -62,6 +62,7 @@ async function contextFor(viewport) {
         "market-desk",
         "market-desk/news",
         "research",
+        "research/library",
         "regime/kr",
         "insight/index",
         "insight/flows/top",
@@ -235,7 +236,7 @@ try {
       assert.equal(requests.some(url => url.endsWith("/overview")), false);
       await openMarketDetails(page);
       await visible(page, "시간축별 시장 흐름");
-      await visible(page, "새로 들어온 리서치");
+      await visible(page, "연구 서재에서 읽을 원문");
       const personal = page
         .locator("details")
         .filter({ has: page.locator("summary", { hasText: "개인 투자 도구" }) })
@@ -285,12 +286,12 @@ try {
     "Home research opens the selected document and touch-readable evidence",
     async () => {
       await page
-        .getByRole("link", { name: /시장 변동성의 구조와 자산 간 연결/ })
+        .getByRole("link", { name: /A Machine Learning Approach to Regime Modeling/ })
         .click();
-      await page.locator("#research-fixture-0").waitFor();
-      assert.ok(page.url().includes("entry=fixture-0"));
-      await page.locator("#research-fixture-0 summary").click();
-      await visible(page, "방법의 가정과 적용 범위를 확인하는 테스트 발췌문");
+      await visible(page, "원문에서 확인한 내용");
+      assert.ok(page.url().includes("paper=two-sigma-market-regimes"));
+      const evidence = page.getByRole("link", { name: "PDF 3쪽" });
+      assert.ok((await evidence.getAttribute("href")).endsWith("#page=3"));
       assert.equal(
         mutations.filter((path) => /read|saved/.test(path)).length,
         0,
@@ -437,7 +438,7 @@ try {
       await openMarketDetails(page);
       await visible(page, "관측값 미확인");
       await visible(page, "시간축별 요약이 아직 없습니다");
-      await visible(page, "이 분류에 등록된 자료가 없습니다");
+      await visible(page, "등록된 원문이 없습니다");
       await page.goto("/regime");
       await visible(page, "경기 관측값 없음");
     },
@@ -450,7 +451,7 @@ try {
       await page.reload();
       await openMarketDetails(page);
       await visible(page, "시장 요약을 불러오지 못했습니다");
-      await visible(page, "리서치를 불러오지 못했습니다");
+      await visible(page, "연구 서재를 불러오지 못했습니다");
       await page.getByRole("region", { name: "주요 뉴스" }).getByText("뉴스를 불러오지 못했습니다.").waitFor();
       await page.getByRole("region", { name: "지금 시장" }).getByText("시장 지도를 불러오지 못했습니다.").waitFor();
       await noOverflow(page);

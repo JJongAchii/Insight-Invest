@@ -18,6 +18,7 @@ exchange_calendars>=4.5  # 공모주 t01 — 옮긴 quant-lab KRX 거래일 달�
 pypdf==6.18.0            # 기관 리서치 본문 추출 — qdata(Dockerfile QDATA_REF)와 같은 버전
 cryptography>=42         # 기관 리서치 AES 암호화 PDF(Wells Fargo) 해독 — pypdf가 사용
 trafilatura==2.0.0       # 기관 리서치 HTML 기사 본문 추출(메뉴·광고 제거)
+bibtexparser==1.4.4       # JPMorganChase AI Research 공식 서지 목록
 
 # qdata(데이터 계약)는 여기 넣지 않는다 — private repo라 토큰이 필요해서
 # Dockerfile이 GH_TOKEN build arg로 별도 설치. 로컬 개발은:

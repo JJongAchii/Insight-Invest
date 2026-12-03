@@ -1,6 +1,8 @@
 // Synthetic UI fixtures. These values are not observations or research results.
 import { readFileSync } from "node:fs";
 
+const libraryPapers = JSON.parse(readFileSync(new URL("../../server/module/research_library_catalog.json", import.meta.url), "utf8"));
+
 export const date = "2026-09-07";
 // The map is computed from a real 2026-11-27 11:05 KRX snapshot and dated to the fixture day.
 export const marketMap = JSON.parse(readFileSync(new URL("./fixtures/market_map_1105.json", import.meta.url))).map;
@@ -313,6 +315,8 @@ export function fixtureFor(path, params, mode, seen) {
     };
   if (path === "regime/gauge")
     return { score: 45, as_of: date, components: [] };
+  if (path === "research/library")
+    return { papers: mode === "empty" ? [] : libraryPapers, sources: [], arrivals: [] };
   if (path.startsWith("research/status") || path.startsWith("research/seen"))
     return {
       initialized: true,

@@ -69,6 +69,11 @@ def run(*, s3: Any | None = None) -> dict:
             eligible.append((key, item))
         else:
             suppressed_keys.append(key)
+    # When the library owns research notifications, keep the archive projection and
+    # settle its queue without delivering a second, lower-selectivity research feed.
+    if os.environ.get("RESEARCH_PUSH_SOURCE") == "library":
+        suppressed_keys.extend(key for key, _item in eligible)
+        eligible = []
     push = action_push.dispatch(
         [_event(record) for _, record in eligible],
         notification_title="Research Radar",
@@ -100,6 +105,13 @@ def run(*, s3: Any | None = None) -> dict:
 
 
 def handler(event, context):  # noqa: ARG001
+    if isinstance(event, dict) and event.get("collection") == "reading-library":
+        from module import research_library
+
+        result = research_library.refresh()
+        if not result["ok"]:
+            logger.warning("reading library refresh incomplete: %s", result)
+        return result
     try:
         result = run()
         if not result["ok"] or not result["delivery_ready"]:

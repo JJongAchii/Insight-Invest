@@ -60,9 +60,10 @@ export const marketNavigation: NavigationItem[] = [
     icon: Globe2,
   },
   {
-    href: "/research",
-    label: "리서치",
-    hint: "논문 · 자료 · 근거 탐색",
+    href: "/research/library",
+    activePrefixes: ["/research"],
+    label: "연구 서재",
+    hint: "기관 원문 · 읽기 노트",
     icon: BookOpenText,
     badge: "research",
   },

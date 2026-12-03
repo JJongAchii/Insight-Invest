@@ -88,7 +88,7 @@ try {
     page.setDefaultTimeout(10000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("dialog", (dialog) => dialog.accept());
-    await page.goto("/research");
+    await page.goto("/research?archive=1");
     for (const item of items.filter((value) => value.research_lane === "core")) {
       assert.equal(item.editorial_selection_status, "core", "Core requires source-only selection, not a Korean brief");
       await page.locator(`#research-${item.entry_id}`).waitFor();

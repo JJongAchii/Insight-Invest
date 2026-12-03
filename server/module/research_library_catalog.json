@@ -1,0 +1,204 @@
+[
+  {
+    "slug": "two-sigma-market-regimes",
+    "title": "A Machine Learning Approach to Regime Modeling",
+    "publisher": "Two Sigma",
+    "authors": "Alex Botte · Doris Bao",
+    "year": "2021",
+    "topic": "시장 국면",
+    "url": "https://www.twosigma.com/articles/a-machine-learning-approach-to-regime-modeling/",
+    "pdf": "https://www.twosigma.com/wp-content/uploads/2021/10/Machine-Learning-Approach-to-Regime-Modeling_.pdf",
+    "credit": "Two Sigma 공식 PDF",
+    "question": "주가지수가 비슷하게 움직인 날에도 포트폴리오가 떠안은 위험은 달랐을까?",
+    "summary": "주식·금리 등 17개 팩터가 함께 움직인 모습을 네 상태로 추정하고, 상태마다 위험이 어디에 집중되는지 비교한다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "17개 팩터가 함께 움직인 방식",
+        "text": "미국판 Factor Lens에 속한 금리·주식 등 17개 팩터의 수익률을 하나의 벡터로 만든다. 가우시안 혼합모형은 각 상태에서 팩터들의 평균과 공분산을 추정한다. 관측값 하나에도 여러 상태의 확률이 주어진다."
+      },
+      {
+        "page": 3,
+        "label": "그림 2·3과 각주 3·4",
+        "text": "저자들은 교차검증의 로그우도로 군집 수를 골랐다. 네 군집에서 어떤 팩터가 오르고 변동성이 커졌는지 살핀 뒤 상태에 경제적 이름을 붙였다. 각주 4에는 팩터별 시작일부터 2020년 말까지의 자료로 모수를 적합했다고 적혀 있다."
+      },
+      {
+        "page": 7,
+        "label": "결론과 포트폴리오 적용",
+        "text": "저자들이 제시한 용도 중 하나는 특정 상태의 수익률 분포에서 시나리오를 뽑아 보유 자산의 손실을 살펴보는 것이다. 과거 어느 날 실시간으로 상태 전환을 알아챌 수 있었는지는 그날까지 추정한 모형으로 별도로 검증할 질문이다."
+      }
+    ],
+    "takeaway": "우리 JPM 모델은 지수 수익률로 상승·하락 확률을 낸다. 두 방법을 비교한다면 먼저 같은 날짜의 신호를 맞추고, 지수 신호가 같아도 금리·신용 위험이 달라지는 구간을 살펴볼 수 있다. 한국 적용에는 원문의 17개 팩터에 대응할 입력 정의가 필요하다."
+  },
+  {
+    "slug": "jpm-factor-timing",
+    "title": "Big Data and AI Strategies",
+    "publisher": "J.P. Morgan Global Quantitative & Derivatives Strategy",
+    "authors": "Marko Kolanovic · Rajesh T. Krishnamachari",
+    "year": "2017",
+    "topic": "시장 국면",
+    "url": "https://faculty.sites.uci.edu/pjorion/files/2018/05/JPM-2017-MachineLearningInvestments.pdf",
+    "pdf": "https://bpb-us-e2.wpmucdn.com/faculty.sites.uci.edu/dist/2/51/files/2018/05/JPM-2017-MachineLearningInvestments.pdf",
+    "credit": "UC Irvine 교수 사이트 게시본",
+    "question": "S&P 500 수익률만으로 상승·하락 상태를 구분하면 어떤 판정이 나오는가?",
+    "summary": "은행의 2017년 퀀트 전략 보고서에서 우리 국면 모델 랩의 출처가 된 2상태 은닉 마르코프 모형 사례를 읽는다.",
+    "notes": [
+      {
+        "page": 90,
+        "label": "숨은 상태와 전이확률",
+        "text": "관측되는 일간 수익률 뒤에 상태가 있다고 가정한다. 상태별 평균과 변동성, 전날 상태에서 오늘 상태로 옮겨갈 확률이 모형에 들어간다."
+      },
+      {
+        "page": 91,
+        "label": "월말 재추정과 판정 규칙",
+        "text": "매월 마지막 거래일에 다시 추정하고 상승 상태 확률이 50%를 넘으면 상승으로 판정한다. 그림 72에서 두 상태의 평균과 변동성을 비교할 수 있다."
+      },
+      {
+        "page": 92,
+        "label": "그림 73·74",
+        "text": "상태 확률과 이를 주식·현금 노출로 바꾼 예가 이어진다. 신호를 관찰하는 시각과 실제로 거래 가능한 시각을 맞춰 읽어야 한다."
+      }
+    ],
+    "takeaway": "한국판에서는 S&P 500을 KOSPI 가격지수로 바꿨다. 미국 원문의 결과와 한국 적용 결과를 비교하려면 배당 처리와 체결 시점을 함께 기록해야 한다."
+  },
+  {
+    "slug": "aqr-volatility-surfaces",
+    "title": "Deep Learning from Implied Volatility Surfaces",
+    "publisher": "AQR · Journal of Investment Management",
+    "authors": "Bryan Kelly · Boris Kuznetsov · Semyon Malamud · Teng Andrea Xu",
+    "year": "2026",
+    "topic": "금융 AI",
+    "url": "https://www.aqr.com/Insights/Research/Journal-Article/Deep-Learning-from-Implied-Volatility-Surfaces",
+    "pdf": "https://www.aqr.com/-/media/AQR/Documents/Journal-Articles/JOIM-Vol24-No4_Deep-Learning-from-Implied-Volatility-Surfaces.pdf",
+    "credit": "AQR 공식 학술지 PDF",
+    "question": "옵션 변동성 표면의 어느 부분에 다음 달 주식 수익률 정보가 담겨 있을까?",
+    "summary": "행사가와 만기에 걸쳐 펼쳐진 내재변동성 표면을 이미지로 만들고, 합성곱 신경망이 개별 지표로 놓친 패턴을 학습하는지 시험한다.",
+    "notes": [
+      {
+        "page": 6,
+        "label": "옵션과 주식 자료",
+        "text": "각 종목의 옵션 자료는 OptionMetrics IvyDB에서 가져온다. 표면을 구성할 수 있는 종목과 기간이 먼저 정해지므로 결과를 읽을 때 표본 범위를 함께 봐야 한다."
+      },
+      {
+        "page": 7,
+        "label": "그림 1·2와 예측 시점",
+        "text": "가공한 표면은 10×18 격자다. 월말 마지막 영업일의 표면으로 다음 달의 개별주 수익률을 예측한다."
+      },
+      {
+        "page": 22,
+        "label": "결론과 부록 A",
+        "text": "표면 구성의 세부 절차가 부록에 있다. 연구를 비교할 때는 모형 구조와 함께 어떤 옵션 호가를 남기고 결측을 처리했는지 확인할 수 있다."
+      }
+    ],
+    "takeaway": "한국에서 같은 가설을 시험하려면 종목·만기·델타별 과거 옵션 호가로 변동성 표면을 구성해야 한다. 각 월말에 어느 종목의 표면을 관측할 수 있었는지가 표본을 결정한다."
+  },
+  {
+    "slug": "oxford-changepoints",
+    "title": "Slow Momentum with Fast Reversion",
+    "publisher": "Oxford-Man Institute",
+    "authors": "Kieran Wood · Stephen Roberts · Stefan Zohren",
+    "year": "2021",
+    "topic": "추세추종",
+    "url": "https://arxiv.org/abs/2105.13727",
+    "pdf": "https://arxiv.org/pdf/2105.13727",
+    "credit": "저자 공개 연구본 · arXiv",
+    "question": "긴 추세가 꺾이는 순간에 모멘텀 전략은 얼마나 빨리 반응할 수 있을까?",
+    "summary": "최근 구간에서 추정한 변화점의 위치와 강도를 모멘텀 신경망의 입력에 더한다. 변화점 입력의 유무가 검증의 핵심이다.",
+    "notes": [
+      {
+        "page": 1,
+        "label": "모형의 질문",
+        "text": "변화점 탐지기가 전환의 위치와 강도를 출력한다. 신경망은 이 정보를 이용해 추세를 따를 때와 되돌림에 반응할 때를 학습한다."
+      },
+      {
+        "page": 7,
+        "label": "선물 50개와 비교 설계",
+        "text": "유동성 있는 연속선물 50개를 이용하고 여러 학습 구간을 순차적으로 평가한다. 주 비교표의 거래비용 처리와 부록 C의 비용 민감도를 함께 읽는다."
+      },
+      {
+        "page": 8,
+        "label": "표 3",
+        "text": "원시 신호 결과를 변화점 모듈이 없는 모형 등과 비교한다. 변동성 조정 전후의 수치가 어느 표에 속하는지 확인할 수 있다."
+      }
+    ],
+    "takeaway": "우리 국면 페이지에서 비교할 수 있는 항목은 전환 신호가 발생한 시점이다. 같은 가격 이력에서 JPM 상태 확률과 변화점 강도 중 어느 것이 먼저 반응했는지 비교할 수 있다."
+  },
+  {
+    "slug": "gu-kelly-xiu",
+    "title": "Empirical Asset Pricing via Machine Learning",
+    "publisher": "The Review of Financial Studies",
+    "authors": "Shihao Gu · Bryan Kelly · Dacheng Xiu",
+    "year": "2020",
+    "topic": "자산가격",
+    "url": "https://doi.org/10.1093/rfs/hhaa009",
+    "pdf": "https://www.aqr.com/-/media/AQR/Documents/Journal-Articles/Empirical-Asset-Pricing-in-Machine-Learning.pdf",
+    "credit": "AQR 게시 학술지 논문",
+    "question": "같은 미국 주식 자료에서 어떤 비선형 모형이 단순 예측 모형을 앞서는가?",
+    "summary": "여러 모형을 같은 투자 우주와 시간 순서 위에 놓고 비교한다. 금융 머신러닝 논문을 읽을 때 비교 기준과 검증 구간을 정하는 출발점이다.",
+    "notes": [
+      {
+        "page": 10,
+        "label": "1.1절 · 학습·검증·평가",
+        "text": "시간 순서에 따라 자료를 나누고 검증 표본으로 모형의 복잡도를 고른다. 모형 간 비교에 앞서 이 표본 설계를 확인할 수 있다."
+      },
+      {
+        "page": 28,
+        "label": "표 1 · 개별주 월별 예측",
+        "text": "표본 밖 예측력을 종목군과 모형별로 나란히 제시한다. 전체 종목에서 얻은 결과와 대형주 하위표본 결과를 비교해 볼 수 있다."
+      }
+    ],
+    "takeaway": "방법을 국내 주식에 적용할 때는 특성 수를 맞추는 것만큼 공시 자료가 실제로 알려진 날과 당시의 투자 가능 종목을 복원하는 일이 중요하다."
+  },
+  {
+    "slug": "man-inflation",
+    "title": "The Best Strategies for Inflationary Times",
+    "publisher": "Man Group · Duke University",
+    "authors": "Henry Neville · Teun Draaisma · Ben Funnell · Campbell R. Harvey · Otto Van Hemert",
+    "year": "2021",
+    "topic": "인플레이션",
+    "url": "https://www.man.com/insights/best-strategies-for-inflationary-times",
+    "pdf": "https://people.duke.edu/~charvey/Research/Published_Papers/P154_The_best_strategies.pdf",
+    "credit": "저자의 Duke University 게시본",
+    "question": "물가 급등기에 어떤 위험을 감수해야 실질 구매력을 지킬 수 있었나?",
+    "summary": "물가 급등 구간을 정의한 뒤 자산군과 동적 전략의 실질수익을 에피소드별로 비교한다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "그림표 1 · 인플레이션 구간",
+        "text": "미국 전년 동월 대비 소비자물가 상승률이 가속해 5% 이상에 이른 구간 여덟 개를 표시한다. 각 에피소드의 시작·종료 규칙이 해석의 기준이다."
+      },
+      {
+        "page": 3,
+        "label": "그림표 2 · 구간별 비교",
+        "text": "합산 결과와 각 에피소드에서의 실질 총수익을 나란히 놓는다. 같은 자산이나 전략이 모든 급등기에서 같은 방향이었는지 직접 확인할 수 있다."
+      }
+    ],
+    "takeaway": "과거의 물가 급등기를 설명하는 표를 실시간 경보로 쓰려면, 각 시작월을 당시 발표된 CPI만으로 식별할 수 있었는지 따로 점검해야 한다."
+  },
+  {
+    "slug": "deep-hedging",
+    "title": "Deep Hedging",
+    "publisher": "J.P. Morgan · 학술 공동 연구",
+    "authors": "Hans Buehler · Lukas Gonon · Josef Teichmann · Ben Wood",
+    "year": "2019",
+    "topic": "금융 AI",
+    "url": "https://doi.org/10.1080/14697688.2019.1571683",
+    "pdf": "https://arxiv.org/pdf/1802.03042",
+    "credit": "저자 공개 연구본 · arXiv",
+    "question": "헤지 거래에 비용이 들면 신경망은 어느 시점에 위험 노출을 조정하는가?",
+    "summary": "거래비용과 제약을 넣은 상태에서 파생상품 포트폴리오의 헤지 규칙을 학습한다. 다음 가격의 방향과 별개로 투자 행동 자체를 학습하는 사례다.",
+    "notes": [
+      {
+        "page": 1,
+        "label": "연구 설정과 수치 실험",
+        "text": "헤지 손익의 위험을 줄이는 목적을 두고 거래비용이 있는 Heston 모의시장에서 학습한 규칙을 시험한다."
+      },
+      {
+        "page": 4,
+        "label": "거래 시점의 정보",
+        "text": "각 거래일에 관측 가능한 시장 정보와 거래 가능한 헤지 수단을 정의한다. 어떤 비용과 위험 기준을 선택했는지에 따라 학습하는 정책이 달라진다."
+      }
+    ],
+    "takeaway": "이 사례를 읽을 때는 모의시장의 가정, 허용된 헤지 수단, 비용함수를 함께 봐야 한다. 실제 호가와 체결이 바뀌면 같은 규칙의 위험도 달라질 수 있다."
+  }
+]
