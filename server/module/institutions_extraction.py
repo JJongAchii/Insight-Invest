@@ -37,8 +37,8 @@ OUTPUT_NANOUSD_PER_TOKEN = 5_000
 RESPONSES_URL = "https://api.openai.com/v1/responses"
 CONNECT_TIMEOUT = 10.0  # the answer may take minutes; a connection should not
 # Prompt versions whose output passed the quality acceptance (§8.8), with the approval date.
-# Until then every extraction shows as '검증 중' on the document screen only.
-ACCEPTED_PROMPT_VERSIONS: dict[str, str] = {}
+# A prompt version outside this registry carries '검증 중' on the document screen.
+ACCEPTED_PROMPT_VERSIONS: dict[str, str] = {"institution-views-v4": "2026-12-03"}
 
 LIMITS = {"summary": 5, "views": 20, "mentions": 20, "forecasts": 30, "korea_mentions": 10}
 MAX_EVIDENCE_IDS = 3

@@ -678,7 +678,7 @@ def test_analysis_is_served_with_stances_and_keeps_its_evidence(views):
 
     assert (body["status"], body["verified"], body["scope"], body["pages"]) == (
         "ok",
-        False,
+        True,
         "excerpt",
         [1, 12],
     )
@@ -775,18 +775,14 @@ def test_analysis_of_an_older_revision_is_not_shown(views):
     assert body["summary"] == body["views"] == body["forecasts"] == []
 
 
-def test_unverified_until_the_prompt_version_is_accepted(views, monkeypatch):
+def test_an_unaccepted_prompt_is_served_as_unverified(views, monkeypatch):
     doc = views["doc"]
     views["files"][doc["latest_sha"]] = _views_file(doc)
-    monkeypatch.setattr(
-        institutions_extraction,
-        "ACCEPTED_PROMPT_VERSIONS",
-        {institutions_extraction.PROMPT_VERSION: "2026-12-05"},
-    )
+    monkeypatch.setattr(institutions_extraction, "ACCEPTED_PROMPT_VERSIONS", {})
 
     body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
 
-    assert body["verified"] is True
+    assert body["status"] == "ok" and body["verified"] is False
 
 
 def test_analysis_status_without_a_file(views):
