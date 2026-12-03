@@ -99,6 +99,17 @@ export function isNotFound(error: unknown): boolean {
 }
 
 const HALF: Record<string, string> = { H1: "상반기", H2: "하반기" };
+const UNIT_PREFIX: Record<string, string> = { usd: "$", usd_per_bbl: "$", usd_per_oz: "$" };
+const UNIT_SUFFIX: Record<string, string> = {
+  pct: "%", krw: "원", jpy: "엔", usd_per_bbl: "/배럴", usd_per_oz: "/온스",
+};
+
+/** A forecast can be a point value or a range. */
+export function forecastValue(value: number, high: number | null, unit: string): string {
+  const low = value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const body = high === null ? low : `${low}–${high.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return `${UNIT_PREFIX[unit] ?? ""}${body}${UNIT_SUFFIX[unit] ?? ""}`;
+}
 
 /** "2027년", "2027년 2분기" or "2027년 상반기" for a forecast period (2027, 2027-Q2, 2027-H1). */
 function periodLabel(period: string): { label: string; year: string; part: string } {

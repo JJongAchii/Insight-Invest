@@ -67,9 +67,10 @@ export const marketNavigation: NavigationItem[] = [
     badge: "research",
   },
   {
-    href: "/institutions",
+    href: "/institutions/overview",
     label: "기관 리서치",
-    hint: "기관 정기물 · 원문 보관",
+    hint: "기관 시각 · 전망 · 원문",
+    activePrefixes: ["/institutions"],
     icon: Landmark,
   },
   {

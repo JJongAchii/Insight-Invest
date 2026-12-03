@@ -238,6 +238,7 @@ jobs:
           # checks both steps here, and that the analysis has its model key.
           jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0
             and (.search | has("indexed")) and (.search | has("error") | not)
+            and ((.briefing // {}) | has("error") | not)
             and (.alerts | has("error") | not)
             and (.analysis | has("error") | not) and .analysis.reason != "missing_api_key"
             and .analysis.provider_error == null' \
@@ -399,6 +400,11 @@ jobs:
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
             "$URL/institutions/status" | jq -e \
               '(.state == "ready" or .state == "awaiting") and (.documents | type) == "number"'
+          curl -fsS --max-time 110 -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
+            -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
+            "$URL/institutions/overview" | jq -ce \
+              'select((.state == "ready" or .state == "updating") and (.topics | length) > 0)
+              | {state, topics: (.topics | length), institutions: ([.topics[].points[].doc.firm] | unique | length)}'
           curl -sf -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
             "$URL/openapi.json" | jq -e \
@@ -409,6 +415,24 @@ jobs:
                and .paths["/institutions/docs"].get
                and .paths["/institutions/docs/{doc_id}/archive"].get
                and (.paths["/intraday/market"].get.parameters | any(.name == "sector"))'
+
+      - name: Check institutional views through the production web proxy
+        shell: bash
+        env:
+          SITE_ACCESS_CODE: ${{ secrets.SITE_ACCESS_CODE }}
+        run: |
+          site=https://insight-invest-ten.vercel.app
+          cookies=$(mktemp)
+          trap 'rm -f "$cookies"' EXIT
+          jq -cn '{accessCode: env.SITE_ACCESS_CODE}' |
+            curl -fsS --max-time 30 -c "$cookies" -H 'Content-Type: application/json' \
+              --data-binary @- "$site/api/auth/login" | jq -e '.authenticated == true' >/dev/null
+          test "$(curl -fsS --max-time 60 -b "$cookies" -o /dev/null -w '%{http_code}' "$site/institutions/overview")" = 200
+          curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/institutions/overview?horizon=strategic" |
+            jq -ce 'select((.state == "ready" or .state == "updating") and (.topics | length) > 0)
+              | {state, topics: (.topics | length), strategic_views: ([.topics[].points[]] | length)}'
+          curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/institutions/forecasts?variable=us_core_pce" |
+            jq -e '.variable == "us_core_pce" and (.groups | type) == "array"' >/dev/null
 
       - name: Record deployed action result summaries
         uses: actions/upload-artifact@v4
