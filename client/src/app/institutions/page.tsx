@@ -1,6 +1,6 @@
 "use client";
 
-import { Inbox, RefreshCw, Search, SearchX, X } from "lucide-react";
+import { ChevronDown, Inbox, RefreshCw, Search, SearchX, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import EmptyState from "@/components/ui/EmptyState";
@@ -26,6 +26,10 @@ function parseState(value: string | null): InstitutionDocState {
   return value === "unread" || value === "saved" ? value : "all";
 }
 
+function parseKorea(value: string | null): "" | "true" | "false" {
+  return value === "true" || value === "false" ? value : "";
+}
+
 /** `page` in the URL counts from 1; anything else opens the first page. */
 function parseOffset(value: string | null): number {
   const page = Number(value);
@@ -48,9 +52,13 @@ function replaceUrl(next: Record<string, string>) {
 export default function InstitutionsPage() {
   const [firm, setFirm] = useState("");
   const [series, setSeries] = useState("");
+  const [topic, setTopic] = useState("");
+  const [korea, setKorea] = useState<ReturnType<typeof parseKorea>>("");
   const [includeData, setIncludeData] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [docState, setDocState] = useState<InstitutionDocState>("all");
   const [searchInput, setSearchInput] = useState("");
+  const [composing, setComposing] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [initialized, setInitialized] = useState(false);
@@ -60,6 +68,8 @@ export default function InstitutionsPage() {
     const initialQuery = params.get("q")?.trim() ?? "";
     setFirm(params.get("firm") ?? "");
     setSeries(params.get("series") ?? "");
+    setTopic(params.get("topic") ?? "");
+    setKorea(parseKorea(params.get("korea")));
     setIncludeData(params.get("data") === "1");
     setDocState(parseState(params.get("state")));
     setSearchInput(initialQuery);
@@ -69,7 +79,7 @@ export default function InstitutionsPage() {
   }, []);
 
   useEffect(() => {
-    if (!initialized || searchInput.trim() === query) return;
+    if (!initialized || composing || searchInput.trim() === query) return;
     const timer = window.setTimeout(() => {
       const nextQuery = searchInput.trim();
       setQuery(nextQuery);
@@ -77,12 +87,14 @@ export default function InstitutionsPage() {
       replaceUrl({ q: nextQuery, page: "" });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [initialized, query, searchInput]);
+  }, [composing, initialized, query, searchInput]);
 
   const { data, currentData, isLoading, error, refetch, isFetching } = useFetchInstitutionDocsQuery(
     {
       firm: firm || undefined,
       series: series || undefined,
+      topic: topic || undefined,
+      korea: korea ? korea === "true" : undefined,
       format: includeData ? "all" : "documents",
       state: docState,
       query: query || undefined,
@@ -126,6 +138,16 @@ export default function InstitutionsPage() {
     setOffset(0);
     replaceUrl({ series: value, page: "" });
   };
+  const selectTopic = (value: string) => {
+    setTopic(value);
+    setOffset(0);
+    replaceUrl({ topic: value, page: "" });
+  };
+  const selectKorea = (value: string) => {
+    setKorea(parseKorea(value));
+    setOffset(0);
+    replaceUrl({ korea: value, page: "" });
+  };
   const selectState = (value: InstitutionDocState) => {
     setDocState(value);
     setOffset(0);
@@ -145,6 +167,7 @@ export default function InstitutionsPage() {
   };
 
   const total = data?.total ?? 0;
+  const activeFilters = [firm, series, topic, korea, docState !== "all", includeData].filter(Boolean).length;
   return (
     <div className="flex flex-col gap-6 pb-20">
       <InstitutionsHeader
@@ -161,95 +184,154 @@ export default function InstitutionsPage() {
           </button>
         }
       />
-      <div className="grid gap-5 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
-        <aside className="space-y-4 rounded-2xl border border-edge bg-surface p-4 xl:sticky xl:top-28">
-          <div className="segmented-control" role="group" aria-label="읽음 상태">
-            {STATE_OPTIONS.map((option) => (
+      <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+        <div className="min-w-0 rounded-2xl border border-edge bg-surface p-3 lg:col-start-2 lg:row-start-1">
+          <div className="relative">
+            <label htmlFor="institutions-search" className="sr-only">기관 자료 검색</label>
+            <Search
+              size={18}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+              aria-hidden
+            />
+            <input
+              id="institutions-search"
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={(event) => {
+                setSearchInput(event.currentTarget.value);
+                setComposing(false);
+              }}
+              className="input w-full border-transparent bg-raised/70 pl-10 pr-10"
+              placeholder="제목·기관·요점·본문 검색"
+              maxLength={200}
+            />
+            {searchInput && (
               <button
-                key={option.value}
                 type="button"
-                aria-pressed={docState === option.value}
-                onClick={() => selectState(option.value)}
+                onClick={clearSearch}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
+                aria-label="검색어 지우기"
               >
-                {option.label}
+                <X size={17} />
               </button>
-            ))}
+            )}
           </div>
-          <label className="block text-xs font-medium text-ink-muted">
-            기관
-            <select
-              value={firm}
-              onChange={(event) => selectFirm(event.target.value)}
-              className="input mt-1.5 w-full"
-              data-testid="institutions-firm"
-            >
-              <option value="">모든 기관</option>
-              {(data?.facets.firms ?? []).map((entry) => (
-                <option key={entry.firm} value={entry.firm}>
-                  {entry.firm} ({entry.count})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-ink-muted">
-            시리즈
-            <select
-              value={series}
-              onChange={(event) => selectSeries(event.target.value)}
-              className="input mt-1.5 w-full"
-            >
-              <option value="">모든 시리즈</option>
-              {seriesOptions.map((entry) => (
-                <option key={entry.series_id} value={entry.series_id}>
-                  {entry.title} ({entry.count})
-                </option>
-              ))}
-            </select>
-          </label>
-          <div>
-            <button
-              type="button"
-              className="filter-chip"
-              aria-pressed={includeData}
-              onClick={toggleData}
-            >
-              데이터 파일 포함
-            </button>
-            <p className="mt-2 text-xs leading-5 text-ink-muted">
-              CSV·JSON 같은 데이터 파일은 매일 새 판이 쌓여 기본 목록에서 뺍니다.
+          {query && currentData?.body_search_ready === false && (
+            <p className="mt-2 text-xs text-ink-muted" role="status">
+              본문 검색을 준비 중입니다. 제목과 기관으로 검색할 수 있습니다.
             </p>
-          </div>
-          <AlertsPanel />
-        </aside>
-        <section className="min-w-0 space-y-4" aria-labelledby="institutions-results-title">
-          <div className="rounded-2xl border border-edge bg-surface p-3">
-            <label className="relative block">
-              <span className="sr-only">기관 자료 검색</span>
-              <Search
-                size={18}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                aria-hidden
-              />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                className="input w-full border-transparent bg-raised/70 pl-10 pr-10"
-                placeholder="제목, 시리즈, 기관 검색 (예: 골드만, Outlook)"
-                maxLength={200}
-              />
-              {searchInput && (
+          )}
+        </div>
+        <aside className="rounded-2xl border border-edge bg-surface p-4 lg:sticky lg:top-28 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="institutions-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            className="flex w-full items-center justify-between gap-2 rounded text-sm font-medium text-ink lg:hidden"
+          >
+            <span>필터·알림{activeFilters > 0 && <span className="ml-2 text-xs text-ink-muted">{activeFilters}개 적용</span>}</span>
+            <ChevronDown size={16} className={filtersOpen ? "rotate-180" : ""} aria-hidden />
+          </button>
+          <div
+            id="institutions-filters"
+            className={filtersOpen ? "mt-4 space-y-4 lg:mt-0" : "hidden space-y-4 lg:block"}
+          >
+            <div className="segmented-control" role="group" aria-label="읽음 상태">
+              {STATE_OPTIONS.map((option) => (
                 <button
+                  key={option.value}
                   type="button"
-                  onClick={clearSearch}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
-                  aria-label="검색어 지우기"
+                  aria-pressed={docState === option.value}
+                  onClick={() => selectState(option.value)}
                 >
-                  <X size={17} />
+                  {option.label}
                 </button>
-              )}
+              ))}
+            </div>
+            <label className="block text-xs font-medium text-ink-muted">
+              기관
+              <select
+                value={firm}
+                onChange={(event) => selectFirm(event.target.value)}
+                className="input mt-1.5 w-full"
+                data-testid="institutions-firm"
+              >
+                <option value="">모든 기관</option>
+                {(data?.facets.firms ?? []).map((entry) => (
+                  <option key={entry.firm} value={entry.firm}>
+                    {entry.firm} ({entry.count})
+                  </option>
+                ))}
+              </select>
             </label>
+            <label className="block text-xs font-medium text-ink-muted">
+              시리즈
+              <select
+                value={series}
+                onChange={(event) => selectSeries(event.target.value)}
+                className="input mt-1.5 w-full"
+              >
+                <option value="">모든 시리즈</option>
+                {seriesOptions.map((entry) => (
+                  <option key={entry.series_id} value={entry.series_id}>
+                    {entry.title} ({entry.count})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+              <label className="block min-w-0 text-xs font-medium text-ink-muted">
+                주제
+                <select
+                  value={topic}
+                  onChange={(event) => selectTopic(event.target.value)}
+                  className="input mt-1.5 w-full"
+                  data-testid="institutions-topic"
+                  disabled={data?.facets.topics === undefined}
+                >
+                  <option value="">모든 주제</option>
+                  {(data?.facets.topics ?? []).map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name} ({entry.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block min-w-0 text-xs font-medium text-ink-muted">
+                한국 언급
+                <select
+                  value={korea}
+                  onChange={(event) => selectKorea(event.target.value)}
+                  className="input mt-1.5 w-full"
+                  data-testid="institutions-korea"
+                  disabled={data?.facets.topics === undefined}
+                >
+                  <option value="">전체</option>
+                  <option value="true">언급 있음</option>
+                  <option value="false">언급 없음</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <button
+                type="button"
+                className="filter-chip"
+                aria-pressed={includeData}
+                onClick={toggleData}
+              >
+                데이터 파일 포함
+              </button>
+              <p className="mt-2 text-xs leading-5 text-ink-muted">
+                CSV·JSON 같은 데이터 파일은 매일 새 판이 쌓여 기본 목록에서 뺍니다.
+              </p>
+            </div>
+            <AlertsPanel />
           </div>
+        </aside>
+        <section className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2" aria-labelledby="institutions-results-title">
           <div className="flex items-end justify-between gap-3">
             <h2 id="institutions-results-title" className="text-base font-semibold text-ink">
               자료
@@ -282,7 +364,7 @@ export default function InstitutionsPage() {
               <EmptyState
                 icon={<SearchX size={28} />}
                 title="조건에 맞는 자료가 없습니다."
-                hint="거르기를 줄이거나 '데이터 파일 포함'을 켜 보세요."
+                hint="검색어를 바꾸거나 필터를 줄여 보세요."
               />
             </div>
           ) : (

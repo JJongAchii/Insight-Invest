@@ -6,11 +6,20 @@ read/saved marks in one parquet object outside the poller's prefix, and the aler
 (ADR-0039) in one JSON object the poller only reads.
 """
 
+import hashlib
 import logging
+import shutil
+from contextlib import closing
 from datetime import datetime, timezone
+from functools import cache
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from threading import Lock
+from urllib.parse import urlsplit
 
 import pandas as pd
 import pyarrow as pa
+from botocore.exceptions import ClientError
 
 from datastore import storage
 
@@ -22,6 +31,56 @@ STATE_COLUMNS = ["doc_id", "read_at", "saved_at"]
 ALERTS_FILE = "institutions_alerts.json"
 
 logger = logging.getLogger(__name__)
+_search_lock = Lock()
+_search_etags: dict[str, str] = {}
+
+
+@cache
+def _search_cache() -> TemporaryDirectory:
+    return TemporaryDirectory(prefix="institutions-search-cache-")
+
+
+@cache
+def _search_s3():
+    import boto3
+
+    return boto3.client("s3")
+
+
+def load_search_index(*parts: str) -> Path | None:
+    """Read a local index or conditionally cache the private S3 snapshot on this worker."""
+    source = storage.path(*parts)
+    if not source.startswith("s3://"):
+        local = Path(source)
+        return local if local.is_file() else None
+
+    remote = urlsplit(source)
+    directory = Path(_search_cache().name)
+    local = directory / (hashlib.sha256(source.encode()).hexdigest() + ".sqlite3")
+    with _search_lock:
+        etag = _search_etags.get(source)
+        kwargs = {"IfNoneMatch": etag} if etag and local.is_file() else {}
+        try:
+            obj = _search_s3().get_object(Bucket=remote.netloc, Key=remote.path.lstrip("/"), **kwargs)
+        except ClientError as exc:
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            code = exc.response.get("Error", {}).get("Code")
+            if (status == 304 or code == "NotModified") and kwargs:
+                return local
+            if status == 404 or code in {"404", "NoSuchKey", "NotFound"}:
+                return None
+            raise
+
+        with closing(obj["Body"]) as body, NamedTemporaryFile(dir=directory, delete=False) as file:
+            staged = Path(file.name)
+            try:
+                shutil.copyfileobj(body, file)
+                file.close()
+                staged.replace(local)
+            finally:
+                staged.unlink(missing_ok=True)
+        _search_etags[source] = obj.get("ETag", "")
+    return local
 
 
 def empty_documents() -> dict:

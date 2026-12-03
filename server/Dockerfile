@@ -5,6 +5,7 @@
 FROM public.ecr.aws/lambda/python:3.12
 
 RUN dnf install -y git && dnf clean all
+RUN python -c 'import sqlite3; sqlite3.connect(":memory:").execute("CREATE VIRTUAL TABLE check_fts USING fts5(body)")'
 
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/
 RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements.txt

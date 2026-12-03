@@ -2525,6 +2525,8 @@ export interface InstitutionDocItem {
   /** Podcast episodes: the audio file named by the feed (http(s) only); absent before 1-C. */
   media_url?: string | null;
   media_type?: string | null;
+  topics?: { id: string; name: string }[];
+  korea?: boolean | null;
   revision_count: number;
   read: boolean;
   saved: boolean;
@@ -2538,6 +2540,8 @@ export interface InstitutionDocsParams {
   series?: string;
   format?: InstitutionDocFormat;
   state?: InstitutionDocState;
+  topic?: string;
+  korea?: boolean;
   query?: string;
   offset?: number;
   limit?: number;
@@ -2549,9 +2553,11 @@ export interface InstitutionDocsResponse {
   offset: number;
   limit: number;
   items: InstitutionDocItem[];
+  body_search_ready?: boolean | null;
   facets: {
     firms: { firm: string; count: number }[];
     series: { series_id: string; title: string; firm: string; count: number }[];
+    topics?: { id: string; name: string; count: number }[];
   };
 }
 
@@ -3059,6 +3065,8 @@ export const api = createApi({
         if (params?.series) query.set("series", params.series);
         if (params?.format && params.format !== "documents") query.set("format", params.format);
         if (params?.state && params.state !== "all") query.set("state", params.state);
+        if (params?.topic) query.set("topic", params.topic);
+        if (params?.korea !== undefined) query.set("korea", String(params.korea));
         if (params?.query?.trim()) query.set("q", params.query.trim());
         if (params?.offset) query.set("offset", String(params.offset));
         if (params?.limit) query.set("limit", String(params.limit));

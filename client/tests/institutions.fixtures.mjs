@@ -65,6 +65,8 @@ const ITEMS = [
     firm: "Goldman Sachs",
     series_title: "Market Monitor",
     title: GS_TITLE,
+    topics: [{ id: "inflation", name: "인플레이션" }],
+    korea: true,
     title_source: "pdf_metadata",
     first_seen_at: "2026-11-30T07:30:00+00:00",
     issue_date: "2026-11-27",
@@ -205,11 +207,20 @@ function docs(params, state) {
   const series = params.get("series");
   const view = params.get("state");
   const q = (params.get("q") ?? "").toLowerCase();
+  const topic = params.get("topic");
+  const korea = params.get("korea");
+  if (topic) list = list.filter((d) => d.topics?.some((tag) => tag.id === topic));
+  if (korea !== null) list = list.filter((d) => d.korea === (korea === "true"));
   if (firm) list = list.filter((d) => d.firm === firm);
   if (series) list = list.filter((d) => d.series_id === series);
   if (view === "unread") list = list.filter((d) => !PUBLIC(d, state).read);
   if (view === "saved") list = list.filter((d) => PUBLIC(d, state).saved);
-  if (q) list = list.filter((d) => `${d.title} ${d.firm} ${d.series_title}`.toLowerCase().includes(q));
+  if (q) {
+    list = list.filter((d) =>
+      (d.doc_id === GS && ["core pce", "근원 pce"].includes(q)) ||
+      [d.title, d.firm, d.series_title].join(" ").toLowerCase().includes(q)
+    );
+  }
   const offset = Number(params.get("offset") ?? 0);
   const limit = Number(params.get("limit") ?? 50);
   const firms = new Map();
@@ -229,6 +240,7 @@ function docs(params, state) {
     facets: {
       firms: [...firms].map(([name, count]) => ({ firm: name, count })).sort((a, b) => b.count - a.count || a.firm.localeCompare(b.firm)),
       series: [...seriesMap.values()],
+      topics: [{ id: "inflation", name: "인플레이션", count: 1 }],
     },
   };
 }
