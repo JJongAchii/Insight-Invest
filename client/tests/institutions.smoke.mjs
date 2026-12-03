@@ -542,6 +542,13 @@ try {
       .getByRole("button", { name: "자료" })
       .boundingBox();
     assert.ok(current && current.x >= 0 && current.x + current.width <= 390, JSON.stringify(current));
+    const filters = phone.getByRole("button", { name: "필터·알림" });
+    assert.equal(await filters.getAttribute("aria-expanded"), "false");
+    assert.equal(await phone.getByTestId("institutions-korea").isVisible(), false);
+    await filters.click();
+    await phone.getByTestId("institutions-korea").waitFor();
+    await noOverflow(phone);
+    await filters.click();
     await phone.screenshot({ path: `${output}/mobile-list.png`, fullPage: true });
     await phone.goto(`/institutions/docs/${WMR_OLD}`);
     await phone.getByTestId("open-archive").waitFor();

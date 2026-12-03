@@ -1,6 +1,6 @@
 "use client";
 
-import { Inbox, RefreshCw, Search, SearchX, X } from "lucide-react";
+import { ChevronDown, Inbox, RefreshCw, Search, SearchX, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import EmptyState from "@/components/ui/EmptyState";
@@ -55,6 +55,7 @@ export default function InstitutionsPage() {
   const [topic, setTopic] = useState("");
   const [korea, setKorea] = useState<ReturnType<typeof parseKorea>>("");
   const [includeData, setIncludeData] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [docState, setDocState] = useState<InstitutionDocState>("all");
   const [searchInput, setSearchInput] = useState("");
   const [composing, setComposing] = useState(false);
@@ -166,6 +167,7 @@ export default function InstitutionsPage() {
   };
 
   const total = data?.total ?? 0;
+  const activeFilters = [firm, series, topic, korea, docState !== "all", includeData].filter(Boolean).length;
   return (
     <div className="flex flex-col gap-6 pb-20">
       <InstitutionsHeader
@@ -182,8 +184,8 @@ export default function InstitutionsPage() {
           </button>
         }
       />
-      <div className="grid gap-5 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
-        <div className="min-w-0 rounded-2xl border border-edge bg-surface p-3 xl:col-start-2 xl:row-start-1">
+      <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+        <div className="min-w-0 rounded-2xl border border-edge bg-surface p-3 lg:col-start-2 lg:row-start-1">
           <div className="relative">
             <label htmlFor="institutions-search" className="sr-only">기관 자료 검색</label>
             <Search
@@ -222,99 +224,114 @@ export default function InstitutionsPage() {
             </p>
           )}
         </div>
-        <aside className="space-y-4 rounded-2xl border border-edge bg-surface p-4 xl:sticky xl:top-28 xl:col-start-1 xl:row-start-1 xl:row-span-2">
-          <div className="segmented-control" role="group" aria-label="읽음 상태">
-            {STATE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={docState === option.value}
-                onClick={() => selectState(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <label className="block text-xs font-medium text-ink-muted">
-            기관
-            <select
-              value={firm}
-              onChange={(event) => selectFirm(event.target.value)}
-              className="input mt-1.5 w-full"
-              data-testid="institutions-firm"
-            >
-              <option value="">모든 기관</option>
-              {(data?.facets.firms ?? []).map((entry) => (
-                <option key={entry.firm} value={entry.firm}>
-                  {entry.firm} ({entry.count})
-                </option>
+        <aside className="rounded-2xl border border-edge bg-surface p-4 lg:sticky lg:top-28 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="institutions-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            className="flex w-full items-center justify-between gap-2 rounded text-sm font-medium text-ink lg:hidden"
+          >
+            <span>필터·알림{activeFilters > 0 && <span className="ml-2 text-xs text-ink-muted">{activeFilters}개 적용</span>}</span>
+            <ChevronDown size={16} className={filtersOpen ? "rotate-180" : ""} aria-hidden />
+          </button>
+          <div
+            id="institutions-filters"
+            className={filtersOpen ? "mt-4 space-y-4 lg:mt-0" : "hidden space-y-4 lg:block"}
+          >
+            <div className="segmented-control" role="group" aria-label="읽음 상태">
+              {STATE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={docState === option.value}
+                  onClick={() => selectState(option.value)}
+                >
+                  {option.label}
+                </button>
               ))}
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-ink-muted">
-            시리즈
-            <select
-              value={series}
-              onChange={(event) => selectSeries(event.target.value)}
-              className="input mt-1.5 w-full"
-            >
-              <option value="">모든 시리즈</option>
-              {seriesOptions.map((entry) => (
-                <option key={entry.series_id} value={entry.series_id}>
-                  {entry.title} ({entry.count})
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-1">
-            <label className="block min-w-0 text-xs font-medium text-ink-muted">
-              주제
+            </div>
+            <label className="block text-xs font-medium text-ink-muted">
+              기관
               <select
-                value={topic}
-                onChange={(event) => selectTopic(event.target.value)}
+                value={firm}
+                onChange={(event) => selectFirm(event.target.value)}
                 className="input mt-1.5 w-full"
-                data-testid="institutions-topic"
-                disabled={data?.facets.topics === undefined}
+                data-testid="institutions-firm"
               >
-                <option value="">모든 주제</option>
-                {(data?.facets.topics ?? []).map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name} ({entry.count})
+                <option value="">모든 기관</option>
+                {(data?.facets.firms ?? []).map((entry) => (
+                  <option key={entry.firm} value={entry.firm}>
+                    {entry.firm} ({entry.count})
                   </option>
                 ))}
               </select>
             </label>
-            <label className="block min-w-0 text-xs font-medium text-ink-muted">
-              한국 언급
+            <label className="block text-xs font-medium text-ink-muted">
+              시리즈
               <select
-                value={korea}
-                onChange={(event) => selectKorea(event.target.value)}
+                value={series}
+                onChange={(event) => selectSeries(event.target.value)}
                 className="input mt-1.5 w-full"
-                data-testid="institutions-korea"
-                disabled={data?.facets.topics === undefined}
               >
-                <option value="">전체</option>
-                <option value="true">언급 있음</option>
-                <option value="false">언급 없음</option>
+                <option value="">모든 시리즈</option>
+                {seriesOptions.map((entry) => (
+                  <option key={entry.series_id} value={entry.series_id}>
+                    {entry.title} ({entry.count})
+                  </option>
+                ))}
               </select>
             </label>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+              <label className="block min-w-0 text-xs font-medium text-ink-muted">
+                주제
+                <select
+                  value={topic}
+                  onChange={(event) => selectTopic(event.target.value)}
+                  className="input mt-1.5 w-full"
+                  data-testid="institutions-topic"
+                  disabled={data?.facets.topics === undefined}
+                >
+                  <option value="">모든 주제</option>
+                  {(data?.facets.topics ?? []).map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name} ({entry.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block min-w-0 text-xs font-medium text-ink-muted">
+                한국 언급
+                <select
+                  value={korea}
+                  onChange={(event) => selectKorea(event.target.value)}
+                  className="input mt-1.5 w-full"
+                  data-testid="institutions-korea"
+                  disabled={data?.facets.topics === undefined}
+                >
+                  <option value="">전체</option>
+                  <option value="true">언급 있음</option>
+                  <option value="false">언급 없음</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <button
+                type="button"
+                className="filter-chip"
+                aria-pressed={includeData}
+                onClick={toggleData}
+              >
+                데이터 파일 포함
+              </button>
+              <p className="mt-2 text-xs leading-5 text-ink-muted">
+                CSV·JSON 같은 데이터 파일은 매일 새 판이 쌓여 기본 목록에서 뺍니다.
+              </p>
+            </div>
+            <AlertsPanel />
           </div>
-          <div>
-            <button
-              type="button"
-              className="filter-chip"
-              aria-pressed={includeData}
-              onClick={toggleData}
-            >
-              데이터 파일 포함
-            </button>
-            <p className="mt-2 text-xs leading-5 text-ink-muted">
-              CSV·JSON 같은 데이터 파일은 매일 새 판이 쌓여 기본 목록에서 뺍니다.
-            </p>
-          </div>
-          <AlertsPanel />
         </aside>
-        <section className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2" aria-labelledby="institutions-results-title">
+        <section className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2" aria-labelledby="institutions-results-title">
           <div className="flex items-end justify-between gap-3">
             <h2 id="institutions-results-title" className="text-base font-semibold text-ink">
               자료
