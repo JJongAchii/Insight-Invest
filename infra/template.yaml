@@ -111,6 +111,31 @@ Resources:
             Action: iot:AssumeRoleWithCertificate
             Resource: !GetAtt MarketDeskRoleAlias.RoleAliasArn
 
+  MarketDeskInstitutionFallbackAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: institutions-codex-fallback
+      Roles: [!Ref MarketDeskPublisherRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: !Sub arn:${AWS::Partition}:s3:::${DataBucket}
+            Condition:
+              StringLike:
+                s3:prefix:
+                  - app/institutions/analysis/codex/request.json
+                  - app/institutions/analysis/codex/results/*
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/institutions/analysis/codex/request.json
+              - !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/institutions/analysis/codex/results/*
+          - Effect: Allow
+            Action: s3:PutObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/institutions/analysis/codex/results/*
+
   ApiRole:
     Type: AWS::IAM::Role
     Properties:
@@ -673,6 +698,7 @@ Resources:
           # 문서별 요점·시각·전망 추출(ADR-0040). 월 상한은 사용자 결정(설계 §13), "0"이면 끈다.
           OPENAI_API_KEY: !Ref OpenAIApiKey
           INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD: "10.00"
+          INSTITUTIONS_CODEX_FALLBACK_ENABLED: "true"
 
   # quant-data 기관 수집기가 :03/:13/...에 실행되므로 5분 뒤 투영한다.
   InstitutionsPollerSchedule:

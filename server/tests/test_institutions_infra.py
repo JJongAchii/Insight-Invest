@@ -14,7 +14,7 @@ def block(start, end):
 
 
 def _resources(text):
-    return re.findall(r"arn:aws:s3:::\$\{DataBucket\}/([^\s]+)", text)
+    return re.findall(r"arn:(?:aws|\$\{AWS::Partition\}):s3:::\$\{DataBucket\}/([^\s]+)", text)
 
 
 def statement(text, sid):
@@ -164,3 +164,15 @@ def test_deploy_smoke_checks_the_analysis_step():
     assert '(.analysis | has("error") | not)' in DEPLOY
     assert '.analysis.reason != "missing_api_key"' in DEPLOY
     assert ".analysis.provider_error == null" in DEPLOY  # a key, quota or schema refusal
+
+
+def test_company_workload_can_only_read_request_and_write_its_results():
+    provision = block("MarketDeskInstitutionFallbackAccess", "ApiRole")
+    assert "Roles: [!Ref MarketDeskPublisherRole]" in provision
+    assert "Users:" not in provision
+    read, write = provision.split("Action: s3:PutObject", 1)
+    assert _resources(read.split("Action: s3:GetObject", 1)[1]) == [
+        "app/institutions/analysis/codex/request.json",
+        "app/institutions/analysis/codex/results/*",
+    ]
+    assert _resources(write) == ["app/institutions/analysis/codex/results/*"]
