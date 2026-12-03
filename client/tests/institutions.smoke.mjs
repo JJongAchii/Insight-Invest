@@ -160,6 +160,26 @@ try {
     assert.match(page.url(), /data=1/);
   });
 
+  await check("Body search, reviewed topic and Korea filters compose and survive reload", async () => {
+    await page.goto("/institutions?q=core+PCE&topic=inflation&korea=true");
+    const search = page.getByRole("searchbox", { name: "기관 자료 검색" });
+    const row = page.getByTestId("institution-row").first();
+    await row.waitFor();
+    assert.equal(await search.inputValue(), "core PCE");
+    assert.equal(await page.getByTestId("institutions-topic").inputValue(), "inflation");
+    assert.equal(await page.getByTestId("institutions-korea").inputValue(), "true");
+    assert.match(await row.getByTestId("institution-row-topics").innerText(), /인플레이션/);
+    assert.match(await row.getByTestId("institution-row-topics").innerText(), /한국 언급/);
+    await search.fill("근원 PCE");
+    await page.waitForURL((url) => url.searchParams.get("q") === "근원 PCE");
+    await page.reload();
+    await page.getByTestId("institution-row").first().waitFor();
+    assert.equal(await search.inputValue(), "근원 PCE");
+    await page.getByTestId("institutions-korea").selectOption("false");
+    await page.waitForURL((url) => url.searchParams.get("korea") === "false");
+    await page.getByText("조건에 맞는 자료가 없습니다.").waitFor();
+  });
+
   await check("An overwritten fixed address opens the archive first and says why", async () => {
     await page.goto(`/institutions/docs/${WMR_OLD}`);
     const archive = page.getByTestId("open-archive");

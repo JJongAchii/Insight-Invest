@@ -33,6 +33,20 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
         >
           {documentByline(item)}
         </span>
+        {((item.topics?.length ?? 0) > 0 || item.korea === true) && (
+          <span className="mt-2 flex flex-wrap gap-1.5" data-testid="institution-row-topics">
+            {item.topics?.map((topic) => (
+              <span key={topic.id} className="rounded-md border border-edge px-1.5 py-0.5 text-[11px] text-ink-secondary">
+                {topic.name}
+              </span>
+            ))}
+            {item.korea === true && (
+              <span className="rounded-md border border-edge px-1.5 py-0.5 text-[11px] text-ink-secondary">
+                한국 언급
+              </span>
+            )}
+          </span>
+        )}
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
         {item.saved && <Bookmark size={14} aria-label="보관" className="text-primary-300" />}

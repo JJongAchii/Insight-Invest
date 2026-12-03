@@ -4,13 +4,16 @@ Reads the poller's projection; archive links are short-lived S3 URLs signed with
 role, so file bytes never pass through the API or the client proxy.
 """
 
+import logging
 import os
 import re
+import sqlite3
 import unicodedata
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
@@ -19,10 +22,12 @@ from datastore import notifications as notification_store
 from module import action_push
 from module import institutions_alerts as alerts
 from module import institutions_extraction as extraction
+from module import institutions_search as search
 from module.institutions_analyst import analysis_key
 from module.institutions_views import TOPICS, VARIABLES
 
 router = APIRouter(prefix="/institutions", tags=["Institutions"])
+logger = logging.getLogger(__name__)
 
 DOC_ID = re.compile(r"^[0-9a-f]{64}$")
 SHA256 = r"^[0-9a-f]{64}$"
@@ -67,31 +72,6 @@ PUBLIC_FIELDS = (
     "media_url",
     "media_type",
 )
-# Korean names typed in the search box → the firm names the documents carry.
-FIRM_ALIASES = {
-    "제이피모건": "J.P. Morgan",
-    "jp모건": "J.P. Morgan",
-    "골드만": "Goldman Sachs",
-    "블랙록": "BlackRock",
-    "웰스파고": "Wells Fargo",
-    "뱅크오브아메리카": "Bank of America",
-    "메릴": "Bank of America",
-    "시티": "Citi",
-    "스테이트스트리트": "State Street",
-    "티로우": "T. Rowe Price",
-    "프랭클린": "Franklin Templeton",
-    "팩트셋": "FactSet",
-    "스티펠": "Stifel",
-    "유에스뱅크": "U.S. Bank",
-    "나스닥": "Nasdaq",
-    "뉴욕증권거래소": "NYSE / ICE",
-    "씨보": "Cboe",
-    # Spellings without the dots the firm names carry.
-    "jpmorgan": "J.P. Morgan",
-    "jpm": "J.P. Morgan",
-    "usbank": "U.S. Bank",
-    "trowe": "T. Rowe Price",
-}
 
 
 class InstitutionReadRequest(BaseModel):
@@ -115,15 +95,14 @@ def _normalise(value: str) -> str:
 def _token_matches(token: str, searchable: str) -> bool:
     if token in searchable:
         return True
-    for alias, firm in FIRM_ALIASES.items():
+    for alias, firm in search.FIRM_ALIASES.items():
         if alias in token:
             return _normalise(firm) in searchable
     return False
 
 
 def _matches(item: dict, query: str) -> bool:
-    fields = ("title", "series_title", "firm", "division")
-    searchable = _normalise(" ".join(str(item.get(f) or "") for f in fields))
+    searchable = _normalise(" ".join(str(item.get(f) or "") for f in search.TITLE_FIELDS))
     return all(_token_matches(token, searchable) for token in _normalise(query).split())
 
 
@@ -133,6 +112,7 @@ def _seen(item: dict) -> datetime:
 
 def _public(item: dict, states: dict) -> dict:
     state = states.get(item["doc_id"], {})
+    topics, korea = search.verified_tags(item)
     return {
         **{field: item.get(field) for field in PUBLIC_FIELDS},
         # Items projected before listing channels existed carry no flag.
@@ -140,6 +120,8 @@ def _public(item: dict, states: dict) -> dict:
         "revision_count": len(item.get("revisions") or []),
         "read": bool(state.get("read")),
         "saved": bool(state.get("saved")),
+        "topics": [{"id": topic, "name": search.TOPIC_NAMES[topic]} for topic in topics],
+        "korea": korea,
     }
 
 
@@ -208,9 +190,13 @@ def list_docs(
     format: Literal["documents", "data", "all"] = "documents",
     state: Literal["all", "unread", "saved"] = "all",
     q: Annotated[str | None, Query(max_length=200)] = None,
+    topic: str | None = None,
+    korea: bool | None = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> dict:
+    if topic is not None and topic not in search.TOPIC_NAMES:
+        raise HTTPException(status_code=422, detail="등록된 주제를 선택하세요.")
     payload, documents = _documents()
     states = store.doc_states()
     if format != "all":
@@ -224,8 +210,30 @@ def list_docs(
         documents = [d for d in documents if not states.get(d["doc_id"], {}).get("read")]
     elif state == "saved":
         documents = [d for d in documents if states.get(d["doc_id"], {}).get("saved")]
+    topic_counts = Counter(tag for item in documents for tag in search.verified_tags(item)[0])
+    if topic is not None or korea is not None:
+        selected = []
+        for item in documents:
+            topics, mentions_korea = search.verified_tags(item)
+            if (topic is None or topic in topics) and (korea is None or mentions_korea is korea):
+                selected.append(item)
+        documents = selected
+
+    body_search_ready = None
     if q and q.strip():
-        documents = [d for d in documents if _matches(d, q)]
+        hits = {}
+        body_search_ready = False
+        try:
+            path = store.load_search_index(*search.INDEX_PARTS)
+            if path is not None:
+                hits = search.lookup(path, q)
+                body_search_ready = True
+        except (BotoCoreError, ClientError, OSError, sqlite3.Error) as exc:
+            logger.warning("institutions search index unavailable: %s", type(exc).__name__)
+        documents = [
+            d for d in documents
+            if _matches(d, q) or search.current_hit(d, hits.get(d["doc_id"]))
+        ]
 
     firms: dict[str, int] = {}
     series_counts: dict[str, dict] = {}
@@ -244,6 +252,7 @@ def list_docs(
     return {
         "state": "ready" if payload.get("generated_at") else "awaiting",
         "total": len(documents),
+        "body_search_ready": body_search_ready,
         "offset": offset,
         "limit": limit,
         "items": [_public(d, states) for d in documents[offset : offset + limit]],
@@ -253,6 +262,10 @@ def list_docs(
                 for name, count in sorted(firms.items(), key=lambda kv: (-kv[1], kv[0]))
             ],
             "series": sorted(series_counts.values(), key=lambda s: (s["firm"], s["title"])),
+            "topics": [
+                {"id": topic_id, "name": name, "count": topic_counts[topic_id]}
+                for topic_id, name in search.TOPIC_NAMES.items()
+            ],
         },
     }
 

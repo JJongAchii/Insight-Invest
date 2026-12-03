@@ -237,6 +237,7 @@ jobs:
           # alerts.error and analysis.error never fail the poller (ADR-0039, ADR-0040), so the smoke
           # checks both steps here, and that the analysis has its model key.
           jq -e '.ok == true and .documents > 0 and (.invalid | length) == 0
+            and (.search | has("indexed")) and (.search | has("error") | not)
             and (.alerts | has("error") | not)
             and (.analysis | has("error") | not) and .analysis.reason != "missing_api_key"
             and .analysis.provider_error == null' \

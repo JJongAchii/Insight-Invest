@@ -17,7 +17,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from module import action_push, institutions_alerts, institutions_analyst, institutions_projection
+from module import (
+    action_push,
+    institutions_alerts,
+    institutions_analyst,
+    institutions_projection,
+    institutions_search,
+)
 
 DEFAULT_BUCKET = "insight-invest-datalake"
 
@@ -110,6 +116,18 @@ def run(
         s3=client, bucket=bucket, now=now, extract_budget_seconds=budget_seconds
     )
     result = {"ok": not summary["invalid"], **summary}
+    search_budget = min(35.0, remaining() - 15.0)
+    if result["ok"] and search_budget > 0:
+        try:
+            payload = institutions_projection.get_json(
+                client, bucket, institutions_projection.DOCUMENTS_KEY
+            ) or {}
+            result["search"] = institutions_search.refresh(
+                s3=client, bucket=bucket, documents=payload.get("documents", []),
+                budget_seconds=search_budget,
+            )
+        except Exception as exc:  # the previous index survives a failed refresh
+            result["search"] = {"error": _error(exc)}
     try:
         result["alerts"] = _alerts(client, bucket, now)
     except Exception as exc:  # alerts never fail the projection or the status heartbeat
