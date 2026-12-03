@@ -41,9 +41,9 @@ BUDGET_ENV = "INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD"
 MAX_ATTEMPTS = 3
 RETRY_AFTER = timedelta(minutes=30)
 PROVIDER_PAUSE = timedelta(hours=1)
-# Up to 10,000 output tokens (reasoning included) at gpt-5-mini speeds needs about two minutes.
+# Keep the time box for the full output allowance, including reasoning tokens.
 EXTRACT_TIMEOUT = 150
-REVIEW_TIMEOUT = 80  # 5,000 tokens at medium effort; v1 reviews (low) wrote about 69 tokens/s
+REVIEW_TIMEOUT = 80
 DOC_SECONDS = 240  # both calls and the writes: a document is started only with this much time left
 MAX_DOCS_PER_RUN = 4
 # Raise to retry held documents after fixing a limit or timeout; finished analyses are kept.
@@ -58,7 +58,7 @@ _CONTRACT_CODES = {
 }
 _CONTRACT_PARAMS = ("text", "reasoning", "model", "max_output_tokens", "store", "instructions")
 # Headroom kept for the review call when an extraction starts; its exact size is known only after.
-REVIEW_RESERVE_BOUND = (60_000 + 4_000) * extraction.INPUT_NANOUSD_PER_TOKEN + (
+REVIEW_RESERVE_BOUND = (60_000 + 4_000) * extraction.CACHE_WRITE_12H_NANOUSD_PER_TOKEN + (
     extraction.REVIEW_MAX_OUTPUT_TOKENS * extraction.OUTPUT_NANOUSD_PER_TOKEN
 )
 ITEM_FIELDS = ANALYSIS_FIELDS
@@ -226,10 +226,7 @@ class _Ledger:
         self._write()
 
     def settle(self, reservation: int, usage: dict) -> int:
-        actual = (
-            usage["input_tokens"] * extraction.INPUT_NANOUSD_PER_TOKEN
-            + usage["output_tokens"] * extraction.OUTPUT_NANOUSD_PER_TOKEN
-        )
+        actual = extraction.usage_nanousd(usage)
         if actual < 0 or actual > reservation:
             self.data["reserved_nanousd"] = max(self.limit, self.reserved)
             self._write()
@@ -349,11 +346,7 @@ def _analyse(
             passages=chosen,
             scope=scope,
         )
-        reservation = extraction.reservation_nanousd(
-            request,
-            input_rate=extraction.INPUT_NANOUSD_PER_TOKEN,
-            output_rate=extraction.OUTPUT_NANOUSD_PER_TOKEN,
-        )
+        reservation = extraction.reservation_nanousd(request)
         if not ledger.fits(reservation + REVIEW_RESERVE_BOUND):
             return "waiting_budget"
         raw, extract_usage, cost = _call(
@@ -385,11 +378,7 @@ def _analyse(
     review_usage: dict = {}
     review_request = extraction.review_payload(grounded)
     if review_request is not None:
-        review_reservation = extraction.reservation_nanousd(
-            review_request,
-            input_rate=extraction.INPUT_NANOUSD_PER_TOKEN,
-            output_rate=extraction.OUTPUT_NANOUSD_PER_TOKEN,
-        )
+        review_reservation = extraction.reservation_nanousd(review_request)
         if not ledger.fits(review_reservation):
             return "waiting_budget"  # the draft keeps the extraction for when the budget allows
         verdicts, review_usage, review_cost = _call(

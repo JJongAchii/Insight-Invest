@@ -78,7 +78,7 @@ def test_document_text_travels_only_as_data():
     sent = json.loads(payload["input"])
     assert sent["passages"][0] == {"id": 0, "page": 1, "text": hostile, "citable": True}
     assert payload["store"] is False and "tools" not in payload
-    assert payload["model"] == "gpt-5-mini"
+    assert payload["model"] == "gpt-6.1-terra"
     assert payload["text"]["format"]["strict"] is True
 
 
@@ -102,10 +102,10 @@ def test_schema_allows_only_known_topics_stances_variables_and_bases():
 def test_reservation_covers_the_request_and_the_whole_output_budget():
     payload = _payload()
 
-    reserved = extraction.reservation_nanousd(payload, input_rate=250, output_rate=2_000)
+    reserved = extraction.reservation_nanousd(payload)
 
     request_bytes = len(json.dumps(payload, ensure_ascii=False).encode())
-    assert reserved == (request_bytes + 4_000) * 250 + 10_000 * 2_000
+    assert reserved == (request_bytes + 4_000) * 2_500 + 10_000 * 5_000
 
 
 def test_evidence_comes_back_as_the_original_sentences_with_their_pages():
@@ -206,6 +206,7 @@ def test_review_keeps_only_supported_claims():
         "S&P 500 지수, 2027, level at the end of the period, speaker house = 7400 index"
     )
     assert payload["text"]["format"]["strict"] is True and payload["store"] is False
+    assert payload["model"] == "gpt-6.1-terra"
     assert payload["max_output_tokens"] == 5_000  # up to 50 claims, reasoning included
     assert payload["reasoning"]["effort"] == "medium"
     assert [v["topic"] for v in reviewed["views"]] == ["us_equities"]  # index 1 had no verdict
@@ -229,6 +230,29 @@ def _response(text: str, *, status="completed", usage=None):
         "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
         "usage": usage if usage is not None else {"input_tokens": 900, "output_tokens": 400},
     }
+
+
+@pytest.mark.parametrize(
+    ("input_details", "cost"),
+    [
+        (
+            {
+                "cached_tokens": 200,
+                "cache_write_tokens": 400,
+                "cache_write_tokens_details": {"ttl_30m_tokens": 300, "ttl_12h_tokens": 100},
+            },
+            1_535_000,
+        ),
+        ({"cache_write_tokens": 400}, 2_100_000),
+        ({"cached_tokens": 900, "cache_write_tokens": 500}, 3_000_000),
+    ],
+)
+def test_a_call_prices_cache_reads_and_writes_without_double_counting(input_details, cost):
+    receipt = {"input_tokens": 1_000, "output_tokens": 100, "input_tokens_details": input_details}
+    with _client(_response(json.dumps(_raw()), usage=receipt)) as client:
+        _, usage = extraction.call(_payload(), "key", timeout=5, client=client)
+
+    assert extraction.usage_nanousd(usage) == cost
 
 
 def test_incomplete_or_unparsable_responses_are_errors():
