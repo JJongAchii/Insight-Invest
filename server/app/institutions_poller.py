@@ -21,6 +21,7 @@ from module import (
     action_push,
     institutions_alerts,
     institutions_analyst,
+    institutions_briefing,
     institutions_projection,
     institutions_search,
 )
@@ -142,6 +143,18 @@ def run(
         )
     except Exception as exc:  # nor does the analysis step
         result["analysis"] = {"error": _error(exc)}
+    briefing_budget = min(25.0, remaining() - 5.0)
+    if result["ok"] and briefing_budget > 0:
+        try:
+            payload = institutions_projection.get_json(
+                client, bucket, institutions_projection.DOCUMENTS_KEY
+            ) or {}
+            result["briefing"] = institutions_briefing.refresh(
+                s3=client, bucket=bucket, documents=payload.get("documents", []),
+                now=now, budget_seconds=briefing_budget,
+            )
+        except Exception as exc:  # the previous snapshot remains readable
+            result["briefing"] = {"error": _error(exc)}
     return result
 
 

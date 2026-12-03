@@ -148,7 +148,7 @@ def _body_key(item: dict) -> str:
     return ""
 
 
-def _verified_key(item: dict) -> str:
+def verified_analysis_key(item: dict) -> str:
     if (
         _body_key(item)
         and item.get("analysis_status") == "ok"
@@ -160,7 +160,7 @@ def _verified_key(item: dict) -> str:
 
 
 def verified_tags(item: dict) -> tuple[list[str], bool | None]:
-    if not _verified_key(item):
+    if not verified_analysis_key(item):
         return [], None
     topics = item.get("topics") or []
     korea = item.get("korea")
@@ -230,7 +230,7 @@ def refresh(
     for item in documents:
         body_key = _body_key(item)
         if body_key:
-            verified = _verified_key(item)
+            verified = verified_analysis_key(item)
             fingerprint = _digest(
                 [body_key, verified, _title_terms(item), verified_tags(item)]
             )
@@ -352,5 +352,5 @@ def current_hit(item: dict, hit: tuple[str, str] | None) -> bool:
     return bool(
         hit
         and hit[0] == _body_key(item)
-        and (not hit[1] or hit[1] == _verified_key(item))
+        and (not hit[1] or hit[1] == verified_analysis_key(item))
     )

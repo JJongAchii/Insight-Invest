@@ -22,6 +22,7 @@ import pyarrow as pa
 from botocore.exceptions import ClientError
 
 from datastore import storage
+from module.institutions_briefing import FILE as BRIEFING_FILE
 
 DOCUMENTS_FILE = ("institutions", "documents.json")
 STATUS_FILE = ("institutions", "status.json")
@@ -98,6 +99,10 @@ def load_documents() -> dict:
 
 def load_status() -> dict | None:
     return storage.read_json(*STATUS_FILE) if storage.exists(*STATUS_FILE) else None
+
+
+def load_briefing() -> dict | None:
+    return storage.read_json(*BRIEFING_FILE) if storage.exists(*BRIEFING_FILE) else None
 
 
 def load_text(sha256: str) -> dict | None:
