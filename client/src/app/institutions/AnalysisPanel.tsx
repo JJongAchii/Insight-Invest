@@ -2,17 +2,9 @@
 
 import { useFetchInstitutionAnalysisQuery, type InstitutionAnalysis } from "@/state/api";
 
-import { coveragePercent, forecastWhen } from "./format";
+import { coveragePercent, forecastValue, forecastWhen } from "./format";
 import StanceRail from "./StanceRail";
 
-const UNIT_PREFIX: Record<string, string> = { usd: "$", usd_per_bbl: "$", usd_per_oz: "$" };
-const UNIT_SUFFIX: Record<string, string> = {
-  pct: "%",
-  krw: "원",
-  jpy: "엔",
-  usd_per_bbl: "/배럴",
-  usd_per_oz: "/온스",
-};
 const STATUS_COPY: Partial<Record<InstitutionAnalysis["status"], string>> = {
   pending: "요점·시각은 다음 정리(최대 10분) 뒤에 만듭니다.",
   waiting_text: "요점·시각은 본문을 뽑은 뒤, 다음 정리(최대 10분) 뒤에 만듭니다.",
@@ -23,15 +15,6 @@ const STATUS_COPY: Partial<Record<InstitutionAnalysis["status"], string>> = {
 };
 
 type View = InstitutionAnalysis["views"][number];
-
-function number(value: number): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
-}
-
-function forecastValue(value: number, high: number | null, unit: string): string {
-  const body = high === null ? number(value) : `${number(value)}–${number(high)}`;
-  return `${UNIT_PREFIX[unit] ?? ""}${body}${UNIT_SUFFIX[unit] ?? ""}`;
-}
 
 function Dot() {
   return <span aria-hidden className="mt-[0.7rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink-muted" />;

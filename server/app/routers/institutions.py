@@ -17,6 +17,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from app.routers import institutions_briefing
 from datastore import institutions as store
 from datastore import notifications as notification_store
 from module import action_push
@@ -27,6 +28,7 @@ from module.institutions_analyst import analysis_key
 from module.institutions_views import TOPICS, VARIABLES
 
 router = APIRouter(prefix="/institutions", tags=["Institutions"])
+router.include_router(institutions_briefing.router)
 logger = logging.getLogger(__name__)
 
 DOC_ID = re.compile(r"^[0-9a-f]{64}$")

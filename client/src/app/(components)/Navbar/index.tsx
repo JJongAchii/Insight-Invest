@@ -32,7 +32,7 @@ const routeContexts = [
   { prefix: "/backtest/simulation", title: "백테스트", detail: "새 백테스트" },
   { prefix: "/backtest/strategy_list", title: "백테스트", detail: "저장된 결과" },
   { prefix: "/research", title: "리서치", detail: "논문과 연구 자료" },
-  { prefix: "/institutions", title: "기관 리서치", detail: "기관 정기물과 원문" },
+  { prefix: "/institutions", title: "기관 리서치", detail: "기관 시각과 전망" },
   { prefix: "/data-trust", title: "데이터 상태", detail: "출처와 최신성" },
 ] as const;
 

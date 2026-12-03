@@ -139,8 +139,8 @@ try {
     assert.equal(await page.getByText("VIX index history (CSV)").count(), 0);
     assert.match(await page.getByTestId("institutions-status").innerText(), /시리즈 38 · 정상 35 · 지연 2 · 멈춤 1/);
     const bar = page.getByRole("navigation", { name: "기관 리서치 화면" });
-    assert.equal(await bar.getByRole("button", { name: "자료" }).getAttribute("aria-pressed"), "true");
-    assert.equal(await bar.getByRole("button", { name: /한눈에/ }).isDisabled(), true);
+    assert.equal(await bar.getByRole("link", { name: "자료" }).getAttribute("aria-current"), "page");
+    assert.equal(await bar.getByRole("link", { name: "한눈에" }).getAttribute("href"), "/institutions/overview");
     await page.screenshot({ path: `${output}/desktop-list.png`, fullPage: true });
   });
 
@@ -539,7 +539,7 @@ try {
     // The current screen's tab must be on screen, not scrolled out of the bar.
     const current = await phone
       .getByRole("navigation", { name: "기관 리서치 화면" })
-      .getByRole("button", { name: "자료" })
+      .getByRole("link", { name: "자료" })
       .boundingBox();
     assert.ok(current && current.x >= 0 && current.x + current.width <= 390, JSON.stringify(current));
     const filters = phone.getByRole("button", { name: "필터·알림" });
