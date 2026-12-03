@@ -193,7 +193,16 @@ def test_review_keeps_only_supported_claims():
     claims = json.loads(payload["input"])["claims"]
     reviewed = extraction.apply_review(
         grounded,
-        {"verdicts": [{"index": 0, "supported": True}, {"index": 2, "supported": True}]},
+        {
+            "verdicts": [
+                {"index": 0, "supported": True, "forecast": None},
+                {
+                    "index": 2,
+                    "supported": True,
+                    "forecast": {"period": "2027", "basis": "year_end", "speaker": "house"},
+                },
+            ]
+        },
     )
 
     us = TOPICS[0]
@@ -202,9 +211,7 @@ def test_review_keeps_only_supported_claims():
         claims[0]["claim"]
         == f"미국 주식 ({us.scope}): 확대 = {us.meanings[0]}; 전술; speaker house"
     )
-    assert claims[2]["claim"] == (
-        "S&P 500 지수, 2027, level at the end of the period, speaker house = 7400 index"
-    )
+    assert claims[2]["claim"] == "S&P 500 지수 = 7400 index"
     assert payload["text"]["format"]["strict"] is True and payload["store"] is False
     assert payload["model"] == "gpt-6.1-terra"
     assert payload["max_output_tokens"] == 5_000  # up to 50 claims, reasoning included
@@ -213,6 +220,97 @@ def test_review_keeps_only_supported_claims():
     assert [f["value"] for f in reviewed["forecasts"]] == [7400]
     assert reviewed["review"] == {"checked": 3, "rejected": 1}
     assert extraction.review_payload({**grounded, "views": [], "forecasts": []}) is None
+
+
+@pytest.mark.parametrize(
+    "readback",
+    [
+        None,
+        {"period": "2027", "basis": "year_end", "speaker": "other"},
+        {"period": "2026-Q4", "basis": "year_end", "speaker": "house"},
+        {"period": "2027", "basis": "annual_average", "speaker": "house"},
+    ],
+)
+def test_a_forecast_needs_an_independent_match_for_its_period_basis_and_speaker(readback):
+    grounded = extraction.ground(_raw(views=[]), NUMBERED)
+
+    reviewed = extraction.apply_review(
+        grounded,
+        {"verdicts": [{"index": 0, "supported": True, "forecast": readback}]},
+    )
+
+    assert reviewed["forecasts"] == []
+    assert reviewed["review"] == {"checked": 1, "rejected": 1}
+
+
+def test_review_uses_the_same_basis_rules_as_extraction():
+    numbered = passages(["Forecasts Q4 2026E and 2027E. CPI inflation (% y/y) 3.7 2.6."])
+    candidate = {
+        **_raw()["forecasts"][0],
+        "variable": "us_cpi",
+        "period": "2026-Q4",
+        "basis": "unclear",
+        "value": 3.7,
+        "unit": "pct",
+        "evidence_ids": [0, 1],
+    }
+    grounded = extraction.ground(_raw(forecasts=[candidate], views=[]), numbered)
+
+    reviewed = extraction.apply_review(
+        grounded,
+        {
+            "verdicts": [{
+                "index": 0,
+                "supported": True,
+                "forecast": {"period": "2026-Q4", "basis": "q4_over_q4", "speaker": "house"},
+            }]
+        },
+    )
+
+    (forecast,) = reviewed["forecasts"]
+    assert forecast["basis"] == "unclear" and not forecast["comparable"]
+
+
+def test_review_context_keeps_source_notes_and_adjacent_text_out_of_citations():
+    pages = [
+        "Consensus forecasts accompany this outlook. "
+        "The S&P 500 is projected to reach 7,400 by year-end 2027, led by earnings gains.1 "
+        "The firm's base case is continued expansion.",
+        "Endnotes\n1. Sources: Bloomberg, Example Institute.\n2. Source: Survey.",
+    ]
+    numbered = passages(pages)
+    candidate = {**_raw()["forecasts"][0], "evidence_ids": [1]}
+    grounded = extraction.ground(
+        _raw(forecasts=[candidate], views=[]), [numbered[1]], context_passages=numbered
+    )
+    source = {
+        "title": "Outlook 2027",
+        "published_at": None,
+        "source_notes": extraction.source_notes(pages),
+    }
+
+    body = json.loads(extraction.review_payload(grounded, source=source)["input"])
+
+    assert grounded["forecasts"][0]["evidence"] == [{"page": 1, "text": numbered[1].text}]
+    assert body["claims"][0]["evidence"] == numbered[1].text
+    assert [row["text"] for row in body["claims"][0]["nearby"]] == [
+        numbered[0].text,
+        numbered[2].text,
+    ]
+    assert body["source"]["source_notes"] == [
+        {"page": 2, "text": "1. Sources: Bloomberg, Example Institute.\n2. Source: Survey."}
+    ]
+
+
+def test_rolling_forecast_uses_its_ending_year_and_rejects_the_comparison_quarter():
+    sentence = (
+        "We expect real GDP to climb by 1.6% over the next four quarters "
+        "compared to 2.5% in the year ending in the fourth quarter of 2026."
+    )
+
+    assert _forecast_from(sentence, value=1.6, basis="next_12_months", period="2026-Q4") is None
+    forecast = _forecast_from(sentence, value=1.6, basis="next_12_months", period="2027")
+    assert (forecast["period"], forecast["basis"]) == ("2027", "next_12_months")
 
 
 def _client(body: dict | str, status: int = 200) -> httpx.Client:

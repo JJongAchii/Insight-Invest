@@ -330,21 +330,28 @@ def _analyse(
     ):
         # Extracted and paid for by an earlier run whose review failed or did not fit the budget.
         grounded, scope = draft["grounded"], draft["scope"]
+        review_source = draft.get("review_source")
         extract_usage, cost = draft.get("usage") or {}, int(draft.get("cost_nanousd") or 0)
     else:
         text = get_json(s3, bucket, f"{TEXT_PREFIX}{sha}.json")
         if not isinstance(text, dict) or not isinstance(text.get("pages"), list):
             raise extraction.ExtractionError("text file is missing")
-        numbered = passages([str(page) for page in text["pages"]])
+        pages = [str(page) for page in text["pages"]]
+        numbered = passages(pages)
         chosen, scope = select_passages(numbered, INPUT_CHARS[analysis_priority(item)])
         if not any(p.citable for p in chosen):
             return "no_text"
+        review_source = {
+            "firm": item.get("firm", ""),
+            "series_title": item.get("series_title", ""),
+            "title": item.get("title", ""),
+            "published_at": item.get("published_at") or item.get("issue_date"),
+            "source_notes": extraction.source_notes(pages),
+        }
         request = extraction.request_payload(
-            firm=item.get("firm", ""),
-            series_title=item.get("series_title", ""),
-            title=item.get("title", ""),
             passages=chosen,
             scope=scope,
+            **review_source,
         )
         reservation = extraction.reservation_nanousd(request)
         if not ledger.fits(reservation + REVIEW_RESERVE_BOUND):
@@ -360,7 +367,7 @@ def _analyse(
             doc_id=item["doc_id"],
             calls=calls,
         )
-        grounded = extraction.ground(raw, chosen)
+        grounded = extraction.ground(raw, chosen, context_passages=numbered)
         put_json(
             s3,
             bucket,
@@ -370,13 +377,14 @@ def _analyse(
                 "key": key,
                 "scope": scope,
                 "grounded": grounded,
+                "review_source": review_source,
                 "usage": extract_usage,
                 "cost_nanousd": cost,
                 "drafted_at": now.isoformat(timespec="seconds"),
             },
         )
     review_usage: dict = {}
-    review_request = extraction.review_payload(grounded)
+    review_request = extraction.review_payload(grounded, source=review_source)
     if review_request is not None:
         review_reservation = extraction.reservation_nanousd(review_request)
         if not ledger.fits(review_reservation):
