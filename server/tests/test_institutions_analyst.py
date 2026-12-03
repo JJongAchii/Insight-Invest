@@ -127,6 +127,7 @@ class Model:
         self.usage = usage or EXTRACT_USAGE
         self.titles: list[str] = []
         self.payloads: list[dict] = []
+        self.review_payloads: list[dict] = []
         self.reserved_at_call: list[int] = []
         self.reviews = 0
 
@@ -148,12 +149,22 @@ class Model:
     def review(self, payload, api_key, *, timeout):
         assert timeout == analyst.REVIEW_TIMEOUT
         self.reviews += 1
+        self.review_payloads.append(json.loads(payload["input"]))
         if self.review_fail is not None:
             raise self.review_fail
-        claims = json.loads(payload["input"])["claims"]
-        return {"verdicts": [{"index": c["index"], "supported": True} for c in claims]}, dict(
-            REVIEW_USAGE
+        forecasts = iter(
+            {field: forecast[field] for field in ("period", "basis", "speaker")}
+            for forecast in RAW["forecasts"]
         )
+        verdicts = [
+            {
+                "index": claim["index"],
+                "supported": True,
+                "forecast": next(forecasts) if claim["kind"] == "forecast" else None,
+            }
+            for claim in self.review_payloads[-1]["claims"]
+        ]
+        return {"verdicts": verdicts}, dict(REVIEW_USAGE)
 
 
 def _http_error(status, error=None):
@@ -438,7 +449,7 @@ def test_provider_wide_errors_pause_and_say_why(status, error, expected):
 
 def test_a_failed_review_keeps_the_paid_extraction():
     s3 = FakeS3()
-    _store(s3, [_item(1)])
+    _store(s3, [_item(1)], pages=(PAGE, "Endnotes\n1. Source: Example Institute."))
     cut = extraction.ExtractionError(
         "response was incomplete: max_output_tokens",
         usage={"input_tokens": 300, "output_tokens": 4_000},
@@ -451,6 +462,10 @@ def test_a_failed_review_keeps_the_paid_extraction():
 
     assert failing.titles == ["Document 1"] and later.titles == []  # not paid for again
     assert later.reviews == 1
+    assert failing.review_payloads == later.review_payloads
+    assert later.review_payloads[0]["source"]["source_notes"] == [
+        {"page": 2, "text": "1. Source: Example Institute."}
+    ]
     assert _documents(s3)[_item(1)["doc_id"]]["analysis_status"] == "ok"
 
 
