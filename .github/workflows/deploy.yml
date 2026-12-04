@@ -189,7 +189,7 @@ jobs:
               WebPushSubject=https://insight-invest-ten.vercel.app \
             --no-fail-on-empty-changeset
 
-      - name: Check the market desk through the production home proxy
+      - name: Check reading library and market desk through the production web proxy
         shell: bash
         env:
           SITE_ACCESS_CODE: ${{ secrets.SITE_ACCESS_CODE }}
@@ -200,6 +200,28 @@ jobs:
           jq -cn '{accessCode: env.SITE_ACCESS_CODE}' |
             curl -fsS --max-time 30 -c "$cookies" -H 'Content-Type: application/json' \
               --data-binary @- "$site/api/auth/login" | jq -e '.authenticated == true' >/dev/null
+          library_status() {
+            curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/research/library" |
+              jq -ce 'select((.papers | length) >= 7 and (.sources | length) >= 6
+                and (.arrivals | type == "array")
+                and any(.papers[]; .slug == "jpm-factor-timing" and any(.notes[]; .page == 90)))
+                | {papers: (.papers | length), notes: ([.papers[].notes[]] | length),
+                   sources: [.sources[] | {id,last_success,error}]}'
+          }
+          library_status >/tmp/reading-library-status.json
+          if jq -e 'all(.sources[]; .last_success == null)' /tmp/reading-library-status.json >/dev/null; then
+            AWS_RETRY_MODE=standard AWS_MAX_ATTEMPTS=6 aws lambda invoke --function-name insight-invest-research-poller \
+              --cli-binary-format raw-in-base64-out --payload '{"collection":"reading-library"}' \
+              --cli-read-timeout 310 /tmp/reading-library-bootstrap.json >/dev/null
+            jq -e '.added == 0 and .push == null' /tmp/reading-library-bootstrap.json
+            library_status >/tmp/reading-library-status.json
+          fi
+          jq -e 'select(any(.sources[]; .last_success != null))' /tmp/reading-library-status.json
+          curl -fsS --max-time 50 -b "$cookies" "$site/research/library?paper=jpm-factor-timing" >/tmp/reading-library-page.html
+          grep -Fq '연구 서재' /tmp/reading-library-page.html
+          curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/notifications/config" |
+            jq -ce 'select((.enabled | type) == "boolean" and (.subscriptions | type) == "number")
+              | {enabled,subscriptions}'
           curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/market-desk" |
             jq -ce 'select((.state == "ready" or .state == "stale" or .state == "awaiting")
               and (if .session == null then .session_state == "awaiting"
@@ -246,21 +268,6 @@ jobs:
           URL=$(aws cloudformation describe-stacks --stack-name insight-invest-api \
             --query 'Stacks[0].Outputs[?OutputKey==`FunctionUrl`].OutputValue' --output text)
           curl -sf "$URL/health" | grep healthy
-          library_status() {
-            curl -fsS --max-time 100 -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
-              -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" "$URL/research/library" |
-              jq -ce 'select((.papers | length) >= 7 and (.sources | length) >= 6)
-                | {papers: (.papers | length), sources: [.sources[] | {id,last_success,error}]}'
-          }
-          library_status >/tmp/reading-library-status.json
-          if jq -e 'all(.sources[]; .last_success == null)' /tmp/reading-library-status.json >/dev/null; then
-            AWS_RETRY_MODE=standard AWS_MAX_ATTEMPTS=6 aws lambda invoke --function-name insight-invest-research-poller \
-              --cli-binary-format raw-in-base64-out --payload '{"collection":"reading-library"}' \
-              --cli-read-timeout 310 /tmp/reading-library-bootstrap.json >/dev/null
-            jq -e '.added == 0 and .push == null' /tmp/reading-library-bootstrap.json
-            library_status >/tmp/reading-library-status.json
-          fi
-          jq -e 'select(any(.sources[]; .last_success != null))' /tmp/reading-library-status.json
           curl -sf --max-time 110 \
             -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
