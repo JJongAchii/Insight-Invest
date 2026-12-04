@@ -1,6 +1,6 @@
 import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import type {
   BriefingChange, BriefingDoc, BriefingForecast, BriefingTopic, BriefingView, Evidence,
@@ -74,37 +74,126 @@ export function EvidenceBlock({ doc, evidence }: { doc: BriefingDoc; evidence: E
   );
 }
 
-export function TopicDistribution({ topic }: { topic: BriefingTopic }) {
-  const populated = topic.points.length > 0;
+function PointLabel({ view }: { view: BriefingView }) {
   return (
-    <div className="grid min-w-0 grid-cols-3 gap-2" aria-label={`${topic.name}의 기관별 입장 분포`}>
-      {topic.stances.map((stance, index) => (
-        <div key={stance} className="min-w-0 border-l border-edge pl-2.5">
-          <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-4 text-ink-secondary">
-            <span aria-hidden className="text-ink">{MARKS[index]}</span>
-            <span>{stance}</span>
-            <span className="font-data font-semibold text-ink">{topic.counts[index]}</span>
-          </div>
-          {populated && (
-            <div className="mt-1 flex min-h-6 flex-wrap content-start gap-0.5">
-              {topic.points.filter((view) => view.stance_index === index).map((view) => {
-                const label = `${view.doc.firm} · ${view.stance} · ${formatKst(view.doc.date, "date")}`;
-                return (
-                  <Link
-                    key={view.doc.firm}
-                    href={`/institutions/docs/${view.doc.doc_id}`}
-                    title={label}
-                    aria-label={label}
-                    className="inline-grid size-6 place-items-center rounded text-sm leading-none text-ink hover:bg-raised focus-visible:bg-raised"
-                  >
-                    <span aria-hidden>{MARKS[index]}</span>
-                  </Link>
-                );
-              })}
+    <div className="min-w-0 space-y-0.5">
+      <p className="break-words text-sm font-semibold text-ink">{view.doc.firm}</p>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-secondary">
+        <span>{view.stance}</span>
+        <time dateTime={view.doc.date} className="font-data tabular-nums">{formatKst(view.doc.date, "date")}</time>
+      </p>
+    </div>
+  );
+}
+
+export function TopicDistribution({ topic }: { topic: BriefingTopic }) {
+  const root = useRef<HTMLDivElement>(null);
+  const focusSource = useRef(false);
+  const detailsId = useId();
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const preview = topic.points.find((view) => view.doc.doc_id === previewId);
+  const selected = topic.points.find((view) => view.doc.doc_id === selectedId);
+  const active = Boolean(preview || selected);
+
+  useEffect(() => {
+    if (!active) return;
+    const dismiss = () => {
+      setPreviewId(null);
+      setSelectedId(null);
+    };
+    const outside = (event: MouseEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) dismiss();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (root.current?.contains(document.activeElement)) {
+        root.current.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+      }
+      dismiss();
+    };
+    document.addEventListener("click", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("click", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [active]);
+
+  return (
+    <div
+      ref={root}
+      className="relative min-w-0"
+      aria-label={`${topic.name}의 기관별 입장 분포`}
+      onPointerLeave={() => setPreviewId(null)}
+    >
+      <div className="grid grid-cols-3 gap-2">
+        {topic.stances.map((stance, index) => (
+          <div key={stance} className="min-w-0 border-l border-edge pl-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-4 text-ink-secondary">
+              <span aria-hidden className="text-ink">{MARKS[index]}</span>
+              <span>{stance}</span>
+              <span className="font-data font-semibold text-ink">{topic.counts[index]}</span>
             </div>
-          )}
+            {topic.points.length > 0 && (
+              <div className="mt-1 flex min-h-6 flex-wrap content-start gap-0.5">
+                {topic.points.filter((view) => view.stance_index === index).map((view) => {
+                  const id = view.doc.doc_id;
+                  const expanded = id === selectedId;
+                  return (
+                    <button
+                      key={view.doc.firm}
+                      type="button"
+                      aria-label={`${view.doc.firm} · ${view.stance} · ${formatKst(view.doc.date, "date")}`}
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? detailsId : undefined}
+                      className={`inline-grid size-8 shrink-0 place-items-center rounded text-sm leading-none text-ink hover:bg-raised focus-visible:bg-raised sm:size-6 ${
+                        expanded ? "bg-raised ring-1 ring-inset ring-primary-400" : ""
+                      }`}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType !== "touch") setPreviewId(id);
+                      }}
+                      onFocus={(event) => {
+                        if (event.currentTarget.matches(":focus-visible")) setPreviewId(id);
+                      }}
+                      onBlur={() => setPreviewId((current) => current === id ? null : current)}
+                      onClick={(event) => {
+                        focusSource.current = !expanded && event.detail === 0;
+                        setPreviewId(null);
+                        setSelectedId(expanded ? null : id);
+                      }}
+                    >
+                      <span aria-hidden>{MARKS[index]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {preview && preview !== selected && (
+        <div role="tooltip" className="absolute inset-x-0 bottom-full z-10 rounded-lg border border-edge-strong bg-raised px-3 py-2 shadow-lg">
+          <PointLabel view={preview} />
         </div>
-      ))}
+      )}
+      {selected && (
+        <div id={detailsId} className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-edge-strong bg-raised px-3 py-2">
+          <PointLabel view={selected} />
+          <Link
+            ref={(link) => {
+              if (link && focusSource.current) {
+                focusSource.current = false;
+                link.focus();
+              }
+            }}
+            href={`/institutions/docs/${selected.doc.doc_id}`}
+            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-ink underline-offset-4 hover:underline focus-visible:underline"
+          >
+            자료 열기 <ArrowRight size={13} aria-hidden />
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

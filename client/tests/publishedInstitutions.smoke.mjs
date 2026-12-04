@@ -9,7 +9,7 @@ try {
   const context = await browser.newContext({
     baseURL,
     serviceWorkers: "block",
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 1440, height: 900 },
   });
   const login = await context.request.post("/api/auth/login", {
     data: { accessCode: process.env.SITE_ACCESS_CODE },
@@ -42,6 +42,52 @@ try {
   const topic = overview.topics.find((item) => item.points.length > 0);
   assert.ok(topic, "No accepted representative views reached the overview");
 
+  const point = topic.points[0];
+  const distributionLabel = `${topic.name}의 기관별 입장 분포`;
+  const distribution = page.getByLabel(distributionLabel, { exact: true });
+  const dot = distribution.getByRole("button").first();
+  await dot.hover();
+  const tooltip = distribution.getByRole("tooltip");
+  await tooltip.getByText(point.doc.firm, { exact: true }).waitFor();
+  await tooltip.getByText(point.stance, { exact: true }).waitFor();
+  assert.equal(await tooltip.locator("time").getAttribute("datetime"), point.doc.date);
+  await page.mouse.move(1, 1);
+  await tooltip.waitFor({ state: "hidden" });
+  await page.keyboard.press("Tab");
+  await dot.focus();
+  await tooltip.waitFor();
+  await dot.press("Enter");
+  const sourceLink = distribution.getByRole("link", { name: "자료 열기" });
+  await sourceLink.waitFor();
+  assert.ok(await sourceLink.evaluate((element) => element === document.activeElement));
+  await page.keyboard.press("Escape");
+  await sourceLink.waitFor({ state: "hidden" });
+  assert.equal(await dot.getAttribute("aria-expanded"), "false");
+
+  const touchContext = await browser.newContext({
+    baseURL,
+    storageState: await context.storageState(),
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    serviceWorkers: "block",
+  });
+  const phone = await touchContext.newPage();
+  await phone.goto("/institutions/overview", { waitUntil: "domcontentloaded" });
+  const phoneDistribution = phone.getByLabel(distributionLabel, { exact: true });
+  const phoneDot = phoneDistribution.getByRole("button").first();
+  await phoneDot.tap();
+  await phoneDistribution.getByText(point.doc.firm, { exact: true }).waitFor();
+  assert.equal(new URL(phone.url()).pathname, "/institutions/overview");
+  const phoneSource = phoneDistribution.getByRole("link", { name: "자료 열기" });
+  assert.equal(await phoneSource.getAttribute("href"), `/institutions/docs/${point.doc.doc_id}`);
+  assert.equal(await phoneDot.getAttribute("aria-expanded"), "true");
+  assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await phoneDot.tap();
+  await phoneSource.waitFor({ state: "hidden" });
+  await touchContext.close();
+
+  await page.setViewportSize({ width: 390, height: 844 });
   const detail = await read(`/institutions/topics?topic=${topic.id}`, `topics/${topic.id}`, "institutions-topic-detail");
   assert.ok(detail.views.length > 0);
   const evidence = page.getByTestId("institutions-topic-detail").locator("details").first();
@@ -67,6 +113,7 @@ try {
     topic_sources: detail.views.length,
     institution_series: institution.series.length,
     core_pce_groups: forecasts.groups.length,
+    point_preview: ["mouse", "keyboard", "touch"],
   }));
 } finally {
   await browser.close();
