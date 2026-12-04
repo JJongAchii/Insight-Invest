@@ -70,6 +70,30 @@ def test_an_incomplete_snapshot_leaves_stance_decisions_alone(monkeypatch):
     assert s3.json(institutions_alerts.STATE_KEY)["stances"] == remembered
 
 
+def test_a_first_run_on_an_incomplete_snapshot_only_remembers_later(monkeypatch):
+    old, new = _jpm(1, 6), _jpm(2, 0)
+    docs, s3, _ = _publish(
+        (old, _claims(old, views=[_view(1)])), (new, _claims(new, views=[_view(0)]))
+    )
+    waiting = _jpm(3, 0)  # accepted, but its result is not in the views snapshot yet
+    # the state an earlier release wrote: no stance decisions at all
+    _ready(s3, docs + [waiting], settings={"topics": ["fed_policy"]}, state=_state())
+    dispatch = Dispatch()
+    monkeypatch.setattr(institutions_poller.action_push, "dispatch", dispatch)
+
+    institutions_poller._alerts(s3, "test", NOW)
+
+    assert s3.json(institutions_alerts.STATE_KEY)["stances"] is None
+
+    s3.objects[DOCUMENTS] = json.dumps(_projection(docs)).encode()  # the snapshot is complete
+    institutions_poller._alerts(s3, "test", NOW)
+
+    assert dispatch.calls == []
+    assert list(s3.json(institutions_alerts.STATE_KEY)["stances"].values()) == [
+        {"announce": False, "at": NOW_TEXT}
+    ]
+
+
 def test_the_alert_step_sends_an_annual_outlook_with_its_conclusion(monkeypatch):
     outlook = _item(
         7,

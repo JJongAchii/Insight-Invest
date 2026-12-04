@@ -225,18 +225,20 @@ def stance_events(
     changes: list[dict] | None,
     decided: dict | None,
     now: datetime,
-) -> tuple[list[dict], dict]:
+) -> tuple[list[dict], dict | None]:
     """Stance-change events for followed topics and the decisions to remember (id → announce).
 
     `changes` are the house-view stance changes the views screens show (representative
     divisions, accepted analyses); None means they could not be compared this run, which then
-    decides nothing. Each change is decided once, by the first run that sees it: announced when
-    its topic is followed at that moment and its document is not a backfill, so following a topic
-    never announces a change already seen. An announced change is offered for a day while its
-    topic stays followed. With nothing remembered every change is remembered unannounced."""
+    decides nothing and returns `decided` as it came — None stays None, so the first complete
+    run still only remembers. Each change is decided once, by the first run that sees it:
+    announced when its topic is followed at that moment and its document is not a backfill, so
+    following a topic never announces a change already seen. An announced change is offered for
+    a day while its topic stays followed. With nothing remembered every change is remembered
+    unannounced."""
     now = now.astimezone(UTC)
     if changes is None:
-        return [], dict(decided or {})
+        return [], decided
     kept = _remembered(decided, "at", now)
     events: list[dict] = []
     for change in changes:

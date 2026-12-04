@@ -406,6 +406,14 @@ def test_an_incomplete_comparison_changes_nothing():
     assert events == [] and kept == decided
 
 
+def test_an_incomplete_first_comparison_stays_a_first_run():
+    # Nothing remembered yet and nothing to compare: remembering {} would make the next
+    # complete run announce changes that were there before anyone followed them.
+    events, kept = stance_events(settings=FED, changes=None, decided=None, now=NOW)
+
+    assert events == [] and kept is None
+
+
 @pytest.mark.parametrize(
     ("title", "overrides", "expected"),
     [
