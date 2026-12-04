@@ -46,6 +46,29 @@ def _error(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"[:300]
 
 
+MAX_OUTLOOK_LEADS = 10  # annual outlooks whose conclusion one run reads
+
+
+def _outlook_leads(s3: Any, bucket: str, documents: list[dict], now: datetime) -> dict[str, str]:
+    """The first key point of each young annual outlook's accepted analysis, where there is one."""
+    leads: dict[str, str] = {}
+    for item in institutions_alerts.young_outlooks(documents, now)[:MAX_OUTLOOK_LEADS]:
+        key = institutions_search.verified_analysis_key(item)
+        if not key:
+            continue
+        result = institutions_projection.get_json(
+            s3, bucket, f"{institutions_analyst.VIEWS_PREFIX}{item['latest_sha']}.json"
+        )
+        summary = (
+            result.get("summary") if isinstance(result, dict) and result.get("key") == key else None
+        )
+        first = summary[0] if isinstance(summary, list) and summary else None
+        text = str(first.get("text") or "").strip() if isinstance(first, dict) else ""
+        if text:
+            leads[str(item["doc_id"])] = text
+    return leads
+
+
 def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
     projection = institutions_projection
     documents = (projection.get_json(s3, bucket, projection.DOCUMENTS_KEY) or {}).get("documents")
@@ -63,15 +86,46 @@ def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
         stopped_since=remembered_stops if isinstance(remembered_stops, dict) else {},
         now=now,
     )
+    docs = documents if isinstance(documents, list) else []
     doc_events, tracked = institutions_alerts.issue_events(
         settings=settings,
-        documents=documents if isinstance(documents, list) else [],
+        documents=docs,
         tracked=remembered_docs if isinstance(remembered_docs, dict) else None,
+        now=now,
+    )
+    # Stance changes come from the views screens' snapshot that the last run published, so an
+    # alert names the same change the screens show, one run (ten minutes) later at most.
+    snapshot = projection.get_json(s3, bucket, institutions_briefing.KEY)
+    stances_error = None
+    try:
+        changes = institutions_briefing.stance_changes(docs, snapshot, now=now)
+    except (KeyError, TypeError, ValueError) as exc:
+        # One document the comparison cannot read must not silence the other alerts: stance
+        # changes are decided by a later run, and the summary says why they waited.
+        changes, stances_error = None, _error(exc)
+    remembered_stances = state.get("stances")
+    stance_alerts, stances = institutions_alerts.stance_events(
+        settings=settings,
+        changes=changes,
+        decided=remembered_stances if isinstance(remembered_stances, dict) else None,
+        now=now,
+    )
+    remembered_outlooks = state.get("outlooks")
+    outlook_alerts, outlooks = institutions_alerts.outlook_events(
+        settings=settings,
+        documents=docs,
+        leads=_outlook_leads(s3, bucket, docs, now) if settings.outlooks else {},
+        tracked=remembered_outlooks if isinstance(remembered_outlooks, dict) else None,
         now=now,
     )
     # Saved before sending: a send that fails half-way is offered again by the next run under the
     # same event ids, and a failed alert step leaves the documents undecided for the next run.
-    remembered = {"stopped_since": stopped_since, "documents": tracked}
+    remembered = {
+        "stopped_since": stopped_since,
+        "documents": tracked,
+        "stances": stances,
+        "outlooks": outlooks,
+    }
     if state.get("schema_version") != institutions_alerts.SCHEMA_VERSION or any(
         state.get(key) != value for key, value in remembered.items()
     ):
@@ -85,7 +139,7 @@ def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
                 "updated_at": now.isoformat(timespec="seconds"),
             },
         )
-    events = stop_events + doc_events
+    events = stop_events + doc_events + stance_alerts + outlook_alerts
     push = None
     if events:
         push = action_push.dispatch(
@@ -94,7 +148,10 @@ def _alerts(s3: Any, bucket: str, now: datetime) -> dict:
             digest_url="/institutions",
             tag_prefix="insight-institutions",
         )
-    return {"events": len(events), "push": push}
+    summary = {"events": len(events), "push": push}
+    if stances_error:
+        summary["stances_error"] = stances_error
+    return summary
 
 
 def run(
@@ -120,11 +177,16 @@ def run(
     search_budget = min(35.0, remaining() - 15.0)
     if result["ok"] and search_budget > 0:
         try:
-            payload = institutions_projection.get_json(
-                client, bucket, institutions_projection.DOCUMENTS_KEY
-            ) or {}
+            payload = (
+                institutions_projection.get_json(
+                    client, bucket, institutions_projection.DOCUMENTS_KEY
+                )
+                or {}
+            )
             result["search"] = institutions_search.refresh(
-                s3=client, bucket=bucket, documents=payload.get("documents", []),
+                s3=client,
+                bucket=bucket,
+                documents=payload.get("documents", []),
                 budget_seconds=search_budget,
             )
         except Exception as exc:  # the previous index survives a failed refresh
@@ -146,12 +208,18 @@ def run(
     briefing_budget = min(25.0, remaining() - 5.0)
     if result["ok"] and briefing_budget > 0:
         try:
-            payload = institutions_projection.get_json(
-                client, bucket, institutions_projection.DOCUMENTS_KEY
-            ) or {}
+            payload = (
+                institutions_projection.get_json(
+                    client, bucket, institutions_projection.DOCUMENTS_KEY
+                )
+                or {}
+            )
             result["briefing"] = institutions_briefing.refresh(
-                s3=client, bucket=bucket, documents=payload.get("documents", []),
-                now=now, budget_seconds=briefing_budget,
+                s3=client,
+                bucket=bucket,
+                documents=payload.get("documents", []),
+                now=now,
+                budget_seconds=briefing_budget,
             )
         except Exception as exc:  # the previous snapshot remains readable
             result["briefing"] = {"error": _error(exc)}

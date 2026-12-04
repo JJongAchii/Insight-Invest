@@ -24,6 +24,7 @@ import {
 } from "./BriefingPanels";
 import { forecastValue, forecastWhen, formatKst, isNotFound } from "./format";
 import InstitutionsHeader, { type InstitutionScreen } from "./InstitutionsHeader";
+import TopicAlertButton from "./TopicAlertButton";
 
 export type BriefingScreenName = Exclude<InstitutionScreen, "library">;
 type Href = (screen: BriefingScreenName, values?: Record<string, string>) => string;
@@ -147,7 +148,11 @@ function Topics({ filters, href, topic }: { filters: BriefingFilters; href: Href
         {(data) => (
           <div className={STACKS} data-testid="institutions-topic-detail">
             <div className="grid min-w-0 gap-5">
-              <Panel title={data.topic.name} note={`다룬 기관 ${data.topic.firm_count}곳 · 최신 집계 ${data.topic.points.length}곳`}>
+              <Panel
+                title={data.topic.name}
+                note={`다룬 기관 ${data.topic.firm_count}곳 · 최신 집계 ${data.topic.points.length}곳`}
+                action={<TopicAlertButton topic={data.topic.id} />}
+              >
                 <div className="p-4 sm:px-5"><TopicDistribution topic={data.topic} /></div>
               </Panel>
               <Panel title="기관·부문별 입장">

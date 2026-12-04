@@ -3,11 +3,13 @@
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from hashlib import sha1
 from statistics import median
 from time import monotonic
 from typing import Any
 
 from module import institutions_extraction as extraction
+from module.institutions_alerts import STANCE_WINDOW
 from module.institutions_projection import MAX_FETCH_WORKERS, get_json, put_json
 from module.institutions_search import verified_analysis_key
 from module.institutions_views import TOPICS, VARIABLES
@@ -23,6 +25,8 @@ PRIMARY_DIVISIONS = {
     "J.P. Morgan": "Asset Management",
 }
 TOPIC_BY_ID = {topic.id: topic for topic in TOPICS}
+# Analysis states that never add views under a document's current revision (institutions_analyst).
+SETTLED_ANALYSIS = frozenset({"no_text", "not_allowed", "not_applicable", "held"})
 VARIABLE_BY_ID = {variable.id: variable for variable in VARIABLES}
 DOC_FIELDS = (
     "doc_id",
@@ -47,9 +51,7 @@ def _candidate(item: dict) -> str:
 
 
 def _has_claims(item: dict) -> bool:
-    return bool(
-        item.get("view_count") or item.get("forecast_count") or item.get("korea")
-    )
+    return bool(item.get("view_count") or item.get("forecast_count") or item.get("korea"))
 
 
 def _cache(snapshot: dict | None) -> dict:
@@ -86,17 +88,11 @@ def refresh(
             for start in range(0, len(missing), MAX_FETCH_WORKERS):
                 if monotonic() >= deadline:
                     break
-                for key, result in pool.map(
-                    fetch, missing[start : start + MAX_FETCH_WORKERS]
-                ):
+                for key, result in pool.map(fetch, missing[start : start + MAX_FETCH_WORKERS]):
                     if result is not None:
                         analyses[key] = result
 
-    wrote = (
-        not snapshot
-        or snapshot.get("schema_version") != VERSION
-        or analyses != previous
-    )
+    wrote = not snapshot or snapshot.get("schema_version") != VERSION or analyses != previous
     if wrote:
         put_json(
             s3,
@@ -138,6 +134,11 @@ def _order(item: dict) -> tuple:
     return (date if item.get("backfill") else seen, date, seen, item["doc_id"])
 
 
+def _replay_key(item: dict) -> tuple:
+    """Where a document falls when the history is replayed in the order it arrived."""
+    return (_date(item["first_seen_at"]), _order(item))
+
+
 def _ref(item: dict) -> dict:
     return {
         **{field: item.get(field) for field in DOC_FIELDS},
@@ -152,9 +153,7 @@ def _primaries(documents: list[dict]) -> dict[str, str]:
         if doc.get("house_view") and not doc.get("is_data"):
             divisions[doc["firm"]].add(doc.get("division") or "")
     return {
-        firm: PRIMARY_DIVISIONS[firm]
-        if firm in PRIMARY_DIVISIONS
-        else next(iter(choices))
+        firm: PRIMARY_DIVISIONS[firm] if firm in PRIMARY_DIVISIONS else next(iter(choices))
         for firm, choices in divisions.items()
         if firm in PRIMARY_DIVISIONS or len(choices) == 1
     }
@@ -167,9 +166,7 @@ def _history(
     changes = []
     # Replay what had actually arrived by each observation. An older backfill can establish a
     # baseline once seen, without replacing newer research or inventing a past change.
-    for record in sorted(
-        records, key=lambda r: (_date(r["doc"]["first_seen_at"]), _order(r["doc"]))
-    ):
+    for record in sorted(records, key=lambda r: _replay_key(r["doc"])):
         doc = record["doc"]
         key = (doc["firm"], doc["division"], *(record[name] for name in keys))
         prior = latest.get(key)
@@ -208,11 +205,7 @@ def build(
     pending = 0
     week, fortnight = now - timedelta(days=7), now - timedelta(days=14)
     current = sorted(
-        (
-            doc
-            for doc in documents
-            if not doc.get("is_data") and _date(doc["first_seen_at"]) <= now
-        ),
+        (doc for doc in documents if not doc.get("is_data") and _date(doc["first_seen_at"]) <= now),
         key=_order,
     )
     for item in current:
@@ -223,9 +216,7 @@ def build(
         is_selected = not korea or has_korea
         doc = _ref(item)
         if is_selected:
-            selected.append(
-                {**doc, "topics": (item.get("topics") or []) if verified else []}
-            )
+            selected.append({**doc, "topics": (item.get("topics") or []) if verified else []})
             if (
                 (item.get("house_view") or item.get("priority") == "flagship")
                 and not item.get("backfill")
@@ -251,8 +242,7 @@ def build(
                         "topic_name": topic.name_ko,
                         "doc": doc,
                         "korea": has_korea,
-                        "house": bool(item.get("house_view"))
-                        and view["speaker"] == "house",
+                        "house": bool(item.get("house_view")) and view["speaker"] == "house",
                     }
                 )
         for forecast in result["forecasts"]:
@@ -264,8 +254,7 @@ def build(
                         "variable_name": variable.name_ko,
                         "doc": doc,
                         "korea": has_korea,
-                        "house": bool(item.get("house_view"))
-                        and forecast["speaker"] == "house",
+                        "house": bool(item.get("house_view")) and forecast["speaker"] == "house",
                     }
                 )
         if (
@@ -274,8 +263,7 @@ def build(
             and _source_date(item) >= fortnight
         ):
             mentions.extend(
-                {**mention, "doc": doc}
-                for mention in reversed(result["korea_mentions"])
+                {**mention, "doc": doc} for mention in reversed(result["korea_mentions"])
             )
 
     latest_views, view_events = _history(
@@ -299,17 +287,9 @@ def build(
     def recent_event(event: dict) -> bool:
         return _date(event["after"]["doc"]["first_seen_at"]) >= week
 
-    view_events = (
-        [event for event in view_events if visible(event["after"])]
-        if not pending
-        else []
-    )
+    view_events = [event for event in view_events if visible(event["after"])] if not pending else []
     forecast_events = (
-        [
-            event
-            for event in forecast_events
-            if event["before"] and visible(event["after"])
-        ]
+        [event for event in forecast_events if event["before"] and visible(event["after"])]
         if not pending
         else []
     )
@@ -323,26 +303,17 @@ def build(
         points = [
             view
             for view in latest_views
-            if view["topic"] == topic.id
-            and view["representative"]
-            and not view["stale"]
+            if view["topic"] == topic.id and view["representative"] and not view["stale"]
         ]
         points.sort(key=lambda view: (view["stance_index"], view["doc"]["firm"]))
         counts = [
-            sum(point["stance_index"] == i for point in points)
-            for i in range(len(topic.stances))
+            sum(point["stance_index"] == i for point in points) for i in range(len(topic.stances))
         ]
         n = len(points)
         agreement = None
         if n >= 4:
             share = max(counts) / n
-            agreement = (
-                "consensus"
-                if share >= 0.75
-                else "disagreement"
-                if share < 0.60
-                else None
-            )
+            agreement = "consensus" if share >= 0.75 else "disagreement" if share < 0.60 else None
         changes = [
             event
             for event in view_events
@@ -358,13 +329,9 @@ def build(
                 "points": points,
                 "counts": counts,
                 "agreement": agreement,
-                "firm_count": len(
-                    {doc["firm"] for doc in selected if topic.id in doc["topics"]}
-                ),
+                "firm_count": len({doc["firm"] for doc in selected if topic.id in doc["topics"]}),
                 "changes": sum(recent_event(event) for event in changes),
-                "last_change_at": changes[0]["after"]["doc"]["first_seen_at"]
-                if changes
-                else None,
+                "last_change_at": changes[0]["after"]["doc"]["first_seen_at"] if changes else None,
             }
         )
     return {
@@ -373,22 +340,16 @@ def build(
         "topics": topics,
         "view_events": view_events,
         "forecast_events": forecast_events,
-        "week_views": [
-            e for e in view_events if recent_event(e) and representative(e["after"])
-        ],
+        "week_views": [e for e in view_events if recent_event(e) and representative(e["after"])],
         "week_forecasts": [
             e for e in forecast_events if recent_event(e) and representative(e["after"])
         ],
         "views": [view for view in latest_views if visible(view)],
-        "opinions": [
-            view for view in reversed(views) if not view["house"] and visible(view)
-        ],
+        "opinions": [view for view in reversed(views) if not view["house"] and visible(view)],
         "forecasts": [f for f in latest_forecasts if visible(f)],
         "representative_forecasts": [f for f in latest_forecasts if representative(f)],
         "other_forecasts": [
-            f
-            for f in reversed(forecasts)
-            if visible(f) and not (f["house"] and _comparable(f))
+            f for f in reversed(forecasts) if visible(f) and not (f["house"] and _comparable(f))
         ],
         "recent": list(reversed(recent)),
         "korea": list(reversed(mentions)),
@@ -400,9 +361,7 @@ def build(
 def forecast_groups(forecasts: list[dict]) -> list[dict]:
     grouped = defaultdict(list)
     for forecast in forecasts:
-        grouped[tuple(forecast[field] for field in ("period", "basis", "unit"))].append(
-            forecast
-        )
+        grouped[tuple(forecast[field] for field in ("period", "basis", "unit"))].append(forecast)
     groups = []
     for (period, basis, unit), items in sorted(grouped.items(), reverse=True):
         points = [item["value"] for item in items if item["value_high"] is None]
@@ -414,12 +373,67 @@ def forecast_groups(forecasts: list[dict]) -> list[dict]:
                 "median": median(points) if points else None,
                 "min": min(item["value"] for item in items),
                 "max": max(
-                    item["value_high"]
-                    if item["value_high"] is not None
-                    else item["value"]
+                    item["value_high"] if item["value_high"] is not None else item["value"]
                     for item in items
                 ),
                 "items": sorted(items, key=lambda item: item["doc"]["firm"]),
             }
         )
     return groups
+
+
+def stance_changes(
+    documents: list[dict], snapshot: dict | None, *, now: datetime
+) -> list[dict] | None:
+    """House-view stance changes of each firm's representative division, both horizons, exactly
+    as the views screens count them (ADR-0039 alerts). None while the snapshot is missing or
+    still waiting for an accepted result, when a comparison could invent or miss a change.
+
+    A change also waits while a house view of the same division that arrived before it is still
+    to be analysed: once that result lands the replay can move the change to it (동결 → [waiting]
+    → 인하 지속 becomes a change at the waiting one), and the change would be announced twice. It
+    waits only while that house view is young enough for a change of its own to be announced."""
+    since = now - STANCE_WINDOW
+    waiting = defaultdict(list)
+    for item in documents:
+        if (
+            item.get("house_view")
+            and not item.get("is_data")
+            and not item.get("backfill")
+            and item.get("analysis_status") not in SETTLED_ANALYSIS
+            and not verified_analysis_key(item)
+            and since <= _date(item["first_seen_at"]) <= now
+        ):
+            waiting[(item["firm"], item.get("division") or "")].append(_replay_key(item))
+    changes = []
+    for horizon in ("tactical", "strategic"):
+        board = build(documents, snapshot, now=now, horizon=horizon, korea=False)
+        if board["state"] != "ready":
+            return None
+        primary = board["primary"]
+        for event in board["view_events"]:
+            before, after = event["before"], event["after"]
+            doc = after["doc"]
+            if not before or primary.get(doc["firm"]) != doc["division"]:
+                continue
+            earlier = waiting.get((doc["firm"], doc["division"] or ""), ())
+            if any(key < _replay_key(doc) for key in earlier):
+                continue
+            identity = (
+                f"{doc['firm']}|{doc['division'] or ''}|{after['topic']}|{horizon}|{doc['doc_id']}"
+            )
+            changes.append(
+                {
+                    "id": "institutions-stance-" + sha1(identity.encode()).hexdigest()[:16],
+                    "firm": doc["firm"],
+                    "topic": after["topic"],
+                    "topic_name": after["topic_name"],
+                    "horizon": horizon,
+                    "before": before["stance"],
+                    "after": after["stance"],
+                    "doc_id": doc["doc_id"],
+                    "first_seen_at": doc["first_seen_at"],
+                    "backfill": bool(doc.get("backfill")),
+                }
+            )
+    return changes

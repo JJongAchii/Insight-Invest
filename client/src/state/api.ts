@@ -2657,6 +2657,11 @@ export interface InstitutionAlertSettings {
   collection: boolean;
   /** Series whose new issues are announced. */
   series: string[];
+  /** Topics whose house-view stance changes are announced. The screens deploy before the API,
+   * so the previous API's response, which has neither of these two, reads as both off. */
+  topics?: string[];
+  /** New annual outlooks of house-view series are announced. */
+  outlooks?: boolean;
   /** Web Push is configured and at least one device is subscribed. */
   push_ready: boolean;
 }
@@ -3151,6 +3156,28 @@ export const api = createApi({
       }),
       invalidatesTags: ["InstitutionAlerts"],
     }),
+    updateInstitutionTopicAlert: builder.mutation<
+      InstitutionAlertSettings,
+      { topic: string; enabled: boolean }
+    >({
+      query: ({ topic, enabled }) => ({
+        url: `/institutions/alerts/topics/${encodeURIComponent(topic)}`,
+        method: "PUT",
+        body: { enabled },
+      }),
+      invalidatesTags: ["InstitutionAlerts"],
+    }),
+    updateInstitutionOutlookAlert: builder.mutation<
+      InstitutionAlertSettings,
+      { enabled: boolean }
+    >({
+      query: ({ enabled }) => ({
+        url: "/institutions/alerts/outlooks",
+        method: "PUT",
+        body: { enabled },
+      }),
+      invalidatesTags: ["InstitutionAlerts"],
+    }),
     fetchEarnings: builder.query<
       EarningsResponse,
       { scope?: EarningsScope; days?: number; resultsDays?: number; query?: string } | void
@@ -3471,6 +3498,8 @@ export const {
   useFetchInstitutionAlertsQuery,
   useUpdateInstitutionCollectionAlertMutation,
   useUpdateInstitutionSeriesAlertMutation,
+  useUpdateInstitutionTopicAlertMutation,
+  useUpdateInstitutionOutlookAlertMutation,
   useFetchEarningsQuery,
   useUpdateActionStateMutation,
   useFetchIpoQuery,

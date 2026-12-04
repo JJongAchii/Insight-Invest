@@ -30,13 +30,16 @@ export const ARCHIVE_NOTE = "이 주소는 지금 더 새 호를 보여 줍니�
 
 // "normal": the poller checked a minute ago; "stale": its last check was three hours ago;
 // "counts": also series waiting for their first visit and health files that could not be read.
-export const fixtureClock = { statusMode: "normal", archiveMode: "ok" };
+// alertsMode "legacy": the alerts API of the release before topic and outlook alerts.
+export const fixtureClock = { statusMode: "normal", archiveMode: "ok", alertsMode: "current" };
 
-// Alert settings as the API keeps them (stage 1-C): off until switched on.
-export const alertState = { collection: false, series: [] };
+// Alert settings as the API keeps them (stage 1-C, then topics and annual outlooks): all off.
+export const alertState = { collection: false, series: [], topics: [], outlooks: false };
 export function resetAlerts() {
   alertState.collection = false;
   alertState.series = [];
+  alertState.topics = [];
+  alertState.outlooks = false;
 }
 export const ARCHIVE_MISSING = "수집본 파일을 찾지 못했습니다. 원문으로 보세요.";
 
@@ -366,6 +369,53 @@ function analysis(docId) {
   return { ...NO_ANALYSIS, status: "pending" };
 }
 
+// One topic of the views screens, enough for its detail page (fed_policy).
+const FED_STANCES = ["인하 지속", "동결", "인상 쪽"];
+function briefDoc(docId, firm, division, title, firstSeen) {
+  return { doc_id: docId, firm, division, title, series_title: title, format: "pdf", first_seen_at: firstSeen, date: firstSeen };
+}
+function fedView(doc, index, reason) {
+  return {
+    doc,
+    topic: "fed_policy",
+    topic_name: "연준 정책",
+    stance: FED_STANCES[index],
+    stance_index: index,
+    reason,
+    evidence: [{ page: 2, text: "We expect the Fed to hold rates for now." }],
+    house: true,
+    stale: false,
+    representative: true,
+  };
+}
+function topicDetail(topicId) {
+  if (topicId !== "fed_policy") return null;
+  const jpm = briefDoc(WMR_NEW, "J.P. Morgan", "Asset Management", "Weekly Market Recap", minutesAgo(60));
+  const jpmBefore = briefDoc(WMR_OLD, "J.P. Morgan", "Asset Management", "Weekly Market Recap", minutesAgo(60 * 24 * 5));
+  const gs = briefDoc(GS, "Goldman Sachs", "", "Top of Mind", minutesAgo(60 * 24 * 2));
+  const views = [fedView(jpm, 0, "물가가 내려가 인하를 이어 간다."), fedView(gs, 1, "한동안 금리를 묶어 둔다.")];
+  return {
+    state: "ready",
+    generated_at: minutesAgo(5),
+    topic: {
+      id: "fed_policy",
+      name: "연준 정책",
+      stances: FED_STANCES,
+      points: views,
+      counts: [1, 1, 0],
+      agreement: null,
+      firm_count: 2,
+      changes: 1,
+      last_change_at: jpm.first_seen_at,
+    },
+    views,
+    opinions: [],
+    changes: [{ before: fedView(jpmBefore, 1, "한동안 묶어 둔다."), after: views[0] }],
+    forecasts: [],
+    recent: [jpm, gs],
+  };
+}
+
 export function institutionsFixture(path, params, { method, body, state }) {
   if (path === "institutions/status") {
     return {
@@ -383,11 +433,33 @@ export function institutionsFixture(path, params, { method, body, state }) {
     };
   }
   if (path === "institutions/docs") return docs(params, state);
-  if (path === "institutions/alerts") return { ...alertState, push_ready: false };
+  if (path === "institutions/alerts") {
+    if (fixtureClock.alertsMode === "legacy") {
+      return { collection: alertState.collection, series: alertState.series, push_ready: false };
+    }
+    return { ...alertState, push_ready: false };
+  }
   if (path === "institutions/alerts/collection" && method === "PUT") {
     alertState.collection = Boolean(body?.enabled);
     return { ...alertState, push_ready: false };
   }
+  if (path === "institutions/alerts/outlooks" && method === "PUT") {
+    alertState.outlooks = Boolean(body?.enabled);
+    return { ...alertState, push_ready: false };
+  }
+  const topicFollow = path.match(/^institutions\/alerts\/topics\/([a-z][a-z0-9_]{1,40})$/);
+  if (topicFollow && method === "PUT") {
+    const [, topicId] = topicFollow;
+    if (body?.enabled && !topicDetail(topicId)) {
+      return { __status: 404, detail: "이 주제를 찾지 못했습니다." };
+    }
+    alertState.topics = body?.enabled
+      ? [...new Set([...alertState.topics, topicId])].sort()
+      : alertState.topics.filter((t) => t !== topicId);
+    return { ...alertState, push_ready: false };
+  }
+  const topicPage = path.match(/^institutions\/topics\/([a-z_]+)$/);
+  if (topicPage) return topicDetail(topicPage[1]) ?? { __status: 404, detail: "이 주제를 찾지 못했습니다." };
   const follow = path.match(/^institutions\/alerts\/series\/([a-z0-9-]+)$/);
   if (follow && method === "PUT") {
     const [, seriesId] = follow;

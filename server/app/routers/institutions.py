@@ -10,6 +10,7 @@ import re
 import sqlite3
 import unicodedata
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
@@ -233,8 +234,7 @@ def list_docs(
         except (BotoCoreError, ClientError, OSError, sqlite3.Error) as exc:
             logger.warning("institutions search index unavailable: %s", type(exc).__name__)
         documents = [
-            d for d in documents
-            if _matches(d, q) or search.current_hit(d, hits.get(d["doc_id"]))
+            d for d in documents if _matches(d, q) or search.current_hit(d, hits.get(d["doc_id"]))
         ]
 
     firms: dict[str, int] = {}
@@ -413,6 +413,8 @@ def _alerts_body(settings: alerts.AlertSettings) -> dict:
     return {
         "collection": settings.collection,
         "series": sorted(settings.series),
+        "topics": sorted(settings.topics),
+        "outlooks": settings.outlooks,
         "push_ready": _push_ready(),
     }
 
@@ -430,7 +432,7 @@ def get_alerts() -> dict:
 @router.put("/alerts/collection")
 def update_collection_alerts(body: InstitutionAlertRequest) -> dict:
     current = alerts.parse_settings(store.load_alert_settings())
-    return _save_alerts(alerts.AlertSettings(collection=body.enabled, series=current.series))
+    return _save_alerts(replace(current, collection=body.enabled))
 
 
 @router.put("/alerts/series/{series_id}")
@@ -443,7 +445,27 @@ def update_series_alerts(series_id: str, body: InstitutionAlertRequest) -> dict:
         raise HTTPException(status_code=404, detail="이 시리즈를 찾지 못했습니다.")
     current = alerts.parse_settings(store.load_alert_settings())
     series = current.series | {series_id} if body.enabled else current.series - {series_id}
-    return _save_alerts(alerts.AlertSettings(collection=current.collection, series=series))
+    return _save_alerts(replace(current, series=series))
+
+
+@router.put("/alerts/topics/{topic_id}")
+def update_topic_alerts(topic_id: str, body: InstitutionAlertRequest) -> dict:
+    """Stance changes of one topic (§7.7). Every setting update keeps the others."""
+    if not alerts.TOPIC_ID.fullmatch(topic_id):
+        raise HTTPException(status_code=422, detail="invalid institutions topic id")
+    # Only following needs a topic of the current list; one that left it can still be unfollowed.
+    if body.enabled and topic_id not in _TOPIC_NAMES:
+        raise HTTPException(status_code=404, detail="이 주제를 찾지 못했습니다.")
+    current = alerts.parse_settings(store.load_alert_settings())
+    topics = current.topics | {topic_id} if body.enabled else current.topics - {topic_id}
+    return _save_alerts(replace(current, topics=topics))
+
+
+@router.put("/alerts/outlooks")
+def update_outlook_alerts(body: InstitutionAlertRequest) -> dict:
+    """New annual outlooks of house-view series (§7.7)."""
+    current = alerts.parse_settings(store.load_alert_settings())
+    return _save_alerts(replace(current, outlooks=body.enabled))
 
 
 _TOPIC_NAMES = {t.id: t.name_ko for t in TOPICS}

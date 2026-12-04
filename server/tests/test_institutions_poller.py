@@ -129,6 +129,7 @@ STATUS = institutions_poller.institutions_projection.STATUS_KEY
 def _item(n, *, series_id="gs-insights", hours_ago=1, backfill=False):
     return {
         "doc_id": f"{n:064x}",
+        "latest_sha": f"{n + 100:064x}",
         "series_id": series_id,
         "firm": "Goldman Sachs",
         "title": f"Outlook {n}",
@@ -247,7 +248,6 @@ def test_stop_times_are_remembered_so_one_stop_keeps_one_event(monkeypatch):
     monkeypatch.setattr(institutions_poller.action_push, "dispatch", dispatch)
 
     institutions_poller.run(s3=s3, now=NOW)
-    s3.puts.clear()
     institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=10))
 
     first, second = (events[0]["event_id"] for events, _ in dispatch.calls)
@@ -255,6 +255,10 @@ def test_stop_times_are_remembered_so_one_stop_keeps_one_event(monkeypatch):
     assert s3.json(institutions_alerts.STATE_KEY)["stopped_since"] == {
         "stifel-sightlines": "2026-11-30T09:00:00+00:00"
     }
+    # The first run published the views snapshot, so the second made the first complete stance
+    # comparison and the state settled there; a run with nothing new writes nothing.
+    s3.puts.clear()
+    institutions_poller.run(s3=s3, now=NOW + timedelta(minutes=20))
     assert institutions_alerts.STATE_KEY not in s3.puts  # unchanged state is not rewritten
 
 
