@@ -504,6 +504,8 @@ def test_alert_settings_round_trip(alert_store):
     assert client.get("/institutions/alerts").json() == {
         "collection": False,
         "series": [],
+        "topics": [],
+        "outlooks": False,
         "push_ready": True,
     }
 
@@ -512,19 +514,62 @@ def test_alert_settings_round_trip(alert_store):
         "/institutions/alerts/series/jpm-am-weekly-market-recap", json={"enabled": True}
     ).json()
 
-    assert on == {"collection": True, "series": [], "push_ready": True}
-    assert followed == {
-        "collection": True,
-        "series": ["jpm-am-weekly-market-recap"],
-        "push_ready": True,
-    }
+    off = {"topics": [], "outlooks": False, "push_ready": True}
+    assert on == {"collection": True, "series": [], **off}
+    assert followed == {"collection": True, "series": ["jpm-am-weekly-market-recap"], **off}
     stored = alert_store["saved"]["payload"]
     assert (stored["schema_version"], stored["series"]) == (1, ["jpm-am-weekly-market-recap"])
     assert client.get("/institutions/alerts").json() == followed
     unfollowed = client.put(
         "/institutions/alerts/series/jpm-am-weekly-market-recap", json={"enabled": False}
     ).json()
-    assert unfollowed == {"collection": True, "series": [], "push_ready": True}
+    assert unfollowed == {"collection": True, "series": [], **off}
+
+
+def test_topic_and_outlook_alerts_are_saved_and_listed(alert_store):
+    followed = client.put("/institutions/alerts/topics/fed_policy", json={"enabled": True}).json()
+    outlooks = client.put("/institutions/alerts/outlooks", json={"enabled": True}).json()
+
+    assert followed == {
+        "collection": False,
+        "series": [],
+        "topics": ["fed_policy"],
+        "outlooks": False,
+        "push_ready": True,
+    }
+    assert (outlooks["topics"], outlooks["outlooks"]) == (["fed_policy"], True)
+    stored = alert_store["saved"]["payload"]
+    assert (stored["topics"], stored["outlooks"]) == (["fed_policy"], True)
+    assert client.get("/institutions/alerts").json() == outlooks
+    off = client.put("/institutions/alerts/topics/fed_policy", json={"enabled": False}).json()
+    assert (off["topics"], off["outlooks"]) == ([], True)
+
+
+def test_each_alert_setting_keeps_the_others(alert_store):
+    client.put("/institutions/alerts/topics/fed_policy", json={"enabled": True})
+    client.put("/institutions/alerts/outlooks", json={"enabled": True})
+    client.put("/institutions/alerts/collection", json={"enabled": True})
+    latest = client.put(
+        "/institutions/alerts/series/jpm-am-weekly-market-recap", json={"enabled": True}
+    ).json()
+
+    assert latest == {
+        "collection": True,
+        "series": ["jpm-am-weekly-market-recap"],
+        "topics": ["fed_policy"],
+        "outlooks": True,
+        "push_ready": True,
+    }
+
+
+def test_an_unknown_topic_cannot_be_followed(alert_store):
+    unknown = client.put("/institutions/alerts/topics/no_such_topic", json={"enabled": True})
+    malformed = client.put("/institutions/alerts/topics/Bad-Topic", json={"enabled": True})
+    gone = client.put("/institutions/alerts/topics/old_topic", json={"enabled": False})
+
+    assert (unknown.status_code, unknown.json()["detail"]) == (404, "이 주제를 찾지 못했습니다.")
+    assert malformed.status_code == 422
+    assert gone.status_code == 200 and gone.json()["topics"] == []  # unfollowing always works
 
 
 def test_push_is_not_ready_without_an_active_subscription(alert_store):
