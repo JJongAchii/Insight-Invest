@@ -457,8 +457,8 @@ Vercel 프록시 → /regime 화면 (국면 종합 · 국면 모델 · 모델 �
 
 | 데이터셋 | 내용 | 원천 | 빈티지 | 쓰는 모델 |
 |---|---|---|---|---|
-| `fred` 시리즈 추가 | SAHMREALTIME, RECPROUSM156N, JHGDPBRINDX, CFNAI, CFNAIMA3, CFNAIDIFF, NFCI, ANFCI, STLFSI4, IURSA, GS10, TB3MS, INDPRO, T10YIE, BAA10Y, GDPC1, A261RX1Q020SBEA(실질 GDI), 실질 최종 국내수요(BEA 표 1.4.6 — FRED ID 확인 필요), GNPC96, CPIAUCNS (1913~), G7LOLITOAASTSAM (G7 CLI), CPF3M (3개월 AA 금융 CP), TEDRATE (종료 계열의 이력), H.10 G10 환율 (식별자는 빌더 확정), BAA, AAA 등 | FRED API(기존 키) | 최신 뷰 | 공표값형 모델, 재현 검증 |
-| `fred_vintages` (신규) | 관측일 × `realtime_start`/`realtime_end` × 값 | FRED API의 ALFRED 기능(`realtime_start`·`realtime_end`) | 실제 빈티지 | UNRATE, PAYEMS, INDPRO, CPIAUCSL, CPIAUCNS(CPI 발표일을 1949-03분까지), CFNAI·MA3·DIFF, NFCI·ANFCI, STLFSI4, RECPROUSM156N, IURSA, GDPC1, GNPC96, A261RX1Q020SBEA |
+| `fred` 시리즈 추가 | SAHMREALTIME, RECPROUSM156N, JHGDPBRINDX, CFNAI, CFNAIMA3, CFNAIDIFF, NFCI, ANFCI, STLFSI4, IURSA, GS10, TB3MS, INDPRO, T10YIE, BAA10Y, GDPC1, A261RX1Q020SBEA(실질 GDI), 실질 최종 국내수요(BEA 표 1.4.6 'Final sales to domestic purchasers' — A713RX1Q020SBEA, 빈티지 2013-02-28~), GNPC96, CPIAUCNS (1913~), G7LOLITOAASTSAM (G7 CLI), CPF3M (3개월 AA 금융 CP), TEDRATE (종료 계열의 이력), H.10 G10 환율 (식별자는 빌더 확정), BAA, AAA 등 | FRED API(기존 키) | 최신 뷰 | 공표값형 모델, 재현 검증 |
+| `fred_vintages` (신규) | 관측일 × `realtime_start`/`realtime_end` × 값 | FRED API의 ALFRED 기능(`realtime_start`·`realtime_end`) | 실제 빈티지 | UNRATE, PAYEMS, INDPRO, CPIAUCSL, CPIAUCNS(CPI 발표일을 1949-03분까지), CFNAI·MA3·DIFF, NFCI·ANFCI, STLFSI4, RECPROUSM156N, IURSA, GDPC1, GNPC96, A261RX1Q020SBEA, A713RX1Q020SBEA |
 | `oecd_cli` 국가 추가 | KOR(멈춘 값 복구), CHN (USA 유지); CLI 수집기 옆에 OECD 전체 CPI 전년비 (물가 데이터플로 — 식별자 미확인) | OECD SDMX `DF_CLI` | 다운로드일 raw 스냅샷(기존 방식) | OECD CLI 4국면, S&P 한국 적용, 현행 `/regime/kr` |
 | `oecd_cli_revisions` (신규) | 발표판(EDITION) × 참조월 × 값 — 판은 USA 2001-01, KOR 2006-04부터 매달(1999·2000 판은 모든 나라가 빈 응답; 빠진 판 2016-07·08, 2020-03, 2024-08, 2025-08, 2026-08). 판의 공표 시점은 판 월이 아니라 그 판의 최신 참조월이 처음 공표된 날이다(§8.2 시점 규칙) | OECD SDMX `DF_STES_REVISIONS` (2026-11-27 KOR 응답 확인) | 실제 빈티지 | 같은 모델의 실시간 이력 |
 | `oecd_sahm` (신규) | 국가별 Sahm-type 신호 | OECD SDMX `DF_SAHM` | 최신 뷰 | OECD Sahm |
