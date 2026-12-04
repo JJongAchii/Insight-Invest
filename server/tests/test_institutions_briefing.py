@@ -1,6 +1,8 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from app.routers import institutions_briefing as routes
 from module import institutions_briefing as briefing
 from module.institutions_analyst import analysis_key
@@ -220,6 +222,43 @@ def test_stance_changes_are_representative_real_changes_for_both_horizons():
     )
     assert (change["first_seen_at"], change["backfill"]) == (new["first_seen_at"], False)
     assert change["id"].startswith("institutions-stance-") and len(change["id"]) == 36
+
+
+@pytest.mark.parametrize(
+    ("fields", "held"),
+    [
+        # 동결 (6 days) → this house view (3 days), still to be analysed → 인하 지속 (1 day). Once it
+        # lands the change can move to it, and the change at the newest one would go out twice.
+        ({"analysis_status": "pending"}, True),
+        ({"analysis_status": "failed"}, True),
+        ({"analysis_status": "waiting_budget"}, True),
+        ({"analysis_status": "waiting_text"}, True),
+        ({"analysis_status": None}, True),  # collected, not reached by the analyst yet
+        ({"analysis_key": "an older revision"}, True),  # accepted for an older revision
+        ({"analysis_status": "no_text"}, False),  # settled: it never adds a view
+        ({"analysis_status": "held"}, False),
+        ({"analysis_status": "pending", "house_view": False}, False),
+        ({"analysis_status": "pending", "division": "Private Bank"}, False),
+        ({"analysis_status": "pending", "backfill": True}, False),  # a backfill never moves a change
+        ({"analysis_status": "pending", "days": 0}, False),  # after the change
+        ({"analysis_status": "pending", "days": 8}, False),  # its own change is never announced
+    ],
+)
+def test_a_change_waits_for_an_earlier_house_view_still_to_be_analysed(fields, held):
+    jpm = {"firm": "J.P. Morgan", "division": "Asset Management"}
+    old, new = _item(1, days=6, **jpm), _item(2, days=1, **jpm)
+    docs, s3, _ = _publish(
+        (old, _claims(old, views=[_view(1)])), (new, _claims(new, views=[_view(0)]))
+    )
+    later = {"days": 3, **jpm, **fields}
+    key = later.pop("analysis_key", None)
+    middle = _item(3, **later)
+    if key:
+        middle["analysis_key"] = key
+
+    changes = briefing.stance_changes(docs + [middle], s3.json(briefing.KEY), now=NOW)
+
+    assert [change["doc_id"] for change in changes] == ([] if held else [new["doc_id"]])
 
 
 def test_stance_changes_wait_for_a_complete_snapshot():

@@ -9,6 +9,7 @@ from time import monotonic
 from typing import Any
 
 from module import institutions_extraction as extraction
+from module.institutions_alerts import STANCE_WINDOW
 from module.institutions_projection import MAX_FETCH_WORKERS, get_json, put_json
 from module.institutions_search import verified_analysis_key
 from module.institutions_views import TOPICS, VARIABLES
@@ -24,6 +25,8 @@ PRIMARY_DIVISIONS = {
     "J.P. Morgan": "Asset Management",
 }
 TOPIC_BY_ID = {topic.id: topic for topic in TOPICS}
+# Analysis states that never add views under a document's current revision (institutions_analyst).
+SETTLED_ANALYSIS = frozenset({"no_text", "not_allowed", "not_applicable", "held"})
 VARIABLE_BY_ID = {variable.id: variable for variable in VARIABLES}
 DOC_FIELDS = (
     "doc_id",
@@ -131,6 +134,11 @@ def _order(item: dict) -> tuple:
     return (date if item.get("backfill") else seen, date, seen, item["doc_id"])
 
 
+def _replay_key(item: dict) -> tuple:
+    """Where a document falls when the history is replayed in the order it arrived."""
+    return (_date(item["first_seen_at"]), _order(item))
+
+
 def _ref(item: dict) -> dict:
     return {
         **{field: item.get(field) for field in DOC_FIELDS},
@@ -158,9 +166,7 @@ def _history(
     changes = []
     # Replay what had actually arrived by each observation. An older backfill can establish a
     # baseline once seen, without replacing newer research or inventing a past change.
-    for record in sorted(
-        records, key=lambda r: (_date(r["doc"]["first_seen_at"]), _order(r["doc"]))
-    ):
+    for record in sorted(records, key=lambda r: _replay_key(r["doc"])):
         doc = record["doc"]
         key = (doc["firm"], doc["division"], *(record[name] for name in keys))
         prior = latest.get(key)
@@ -381,7 +387,24 @@ def stance_changes(
 ) -> list[dict] | None:
     """House-view stance changes of each firm's representative division, both horizons, exactly
     as the views screens count them (ADR-0039 alerts). None while the snapshot is missing or
-    still waiting for an accepted result, when a comparison could invent or miss a change."""
+    still waiting for an accepted result, when a comparison could invent or miss a change.
+
+    A change also waits while a house view of the same division that arrived before it is still
+    to be analysed: once that result lands the replay can move the change to it (동결 → [waiting]
+    → 인하 지속 becomes a change at the waiting one), and the change would be announced twice. It
+    waits only while that house view is young enough for a change of its own to be announced."""
+    since = now - STANCE_WINDOW
+    waiting = defaultdict(list)
+    for item in documents:
+        if (
+            item.get("house_view")
+            and not item.get("is_data")
+            and not item.get("backfill")
+            and item.get("analysis_status") not in SETTLED_ANALYSIS
+            and not verified_analysis_key(item)
+            and since <= _date(item["first_seen_at"]) <= now
+        ):
+            waiting[(item["firm"], item.get("division") or "")].append(_replay_key(item))
     changes = []
     for horizon in ("tactical", "strategic"):
         board = build(documents, snapshot, now=now, horizon=horizon, korea=False)
@@ -392,6 +415,9 @@ def stance_changes(
             before, after = event["before"], event["after"]
             doc = after["doc"]
             if not before or primary.get(doc["firm"]) != doc["division"]:
+                continue
+            earlier = waiting.get((doc["firm"], doc["division"] or ""), ())
+            if any(key < _replay_key(doc) for key in earlier):
                 continue
             identity = (
                 f"{doc['firm']}|{doc['division'] or ''}|{after['topic']}|{horizon}|{doc['doc_id']}"
