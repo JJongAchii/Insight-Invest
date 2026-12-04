@@ -11,12 +11,26 @@ import { forecastValue, forecastWhen, formatKst, partLabel } from "./format";
 const MARKS = ["●", "◐", "○"];
 const DOC_LINK = "break-words text-ink underline-offset-4 hover:underline focus-visible:underline";
 
-export function Panel({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function Panel({
+  title,
+  note,
+  action,
+  children,
+}: {
+  title: string;
+  note?: string;
+  /** A control beside the title, such as a topic's alert switch. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border border-edge bg-surface">
-      <header className="border-b border-edge px-4 py-3.5 sm:px-5">
-        <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
-        {note && <p className="mt-1 text-xs leading-5 text-ink-secondary">{note}</p>}
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-edge px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
+          {note && <p className="mt-1 text-xs leading-5 text-ink-secondary">{note}</p>}
+        </div>
+        {action}
       </header>
       {children}
     </section>

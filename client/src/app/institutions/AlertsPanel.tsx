@@ -6,12 +6,14 @@ import Link from "next/link";
 import {
   useFetchInstitutionAlertsQuery,
   useUpdateInstitutionCollectionAlertMutation,
+  useUpdateInstitutionOutlookAlertMutation,
 } from "@/state/api";
 
 /** Alert settings under the list's filters (ADR-0039). Every alert is off until switched on. */
 export default function AlertsPanel() {
   const { data: alerts, isError } = useFetchInstitutionAlertsQuery();
   const [updateCollection, { isLoading: saving }] = useUpdateInstitutionCollectionAlertMutation();
+  const [updateOutlooks, { isLoading: savingOutlooks }] = useUpdateInstitutionOutlookAlertMutation();
 
   return (
     <section
@@ -32,9 +34,23 @@ export default function AlertsPanel() {
         <BellRing size={13} aria-hidden />
         수집이 멈추면 알림
       </button>
+      <button
+        type="button"
+        className="filter-chip inline-flex items-center gap-1.5"
+        aria-pressed={alerts?.outlooks ?? false}
+        disabled={!alerts || savingOutlooks}
+        onClick={() => alerts && void updateOutlooks({ enabled: !alerts.outlooks })}
+      >
+        <BellRing size={13} aria-hidden />
+        새 연간 전망이 나오면 알림
+      </button>
       <p className="text-xs leading-5 text-ink-muted">
         새 호 알림 <span className="num font-mono">{alerts?.series.length ?? 0}</span>개 시리즈
         <span className="block">문서 화면에서 시리즈마다 켭니다.</span>
+      </p>
+      <p className="text-xs leading-5 text-ink-muted">
+        입장 변화 알림 <span className="num font-mono">{alerts?.topics.length ?? 0}</span>개 주제
+        <span className="block">주제 화면에서 주제마다 켭니다.</span>
       </p>
       {alerts && !alerts.push_ready && (
         <p className="text-xs leading-5 text-ink-muted">
