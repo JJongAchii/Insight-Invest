@@ -616,6 +616,32 @@ export interface DataHealthItem {
   expected_lag_sessions: number;
 }
 
+export interface LakeStatusDataset {
+  dataset: string;
+  label: string;
+  group: string;
+  published_at: string | null;
+  date_label: string | null;
+  as_of: string | null;
+  row_count: number | null;
+  date_state: "observed" | "unavailable" | "reference" | "unconfigured";
+}
+
+export interface LakeStatusResponse {
+  checked_at: string;
+  datasets: LakeStatusDataset[];
+  institutions: Pick<InstitutionStatusResponse, "checked_at" | "last_collected_at"> & {
+    series: InstitutionSeriesCounts | null;
+    attention: { series_id: string; state: "failed" | "overdue" | "unreadable" | "stopped" }[];
+  } | null;
+  radar: {
+    source_id: string;
+    state: "ok" | "partial" | "error" | "unknown";
+    last_attempt_at: string | null;
+    last_success_at: string | null;
+  }[] | null;
+}
+
 export interface CalculationContract {
   key: string;
   label: string;
@@ -2930,6 +2956,9 @@ export const api = createApi({
       query: () => "/overview",
       providesTags: ["Holdings"],
     }),
+    fetchLakeStatus: builder.query<LakeStatusResponse, void>({
+      query: () => "/overview/lake-status",
+    }),
     fetchJournal: builder.query<JournalResponse, void>({
       query: () => "/journal",
       providesTags: ["Journal"],
@@ -3471,6 +3500,7 @@ export const {
   useFetchPortfolioLedgerQuery,
   useAddPortfolioLedgerEventMutation,
   useFetchOverviewQuery,
+  useFetchLakeStatusQuery,
   useFetchJournalQuery,
   useCreateJournalMutation,
   useReviewJournalMutation,

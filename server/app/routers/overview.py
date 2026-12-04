@@ -11,11 +11,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.abspath(__file__), "../../../")))
 
-from datastore import storage
+from datastore import lake_status as lake_status_store, storage
 from module import regime as regime_mod
 
 router = APIRouter(prefix="/overview", tags=["Overview"])
@@ -37,6 +37,14 @@ EXPECTED_LAG_SESSIONS = {
     "valuation_daily": 2,
     "regime_lab": 2,
 }
+
+
+@router.get("/lake-status")
+def get_lake_status() -> dict:
+    try:
+        return lake_status_store.snapshot()
+    except lake_status_store.READ_ERRORS as exc:
+        raise HTTPException(status_code=503, detail="Quant Data 목록을 불러오지 못했습니다.") from exc
 
 
 def _calculation_contracts() -> list[dict]:
