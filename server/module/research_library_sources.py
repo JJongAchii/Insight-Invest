@@ -10,8 +10,78 @@ from threading import Lock
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree
 
+from time import monotonic
+from urllib.error import HTTPError
+
 from bs4 import BeautifulSoup
-from qdata.radar_http import fetch_public
+from qdata.radar_http import fetch_public as _fetch_raw
+
+ROBOTS_TOKEN = "researchradar"
+ROBOTS_TTL = 6 * 3600
+_ROBOTS: dict[str, tuple[float, str]] = {}
+_ROBOTS_LOCK = Lock()
+
+
+class RobotsDisallowed(PermissionError):
+    """The publisher's robots.txt excludes this path for our client. Never retried another way."""
+
+
+def _robots_text(host):
+    with _ROBOTS_LOCK:
+        cached = _ROBOTS.get(host)
+        if cached and cached[0] > monotonic():
+            return cached[1]
+    try:
+        raw, _ = _fetch_raw(f"https://{host}/robots.txt", allowed_hosts={host},
+                            mime_types={"text/plain", "text/html", "application/octet-stream"})
+        text = raw.decode("utf-8", "replace")
+    except HTTPError as exc:
+        if not 400 <= exc.code < 500:
+            raise
+        text = ""  # RFC 9309: an unavailable (4xx) robots.txt places no restriction.
+    with _ROBOTS_LOCK:
+        _ROBOTS[host] = (monotonic() + ROBOTS_TTL, text)
+    return text
+
+
+def robots_allows(text, path):
+    """RFC 9309: our product token's group, else "*"; longest pattern wins; Allow wins a tie."""
+    groups, agents, open_group = {}, [], False
+    for line in text.splitlines():
+        key, sep, value = line.split("#", 1)[0].partition(":")
+        key, value = key.strip().lower(), value.strip()
+        if not sep:
+            continue
+        if key == "user-agent":
+            if open_group:
+                agents, open_group = [], False
+            agents.append(value.split("/", 1)[0].strip().lower())
+        elif key in {"allow", "disallow"} and agents:
+            open_group = True
+            for agent in agents:
+                groups.setdefault(agent, [])
+                if value:
+                    groups[agent].append((key == "allow", value))
+    rules = groups.get(ROBOTS_TOKEN, groups.get("*", []))
+    best = None
+    for allow, pattern in rules:
+        anchored = pattern.endswith("$")
+        regex = "".join(".*" if ch == "*" else re.escape(ch) for ch in pattern.rstrip("$"))
+        if re.match(regex + (r"\Z" if anchored else ""), path):
+            rank = (len(pattern), allow)
+            if best is None or rank > best:
+                best = rank
+    return best is None or best[1]
+
+
+def fetch_public(url, *, allowed_hosts, mime_types):
+    """Every library request honours the publisher's robots.txt before it is sent."""
+    parts = urlsplit(url)
+    path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+    if parts.hostname in allowed_hosts and not robots_allows(_robots_text(parts.hostname), path):
+        raise RobotsDisallowed(url)
+    return _fetch_raw(url, allowed_hosts=allowed_hosts, mime_types=mime_types)
+
 
 JPM_SITE = "https://www.jpmorganchase.com/about/technology/research/ai/ai-research-publications"
 MAN_QUERY = urlencode({"audience[field_flexible_topics:1540]": "field_flexible_topics:1540"})
@@ -23,6 +93,9 @@ class Source:
     url: str
     listing: str
     scope: str
+    # "institution": research a top institution publishes itself. "reference": top journals and
+    # official working papers, shown on their own shelf without push alerts.
+    shelf: str = "institution"
 
 
 JOURNALS = {
@@ -76,36 +149,43 @@ SOURCES = {
         "The Review of Financial Studies", "https://academic.oup.com/rfs",
         _journal_listing(JOURNALS["rfs"][0]),
         "출판사가 Crossref에 등록한 금융 AI·자산가격·계량투자 논문",
+        shelf="reference",
     ),
     "jf": Source(
         "The Journal of Finance", "https://afajof.org/journal-of-finance/",
         _journal_listing(JOURNALS["jf"][0]),
         "온라인 선게재 논문 중 자산가격·수익률 예측·포트폴리오 연구",
+        shelf="reference",
     ),
     "jfe": Source(
         "Journal of Financial Economics", "https://www.jfinec.com/papers",
         "https://rss.sciencedirect.com/publication/science/0304405X",
         "Elsevier 공식 RSS 중 팩터·거래·자본시장 논문. 발행처 공개 범위에 따라 원문 링크로 제공",
+        shelf="reference",
     ),
     "jfec": Source(
         "Journal of Financial Econometrics", "https://academic.oup.com/jfec",
         _journal_listing(JOURNALS["jfec"][0]),
         "온라인 선게재 논문 중 국면 전환·변동성·금융 계량과 머신러닝 연구",
+        shelf="reference",
     ),
     "nber": Source(
         "NBER Working Papers", "https://www.nber.org/papers",
         "https://back.nber.org/rss/new.xml",
         "공식 주간 목록 중 자산가격·금융시장·경기 국면 연구. 워킹페이퍼",
+        shelf="reference",
     ),
     "bis": Source(
         "BIS Working Papers", "https://www.bis.org/rss",
         "https://www.bis.org/doclist/bis_fsi_publs.rss",
         "공식 연구 RSS 중 금리·금융 여건·경기·금융기관 위험을 다룬 BIS 워킹페이퍼",
+        shelf="reference",
     ),
     "feds": Source(
         "Federal Reserve · FEDS", "https://www.federalreserve.gov/econres/feds/",
         "https://www.federalreserve.gov/feeds/feds.xml",
         "연준 공식 워킹페이퍼 중 경기·금융시장·AI 연구와 공개 PDF",
+        shelf="reference",
     ),
     "aqr-working": Source(
         "AQR Working Papers", "https://www.aqr.com/insights/research/working-paper",
@@ -143,6 +223,50 @@ INVESTMENT_RESEARCH = re.compile(
     r"asset management|algorithmic trading|time[- ]series|alpha|virtue of complexity)\b", re.I,
 )
 CORRECTION = re.compile(r"^(?:corrigendum|erratum|correction|retraction|editorial board)\b", re.I)
+
+# The reference shelf keeps only investment research. Journals and official working papers
+# also publish corporate finance, household and macro papers that a broad title match lets in.
+REFERENCE_CORE = re.compile(
+    r"\b(?:asset pric\w*|(?:expected|stock|equity|bond|option|excess|portfolio|factor|fund) returns?|"
+    r"return predict\w*|predict\w* (?:stock |equity |bond )?returns?|risk premi\w*|equity premium|"
+    r"factors?|anomal(?:y|ies)|momentum|reversals?|value premium|carry trades?|trend following|"
+    r"volatility|VIX|variance risk|tail risk|crash risk|cross[- ]section\w*|"
+    r"portfolios?|asset allocation|portfolio choice|hedge funds?|mutual funds?|ETFs?|"
+    r"(?:trading|transaction) costs?|market microstructure|order (?:flow|books?)|market makers?|"
+    r"high[- ]frequency|market liquidity|illiquidity|price impact|"
+    r"term structure|yield curves?|bond[- ]stock|stock[- ]bond|credit spreads?|"
+    r"options?(?: markets?| pricing)?|derivatives|futures|backtest\w*|"
+    r"(?:market|bull|bear) regimes?|regime[- ]switching|bubbles?)\b", re.I,
+)
+REFERENCE_MARKETS = re.compile(
+    r"\b(?:stocks?|equit(?:y|ies)|bonds?|treasur(?:y|ies)|markets?|investors?|returns?|prices?|trading|"
+    r"portfolios?|assets?|securities|firms' returns)\b", re.I,
+)
+REFERENCE_METHODS = re.compile(
+    r"\b(?:machine learning|deep learning|neural networks?|artificial intelligence|AI|large language models?|"
+    r"LLMs?|ChatGPT|textual analysis|text|news|sentiment|regimes?)\b", re.I,
+)
+REFERENCE_EXCLUDE = re.compile(
+    r"\b(?:corporate (?:investment|governance|policy|policies|finance)|CEOs?|executives?|boards?|"
+    r"households?|mortgages?|refinanc\w*|bank lending|lending|loans?|mergers?|acquisitions?|"
+    r"bankruptc\w*|labou?r|employment|wages?|disclosure|tax(?:es|ation)?|"
+    r"monetary policy transmission|transmission of monetary policy)\b", re.I,
+)
+
+
+def qualifies(source_id, row):
+    """Whether a listed or stored item belongs on the library's shelves under the current rules."""
+    source = SOURCES.get(source_id)
+    if not source:
+        return False
+    if source.shelf != "reference":
+        return True
+    title = re.sub(r"[‐-―]", "-", row.get("title", ""))
+    if REFERENCE_EXCLUDE.search(title):
+        return False
+    return bool(REFERENCE_CORE.search(title)) or bool(
+        REFERENCE_METHODS.search(title) and REFERENCE_MARKETS.search(title)
+    )
 
 
 
@@ -400,6 +524,10 @@ RSS_MIME = {"application/rss+xml", "application/xml", "text/xml"}
 
 
 def read_listing(source_id):
+    return [row for row in _read_listing(source_id) if qualifies(source_id, row)]
+
+
+def _read_listing(source_id):
     source = SOURCES[source_id]
     host = urlsplit(source.listing).hostname
     if source_id in JOURNALS:

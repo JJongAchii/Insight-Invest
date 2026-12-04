@@ -161,11 +161,16 @@ def run(
     waiting = []
     for row in state["arrivals"].values():
         after = research.parse_timestamp(row.get("_analysis_attempt", {}).get("retry_at"))
-        if row.get("analysis_status") not in FINAL and (not after or after <= clock):
+        if (research_library.visible(row) and row.get("analysis_status") not in FINAL
+                and (not after or after <= clock)):
             waiting.append(row)
     if not waiting:
         return {"ok": True, "status": "idle"}
-    row = min(waiting, key=lambda r: (bool(r.get("backfilled")), r["added"], r["id"]))
+    # Institution research first, then new publications before backfilled ones.
+    row = min(waiting, key=lambda r: (
+        research_library.sources.SOURCES[r["source"]].shelf != "institution",
+        bool(r.get("backfilled")), r["added"], r["id"],
+    ))
 
     def save(status):
         row["analysis_status"] = status

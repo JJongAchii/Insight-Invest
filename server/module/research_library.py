@@ -34,21 +34,28 @@ def load():
     return data
 
 
+def visible(row):
+    """Stored items stay in the state file; the shelves show what meets the current rules."""
+    return sources.qualifies(row.get("source"), row)
+
+
 def view():
     state = load()
     status = []
-    registered = Counter(row.get("source") for row in state["arrivals"].values())
+    shown = [row for row in state["arrivals"].values() if visible(row)]
+    registered = Counter(row.get("source") for row in shown)
     for key, source in sources.SOURCES.items():
         saved = state["sources"].get(key, {})
         status.append({
-            "id": key, "name": source.name, "url": source.url, "scope": source.scope,
+            "id": key, "name": source.name, "url": source.url, "scope": source.scope, "shelf": source.shelf,
             "last_success": saved.get("last_success"), "error": saved.get("error"),
             "listed_count": saved.get("listed_count"), "registered_count": registered[key],
             "latest_issue": saved.get("latest_issue"),
         })
     public_rows = [
-        {key: value for key, value in row.items() if key != "_analysis_attempt"}
-        for row in state["arrivals"].values()
+        {**{key: value for key, value in row.items() if key != "_analysis_attempt"},
+         "shelf": sources.SOURCES[row["source"]].shelf}
+        for row in shown
     ]
     arrivals = sorted(public_rows, key=lambda row: (row["added"], not row.get("backfilled"), row.get("issued", ""), row["title"]), reverse=True)
     return {"papers": catalog(), "arrivals": arrivals, "sources": status}
@@ -166,7 +173,8 @@ def refresh(*, now=None, read_listing=sources.read_listing,
             # available to read, with its own issue date, without an old-release alert.
             issued = row.get("issued", "")
             recent = max(saved["baseline"][:10], recent_since)
-            if newly_listed and (not issued or issued >= recent[:len(issued)]):
+            if (newly_listed and sources.SOURCES[key].shelf == "institution"
+                    and (not issued or issued >= recent[:len(issued)])):
                 pending.add(paper_id)
 
     state["pending"] = sorted(pending)

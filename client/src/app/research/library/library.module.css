@@ -43,6 +43,12 @@
 .heading { padding: 26px 0; border-bottom: 1px solid var(--rule); }
 .heading h2 { font-size: clamp(32px, 4vw, 53px); line-height: 1.08; letter-spacing: -.025em; overflow-wrap: anywhere; max-width: 28ch; }
 .byline { margin: 12px 0 0; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+.standing { margin: 6px 0 0; color: var(--text-muted); font-size: .88rem; overflow-wrap: anywhere; }
+.standing span { margin: 0 .35em; }
+.shelfScope { margin-top: 6px; color: var(--text-muted); font-size: .9rem; line-height: 1.6; word-break: keep-all; }
+.sourceGroup { margin-top: 26px; }
+.sourceGroup > h3 { font-size: 1.05rem; font-weight: 650; }
+.sourceGroup > h3 small { margin-inline-start: .4em; color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 16px; }
 .actions a, .sectionHead a, .record a, .empty a { color: var(--primary-soft); font-weight: 550; }
 .reading { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); gap: clamp(32px, 5vw, 84px); padding-top: 27px; align-items: start; }
