@@ -37,7 +37,28 @@ OUTLOOK_WAIT = timedelta(hours=12)
 DECISION_KEEP = timedelta(days=14)  # how long a stance or outlook decision is remembered
 MAX_TITLE = 160
 _OUTLOOK_WORDS = re.compile(r"\boutlook\b|\byear[-\s]?ahead\b", re.I)
-_NOT_ANNUAL = re.compile(r"\b(?:monthly|weekly|quarterly|mid-?year|half-year|q[1-4]|h[12])\b", re.I)
+# An outlook that comes out more often than yearly, or names a quarter or a half, is not annual.
+_CADENCE = re.compile(
+    r"\b(?:daily|weekly|monthly|quarterly|mid-?\s?year|half-?\s?year(?:ly)?"
+    r"|semi-?\s?annual(?:ly)?|q[1-4]|[1-4]q|h[12]|[12]h)\b",
+    re.I,
+)
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+_PART = r"(?:first|second|third|fourth|1st|2nd|3rd|4th)\s+(?:quarter|half)"
+# A year that dates part of a year or a day ("December 1, 2026", "Fall 2026", "Fourth Quarter
+# 2026", "second half of 2026", "mid-2026", "2026 second half", "2026-12-01") is not the year an
+# outlook covers; "Outlook 2027 | December 1, 2026" still covers 2027.
+_DATED_YEAR = re.compile(
+    rf"\b(?:{_MONTH}\.?\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?"
+    r"|(?:spring|summer|fall|autumn|winter)\s+"
+    rf"|(?:{_PART}|mid|early|late|end)[\s,'-]*(?:of\s+)?)20\d\d\b"
+    rf"|\b20\d\d[\s,'-]*{_PART}\b"
+    r"|\b20\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[-/.]\d{1,2}[-/.]20\d\d\b",
+    re.I,
+)
 _YEAR = re.compile(r"\b(20\d\d)\b")
 
 
@@ -282,18 +303,25 @@ def _years(title: str) -> list[int]:
     return [int(year) for year in _YEAR.findall(title)]
 
 
+def _outlook_year(title: str) -> int | None:
+    """The year an outlook title covers: its latest year that does not date a part of a year."""
+    years = _years(_DATED_YEAR.sub(" ", title))
+    return max(years) if years else None
+
+
 def is_annual_outlook(item: dict) -> bool:
     """A house-view series' outlook for a whole year ("2027 Global Investment Outlook", "Outlook
-    2027", "the Year Ahead ... 2027"); not a monthly, weekly, quarterly or midyear one, not one
-    about a year already past when it arrived, and not a backfill."""
+    2027", "the Year Ahead ... 2027"); not a monthly, weekly, quarterly, midyear or half-year one,
+    not one for a month, season, quarter or half ("December 2026 Market Outlook"), not one about a
+    year already past when it arrived, and not a backfill."""
     title = str(item.get("title") or "")
     if not item.get("house_view") or item.get("is_data") or item.get("backfill"):
         return False
-    if not _OUTLOOK_WORDS.search(title) or _NOT_ANNUAL.search(title):
+    if not _OUTLOOK_WORDS.search(title) or _CADENCE.search(title):
         return False
-    years = _years(title)
+    year = _outlook_year(title)
     seen = _timestamp(item.get("first_seen_at"))
-    return bool(years) and seen is not None and max(years) >= seen.year
+    return year is not None and seen is not None and year >= seen.year
 
 
 def outlook_events(
@@ -332,7 +360,7 @@ def outlook_events(
         lead = str(leads.get(doc_id) or "").strip()
         if age > OUTLOOK_WAIT + ALERT_WINDOW or (not lead and age < OUTLOOK_WAIT):
             continue
-        title = f"{item['firm']} {max(_years(item['title']))} 전망 · {item['title']}"
+        title = f"{item['firm']} {_outlook_year(item['title'])} 전망 · {item['title']}"
         if lead:
             title += f" — {lead}"
         events.append(

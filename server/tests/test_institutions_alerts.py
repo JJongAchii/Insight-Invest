@@ -437,6 +437,19 @@ def test_an_incomplete_first_comparison_stays_a_first_run():
         ("2027 Global Investment Outlook", {"backfill": True}, False),
         ("2026 Outlook", {"first_seen_at": "2027-01-05T09:00:00+00:00"}, False),
         ("2027 Outlook", {"first_seen_at": "2027-01-05T09:00:00+00:00"}, True),
+        # A year that dates part of a year or a day is not the year an outlook covers.
+        ("Fourth Quarter 2026 Equity Outlook", {}, False),
+        ("4Q 2026 Outlook", {}, False),
+        ("2026 Q4 Outlook", {}, False),
+        ("2026 Mid Year Outlook", {}, False),
+        ("Half year outlook 2026", {}, False),
+        ("Semi-annual Outlook 2026", {}, False),
+        ("Outlook for the second half of 2026", {}, False),
+        ("December 2026 Market Outlook", {}, False),
+        ("Fall 2026 Investment Outlook", {}, False),
+        ("Market Outlook | December 1, 2026", {}, False),
+        ("Outlook 2027 | December 1, 2026", {}, True),
+        ("2027 Outlook: Recovery in the second half", {}, True),
     ],
 )
 def test_annual_outlook_titles(title, overrides, expected):
