@@ -24,6 +24,7 @@ export interface LibraryArrival {
   authors: string;
   issued: string;
   added: string;
+  backfilled?: boolean;
   venue?: string;
   analysis_status?: "review_pending" | "ready" | "partial" | "held" | "source_unavailable"
     | "provider_unavailable" | "billing_wait" | "budget_wait" | "retry_pending"
@@ -49,6 +50,9 @@ export interface LibrarySource {
   scope: string;
   last_success: string | null;
   error: string | null;
+  listed_count?: number | null;
+  registered_count?: number;
+  latest_issue?: string | null;
 }
 
 export interface ReadingLibraryResponse {

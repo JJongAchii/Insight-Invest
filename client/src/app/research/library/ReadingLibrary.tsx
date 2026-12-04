@@ -16,7 +16,7 @@ const tabs = [
   { key: "notes", label: "원문과 읽기 노트", href: base },
   { key: "new", label: "새로 들어온 자료", href: base + "?section=new" },
   { key: "sources", label: "발행처", href: base + "?section=sources" },
-];
+] as const;
 
 const kst = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -132,7 +132,7 @@ const analysisSections = [
 
 function analysisLabel(row: LibraryArrival) {
   if (row.analysis) {
-    const scope = row.analysis.scope === "abstract" ? "공개 초록" : "PDF 발췌";
+    const scope = row.analysis.scope === "abstract" ? "공개 초록·요약" : "PDF 발췌";
     return `${scope} · ${row.analysis.status === "partial" ? "일부 항목 검수 완료" : "AI 노트 작성 완료"}`;
   }
   switch (row.analysis_status) {
@@ -163,7 +163,7 @@ function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
       return <section className={s.note} key={key}>
         <h4>{label}</h4><p>{point.text}</p>
         <div className={s.analysisLinks}>
-          {note.scope === "abstract" ? <External href={note.url}>발행처 초록</External>
+          {note.scope === "abstract" ? <External href={note.url}>발행처 초록·요약</External>
             : point.pages.map((page) => <External key={page} href={note.url + "#page=" + page}>PDF {page}쪽</External>)}
         </div>
       </section>;
@@ -194,7 +194,8 @@ function Arrivals({ rows, sources }: { rows: LibraryArrival[]; sources: LibraryS
     <div className={s.sectionHead}><h2>새로 들어온 자료</h2>
       <Link href="/actions?tab=alerts"><Bell size={15} aria-hidden /> 이 기기 알림 설정</Link></div>
     {rows.length ? <ul className={s.arrivals}>{rows.map((r) => <li key={r.id}>
-      <Link href={paperLink(r.id)}><div className={s.meta}>{sources.find((src) => src.id === r.source)?.name} <span>·</span> {r.issued || "발행일 미제공"}</div>
+      <Link href={paperLink(r.id)}><div className={s.meta}>{sources.find((src) => src.id === r.source)?.name}
+        <span>·</span> {r.issued || "발행일 미제공"}{r.backfilled && <><span>·</span><span>최근 원문 보강</span></>}</div>
         <h3>{r.title}</h3>{r.authors && <p>{r.authors}</p>}
         <span className={s.publisher}>{analysisLabel(r)}</span>
       </Link></li>)}</ul> : <div className={s.empty}><BookOpen size={25} aria-hidden /><h3>새로 도착한 원문이 없습니다</h3>
@@ -208,7 +209,9 @@ function Sources({ sources }: { sources: LibrarySource[] }) {
     <ul className={s.sources}>{sources.map((src) => <li key={src.id}>
       <div><h3><External href={src.url}>{src.name}</External></h3><p>{src.scope}</p></div>
       <div className={s.status}>{src.error && <strong>재확인 중</strong>}
-        {src.last_success ? <time dateTime={src.last_success}>최근 확인 {kst.format(new Date(src.last_success))}</time> : "첫 확인 대기"}</div>
+        {src.last_success ? <time dateTime={src.last_success}>최근 확인 {kst.format(new Date(src.last_success))}</time> : "첫 확인 대기"}
+        {src.listed_count != null && <small>확인 대상 {src.listed_count}편 · 서재 등록 {src.registered_count ?? 0}편</small>}
+        {src.latest_issue && <small>목록에서 확인된 최신 발행 {src.latest_issue}</small>}</div>
     </li>)}</ul>
   </section>;
 }
@@ -218,13 +221,16 @@ export default function ReadingLibrary({ section, paperId }: { section?: string;
   const paper = data?.papers.find((p) => p.slug === paperId);
   const arrival = data?.arrivals.find((p) => p.id === paperId);
   const active = paperId ? (arrival ? "new" : "notes") : (section === "new" || section === "sources" ? section : "notes");
+  const counts = data && { notes: data.papers.length, new: data.arrivals.length, sources: data.sources.length };
   const latestViewed = !paperId && active === "new" ? data?.arrivals[0]?.added : undefined;
   useEffect(() => { if (latestViewed) markLibrarySeen(latestViewed); }, [latestViewed]);
 
   return <div className={s.library}>
     <header className={s.masthead}><h1>연구 서재</h1></header>
     <nav className={s.tabs} aria-label="연구 서재 보기">{tabs.map((tab) =>
-      <Link key={tab.key} href={tab.href} aria-current={active === tab.key ? "page" : undefined}>{tab.label}</Link>)}</nav>
+      <Link key={tab.key} href={tab.href} aria-current={active === tab.key ? "page" : undefined}>
+        {tab.label}{counts && <span className={s.tabCount}>{counts[tab.key]}</span>}
+      </Link>)}</nav>
     {error ? <ErrorState message="연구 서재를 불러오지 못했습니다" onRetry={refetch} />
       : !data ? <LoadingState label="원문을 불러오는 중…" />
       : paper ? <PaperNotes paper={paper} />

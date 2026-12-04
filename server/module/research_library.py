@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -11,6 +12,9 @@ from datastore import storage
 from module import action_push, research_library_sources as sources
 
 STATE_FILE = "research_library.json"
+HISTORY_DAYS = 120
+HISTORY_LIMIT = 2
+HISTORY_DETAIL_LIMIT = 6
 
 
 @lru_cache(maxsize=1)
@@ -33,56 +37,86 @@ def load():
 def view():
     state = load()
     status = []
+    registered = Counter(row.get("source") for row in state["arrivals"].values())
     for key, source in sources.SOURCES.items():
         saved = state["sources"].get(key, {})
         status.append({
             "id": key, "name": source.name, "url": source.url, "scope": source.scope,
             "last_success": saved.get("last_success"), "error": saved.get("error"),
+            "listed_count": saved.get("listed_count"), "registered_count": registered[key],
+            "latest_issue": saved.get("latest_issue"),
         })
     public_rows = [
         {key: value for key, value in row.items() if key != "_analysis_attempt"}
         for row in state["arrivals"].values()
     ]
-    arrivals = sorted(public_rows, key=lambda row: (row["added"], row["title"]), reverse=True)
+    arrivals = sorted(public_rows, key=lambda row: (row["added"], not row.get("backfilled"), row.get("issued", ""), row["title"]), reverse=True)
     return {"papers": catalog(), "arrivals": arrivals, "sources": status}
 
 
-def _source_scan(source_id, previous, now, recent_since, read_listing, read_paper):
-    """Bootstrap each list silently. Retain a failed detail across a listing rollover."""
+def _within_history(row, start, today):
+    issued = row.get("issued") or ""
+    return len(issued) in (7, 10) and start[:len(issued)] <= issued <= today[:len(issued)]
+
+
+def _source_scan(source_id, previous, now, history_since, known, read_listing, read_paper):
+    """Record each listing and bring in a small set of recent papers silently."""
     saved = dict(previous)
     try:
         rows = read_listing(source_id)
     except Exception as exc:
         return {**saved, "last_attempt": now, "error": type(exc).__name__}, []
     observed = {sources.entry_id(row["url"]): row for row in rows}
-    if not previous.get("baseline"):
-        return {"baseline": now, "last_success": now, "last_attempt": now,
-                "seen": sorted(observed), "retry": {}, "error": None, "recent_imported": True}, []
-    seen = set(saved["seen"])
+    first = not previous.get("baseline")
+    seen = set(saved.get("seen", ()))
+    if first:
+        saved["baseline"] = now
+        seen.update(observed)
+    previously_seen = seen.copy()
     previous_retries = saved.get("retry", {})
-    candidates = {**previous_retries, **observed}
     retry, additions = {}, []
-    for key, row in candidates.items():
-        # Bring in this week's dated publications on the first analysis rollout,
-        # including those seen by the preceding metadata-only baseline.
-        issued = row.get("issued", "")
-        recently_listed = (
-            not saved.get("recent_imported") and len(issued) == 10
-            and recent_since <= issued <= now[:10]
-        )
-        newly_listed = key not in seen
-        if not newly_listed and not recently_listed and key not in previous_retries:
-            continue
+
+    def qualify(key, row, *, historical):
+        if known & _identities(row):
+            seen.add(key)
+            return False
         try:
             paper = read_paper(source_id, row)
         except Exception:
             retry[key] = row
-            continue
+            return False
         seen.add(key)
-        if paper:
-            additions.append((paper, newly_listed))
-    saved.update(last_attempt=now, seen=sorted(seen), retry=retry,
-                 error="원문 링크 재확인 중" if retry else None, recent_imported=True)
+        if not paper or known & _identities(paper):
+            return False
+        if historical and not _within_history(paper, history_since, now[:10]):
+            return False
+        additions.append((paper, not historical))
+        return True
+
+    for key, row in {**previous_retries, **observed}.items():
+        if key not in seen or key in previous_retries:
+            qualify(key, row, historical=key in seen)
+
+    if not previous.get("history_imported"):
+        candidates = [
+            (key, row) for key, row in observed.items()
+            if (key in previously_seen and key not in previous_retries and not known & _identities(row)
+                and (_within_history(row, history_since, now[:10]) or (source_id == "nber" and not row.get("issued"))))
+        ]
+        candidates.sort(key=lambda item: (
+            bool(sources.QUANT_METHODS.search(item[1]["title"])), item[1].get("issued", ""), item[1]["url"],
+        ), reverse=True)
+        imported = 0
+        for key, row in candidates[:HISTORY_DETAIL_LIMIT]:
+            imported += qualify(key, row, historical=True)
+            if imported >= HISTORY_LIMIT:
+                break
+
+    dates = [row["issued"] for row in rows if row.get("issued")]
+    dates.extend(paper["issued"] for paper, _ in additions if paper.get("issued"))
+    latest = max(dates, default=saved.get("latest_issue"))
+    saved.update(last_attempt=now, seen=sorted(seen), retry=retry, listed_count=len(observed), latest_issue=latest,
+                 error="원문 링크 재확인 중" if retry else None, history_imported=True)
     if not retry:
         saved["last_success"] = now
     return saved, additions
@@ -109,11 +143,12 @@ def refresh(*, now=None, read_listing=sources.read_listing,
     # A device enabled later can read all arrivals. A failed push expires after two days.
     expiry = (clock - timedelta(days=2)).isoformat(timespec="seconds")
     recent_since = (clock.date() - timedelta(days=7)).isoformat()
+    history_since = (clock.date() - timedelta(days=HISTORY_DAYS)).isoformat()
     pending = {key for key in state["pending"] if state["arrivals"][key]["added"] >= expiry}
     before = len(state["arrivals"])
 
     def scan(key):
-        return _source_scan(key, state["sources"].get(key, {}), stamp, recent_since, read_listing, read_paper)
+        return _source_scan(key, state["sources"].get(key, {}), stamp, history_since, known, read_listing, read_paper)
 
     with ThreadPoolExecutor(max_workers=len(sources.SOURCES)) as pool:
         results = list(pool.map(scan, sources.SOURCES))
@@ -125,7 +160,8 @@ def refresh(*, now=None, read_listing=sources.read_listing,
                 continue
             known.update(aliases)
             paper_id = sources.entry_id(row["url"])
-            state["arrivals"][paper_id] = {**row, "id": paper_id, "source": key, "added": stamp}
+            state["arrivals"][paper_id] = {**row, "id": paper_id, "source": key, "added": stamp,
+                                           "backfilled": not newly_listed}
             # Listings have different date precision. A newly listed old edition stays
             # available to read, with its own issue date, without an old-release alert.
             issued = row.get("issued", "")
