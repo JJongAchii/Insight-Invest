@@ -23,6 +23,7 @@ from typing import Any
 import httpx
 
 from module import institutions_extraction as extraction
+from module.institutions_codex import CodexFallback, WaitingForCodex
 from module.institutions_projection import DOCUMENTS_KEY, TEXT_PREFIX, get_json, put_json
 from module.institutions_views import (
     ACCEPTANCE_SAMPLE,
@@ -38,6 +39,13 @@ VIEWS_PREFIX = "app/institutions/views/"
 LEDGER_PREFIX = "app/institutions/analysis/"
 DRAFTS_PREFIX = f"{LEDGER_PREFIX}drafts/"  # grounded extractions waiting for their review
 BUDGET_ENV = "INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD"
+FALLBACK_ENV = "INSTITUTIONS_CODEX_FALLBACK_ENABLED"
+CREDIT_ERRORS = {
+    "billing_not_active", "insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached",
+    "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded",
+}
+CREDIT_REFUSALS = {400, 402, 403, 429}
 MAX_ATTEMPTS = 3
 RETRY_AFTER = timedelta(minutes=30)
 PROVIDER_PAUSE = timedelta(hours=1)
@@ -70,9 +78,22 @@ _SETTLED = ("ok", "no_text")  # nothing more to do for this key
 class _ProviderError(Exception):
     """The provider, not the document: analysis pauses for an hour."""
 
-    def __init__(self, detail: str):
+    def __init__(self, detail: str, *, rejected: bool = False):
         super().__init__(detail)
         self.detail = detail
+        self.rejected = rejected
+
+
+class _CreditExhausted(_ProviderError):
+    """OpenAI confirmed a billing refusal before inference."""
+
+
+class _DeferCall(Exception):
+    """This run cannot dispatch the next stage."""
+
+
+class _UncertainApiCall(Exception):
+    pass
 
 
 def _error_body(response: httpx.Response) -> dict:
@@ -235,9 +256,22 @@ class _Ledger:
         self._write()
         return actual
 
-    def pause(self, detail: str) -> None:
+    def credit_paused(self) -> bool:
+        if not self.paused():
+            return False
+        blocked = self.data.get("provider_credit_blocked")
+        if blocked is not None:
+            return blocked is True
+        # Ledgers written before subscription support store the code in the HTTP detail.
+        detail = str(self.data.get("provider_error") or "").split(maxsplit=3)
+        return (len(detail) >= 3 and detail[0] == "HTTP"
+                and detail[1] in {str(status) for status in CREDIT_REFUSALS}
+                and detail[2].rstrip(":") in CREDIT_ERRORS)
+
+    def pause(self, detail: str, *, credits: bool = False) -> None:
         self.data["provider_pause_until"] = (self.now + PROVIDER_PAUSE).isoformat()
         self.data["provider_error"] = detail
+        self.data["provider_credit_blocked"] = credits
         self._write()
 
 
@@ -285,15 +319,19 @@ def _call(
         detail = _http_detail(exc)
         note(detail)
         status = exc.response.status_code
-        if status < 500:
+        if 400 <= status < 500 and status != 408:
             ledger.release(reservation)  # a refused request is not billed
+        error = _error_body(exc.response)
+        code = error.get("code") or error.get("type")
+        if status in CREDIT_REFUSALS and isinstance(code, str) and code in CREDIT_ERRORS:
+            raise _CreditExhausted(detail, rejected=True) from exc
         if status in DOCUMENT_REFUSALS and not _contract_refused(exc.response):
             raise extraction.ExtractionError(detail) from exc
-        raise _ProviderError(detail) from exc
+        raise _ProviderError(detail, rejected=400 <= status < 500 and status != 408) from exc
     except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
         note(type(exc).__name__)
         ledger.release(reservation)  # the request never reached the provider
-        raise _ProviderError(type(exc).__name__) from exc
+        raise _ProviderError(type(exc).__name__, rejected=True) from exc
     except httpx.TimeoutException as exc:
         note("timeout")  # the answer may still be billed: the reservation stays spent
         raise extraction.ExtractionError(f"no answer within {timeout} s") from exc
@@ -305,6 +343,62 @@ def _call(
     return parsed, usage, cost
 
 
+def _invoke(
+    *,
+    ledger: _Ledger,
+    fallback: CodexFallback | None,
+    key: str,
+    remaining: Callable[[], float],
+    extra_reservation: int = 0,
+    **kwargs,
+) -> tuple[dict, dict, int]:
+    request = kwargs["request"]
+    fits = ledger.fits(kwargs["reservation"] + extra_reservation)
+    if fallback is None:
+        if not fits:
+            raise _DeferCall("monthly_budget_reached")
+        return _call(ledger=ledger, **kwargs)
+
+    job = fallback.job(kwargs["doc_id"], key, kwargs["stage"], request)
+    prior = fallback.api_receipt(job)
+    if prior:
+        if prior["state"] == "complete":
+            return prior["output"], prior["usage"], prior["cost_nanousd"]
+        if prior["state"] == "invalid":
+            raise extraction.ExtractionError("previous API result did not meet the analysis contract")
+        if prior["state"] != "refused":
+            raise _UncertainApiCall("reconcile the previous institutional API request before retrying")
+
+    queue = not kwargs["api_key"] or ledger.credit_paused() or not fits
+    completed = fallback.resolve(job, enqueue=queue)
+    if completed is not None:
+        return completed
+    if ledger.paused():
+        raise _DeferCall("provider_paused")
+    if remaining() < kwargs["timeout"] + 8:
+        raise _DeferCall("time")
+
+    # Persist the paid route before dispatch. An interrupted reservation must not
+    # be replayed on either provider after the worker restarts.
+    fallback.save_api_receipt(job, "running")
+    try:
+        output, usage, cost = _call(ledger=ledger, **kwargs)
+    except _CreditExhausted as exc:
+        fallback.save_api_receipt(job, "refused")
+        ledger.pause(exc.detail, credits=True)
+        return fallback.resolve(job, enqueue=True)
+    except _ProviderError as exc:
+        if exc.rejected:
+            fallback.save_api_receipt(job, "refused")
+        raise
+    except extraction.ExtractionError as exc:
+        if _valid_usage(exc.usage):
+            fallback.save_api_receipt(job, "invalid")
+        raise
+    fallback.save_api_receipt(job, "complete", output=output, usage=usage, cost_nanousd=cost)
+    return output, usage, cost
+
+
 def _analyse(
     *,
     s3: Any,
@@ -313,13 +407,14 @@ def _analyse(
     key: str,
     now: datetime,
     ledger: _Ledger,
-    api_key: str,
+    api_key: str | None,
+    fallback: CodexFallback | None,
+    remaining: Callable[[], float],
     extract_call: Callable,
     review_call: Callable,
     calls: list[dict],
 ) -> dict | str:
-    """The written result, or a status when no result was written ("no_text",
-    "waiting_budget")."""
+    """Return the written result or "no_text" when there are no citable passages."""
     sha = item["latest_sha"]
     draft_key = f"{DRAFTS_PREFIX}{sha}.json"
     draft = get_json(s3, bucket, draft_key)
@@ -354,10 +449,12 @@ def _analyse(
             **review_source,
         )
         reservation = extraction.reservation_nanousd(request)
-        if not ledger.fits(reservation + REVIEW_RESERVE_BOUND):
-            return "waiting_budget"
-        raw, extract_usage, cost = _call(
+        raw, extract_usage, cost = _invoke(
             ledger=ledger,
+            fallback=fallback,
+            key=key,
+            remaining=remaining,
+            extra_reservation=REVIEW_RESERVE_BOUND,
             reservation=reservation,
             call=extract_call,
             request=request,
@@ -387,10 +484,11 @@ def _analyse(
     review_request = extraction.review_payload(grounded, source=review_source)
     if review_request is not None:
         review_reservation = extraction.reservation_nanousd(review_request)
-        if not ledger.fits(review_reservation):
-            return "waiting_budget"  # the draft keeps the extraction for when the budget allows
-        verdicts, review_usage, review_cost = _call(
+        verdicts, review_usage, review_cost = _invoke(
             ledger=ledger,
+            fallback=fallback,
+            key=key,
+            remaining=remaining,
             reservation=review_reservation,
             call=review_call,
             request=review_request,
@@ -409,7 +507,7 @@ def _analyse(
         "doc_id": item["doc_id"],
         "sha256": sha,
         "key": key,
-        "model": extraction.MODEL,
+        "model": extract_usage.get("actual_model", extraction.MODEL),
         "prompt_version": extraction.PROMPT_VERSION,
         "review_prompt_version": extraction.REVIEW_PROMPT_VERSION,
         "reasoning_effort": extraction.REASONING_EFFORT,
@@ -449,9 +547,11 @@ def run(
         "reserved_nanousd": 0,
         "limit_nanousd": limit,
         "provider_error": None,
+        "api_provider_error": None,
         "calls": [],
     }
-    if not api_key:
+    fallback_enabled = os.environ.get(FALLBACK_ENV, "").lower() == "true"
+    if not api_key and not fallback_enabled:
         summary["reason"] = "missing_api_key"
         return summary
     if limit <= 0:
@@ -464,7 +564,8 @@ def run(
         summary["reason"] = "no_documents"
         return summary
     ledger = _Ledger(s3, bucket, now, limit)
-    if ledger.paused():
+    fallback = CodexFallback(s3, bucket) if fallback_enabled else None
+    if ledger.paused() and not (fallback and ledger.credit_paused()):
         summary["provider_error"] = ledger.data.get("provider_error")
     changed = False
     candidates = []
@@ -474,7 +575,9 @@ def run(
             changed |= _set(item, analysis_status=status)
         elif _candidate(item, analysis_key(item), now):
             candidates.append(item)
-    candidates.sort(key=_order)
+    candidates.sort(key=lambda item: (
+        not (fallback and fallback.matches(item, analysis_key(item))), _order(item)
+    ))
 
     stop = ""
     called = 0
@@ -487,9 +590,11 @@ def run(
             continue
         if called >= MAX_DOCS_PER_RUN:
             stop = "max_documents"
-        elif remaining() < DOC_SECONDS:
+        elif remaining() < (15 if fallback else DOC_SECONDS):
             stop = "time"
-        elif ledger.paused():
+        elif ledger.paused() and not (
+            fallback and (not api_key or ledger.credit_paused() or fallback.matches(item, key))
+        ):
             stop = "provider_paused"
         if stop:
             changed |= _set(item, analysis_status="pending")
@@ -508,10 +613,28 @@ def run(
                 now=now,
                 ledger=ledger,
                 api_key=api_key,
+                fallback=fallback,
+                remaining=remaining,
                 extract_call=extract_call,
                 review_call=review_call,
                 calls=summary["calls"],
             )
+        except WaitingForCodex:
+            stop = "waiting_codex"
+            changed |= _set(item, analysis_status="pending")
+            continue
+        except _DeferCall as exc:
+            stop = str(exc)
+            budget_wait = stop == "monthly_budget_reached"
+            summary["waiting_budget"] += budget_wait
+            changed |= _set(item, analysis_status="waiting_budget" if budget_wait else "pending")
+            continue
+        except _UncertainApiCall as exc:
+            changed |= _set(item, analysis_status="held", analysis_key=key,
+                            analysis_contract=CONTRACT_REVISION, analysis_retry_at=None,
+                            analysis_error=str(exc))
+            summary["held"] += 1
+            continue
         except extraction.ExtractionError as exc:
             called += 1
             same = (
@@ -532,16 +655,12 @@ def run(
             summary["held" if held else "failed"] += 1
             continue
         except _ProviderError as exc:  # the provider, not the document: stop for an hour
-            ledger.pause(exc.detail)
+            ledger.pause(exc.detail, credits=isinstance(exc, _CreditExhausted))
             summary["provider_error"] = exc.detail
             stop = "provider_paused"
             changed |= _set(item, analysis_status="pending")
             continue
-        if outcome == "waiting_budget":
-            stop = "monthly_budget_reached"
-            summary["waiting_budget"] += 1
-            changed |= _set(item, analysis_status="waiting_budget")
-        elif outcome == "no_text":
+        if outcome == "no_text":
             changed |= _set(item, analysis_status="no_text", analysis_key=key)
         else:
             called += 1
@@ -549,6 +668,8 @@ def run(
             summary["analyzed"] += 1
     if changed:
         put_json(s3, bucket, DOCUMENTS_KEY, payload)
+    if fallback and ledger.credit_paused():
+        summary["api_provider_error"] = ledger.data.get("provider_error")
     summary["reason"] = stop or "settled"
     summary["reserved_nanousd"] = ledger.reserved
     return summary
