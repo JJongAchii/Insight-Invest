@@ -140,6 +140,9 @@ function analysisLabel(row: LibraryArrival) {
     case "held": return "근거 확인이 필요한 AI 노트";
     case "source_unavailable": return "분석할 공개 본문·초록 미확인";
     case "provider_unavailable": return "AI 서비스 연결 재확인 중";
+    case "billing_wait": return "OpenAI API 결제 비활성으로 분석 대기 중";
+    case "subscription_pending": return "Codex 구독으로 분석 또는 검수 대기 중";
+    case "api_result_unknown": return "API 응답 확인 대기 중";
     case "budget_wait": return "월 분석 한도에 도달했습니다";
     case "retry_pending": return "AI 분석 다시 시도 예정";
     default: return "AI 읽기 노트 준비 중";
@@ -148,9 +151,12 @@ function analysisLabel(row: LibraryArrival) {
 
 function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
   const note = row.analysis;
+  const provider = (backend: "api" | "subscription") => backend === "api" ? "OpenAI API" : "Codex 구독";
   return <section className={s.analysis} aria-labelledby="arrival-analysis">
     <h3 id="arrival-analysis">AI 읽기 노트</h3>
     <p>{analysisLabel(row)}{note?.scope === "pdf_excerpt" && ` · ${note.page_count}쪽 중 ${note.sampled_pages}쪽에서 발췌`}</p>
+    {note?.draft_backend && note.review_backend &&
+      <p>작성 {provider(note.draft_backend)} · 검수 {provider(note.review_backend)}</p>}
     {note && analysisSections.map(([key, label]) => {
       const point = note.points[key];
       if (!point) return null;
