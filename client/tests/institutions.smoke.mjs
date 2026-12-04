@@ -91,6 +91,7 @@ const passed = [];
 const failed = [];
 // Every check runs even after one fails, so a run lists all failures; fixture modes reset between.
 async function check(name, callback) {
+  const before = errors.length;
   try {
     await callback();
     passed.push(name);
@@ -98,9 +99,11 @@ async function check(name, callback) {
   } catch (error) {
     failed.push(name);
     console.log(`FAIL ${name}\n  ${String(error?.message ?? error).split("\n").join("\n  ")}`);
+    for (const seen of errors.slice(before)) console.log(`  page error: ${seen}`);
   } finally {
     fixtureClock.statusMode = "normal";
     fixtureClock.archiveMode = "ok";
+    fixtureClock.alertsMode = "current";
   }
 }
 function watch(page) {
@@ -483,6 +486,31 @@ try {
     await page.waitForFunction(() =>
       /입장 변화 알림 1개 주제/.test(document.querySelector('[data-testid="institutions-alerts"]')?.textContent ?? ""),
     );
+  });
+
+  await check("The previous alerts API (no topics, no outlooks) still shows the panel and the topic screen", async () => {
+    // The screens deploy before the API, so for a few minutes they meet the older response.
+    resetAlerts();
+    fixtureClock.alertsMode = "legacy";
+    const before = errors.length;
+    const enabled = (label) =>
+      page.waitForFunction(
+        (text) => [...document.querySelectorAll("button")].some((b) => b.textContent?.includes(text) && !b.disabled),
+        label,
+      );
+    await page.goto("/institutions");
+    await enabled("수집이 멈추면 알림"); // the settings have loaded
+    const panel = page.getByTestId("institutions-alerts");
+    assert.match(await panel.innerText(), /입장 변화 알림 0개 주제/);
+    assert.equal(
+      await panel.getByRole("button", { name: "새 연간 전망이 나오면 알림" }).getAttribute("aria-pressed"),
+      "false",
+    );
+    await page.goto("/institutions/topics?topic=fed_policy");
+    await enabled("이 주제 입장 변화 알림");
+    const bell = page.getByRole("button", { name: "이 주제 입장 변화 알림" });
+    assert.equal(await bell.getAttribute("aria-pressed"), "false");
+    assert.deepEqual(errors.slice(before), []);
   });
 
   await check("A document reads as its conclusion, views on stance rails and plain-worded forecasts, marked unverified", async () => {

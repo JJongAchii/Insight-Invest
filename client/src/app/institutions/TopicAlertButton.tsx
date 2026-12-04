@@ -11,7 +11,7 @@ import {
 export default function TopicAlertButton({ topic }: { topic: string }) {
   const { data: alerts } = useFetchInstitutionAlertsQuery();
   const [update, { isLoading: saving }] = useUpdateInstitutionTopicAlertMutation();
-  const following = alerts?.topics.includes(topic) ?? false;
+  const following = alerts?.topics?.includes(topic) ?? false;
   return (
     <button
       type="button"

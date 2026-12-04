@@ -2657,10 +2657,11 @@ export interface InstitutionAlertSettings {
   collection: boolean;
   /** Series whose new issues are announced. */
   series: string[];
-  /** Topics whose house-view stance changes are announced. */
-  topics: string[];
+  /** Topics whose house-view stance changes are announced. The screens deploy before the API,
+   * so the previous API's response, which has neither of these two, reads as both off. */
+  topics?: string[];
   /** New annual outlooks of house-view series are announced. */
-  outlooks: boolean;
+  outlooks?: boolean;
   /** Web Push is configured and at least one device is subscribed. */
   push_ready: boolean;
 }

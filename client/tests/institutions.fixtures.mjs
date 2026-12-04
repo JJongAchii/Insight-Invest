@@ -30,7 +30,8 @@ export const ARCHIVE_NOTE = "이 주소는 지금 더 새 호를 보여 줍니�
 
 // "normal": the poller checked a minute ago; "stale": its last check was three hours ago;
 // "counts": also series waiting for their first visit and health files that could not be read.
-export const fixtureClock = { statusMode: "normal", archiveMode: "ok" };
+// alertsMode "legacy": the alerts API of the release before topic and outlook alerts.
+export const fixtureClock = { statusMode: "normal", archiveMode: "ok", alertsMode: "current" };
 
 // Alert settings as the API keeps them (stage 1-C, then topics and annual outlooks): all off.
 export const alertState = { collection: false, series: [], topics: [], outlooks: false };
@@ -432,7 +433,12 @@ export function institutionsFixture(path, params, { method, body, state }) {
     };
   }
   if (path === "institutions/docs") return docs(params, state);
-  if (path === "institutions/alerts") return { ...alertState, push_ready: false };
+  if (path === "institutions/alerts") {
+    if (fixtureClock.alertsMode === "legacy") {
+      return { collection: alertState.collection, series: alertState.series, push_ready: false };
+    }
+    return { ...alertState, push_ready: false };
+  }
   if (path === "institutions/alerts/collection" && method === "PUT") {
     alertState.collection = Boolean(body?.enabled);
     return { ...alertState, push_ready: false };
