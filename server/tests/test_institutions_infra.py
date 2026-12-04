@@ -120,6 +120,8 @@ def test_deploy_smoke_runs_the_poller_and_checks_the_library_api():
     assert "--cli-read-timeout 310" in DEPLOY
     # An alert step that errors (rights, keys) never fails the poller, so the smoke checks it.
     assert '(.alerts | has("error") | not)' in DEPLOY
+    # Nor does a stance comparison that raises; it only says so in the alert step's summary.
+    assert '(.alerts | has("stances_error") | not)' in DEPLOY
     assert "/institutions/status" in DEPLOY
     assert '.paths["/institutions/docs"].get' in DEPLOY
     assert '.paths["/institutions/docs/{doc_id}/archive"].get' in DEPLOY
