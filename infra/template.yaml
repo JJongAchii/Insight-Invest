@@ -568,7 +568,7 @@ Resources:
           WEB_PUSH_PRIVATE_KEY: !Ref WebPushPrivateKey
           WEB_PUSH_SUBJECT: !Ref WebPushSubject
 
-  # Radar collector가 :07/:17/...에 실행되므로 5분 뒤 투영·발행한다.
+  # 서재 수집과 같은 Lambda의 단일 실행 슬롯에서 새 원문 AI 노트를 처리한다.
   ResearchPollerSchedule:
     Type: AWS::Events::Rule
     Properties:
@@ -578,6 +578,7 @@ Resources:
       Targets:
         - Arn: !GetAtt ResearchPollerFunction.Arn
           Id: research-poller
+          Input: '{"collection":"reading-library-analysis"}'
 
   ResearchPollerInvokePermission:
     Type: AWS::Lambda::Permission

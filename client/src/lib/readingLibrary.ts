@@ -25,6 +25,18 @@ export interface LibraryArrival {
   issued: string;
   added: string;
   venue?: string;
+  analysis_status?: "review_pending" | "ready" | "partial" | "held" | "source_unavailable"
+    | "provider_unavailable" | "budget_wait" | "retry_pending";
+  analysis?: LibraryAnalysis;
+}
+
+export interface LibraryAnalysis {
+  scope: "pdf_excerpt" | "abstract";
+  url: string;
+  page_count: number;
+  sampled_pages: number;
+  status: "ready" | "partial";
+  points: Partial<Record<"question" | "method_data" | "finding" | "limitation" | "why_read", { text: string; pages: number[] }>>;
 }
 
 export interface LibrarySource {

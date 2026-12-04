@@ -100,33 +100,9 @@ def display_issues(claim: str, evidence: str) -> list[str]:
     return sorted(set(issues))
 
 
-def reading_brief(item: dict) -> dict | None:
-    """Only point-supported text crosses the presentation boundary.
-
-    Topic/category checks do not invalidate unrelated translated sentences. They
-    also never select an original: research_selection alone handles that decision.
-    """
-    if (
-        not research_review.enabled()
-        or item.get("editorial_selection_status") != "core"
-    ):
-        return None
-    if research_review.state(item) not in {"accepted", "rejected"}:
-        return None
-    analysis = item["analysis"]
-    if (
-        type(analysis.get("analyzed_chars")) is not int
-        or analysis["analyzed_chars"] <= 0
-    ):
-        return None
-    brief, review = analysis["brief"], analysis["review"]
-    checks = review["checks"]
-    audit = research_curation.original_audit(item) or {}
-    holds = (
-        audit.get("field_holds", {})
-        if audit.get("draft_digest") == research_review.digest(brief)
-        else {}
-    )
+def checked_points(brief: dict, checks: dict, holds: dict | None = None):
+    """Return supported reading points and the reasons for holding any others."""
+    holds = holds or {}
     points, held = {}, {}
     for name in research_review.POINTS:
         point = brief.get(name)
@@ -149,6 +125,31 @@ def reading_brief(item: dict) -> dict | None:
             )
         else:
             points[name] = point
+    return points, held
+
+
+def reading_brief(item: dict) -> dict | None:
+    """Only point-supported text crosses the presentation boundary.
+
+    Topic/category checks do not invalidate unrelated translated sentences. They
+    also never select an original: research_selection alone handles that decision.
+    """
+    if not research_review.enabled() or item.get("editorial_selection_status") != "core":
+        return None
+    if research_review.state(item) not in {"accepted", "rejected"}:
+        return None
+    analysis = item["analysis"]
+    if type(analysis.get("analyzed_chars")) is not int or analysis["analyzed_chars"] <= 0:
+        return None
+    brief, review = analysis["brief"], analysis["review"]
+    checks = review["checks"]
+    audit = research_curation.original_audit(item) or {}
+    holds = (
+        audit.get("field_holds", {})
+        if audit.get("draft_digest") == research_review.digest(brief)
+        else {}
+    )
+    points, held = checked_points(brief, checks, holds)
     # A title or an isolated caveat is not a useful reading summary.
     if not (points["method_data"] or points["finding"]):
         return None

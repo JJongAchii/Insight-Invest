@@ -31,13 +31,15 @@ def run(*, s3: Any | None = None) -> dict:
         "RADAR_PENDING_PREFIX", research_feed.DEFAULT_PENDING_PREFIX
     )
     projection = research_feed.reconcile(s3=s3, bucket=bucket)
-    try:
-        analysis = research_analysis.enrich()
-    except Exception as exc:
-        # Already analyzed items can still settle if the optional analysis
-        # queue/budget storage fails. Unanalyzed items stay deferred below.
-        logger.warning("research analysis unavailable: %s", type(exc).__name__)
-        analysis = {"enabled": False, "reason": type(exc).__name__, "completed": 0}
+    archive = os.environ.get("RESEARCH_PUSH_SOURCE") == "library"
+    analysis = {"enabled": False, "reason": "archive", "completed": 0}
+    if not archive:
+        try:
+            analysis = research_analysis.enrich()
+        except Exception as exc:
+            # Already analyzed items can still settle if the optional analysis queue fails.
+            logger.warning("research analysis unavailable: %s", type(exc).__name__)
+            analysis = {"enabled": False, "reason": type(exc).__name__, "completed": 0}
     projected = {item["entry_id"]: item for item in research_store.load_feed()["items"]}
     pending = research_feed.pending_records(
         s3=s3, bucket=bucket, pending_prefix=pending_prefix
@@ -71,7 +73,7 @@ def run(*, s3: Any | None = None) -> dict:
             suppressed_keys.append(key)
     # When the library owns research notifications, keep the archive projection and
     # settle its queue without delivering a second, lower-selectivity research feed.
-    if os.environ.get("RESEARCH_PUSH_SOURCE") == "library":
+    if archive:
         suppressed_keys.extend(key for key, _item in eligible)
         eligible = []
     push = action_push.dispatch(
@@ -105,12 +107,20 @@ def run(*, s3: Any | None = None) -> dict:
 
 
 def handler(event, context):  # noqa: ARG001
-    if isinstance(event, dict) and event.get("collection") == "reading-library":
+    collection = event.get("collection") if isinstance(event, dict) else None
+    if collection == "reading-library":
         from module import research_library
 
         result = research_library.refresh()
         if not result["ok"]:
             logger.warning("reading library refresh incomplete: %s", result)
+        return result
+    if collection == "reading-library-analysis":
+        from module import research_library_analysis
+
+        result = research_library_analysis.run()
+        if result["status"] != "idle":
+            logger.info("reading library analysis: %s", result)
         return result
     try:
         result = run()
