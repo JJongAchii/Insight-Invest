@@ -86,7 +86,7 @@ function Overview({ filters, href }: { filters: BriefingFilters; href: Href }) {
           <div className={STACKS} data-testid="institutions-overview">
             <Panel
               title="기관별 최신 입장"
-              note={`점 하나가 기관 한 곳입니다. 최근 ${filters.horizon === "tactical" ? "90" : "400"}일의 하우스뷰를 집계합니다.`}
+              note={`점 하나는 기관 한 곳입니다. 점을 누르면 기관과 날짜를 볼 수 있습니다. 최근 ${filters.horizon === "tactical" ? "90" : "400"}일의 하우스뷰를 집계합니다.`}
             >
               <TopicRows topics={data.topics} topicHref={(topic) => href("topics", { topic })} />
             </Panel>
