@@ -27,26 +27,51 @@ NEW_DOC_WINDOW = timedelta(hours=24)
 # on or to a device that subscribes later.
 ALERT_WINDOW = timedelta(hours=24)
 SERIES_ID = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
+TOPIC_ID = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 LIBRARY_LINK = "/institutions"
+# A stance change waits for its document's analysis, so it can surface days after the document
+# arrived; one about a document older than this is history, not news.
+STANCE_WINDOW = timedelta(days=7)
+# An annual outlook goes out with its conclusion once its analysis has one, or plainly after this.
+OUTLOOK_WAIT = timedelta(hours=12)
+DECISION_KEEP = timedelta(days=14)  # how long a stance or outlook decision is remembered
+MAX_TITLE = 160
+_OUTLOOK_WORDS = re.compile(r"\boutlook\b|\byear[-\s]?ahead\b", re.I)
+_NOT_ANNUAL = re.compile(r"\b(?:monthly|weekly|quarterly|mid-?year|half-year|q[1-4]|h[12])\b", re.I)
+_YEAR = re.compile(r"\b(20\d\d)\b")
 
 
 @dataclass(frozen=True)
 class AlertSettings:
     collection: bool = False  # stopped series and a silent collector
     series: frozenset[str] = frozenset()  # followed series: their new issues
+    topics: frozenset[str] = frozenset()  # followed topics: their house-view stance changes
+    outlooks: bool = False  # new annual outlooks of house-view series
 
 
 def parse_settings(payload: Any) -> AlertSettings:
-    """Settings from the stored object; anything malformed means every alert is off."""
+    """Settings from the stored object; a key added later reads as off when absent, and anything
+    malformed means every alert is off."""
     if not isinstance(payload, dict) or payload.get("schema_version") != SCHEMA_VERSION:
         return AlertSettings()
     collection = payload.get("collection", False)
     series = payload.get("series", [])
-    if not isinstance(collection, bool) or not isinstance(series, list):
+    topics = payload.get("topics", [])
+    outlooks = payload.get("outlooks", False)
+    if not isinstance(collection, bool) or not isinstance(outlooks, bool):
+        return AlertSettings()
+    if not isinstance(series, list) or not isinstance(topics, list):
         return AlertSettings()
     if not all(isinstance(s, str) and SERIES_ID.fullmatch(s) for s in series):
         return AlertSettings()
-    return AlertSettings(collection=collection, series=frozenset(series))
+    if not all(isinstance(t, str) and TOPIC_ID.fullmatch(t) for t in topics):
+        return AlertSettings()
+    return AlertSettings(
+        collection=collection,
+        series=frozenset(series),
+        topics=frozenset(topics),
+        outlooks=outlooks,
+    )
 
 
 def settings_payload(settings: AlertSettings, now: datetime) -> dict:
@@ -54,6 +79,8 @@ def settings_payload(settings: AlertSettings, now: datetime) -> dict:
         "schema_version": SCHEMA_VERSION,
         "collection": settings.collection,
         "series": sorted(settings.series),
+        "topics": sorted(settings.topics),
+        "outlooks": settings.outlooks,
         "updated_at": now.isoformat(timespec="seconds"),
     }
 
@@ -174,3 +201,144 @@ def issue_events(
                 )
             )
     return events, decided
+
+
+def _clip(text: str) -> str:
+    return text if len(text) <= MAX_TITLE else text[: MAX_TITLE - 1] + "…"
+
+
+def _remembered(entries: dict | None, field: str, now: datetime) -> dict[str, dict]:
+    """Decisions younger than DECISION_KEEP; damaged entries are dropped."""
+    kept: dict[str, dict] = {}
+    for key, entry in (entries or {}).items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("announce"), bool):
+            continue
+        at = _timestamp(entry.get(field))
+        if at is not None and now - at <= DECISION_KEEP:
+            kept[str(key)] = entry
+    return kept
+
+
+def stance_events(
+    *,
+    settings: AlertSettings,
+    changes: list[dict] | None,
+    decided: dict | None,
+    now: datetime,
+) -> tuple[list[dict], dict]:
+    """Stance-change events for followed topics and the decisions to remember (id → announce).
+
+    `changes` are the house-view stance changes the views screens show (representative
+    divisions, accepted analyses); None means they could not be compared this run, which then
+    decides nothing. Each change is decided once, by the first run that sees it: announced when
+    its topic is followed at that moment and its document is not a backfill, so following a topic
+    never announces a change already seen. An announced change is offered for a day while its
+    topic stays followed. With nothing remembered every change is remembered unannounced."""
+    now = now.astimezone(UTC)
+    if changes is None:
+        return [], dict(decided or {})
+    kept = _remembered(decided, "at", now)
+    events: list[dict] = []
+    for change in changes:
+        seen = _timestamp(change.get("first_seen_at"))
+        key = str(change.get("id") or "")
+        if not key or seen is None or now - seen > STANCE_WINDOW:
+            continue  # history, never news: nothing to remember
+        entry = kept.get(key)
+        if entry is None:
+            announce = (
+                decided is not None
+                and change.get("topic") in settings.topics
+                and not change.get("backfill")
+            )
+            entry = {"announce": bool(announce), "at": now.isoformat(timespec="seconds")}
+            kept[key] = entry
+        at = _timestamp(entry["at"])
+        if (
+            entry["announce"]
+            and change.get("topic") in settings.topics
+            and at is not None
+            and now - at <= ALERT_WINDOW
+        ):
+            title = (
+                f"{change['firm']} · {change['topic_name']}: {change['before']} → {change['after']}"
+            )
+            if change.get("horizon") == "strategic":
+                title += " · 장기"
+            events.append(
+                _event(
+                    key,
+                    _clip(title),
+                    link=f"/institutions/docs/{change['doc_id']}",
+                    severity="medium",
+                )
+            )
+    return events, kept
+
+
+def _years(title: str) -> list[int]:
+    return [int(year) for year in _YEAR.findall(title)]
+
+
+def is_annual_outlook(item: dict) -> bool:
+    """A house-view series' outlook for a whole year ("2027 Global Investment Outlook", "Outlook
+    2027", "the Year Ahead ... 2027"); not a monthly, weekly, quarterly or midyear one, not one
+    about a year already past when it arrived, and not a backfill."""
+    title = str(item.get("title") or "")
+    if not item.get("house_view") or item.get("is_data") or item.get("backfill"):
+        return False
+    if not _OUTLOOK_WORDS.search(title) or _NOT_ANNUAL.search(title):
+        return False
+    years = _years(title)
+    seen = _timestamp(item.get("first_seen_at"))
+    return bool(years) and seen is not None and max(years) >= seen.year
+
+
+def outlook_events(
+    *,
+    settings: AlertSettings,
+    documents: list[dict],
+    leads: dict[str, str],
+    tracked: dict | None,
+    now: datetime,
+) -> tuple[list[dict], dict]:
+    """New-annual-outlook events and the decisions to remember (doc_id → announce).
+
+    Each annual outlook first seen within NEW_DOC_WINDOW is decided once, like a new issue. An
+    announced one is sent with its conclusion (`leads`, the analysis's first key point) once that
+    exists, or without it after OUTLOOK_WAIT, and is offered for a day after that wait."""
+    now = now.astimezone(UTC)
+    kept = _remembered(tracked, "seen", now)
+    events: list[dict] = []
+    for item in documents:
+        doc_id = str(item.get("doc_id") or "")
+        seen = _timestamp(item.get("first_seen_at"))
+        if not doc_id or seen is None or not is_annual_outlook(item):
+            continue
+        entry = kept.get(doc_id)
+        if entry is None:
+            if now - seen > NEW_DOC_WINDOW:
+                continue  # an old document can never be announced: nothing to remember
+            entry = {
+                "announce": tracked is not None and settings.outlooks,
+                "seen": seen.isoformat(timespec="seconds"),
+            }
+            kept[doc_id] = entry
+        if not (entry["announce"] and settings.outlooks):
+            continue
+        age = now - seen
+        lead = str(leads.get(doc_id) or "").strip()
+        if age > OUTLOOK_WAIT + ALERT_WINDOW or (not lead and age < OUTLOOK_WAIT):
+            continue
+        title = f"{item['firm']} {max(_years(item['title']))} 전망 · {item['title']}"
+        if lead:
+            title += f" — {lead}"
+        events.append(
+            _event(
+                f"institutions-outlook-{doc_id}",
+                _clip(title),
+                link=f"/institutions/docs/{doc_id}",
+                severity="medium",
+            )
+        )
+    return events, kept
