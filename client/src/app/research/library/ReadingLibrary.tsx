@@ -122,6 +122,49 @@ function PaperNotes({ paper }: { paper: LibraryPaper }) {
   </article>;
 }
 
+const analysisSections = [
+  ["question", "연구 질문"],
+  ["method_data", "자료와 방법"],
+  ["finding", "저자가 보고한 결과"],
+  ["limitation", "자료에 명시된 한계"],
+  ["why_read", "읽어볼 대목"],
+] as const;
+
+function analysisLabel(row: LibraryArrival) {
+  if (row.analysis) {
+    const scope = row.analysis.scope === "abstract" ? "공개 초록" : "PDF 발췌";
+    return `${scope} · ${row.analysis.status === "partial" ? "일부 항목 검수 완료" : "AI 노트 작성 완료"}`;
+  }
+  switch (row.analysis_status) {
+    case "review_pending": return "AI 노트와 원문 대조 중";
+    case "held": return "근거 확인이 필요한 AI 노트";
+    case "source_unavailable": return "분석할 공개 본문·초록 미확인";
+    case "provider_unavailable": return "AI 서비스 연결 재확인 중";
+    case "budget_wait": return "월 분석 한도에 도달했습니다";
+    case "retry_pending": return "AI 분석 다시 시도 예정";
+    default: return "AI 읽기 노트 준비 중";
+  }
+}
+
+function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
+  const note = row.analysis;
+  return <section className={s.analysis} aria-labelledby="arrival-analysis">
+    <h3 id="arrival-analysis">AI 읽기 노트</h3>
+    <p>{analysisLabel(row)}{note?.scope === "pdf_excerpt" && ` · ${note.page_count}쪽 중 ${note.sampled_pages}쪽에서 발췌`}</p>
+    {note && analysisSections.map(([key, label]) => {
+      const point = note.points[key];
+      if (!point) return null;
+      return <section className={s.note} key={key}>
+        <h4>{label}</h4><p>{point.text}</p>
+        <div className={s.analysisLinks}>
+          {note.scope === "abstract" ? <External href={note.url}>발행처 초록</External>
+            : point.pages.map((page) => <External key={page} href={note.url + "#page=" + page}>PDF {page}쪽</External>)}
+        </div>
+      </section>;
+    })}
+  </section>;
+}
+
 function ArrivalInfo({ row, source }: { row: LibraryArrival; source?: LibrarySource }) {
   return <article className={s.detail}>
     <Link className={s.back} href={base + "?section=new"}><ArrowLeft size={14} aria-hidden /> 새로 들어온 자료</Link>
@@ -132,9 +175,9 @@ function ArrivalInfo({ row, source }: { row: LibraryArrival; source?: LibrarySou
         {row.pdf && row.pdf !== row.url && <External href={row.pdf}>PDF</External>}
         {row.original && row.original !== row.url && <External href={row.original}>논문 원문</External>}</div>
     </div>
+    <ArrivalAnalysis row={row} />
     <dl className={s.record}><dt>서재에 도착한 시각</dt><dd>{kst.format(new Date(row.added))} KST</dd>
       {source && <><dt>수집한 발행 목록</dt><dd><External href={source.url}>{source.name}</External><p>{source.scope}</p></dd></>}
-      <dt>읽기 노트</dt><dd>아직 작성된 노트가 없습니다.</dd>
     </dl>
     <ReadingMemo key={row.id} id={row.id} />
   </article>;
@@ -146,7 +189,8 @@ function Arrivals({ rows, sources }: { rows: LibraryArrival[]; sources: LibraryS
       <Link href="/actions?tab=alerts"><Bell size={15} aria-hidden /> 이 기기 알림 설정</Link></div>
     {rows.length ? <ul className={s.arrivals}>{rows.map((r) => <li key={r.id}>
       <Link href={paperLink(r.id)}><div className={s.meta}>{sources.find((src) => src.id === r.source)?.name} <span>·</span> {r.issued || "발행일 미제공"}</div>
-        <h3>{r.title}</h3>{r.authors && <p>{r.authors}</p>}<span className={s.publisher}>{kst.format(new Date(r.added))} 수집</span>
+        <h3>{r.title}</h3>{r.authors && <p>{r.authors}</p>}
+        <span className={s.publisher}>{analysisLabel(r)}</span>
       </Link></li>)}</ul> : <div className={s.empty}><BookOpen size={25} aria-hidden /><h3>새로 도착한 원문이 없습니다</h3>
       <p>각 발행처를 처음 확인한 뒤 목록에 추가되는 연구가 여기에 쌓입니다.</p>
       <Link href={base + "?section=sources"}>발행처 확인 시각 보기 <ArrowRight size={14} aria-hidden /></Link></div>}
@@ -172,8 +216,7 @@ export default function ReadingLibrary({ section, paperId }: { section?: string;
   useEffect(() => { if (latestViewed) markLibrarySeen(latestViewed); }, [latestViewed]);
 
   return <div className={s.library}>
-    <header className={s.masthead}><h1>연구 서재</h1>
-      <Link href="/research?archive=1">이전 리서치 보관함 <ArrowUpRight size={14} aria-hidden /></Link></header>
+    <header className={s.masthead}><h1>연구 서재</h1></header>
     <nav className={s.tabs} aria-label="연구 서재 보기">{tabs.map((tab) =>
       <Link key={tab.key} href={tab.href} aria-current={active === tab.key ? "page" : undefined}>{tab.label}</Link>)}</nav>
     {error ? <ErrorState message="연구 서재를 불러오지 못했습니다" onRetry={refetch} />

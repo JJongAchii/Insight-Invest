@@ -158,7 +158,9 @@ def digest(value) -> str:
     ).hexdigest()
 
 
-def cache_key(item: dict, analysis: dict, *, legacy_guards: bool = False) -> str:
+def cache_key(
+    item: dict, analysis: dict, *, legacy_guards: bool = False, model: str | None = None
+) -> str:
     return digest(
         [
             item["source_digest"],
@@ -168,7 +170,7 @@ def cache_key(item: dict, analysis: dict, *, legacy_guards: bool = False) -> str
             analysis.get("fingerprint"),
             analysis.get("analyzed_chars"),
             digest(analysis["brief"]),
-            MODEL,
+            model or MODEL,
             PROMPT_VERSION,
             REASONING_EFFORT,
             MAX_OUTPUT_TOKENS,
@@ -423,11 +425,13 @@ def model_call(text: str, title: str, brief: dict, api_key: str) -> tuple[dict, 
     )  # Validation/quote attachment also runs for injected test calls.
 
 
-def receipt(item: dict, analysis: dict, checks: dict, text: str, now: str) -> dict:
+def receipt(
+    item: dict, analysis: dict, checks: dict, text: str, now: str, *, model: str | None = None
+) -> dict:
     checks = validate_checks(checks, text, analysis["brief"])
     return {
-        "fingerprint": cache_key(item, analysis),
-        "model": MODEL,
+        "fingerprint": cache_key(item, analysis, model=model),
+        "model": model or MODEL,
         "prompt_version": PROMPT_VERSION,
         "reasoning_effort": REASONING_EFFORT,
         "code_guard_version": CODE_GUARD_VERSION,

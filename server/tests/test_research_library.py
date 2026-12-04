@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.routers.research import get_reading_library
+from datastore import storage
 from module import research_library as library
 from module import research_library_sources as sources
 
@@ -89,6 +90,20 @@ def test_partial_listing_failure_and_detail_retry_after_rollover(shelf):
     assert library.view()["arrivals"][0]["title"] == "Portfolio study delayed"
 
 
+def test_analysis_rollout_imports_only_recent_known_papers_silently(shelf):
+    shelf["rfs"] = [article("this-week"), article("older", issued="2026-11-01")]
+    scan(shelf)
+    state = library.load()
+    del state["sources"]["rfs"]["recent_imported"]  # State from the metadata-only release.
+    storage.write_json(state, library.STATE_FILE)
+
+    result = scan(shelf, day=1)
+
+    assert result["added"] == 1 and result["push"] is None
+    assert [p["title"] for p in library.view()["arrivals"]] == ["Portfolio study this-week"]
+    assert scan(shelf, day=2)["added"] == 0
+
+
 def test_durable_failed_delivery_then_retry_or_expiry(shelf):
     scan(shelf)
     shelf["aqr"] = [article("fresh")]
@@ -130,5 +145,6 @@ def test_library_poll_has_own_scheduled_event_and_write_grant():
     template = (Path(__file__).parents[2] / "infra/template.yaml").read_text()
     assert template.count("/app/research_library.json") == 2
     assert 'Input: \'{"collection":"reading-library"}\'' in template
+    assert 'Input: \'{"collection":"reading-library-analysis"}\'' in template
     assert "cron(36 0,6,12,18 * * ? *)" in template
     assert "RESEARCH_PUSH_SOURCE: library" in template

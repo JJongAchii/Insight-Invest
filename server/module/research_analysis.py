@@ -525,6 +525,42 @@ def budget_limit_nanousd(now: datetime) -> int:
         raise ValueError("budget amounts must be decimal USD") from exc
 
 
+def load_budget(now: datetime) -> tuple[str, dict]:
+    path = f"research_analysis/budget-{now:%Y-%m}.json"
+    try:
+        return path, storage.read_json(path)
+    except FileNotFoundError:
+        return path, {"reserved_nanousd": 0}
+
+
+def reserve_request(
+    path, budget, payload, input_rate, output_rate, *, now: datetime, limit: int
+) -> int | None:
+    reservation = _reserve_payload(payload, input_rate, output_rate)
+    if budget["reserved_nanousd"] + reservation > limit:
+        return None
+    budget["reserved_nanousd"] += reservation
+    budget["updated_at"] = now.isoformat()
+    storage.write_json(budget, path)
+    return reservation
+
+
+def settle_request(path, budget, reservation, usage, input_rate, output_rate, *, limit):
+    if any(
+        type(usage.get(name)) is not int or usage[name] <= 0
+        for name in ("input_tokens", "output_tokens")
+    ):
+        raise AnalysisContractError("analysis response omitted valid token usage")
+    actual = usage["input_tokens"] * input_rate + usage["output_tokens"] * output_rate
+    if actual > reservation:
+        budget["reserved_nanousd"] = max(limit, budget["reserved_nanousd"])
+        storage.write_json(budget, path)
+        raise AnalysisContractError("model usage exceeded the conservative reservation")
+    budget["reserved_nanousd"] += actual - reservation
+    storage.write_json(budget, path)
+    return actual
+
+
 def enrich(
     *,
     now: datetime | None = None,
@@ -547,12 +583,7 @@ def enrich(
     limit = budget_limit_nanousd(now)
     if limit <= 0:
         return {"enabled": False, "reason": "budget_disabled", "completed": 0}
-    budget_path = f"research_analysis/budget-{now:%Y-%m}.json"
-    budget = (
-        storage.read_json(budget_path)
-        if storage.exists(budget_path)
-        else {"reserved_nanousd": 0}
-    )
+    budget_path, budget = load_budget(now)
     paused_until = research.parse_timestamp(budget.get("provider_pause_until"))
     if paused_until and now < paused_until:
         return {
@@ -721,16 +752,15 @@ def enrich(
                     INPUT_NANOUSD_PER_TOKEN,
                     OUTPUT_NANOUSD_PER_TOKEN,
                 )
-            reservation = _reserve_payload(payload, input_rate, output_rate)
             if not fixed_now:
                 # Source loading or a previous stage may have crossed KST midnight.
                 limit = min(limit, budget_limit_nanousd(datetime.now(UTC)))
-            if budget["reserved_nanousd"] + reservation > limit:
+            reservation = reserve_request(
+                budget_path, budget, payload, input_rate, output_rate, now=now, limit=limit
+            )
+            if reservation is None:
                 reason = "monthly_budget_reached"
                 continue  # A paid-work hold must not hide verified cached originals.
-            budget["reserved_nanousd"] += reservation
-            budget["updated_at"] = now.isoformat()
-            storage.write_json(budget, budget_path)
             if stage == "select":
                 decision, usage = selection_call(text, item["title"], api_key)
                 result = research_selection.receipt(
@@ -773,23 +803,9 @@ def enrich(
                     "analyzed_at": now.isoformat(),
                     "brief": brief,
                 }
-            if any(
-                type(usage.get(name)) is not int or usage[name] <= 0
-                for name in ("input_tokens", "output_tokens")
-            ):
-                raise AnalysisContractError(
-                    "analysis response omitted valid token usage"
-                )
-            actual_cost = (
-                usage["input_tokens"] * input_rate
-                + usage["output_tokens"] * output_rate
+            actual_cost = settle_request(
+                budget_path, budget, reservation, usage, input_rate, output_rate, limit=limit
             )
-            if actual_cost < 0 or actual_cost > reservation:
-                budget["reserved_nanousd"] = max(limit, budget["reserved_nanousd"])
-                storage.write_json(budget, budget_path)
-                raise ValueError("model usage exceeded the conservative reservation")
-            budget["reserved_nanousd"] += actual_cost - reservation
-            storage.write_json(budget, budget_path)
             result.update(usage=usage, cost_nanousd=actual_cost)
             storage.write_json(result, cache_path)
             if stage == "select":

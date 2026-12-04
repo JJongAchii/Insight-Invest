@@ -68,6 +68,7 @@ def test_archive_settles_without_delivering_when_library_owns_notifications(monk
     result = research_poller.run(s3=object())
     assert result["ok"] and result["delivery_ready"] and result["pending_suppressed"] == 1
     assert not captured["events"] and len(captured["deleted"]) == 1
+    assert result["analysis"]["reason"] == "archive"
 
 
 def test_poller_batches_research_push_and_deletes_settled_pending(monkeypatch):
