@@ -40,9 +40,11 @@ EXPECTED_LAG_SESSIONS = {
 
 
 @router.get("/lake-status")
-def get_lake_status() -> dict:
+def get_lake_status(group: str | None = None) -> dict:
+    if group is not None and group not in (*lake_status_store.GROUPS, "radar"):
+        raise HTTPException(status_code=422, detail="알 수 없는 데이터 그룹입니다.")
     try:
-        return lake_status_store.snapshot()
+        return lake_status_store.snapshot(group)
     except lake_status_store.READ_ERRORS as exc:
         raise HTTPException(status_code=503, detail="Quant Data 목록을 불러오지 못했습니다.") from exc
 

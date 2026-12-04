@@ -83,7 +83,7 @@ def _footer(dataset: str, identity: tuple) -> tuple[int, dict]:
     return inspected["row_count"], inspected["date_bounds"]
 
 
-def _dataset(item: dict) -> dict:
+def _dataset(item: dict, *, inspect: bool = True) -> dict:
     name = item["dataset"]
     group, label, column, date_label = DATASETS.get(name, ("기타", name, None, None))
     published = item["last_modified"]
@@ -100,6 +100,9 @@ def _dataset(item: dict) -> dict:
         "date_state": "reference" if date_label else "unconfigured",
     }
     if column is None:
+        return row
+    if not inspect:
+        row["date_state"] = "unchecked"
         return row
 
     row["date_state"] = "unavailable"
@@ -180,18 +183,25 @@ def _radar_status(pool: ThreadPoolExecutor) -> list[dict] | None:
     return list(pool.map(partial(_radar_source, fs), paths))
 
 
-def snapshot() -> dict:
+def snapshot(group: str | None = None) -> dict:
+    if group == "radar":
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            radar = _radar_status(pool)
+        return {"checked_at": datetime.now(UTC).isoformat(), "datasets": [], "institutions": None, "radar": radar}
+
     from qdata.api import dataset_catalog
 
     catalog = dataset_catalog()
-    # Keep inspection bounded, and cache by publication identity in warm Lambda instances.
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        rows = list(pool.map(_dataset, catalog["datasets"]))
-        radar = _radar_status(pool)
+    rows = [_dataset(item, inspect=False) for item in catalog["datasets"]]
+    if group is not None:
+        names = {row["dataset"] for row in rows if row["group"] == group}
+        # Only open footers for the requested group. Cache by publication identity.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            rows = list(pool.map(_dataset, (item for item in catalog["datasets"] if item["dataset"] in names)))
     rows.sort(key=lambda row: (GROUPS.index(row["group"]), row["dataset"]))
     return {
         "checked_at": catalog["observed_at"],
         "datasets": rows,
-        "institutions": _institutions_status(),
-        "radar": radar,
+        "institutions": _institutions_status() if group is None else None,
+        "radar": None,
     }

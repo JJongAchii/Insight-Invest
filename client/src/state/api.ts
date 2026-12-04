@@ -624,7 +624,7 @@ export interface LakeStatusDataset {
   date_label: string | null;
   as_of: string | null;
   row_count: number | null;
-  date_state: "observed" | "unavailable" | "reference" | "unconfigured";
+  date_state: "observed" | "unavailable" | "reference" | "unconfigured" | "unchecked";
 }
 
 export interface LakeStatusResponse {
@@ -2956,8 +2956,8 @@ export const api = createApi({
       query: () => "/overview",
       providesTags: ["Holdings"],
     }),
-    fetchLakeStatus: builder.query<LakeStatusResponse, void>({
-      query: () => "/overview/lake-status",
+    fetchLakeStatus: builder.query<LakeStatusResponse, string | void>({
+      query: (group) => ({ url: "/overview/lake-status", params: group ? { group } : undefined }),
     }),
     fetchJournal: builder.query<JournalResponse, void>({
       query: () => "/journal",

@@ -18,7 +18,10 @@ def test_lake_status_uses_producer_dates_and_lists_new_publications(monkeypatch)
         "observed_at": checked_at, "datasets": published,
     }, raising=False)
 
+    inspected = []
+
     def inspect(dataset, *, sample_rows):
+        inspected.append(dataset)
         assert sample_rows == 0
         if dataset == "us_prices":
             raise ValueError("Parquet footer exceeds inspection budget")
@@ -45,7 +48,14 @@ def test_lake_status_uses_producer_dates_and_lists_new_publications(monkeypatch)
     })
     lake_status._footer.cache_clear()
     try:
-        response = TestClient(app).get("/overview/lake-status")
+        client = TestClient(app)
+        response = client.get("/overview/lake-status")
+        assert inspected == []
+        details = {}
+        for group in ("한국 시장", "미국 시장", "거시 지표", "공시·IPO"):
+            result = client.get("/overview/lake-status", params={"group": group})
+            assert result.status_code == 200
+            details.update({row["dataset"]: row for row in result.json()["datasets"]})
     finally:
         lake_status._footer.cache_clear()
 
@@ -54,12 +64,13 @@ def test_lake_status_uses_producer_dates_and_lists_new_publications(monkeypatch)
     rows = {row["dataset"]: row for row in data["datasets"]}
     assert rows.keys() == {item["dataset"] for item in published}
     assert rows["new_stream"]["date_state"] == "unconfigured"
-    assert rows["sec_fundamental"]["as_of"] == "2026-03-31"
-    assert rows["sec_fundamental"]["published_at"] == checked_at
-    assert rows["oecd_cli"]["as_of"] == "2026-10"
+    assert rows["sec_fundamental"]["date_state"] == "unchecked"
+    assert details["sec_fundamental"]["as_of"] == "2026-03-31"
+    assert details["sec_fundamental"]["published_at"] == checked_at
+    assert details["oecd_cli"]["as_of"] == "2026-10"
     for name in ("krx_flows", "us_prices"):
-        assert rows[name]["as_of"] is None
-        assert rows[name]["date_state"] == "unavailable"
+        assert details[name]["as_of"] is None
+        assert details[name]["date_state"] == "unavailable"
     assert data["institutions"]["series"]["total"] == 87
     assert data["institutions"]["attention"] == [
         {"series_id": "series-with-error", "state": "failed"},

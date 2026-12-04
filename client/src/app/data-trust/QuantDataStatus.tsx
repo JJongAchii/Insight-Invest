@@ -1,5 +1,6 @@
 import { ChevronDown, Database } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
@@ -14,6 +15,7 @@ const dateFallback = {
   unavailable: "미확인",
   reference: "해당 없음",
   unconfigured: "기준 미등록",
+  unchecked: "확인 중",
 };
 
 const radarState = {
@@ -57,6 +59,68 @@ function DatasetRow({ item }: { item: LakeStatusDataset }) {
   );
 }
 
+function DatasetGroup({ group, items }: { group: string; items: LakeStatusDataset[] }) {
+  const [requested, setRequested] = useState(false);
+  const { data, error, refetch } = useFetchLakeStatusQuery(group, { skip: !requested, refetchOnMountOrArgChange: 60 });
+
+  return (
+    <details className="group border-t border-edge" onToggle={(event) => {
+      if (event.currentTarget.open) setRequested(true);
+    }}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold text-ink">{group} <span className="ml-1 text-xs font-normal text-ink-muted">{items.length}개</span></span>
+        <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-muted group-open:rotate-180" />
+      </summary>
+      {error && <ErrorState message="기준일을 확인하지 못했습니다" onRetry={refetch} />}
+      <ul aria-busy={requested && !data && !error}>
+        {(data?.datasets ?? items).map((item) => (
+          <DatasetRow key={item.dataset} item={error && item.date_state === "unchecked" ? { ...item, date_state: "unavailable" } : item} />
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function RadarStatus() {
+  const [requested, setRequested] = useState(false);
+  const { data, error, refetch } = useFetchLakeStatusQuery("radar", { skip: !requested, refetchOnMountOrArgChange: 60 });
+  const radar = data?.radar;
+  const radarAttention = radar?.filter((source) => source.state !== "ok").length ?? 0;
+
+  return (
+    <details className="group border-t border-edge" onToggle={(event) => {
+      if (event.currentTarget.open) setRequested(true);
+    }}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="grid gap-1">
+          <span className="font-semibold text-ink">Research Radar</span>
+          <span className="text-xs text-ink-muted">
+            {radar?.length ? `${radar.length}개 출처 · 확인 필요 ${radarAttention}개` : "출처별 마지막 성공·시도"}
+          </span>
+        </span>
+        <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-muted group-open:rotate-180" />
+      </summary>
+      {error || (data && !radar) ? (
+        <ErrorState message="Research Radar 상태를 불러오지 못했습니다" onRetry={refetch} />
+      ) : !data ? (
+        <LoadingState label="출처별 수집 상태를 확인하는 중..." />
+      ) : radar?.length ? (
+        <ul>
+          {radar.map((source) => (
+            <li key={source.source_id} className="grid gap-2 border-t border-edge px-5 py-3 text-xs md:grid-cols-2 md:px-6">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="break-all font-mono text-ink">{source.source_id}</span>
+                <span className={radarState[source.state].color}>{radarState[source.state].label}</span>
+              </div>
+              <p className="text-ink-muted">마지막 성공 {formatTime(source.last_success_at)} · 마지막 시도 {formatTime(source.last_attempt_at)}</p>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="border-t border-edge px-5 py-3 text-xs text-ink-muted">게시된 출처가 없습니다.</p>}
+    </details>
+  );
+}
+
 export default function QuantDataStatus() {
   const { data, error, refetch } = useFetchLakeStatusQuery(undefined, { refetchOnMountOrArgChange: 60 });
   const groups = new Map<string, LakeStatusDataset[]>();
@@ -67,8 +131,6 @@ export default function QuantDataStatus() {
   }
   const institutions = data?.institutions;
   const series = institutions?.series;
-  const radar = data?.radar;
-  const radarAttention = radar?.filter((source) => source.state !== "ok").length ?? 0;
   const counts = series ? [
     { label: "정상", count: series.ok },
     { label: "확인 지연", count: series.overdue },
@@ -96,7 +158,7 @@ export default function QuantDataStatus() {
       {error ? (
         <ErrorState message="Quant Data 상태를 불러오지 못했습니다" onRetry={refetch} />
       ) : !data ? (
-        <LoadingState label="Quant Data 목록과 기준일을 확인하는 중..." />
+        <LoadingState label="Quant Data 목록을 확인하는 중..." />
       ) : (
         <>
           <div className="border-t border-edge px-5 py-4 md:px-6">
@@ -132,37 +194,10 @@ export default function QuantDataStatus() {
               </>
             ) : <p className="mt-2 text-xs text-ink-muted">수집 상태 미확인</p>}
           </div>
-          <details className="group border-t border-edge">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
-              <span className="grid gap-1">
-                <span className="font-semibold text-ink">Research Radar</span>
-                <span className="text-xs text-ink-muted">
-                  {radar?.length ? `${radar.length}개 출처 · 확인 필요 ${radarAttention}개` : "수집 상태 미확인"}
-                </span>
-              </span>
-              <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-muted group-open:rotate-180" />
-            </summary>
-            <ul>
-              {radar?.map((source) => (
-                <li key={source.source_id} className="grid gap-2 border-t border-edge px-5 py-3 text-xs md:grid-cols-2 md:px-6">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="break-all font-mono text-ink">{source.source_id}</span>
-                    <span className={radarState[source.state].color}>{radarState[source.state].label}</span>
-                  </div>
-                  <p className="text-ink-muted">마지막 성공 {formatTime(source.last_success_at)} · 마지막 시도 {formatTime(source.last_attempt_at)}</p>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <RadarStatus />
           {groups.size === 0 && <p className="border-t border-edge px-5 py-4 text-sm text-ink-muted">게시된 테이블이 없습니다.</p>}
           {[...groups].map(([group, items]) => (
-            <details key={group} className="group border-t border-edge">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold text-ink">{group} <span className="ml-1 text-xs font-normal text-ink-muted">{items.length}개</span></span>
-                <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-muted group-open:rotate-180" />
-              </summary>
-              <ul>{items.map((item) => <DatasetRow key={item.dataset} item={item} />)}</ul>
-            </details>
+            <DatasetGroup key={group} group={group} items={items} />
           ))}
         </>
       )}

@@ -319,11 +319,20 @@ jobs:
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
             "$URL/overview/lake-status" >/tmp/lake-status.json
           jq -e '.checked_at != null
-            and (.datasets | any(.dataset == "krx_prices" and .as_of != null and .published_at != null))
+            and (.datasets | any(.dataset == "krx_prices" and .published_at != null))
             and (.datasets | any(.dataset == "ipo_documents" and .published_at != null))
             and (.datasets | any(.dataset == "sec_nport" and .published_at != null))
-            and ((.institutions.series.total // 0) > 0)
-            and ((.radar // []) | any(.last_attempt_at != null))' /tmp/lake-status.json
+            and ((.institutions.series.total // 0) > 0)' /tmp/lake-status.json
+          curl -sfG --max-time 40 \
+            -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
+            -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
+            --data-urlencode "group=한국 시장" "$URL/overview/lake-status" >/tmp/lake-korea.json
+          jq -e '.datasets | any(.dataset == "krx_prices" and .as_of != null)' /tmp/lake-korea.json
+          curl -sfG --max-time 40 \
+            -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
+            -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
+            --data-urlencode "group=radar" "$URL/overview/lake-status" >/tmp/lake-radar.json
+          jq -e '.radar | any(.last_attempt_at != null)' /tmp/lake-radar.json
           curl -sf --max-time 110 \
             -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
