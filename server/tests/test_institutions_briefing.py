@@ -75,21 +75,14 @@ def _claims(item, *, views=(), forecasts=()):
 def _publish(*pairs):
     documents = [item for item, _ in pairs]
     s3 = FakeS3(
-        {
-            f"app/institutions/views/{item['latest_sha']}.json": claim
-            for item, claim in pairs
-        }
+        {f"app/institutions/views/{item['latest_sha']}.json": claim for item, claim in pairs}
     )
-    result = briefing.refresh(
-        s3=s3, bucket="test", documents=documents, now=NOW, budget_seconds=25
-    )
+    result = briefing.refresh(s3=s3, bucket="test", documents=documents, now=NOW, budget_seconds=25)
     return documents, s3, result
 
 
 def _build(documents, s3, *, horizon="tactical", korea=False):
-    return briefing.build(
-        documents, s3.json(briefing.KEY), now=NOW, horizon=horizon, korea=korea
-    )
+    return briefing.build(documents, s3.json(briefing.KEY), now=NOW, horizon=horizon, korea=korea)
 
 
 def _fed(data):
@@ -99,9 +92,7 @@ def _fed(data):
 def test_latest_stance_uses_current_accepted_house_views_and_one_division():
     live = _item(1, days=2, firm="J.P. Morgan", division="Asset Management", korea=True)
     other_division = _item(2, firm="J.P. Morgan", division="Private Bank")
-    opinion = _item(
-        3, days=0, firm=live["firm"], division=live["division"], house_view=False
-    )
+    opinion = _item(3, days=0, firm=live["firm"], division=live["division"], house_view=False)
     guest = _item(4, firm="Guest firm")
     stale = _item(5, days=91, firm="Older firm")
     docs, s3, result = _publish(
@@ -116,9 +107,9 @@ def test_latest_stance_uses_current_accepted_house_views_and_one_division():
     assert _fed(tactical)["counts"] == [0, 1, 0]
     assert _fed(tactical)["agreement"] is None
     assert [v["doc"]["doc_id"] for v in tactical["opinions"]] == [opinion["doc_id"]]
-    assert next(
-        view for view in tactical["views"] if view["doc"]["doc_id"] == stale["doc_id"]
-    )["stale"]
+    assert next(view for view in tactical["views"] if view["doc"]["doc_id"] == stale["doc_id"])[
+        "stale"
+    ]
     assert _fed(_build(docs, s3, horizon="strategic", korea=True))["counts"] == [
         1,
         0,
@@ -178,9 +169,7 @@ def test_forecast_comparison_separates_basis_range_and_rolling_windows(monkeypat
         (b, _claims(b, forecasts=[_forecast(2.5, high=2.8)])),
     )
     assert result == {"analyses": 3, "pending": 0, "wrote": True}
-    repeat = briefing.refresh(
-        s3=s3, bucket="test", documents=docs, now=NOW, budget_seconds=25
-    )
+    repeat = briefing.refresh(s3=s3, bucket="test", documents=docs, now=NOW, budget_seconds=25)
     assert not repeat["wrote"]
     monkeypatch.setattr(
         routes,
@@ -199,3 +188,46 @@ def test_forecast_comparison_separates_basis_range_and_rolling_windows(monkeypat
     assert [row["basis"] for row in result["other"]] == ["next_12_months"]
     (change,) = result["changes"]
     assert (change["before"]["value"], change["after"]["value"]) == (2.3, 2.4)
+
+
+def test_stance_changes_are_representative_real_changes_for_both_horizons():
+    jpm = {"firm": "J.P. Morgan", "division": "Asset Management"}
+    old = _item(1, days=6, **jpm)
+    new = _item(2, days=1, **jpm)
+    bank = {"firm": "J.P. Morgan", "division": "Private Bank"}
+    bank_old, bank_new = _item(3, days=6, **bank), _item(4, days=1, **bank)
+    first = _item(5, days=1, firm="Solo firm")
+    docs, s3, _ = _publish(
+        (old, _claims(old, views=[_view(1), _view(1, horizon="strategic")])),
+        (new, _claims(new, views=[_view(0), _view(1, horizon="strategic")])),
+        (bank_old, _claims(bank_old, views=[_view(2)])),
+        (bank_new, _claims(bank_new, views=[_view(0)])),
+        (first, _claims(first, views=[_view(2)])),
+    )
+
+    (change,) = briefing.stance_changes(docs, s3.json(briefing.KEY), now=NOW)
+
+    assert (change["firm"], change["topic"], change["topic_name"], change["horizon"]) == (
+        "J.P. Morgan",
+        "fed_policy",
+        "연준 정책",
+        "tactical",
+    )
+    assert (change["before"], change["after"], change["doc_id"]) == (
+        "동결",
+        "인하 지속",
+        new["doc_id"],
+    )
+    assert (change["first_seen_at"], change["backfill"]) == (new["first_seen_at"], False)
+    assert change["id"].startswith("institutions-stance-") and len(change["id"]) == 36
+
+
+def test_stance_changes_wait_for_a_complete_snapshot():
+    old, new = _item(1, days=6), _item(2, days=1)
+    docs, s3, _ = _publish(
+        (old, _claims(old, views=[_view(1)])), (new, _claims(new, views=[_view(0)]))
+    )
+    waiting = _item(3, days=0)  # accepted, but not in the snapshot yet
+
+    assert briefing.stance_changes(docs + [waiting], s3.json(briefing.KEY), now=NOW) is None
+    assert briefing.stance_changes(docs, None, now=NOW) is None

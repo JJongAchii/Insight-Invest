@@ -129,6 +129,7 @@ STATUS = institutions_poller.institutions_projection.STATUS_KEY
 def _item(n, *, series_id="gs-insights", hours_ago=1, backfill=False):
     return {
         "doc_id": f"{n:064x}",
+        "latest_sha": f"{n + 100:064x}",
         "series_id": series_id,
         "firm": "Goldman Sachs",
         "title": f"Outlook {n}",

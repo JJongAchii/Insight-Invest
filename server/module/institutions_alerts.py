@@ -342,3 +342,18 @@ def outlook_events(
             )
         )
     return events, kept
+
+
+def young_outlooks(documents: list[dict], now: datetime) -> list[dict]:
+    """Annual outlooks still young enough to be sent: the ones whose conclusion is worth reading."""
+    now = now.astimezone(UTC)
+    young = []
+    for item in documents:
+        seen = _timestamp(item.get("first_seen_at"))
+        if (
+            seen is not None
+            and now - seen <= OUTLOOK_WAIT + ALERT_WINDOW
+            and is_annual_outlook(item)
+        ):
+            young.append(item)
+    return young
