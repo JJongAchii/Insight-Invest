@@ -15,7 +15,15 @@ from module import (
 )
 
 PAGE_LIMIT = 22
-HTML_HOSTS = {"www.aqr.com", "ora.ox.ac.uk", "ojs.aaai.org", "aclanthology.org"}
+HTML_HOSTS = {
+    "www.aqr.com", "ora.ox.ac.uk", "ojs.aaai.org", "aclanthology.org",
+    "www.nber.org", "www.bis.org", "www.sciencedirect.com", "www.federalreserve.gov",
+}
+ABSTRACT_SELECTORS = {
+    "www.aqr.com": ".article-page-body__wrapper > p",
+    "www.nber.org": ".page-header__intro",
+    "www.bis.org": ".publication-summary, .publication__abstract",
+}
 PDF_HOSTS = HTML_HOSTS | {
     "arxiv.org",
     "www.man.com",
@@ -110,21 +118,27 @@ def _landing(url: str) -> Extract | None:
     main = soup.find("main") or soup.find("article") or soup
     citation = soup.select_one('meta[name="citation_pdf_url"][content]')
     pdf_links = [citation["content"]] if citation else []
-    if urlsplit(url).hostname == "www.aqr.com":
+    parsed = urlsplit(url)
+    if parsed.hostname == "www.aqr.com":
         pdf_links.extend(
             a["href"]
             for a in main.select("a[href]")
             if a["href"].lower().split("?")[0].endswith(".pdf")
-            and "/documents/journal-articles/" in a["href"].lower()
+            and re.search(r"/documents/(?:journal-articles|working-papers)/", a["href"], re.I)
             and "download" in a.get_text(" ", strip=True).lower()
         )
+    if parsed.hostname == "www.bis.org":
+        expected = re.sub(r"\.htm$", "", parsed.path) + ".pdf"
+        pdf_links.extend(a["href"] for a in main.select("a[href]")
+                         if urlsplit(sources._link(a["href"], url)).path == expected)
     for target in pdf_links[:2]:
         link = sources._link(target, url)
         if urlsplit(link).hostname in PDF_HOSTS and (document := _pdf(link)):
             return document
-    abstract = main.select_one(
-        "#abstract, .abstract-content, .abstract, [role='doc-abstract'], [itemprop='abstract']"
-    )
+    selector = "#abstract, .abstract-content, .abstract, [role='doc-abstract'], [itemprop='abstract']"
+    if publisher_selector := ABSTRACT_SELECTORS.get(parsed.hostname):
+        selector += ", " + publisher_selector
+    abstract = main.select_one(selector)
     if abstract:
         return _abstract(url, abstract.get_text(" ", strip=True))
     return None

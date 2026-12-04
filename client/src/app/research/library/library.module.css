@@ -15,6 +15,7 @@
 .sectionHead > span, .back, .status, .publisher { color: var(--text-muted); font-size: .88rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: clamp(16px, 3vw, 38px); margin-top: 24px; border-bottom: 1px solid var(--rule); }
 .tabs a { padding: 10px 0 13px; color: var(--text-secondary); font-weight: 560; font-size: .99rem; }
+.tabCount { margin-inline-start: .4em; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .tabs a[aria-current] { color: var(--text-primary); box-shadow: inset 0 -2px var(--primary-soft); }
 .feature { padding: clamp(28px, 4vw, 56px) 0; display: grid; grid-template-columns: 1.65fr 1fr; gap: clamp(30px, 6vw, 80px); align-items: center; border-bottom: 1px solid var(--rule); }
 .feature h2, .heading h2, .index h3, .arrivals h3 { text-wrap: pretty; }
@@ -60,6 +61,7 @@
 .sources p { margin-top: 4px; }
 .status { text-align: right; }
 .status strong { display: block; color: var(--warning); }
+.status small { display: block; margin-top: .2rem; font-size: .82rem; }
 .record { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; margin-top: 25px; }
 .record dd { min-width: 0; }
 .analysis { max-width: 74ch; padding-top: 23px; }

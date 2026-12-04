@@ -200,5 +200,280 @@
       }
     ],
     "takeaway": "이 사례를 읽을 때는 모의시장의 가정, 허용된 헤지 수단, 비용함수를 함께 봐야 한다. 실제 호가와 체결이 바뀌면 같은 규칙의 위험도 달라질 수 있다."
+  },
+  {
+    "slug": "ang-bekaert-asset-allocation",
+    "title": "How Do Regimes Affect Asset Allocation?",
+    "publisher": "Financial Analysts Journal",
+    "authors": "Andrew Ang · Geert Bekaert",
+    "year": "2004",
+    "topic": "시장 국면",
+    "url": "https://www.nber.org/papers/w10080",
+    "pdf": "https://www.nber.org/system/files/working_papers/w10080/w10080.pdf",
+    "credit": "NBER 공개 워킹페이퍼",
+    "question": "약세장에서 주요 주식시장이 함께 움직일 때 자산배분은 어떻게 달라질까?",
+    "summary": "미국을 포함한 주식시장과 현금·채권에 국면 전환 모형을 적용해, 자산 범위에 따라 배분 모형의 차이가 어떻게 달라지는지 살핀다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "주식만 담을 때와 자산을 넓힐 때",
+        "text": "약세 국면에는 주식시장 간 상관과 변동성이 커진다. 저자들은 주식만 담는 배분보다 현금·채권까지 허용하는 배분에서 국면 정보를 활용할 여지가 더 컸다고 보고한다."
+      },
+      {
+        "page": 10,
+        "label": "한 달씩 다시 적합하는 검증",
+        "text": "1985년부터 월별로 그때까지의 자료만 사용해 모형을 다시 적합하고, 국면을 반영한 배분과 고정된 배분을 같은 시점의 정보로 비교한다."
+      },
+      {
+        "page": 14,
+        "label": "성과 추정의 비용 가정",
+        "text": "저자들은 거래비용을 반영하지 않아 전략 성과가 과대평가될 수 있다고 명시한다. 상태가 오래 지속돼 회전율이 낮다는 설명도 함께 제시한다."
+      }
+    ],
+    "takeaway": "국면을 맞히는 문제와, 그 확률로 비중을 조절했을 때 비용 후 결과가 좋아지는 문제를 각각 비교할 수 있다."
+  },
+  {
+    "slug": "liu-moench-recessions",
+    "title": "What Predicts U.S. Recessions?",
+    "publisher": "Federal Reserve Bank of New York",
+    "authors": "Weiling Liu · Emanuel Moench",
+    "year": "2014",
+    "topic": "경기 국면",
+    "url": "https://www.newyorkfed.org/research/staff_reports/sr691.html",
+    "pdf": "https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr691.pdf",
+    "credit": "뉴욕 연은 공식 PDF",
+    "question": "미국 경기침체를 3개월 뒤와 1년 뒤에 예측할 때 같은 입력이 유효할까?",
+    "summary": "금융 선행지표의 경기침체 예측력을 여러 시차에서 비교한 뉴욕 연은 Staff Report다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "예측 시계에 따른 장단기 금리차",
+        "text": "저자들은 국채 장단기 금리차의 예측력이 4~6분기 앞에서 가장 강했고, 짧은 시계에는 과거 금리차를 추가하면 도움이 됐다고 보고한다. 증권사 고객의 신용거래 잔액도 1년 이후 예측에 정보를 더했다."
+      },
+      {
+        "page": 14,
+        "label": "적합 기간과 검증 기간",
+        "text": "표본 밖 검증은 1959년 1월~1985년 8월을 적합에, 1985년 9월~2011년 12월을 예측 평가에 썼다. 실제 평가 기간에 경기침체가 세 차례였다는 점이 결과를 해석할 때 중요하다."
+      }
+    ],
+    "takeaway": "경기침체 확률을 지수의 다음 달 하락 확률에 대입하기 전에, 예측 대상과 시간을 맞춰 별도의 기준 모형으로 비교한다."
+  },
+  {
+    "slug": "bybee-news-business-cycles",
+    "title": "Business News and Business Cycles",
+    "publisher": "The Journal of Finance",
+    "authors": "Leland Bybee · Bryan T. Kelly · Asaf Manela · Dacheng Xiu",
+    "year": "2024",
+    "topic": "텍스트와 시장 국면",
+    "url": "https://doi.org/10.1111/jofi.13377",
+    "pdf": "https://lelandbybee.com/files/BNBC.pdf",
+    "credit": "저자 공개 원고",
+    "question": "경제뉴스의 어떤 주제에 보도가 집중되는지로 경기와 주식시장 상황을 읽을 수 있을까?",
+    "summary": "월스트리트저널 기사에서 시간별 주제 비중을 추정하고, 기존 거시 모형에 뉴스 신호를 보탰을 때 정보를 더 얻는지 검증한다.",
+    "notes": [
+      {
+        "page": 1,
+        "label": "WSJ 기사 약 80만 건",
+        "text": "1984~2017년 경제뉴스 원문을 주제 모형으로 줄이고, 각 시점에 어떤 주제가 차지하는 비중이 큰지 측정한다. 분석 대상은 단순한 긍정·부정 점수보다 구체적인 주제의 이동이다."
+      },
+      {
+        "page": 5,
+        "label": "앞으로 나온 뉴스가 학습에 들어가지 않도록",
+        "text": "수익률 예측에는 순차적으로 문서를 처리하는 온라인 LDA를 썼다. 예측일의 주제 비중은 그날까지 관측할 수 있던 기사만으로 계산한다."
+      },
+      {
+        "page": 39,
+        "label": "한 달씩 늘리는 검증 창",
+        "text": "저자들은 먼저 표본의 절반으로 라소를 적합하고, 다음 한 달을 평가한 뒤 표본을 한 달 더 넣어 반복한다. 이렇게 확보한 테스트 기간은 174개월이다."
+      }
+    ],
+    "takeaway": "국면판단에 뉴스를 쓰려면 기사 발행 시점과 주제 모형을 갱신한 시점까지 기록해야 한다. 그래야 나중에 알고 있는 주제가 예전 신호에 섞이지 않는다."
+  },
+  {
+    "slug": "kelly-virtue-of-complexity",
+    "title": "The Virtue of Complexity in Return Prediction",
+    "publisher": "The Journal of Finance",
+    "authors": "Bryan T. Kelly · Semyon Malamud · Kangying Zhou",
+    "year": "2024",
+    "topic": "금융 머신러닝",
+    "url": "https://doi.org/10.1111/jofi.13298",
+    "pdf": "https://www.nber.org/system/files/working_papers/w30217/w30217.pdf",
+    "credit": "NBER 공개 워킹페이퍼",
+    "question": "학습 기간보다 변수가 훨씬 많은 모형이 수익률 예측에 도움이 되는 조건은 무엇일까?",
+    "summary": "변수 수와 릿지 축소 강도가 표본 밖 예측과 시장 타이밍에 미치는 영향을 이론과 미국 시장 자료에서 비교한다.",
+    "notes": [
+      {
+        "page": 7,
+        "label": "변수를 많이 쓰는 것과 축소 강도",
+        "text": "릿지 축소를 높이면 기대 타이밍 수익이 낮아지는 효과와 전략 변동성이 줄어드는 효과가 함께 생긴다. 저자들은 일부 경우 후자가 더 커 샤프비율이 나아졌다고 설명한다."
+      },
+      {
+        "page": 39,
+        "label": "미국 주식시장에 적용한 실증",
+        "text": "실증 장은 미국 주식시장 전체 수익률 예측을 대상으로 한다. 모형 복잡도와 축소를 함께 바꿔, 복잡한 모형의 표본 밖 성과가 어떻게 달라지는지 살핀다."
+      }
+    ],
+    "takeaway": "입력 개수만 늘리는 실험보다, 동일한 분할에서 입력 수와 규제 강도를 함께 비교하는 실험이 원문의 질문에 가깝다."
+  },
+  {
+    "slug": "kelly-xiu-financial-machine-learning",
+    "title": "Financial Machine Learning",
+    "publisher": "NBER Working Papers · AQR 연구진",
+    "authors": "Bryan T. Kelly · Dacheng Xiu",
+    "year": "2023",
+    "topic": "금융 머신러닝",
+    "url": "https://www.nber.org/papers/w31502",
+    "pdf": "https://www.nber.org/system/files/working_papers/w31502/w31502.pdf",
+    "credit": "NBER 공개 워킹페이퍼",
+    "question": "금융 예측에서 모델의 유연성과 표본 밖 안정성을 어떻게 함께 평가할까?",
+    "summary": "정규화, 모형 선택, 교차검증이 금융 예측에 왜 필요한지 실제 응용 분야와 함께 정리한 서베이다.",
+    "notes": [
+      {
+        "page": 12,
+        "label": "복잡한 모형과 정규화의 역할",
+        "text": "유연한 모형은 상호작용을 포착하지만 잡음에도 맞춰질 수 있다. 저자들은 정규화를 모형의 크기나 자유도를 제어해 표본 밖 성능을 안정화하는 방법들의 묶음으로 설명한다."
+      },
+      {
+        "page": 37,
+        "label": "교차검증이 답하는 질문",
+        "text": "교차검증은 관측값 일부를 적합에 쓰고 나머지로 예측을 평가하는 방식이다. 어느 성능 척도로 모형을 비교할지 정하는 문제가 모형 선택에 포함된다."
+      }
+    ],
+    "takeaway": "한국 시장에 모형을 옮길 때는 모형 이름보다 시점이 보존된 분할, 모형 선택에 쓴 기준, 최종 평가 기간부터 맞추는 것이 이 서베이의 문제 설정에 가깝다."
+  },
+  {
+    "slug": "lopez-lira-tang-llm-headlines",
+    "title": "Can ChatGPT Forecast Stock Price Movements? Return Predictability and Large Language Models",
+    "publisher": "arXiv · 연구자 공개 원고",
+    "authors": "Alejandro Lopez-Lira · Yuehua Tang",
+    "year": "2025",
+    "topic": "AI와 텍스트 신호",
+    "url": "https://arxiv.org/abs/2304.07619v6",
+    "pdf": "https://arxiv.org/pdf/2304.07619v6",
+    "credit": "arXiv 2025년 개정판 PDF",
+    "question": "뉴스 헤드라인을 LLM이 읽어 만든 방향 신호에는 어떤 정보가 있을까?",
+    "summary": "미국 개별주식의 뉴스 헤드라인을 GPT 계열 모델로 분류해 즉시 반응과 이후 가격 움직임을 비교한 공개 연구다.",
+    "notes": [
+      {
+        "page": 3,
+        "label": "미국 종목 뉴스와 비용 전 결과",
+        "text": "연구 표본은 2021년 10월~2024년 5월 미국 보통주 뉴스다. 저자들이 제시한 일부 전략 수익률은 거래비용 차감 전 수치여서 작은 종목과 야간 뉴스의 체결 여건이 중요하다."
+      },
+      {
+        "page": 4,
+        "label": "헤드라인에 세 가지 방향 부여",
+        "text": "모델에 해당 뉴스가 기업 주가에 미칠 방향을 긍정·부정·중립으로 분류하게 한 뒤, 주가의 초기 반응과 이후 움직임을 살핀다."
+      },
+      {
+        "page": 97,
+        "label": "LLM 학습 시점의 한계",
+        "text": "저자들은 공시된 학습 종료일 이후에도 미세조정 등으로 뉴스에 노출됐을 가능성을 검토한다. 모델 간 성과의 시간 패턴을 비교해 그 가능성을 점검한다."
+      }
+    ],
+    "takeaway": "재현할 때는 모델 버전과 뉴스 시각을 고정하고, 실제로 주문 가능한 가격과 거래비용을 함께 평가한다."
+  },
+  {
+    "slug": "moskowitz-ooi-pedersen-tsmom",
+    "title": "Time Series Momentum",
+    "publisher": "Journal of Financial Economics",
+    "authors": "Tobias J. Moskowitz · Yao Hua Ooi · Lasse Heje Pedersen",
+    "year": "2012",
+    "topic": "체계적 투자",
+    "url": "https://doi.org/10.1016/j.jfineco.2011.11.003",
+    "pdf": "https://research-api.cbs.dk/ws/portalfiles/portal/58851003/time_series_momentum_lasse_heje.pdf",
+    "credit": "CBS 공개 출판본 PDF",
+    "question": "서로 다른 선물시장에서도 각 자산의 과거 수익률 방향이 이어질까?",
+    "summary": "주가지수·통화·원자재·채권의 58개 선물·선도에서 자산 자체의 과거 수익률을 이용한 추세 효과를 비교한다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "58개 시장의 자기 수익률 신호",
+        "text": "다른 종목과 비교한 순위 대신 각 상품 자신의 지난 수익률을 본다. 저자들은 1~12개월의 방향 지속과 더 긴 구간의 일부 반전을 보고한다."
+      },
+      {
+        "page": 10,
+        "label": "추세와 단순 보유의 비교",
+        "text": "12개월을 돌아보고 한 달 보유하는 전략을 중심으로, 자산군을 분산한 추세 포트폴리오와 단순 수동 보유 및 다른 위험요인 노출을 비교한다."
+      }
+    ],
+    "takeaway": "JPM식 국면 신호를 평가할 때 같은 시장·시점에서 구현 가능한 단순 추세 신호를 비교 기준으로 둘 수 있다."
+  },
+  {
+    "slug": "frazzini-israel-moskowitz-costs",
+    "title": "Trading Costs of Asset Pricing Anomalies",
+    "publisher": "AQR Working Paper",
+    "authors": "Andrea Frazzini · Ronen Israel · Tobias J. Moskowitz",
+    "year": "2012",
+    "topic": "거래비용과 용량",
+    "url": "https://www.aqr.com/insights/research/working-paper/trading-costs-of-asset-pricing-anomalies",
+    "pdf": "https://pages.stern.nyu.edu/~afrazzin/pdf/Trading%20Cost%20of%20Asset%20Pricing%20Anomalies%20-%20Frazzini%2C%20Israel%20and%20Moskowitz.pdf",
+    "credit": "저자 공개 PDF",
+    "question": "학술 팩터의 효과가 실제 거래비용과 주문 규모를 견딜 수 있을까?",
+    "summary": "기관 투자자의 거래·주문 의도 자료로 가치·모멘텀·크기·단기 반전 전략의 비용과 운용 규모를 비교한다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "19개 선진국 시장의 거래 표본",
+        "text": "1998~2011년 기관의 실제 거래 기록과 의도한 주문을 비교한다. 실행한 거래의 가격 충격뿐 아니라 의도대로 주문하지 못한 부분의 기회비용을 함께 다룬다."
+      },
+      {
+        "page": 3,
+        "label": "전략마다 다른 비용 민감도",
+        "text": "저자들은 표본과 집행 가정 아래 가치·모멘텀 등에 비해 단기 반전이 거래비용에 더 크게 제약받았다고 보고한다."
+      }
+    ],
+    "takeaway": "논문의 대형 기관이 쓴 집행 능력과 우리 체결 가정이 다르므로, 시장과 주문 규모에 맞는 비용 추정치를 따로 둔다."
+  },
+  {
+    "slug": "harvey-liu-zhu-factor-zoo",
+    "title": "… and the Cross-Section of Expected Returns",
+    "publisher": "The Review of Financial Studies",
+    "authors": "Campbell R. Harvey · Yan Liu · Heqing Zhu",
+    "year": "2016",
+    "topic": "팩터 검증",
+    "url": "https://www.nber.org/papers/w20592",
+    "pdf": "https://www.nber.org/system/files/working_papers/w20592/w20592.pdf",
+    "credit": "NBER 공개 워킹페이퍼",
+    "question": "수백 개의 수익률 팩터를 시험할 때 일반적인 유의확률은 얼마나 믿을 만할까?",
+    "summary": "이미 많은 가설을 시험해 왔다는 사실을 반영하면 새 팩터에 필요한 통계적 근거가 달라진다는 연구다.",
+    "notes": [
+      {
+        "page": 2,
+        "label": "한 번의 검정과 여러 번의 탐색",
+        "text": "이 연구의 모형과 출판 이력 하에서 저자들은 새 팩터에 3을 넘는 t값이 필요할 수 있다고 보고한다. 이 값은 해당 추정의 결과다."
+      },
+      {
+        "page": 30,
+        "label": "팩터끼리 겹치는 정보",
+        "text": "기존 팩터의 수만 세는 데서 나아가, 같은 시기의 팩터 수익률 간 횡단면 상관이 다중검정 판단에 미치는 영향을 다룬다."
+      }
+    ],
+    "takeaway": "채택한 신호의 성과만 보는 대신, 무엇을 몇 번 시험했고 후보들이 서로 얼마나 비슷했는지 함께 기록한다."
+  },
+  {
+    "slug": "bailey-backtest-overfitting",
+    "title": "The Probability of Backtest Overfitting",
+    "publisher": "연구자 공개 원고",
+    "authors": "David H. Bailey · Jonathan M. Borwein · Marcos López de Prado · Qiji Jim Zhu",
+    "year": "2015",
+    "topic": "백테스트 검증",
+    "url": "https://escholarship.org/uc/item/4w1110bb",
+    "pdf": "https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf",
+    "credit": "저자 공개 2015년 개정판 PDF",
+    "question": "여러 전략을 비교해 고른 훈련 구간의 1등은 검증 구간에 가면 얼마나 자주 뒤처질까?",
+    "summary": "반복된 전략 탐색의 선택 편향을 후보들의 표본 안팎 순위로 진단하는 방법을 제안한다.",
+    "notes": [
+      {
+        "page": 9,
+        "label": "과적합 확률의 순위 정의",
+        "text": "표본 안에서 1등인 설정을 골랐을 때, 그 설정의 표본 밖 순위가 전체 후보의 중앙값 아래로 떨어질 확률을 측정 대상으로 둔다."
+      },
+      {
+        "page": 11,
+        "label": "같은 블록에서 여러 비교 만들기",
+        "text": "시간 구간을 같은 크기의 블록으로 나누고 그 절반을 적합용으로 고르는 여러 조합을 만든다. 나머지 절반에서 적합용 1등의 순위를 확인한다."
+      }
+    ],
+    "takeaway": "이 검사는 후보 선택의 불안정을 드러낸다. 실제 운용에 가깝게 검증하려면 이 결과와 함께 시간 순서대로 진행한 평가를 읽는다."
   }
 ]

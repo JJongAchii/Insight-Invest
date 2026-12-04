@@ -165,7 +165,7 @@ def run(
             waiting.append(row)
     if not waiting:
         return {"ok": True, "status": "idle"}
-    row = min(waiting, key=lambda r: (r["added"], r["id"]))
+    row = min(waiting, key=lambda r: (bool(r.get("backfilled")), r["added"], r["id"]))
 
     def save(status):
         row["analysis_status"] = status

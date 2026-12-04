@@ -202,7 +202,7 @@ jobs:
               --data-binary @- "$site/api/auth/login" | jq -e '.authenticated == true' >/dev/null
           library_status() {
             curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/research/library" |
-              jq -ce 'select((.papers | length) >= 7 and (.sources | length) >= 6
+              jq -ce 'select((.papers | length) >= 17 and (.sources | length) >= 14
                 and (.arrivals | type == "array")
                 and any(.papers[]; .slug == "jpm-factor-timing" and any(.notes[]; .page == 90)))
                 | {papers: (.papers | length), notes: ([.papers[].notes[]] | length),
@@ -213,7 +213,7 @@ jobs:
             AWS_RETRY_MODE=standard AWS_MAX_ATTEMPTS=6 aws lambda invoke --function-name insight-invest-research-poller \
               --cli-binary-format raw-in-base64-out --payload '{"collection":"reading-library"}' \
               --cli-read-timeout 310 /tmp/reading-library-bootstrap.json >/dev/null
-            jq -e '.added == 0 and .push == null' /tmp/reading-library-bootstrap.json
+            jq -e '.pending == 0 and .push == null' /tmp/reading-library-bootstrap.json
             library_status >/tmp/reading-library-status.json
           fi
           jq -e 'select(any(.sources[]; .last_success != null))' /tmp/reading-library-status.json

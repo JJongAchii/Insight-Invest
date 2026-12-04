@@ -1,5 +1,6 @@
 """A publication appearing in a trusted list is a different event from the first import."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -43,7 +44,7 @@ def scan(listings, *, day=0, detail=lambda _, row: row, push=None):
 
 def test_catalog_is_readable_before_first_poll(shelf):
     view = get_reading_library()
-    assert len(view["papers"]) == len({p["slug"] for p in view["papers"]}) == 7
+    assert len(view["papers"]) == len({p["slug"] for p in view["papers"]}) == 17
     assert all(p["pdf"].startswith("https://") and all(n["page"] > 0 and n["text"] for n in p["notes"]) for p in view["papers"])
     assert {n["page"] for p in view["papers"] if p["slug"] == "jpm-factor-timing" for n in p["notes"]} == {90, 91, 92}
     assert view["arrivals"] == [] and all(not s["last_success"] for s in view["sources"])
@@ -52,7 +53,11 @@ def test_catalog_is_readable_before_first_poll(shelf):
 def test_bootstrap_duplicates_backfills_and_real_new_item(shelf):
     existing = article("first")
     shelf["aqr"] = [existing]
-    assert scan(shelf)["added"] == 0
+    bootstrap = scan(shelf)
+    assert bootstrap["added"] == 1 and bootstrap["push"] is None
+    status = next(src for src in library.view()["sources"] if src["id"] == "aqr")
+    assert status["listed_count"] == status["registered_count"] == 1
+    assert status["latest_issue"] == "2026-12-04"
     duplicate = {**existing, "url": library.catalog()[0]["url"]}
     new = article("new", pdf="https://arxiv.org/pdf/2601.00001")
     old = article("backfill", issued="2018")
@@ -62,7 +67,7 @@ def test_bootstrap_duplicates_backfills_and_real_new_item(shelf):
 
     def send(events, **routing):
         sent.extend(events)
-        assert len(library.view()["arrivals"]) == 2
+        assert len(library.view()["arrivals"]) == 3
         assert routing["digest_url"] == "/research/library?section=new"
         return DELIVERED
 
@@ -76,7 +81,7 @@ def test_bootstrap_duplicates_backfills_and_real_new_item(shelf):
 def test_partial_listing_failure_and_detail_retry_after_rollover(shelf):
     shelf["man"] = ValueError("layout")
     assert scan(shelf)["source_errors"] == {"man": "ValueError"}
-    shelf["man"] = [article("old-man")]
+    shelf["man"] = [article("old-man", issued="2015")]
     assert scan(shelf)["added"] == 0
     shelf["two-sigma"] = [article("delayed", issued="2025")]
 
@@ -90,17 +95,29 @@ def test_partial_listing_failure_and_detail_retry_after_rollover(shelf):
     assert library.view()["arrivals"][0]["title"] == "Portfolio study delayed"
 
 
-def test_analysis_rollout_imports_only_recent_known_papers_silently(shelf):
-    shelf["rfs"] = [article("this-week"), article("older", issued="2026-11-01")]
-    scan(shelf)
+def test_history_upgrade_imports_two_recent_papers_and_alerts_only_on_new_publication(shelf):
+    date = NOW.isoformat(timespec="seconds")
+    older = [
+        article("this-week", issued="2026-12-04"), article("last-month", issued="2026-11-01"),
+        article("the-month-before", issued="2026-10-04"), article("out-of-window", issued="2025-11-04"),
+    ]
     state = library.load()
-    del state["sources"]["rfs"]["recent_imported"]  # State from the metadata-only release.
+    state["sources"]["rfs"] = {
+        "baseline": date, "seen": [sources.entry_id(row["url"]) for row in older], "recent_imported": True,
+    }
     storage.write_json(state, library.STATE_FILE)
+    shelf["rfs"] = [*older, article("genuinely-new", issued="2026-12-05")]
+    events = []
 
-    result = scan(shelf, day=1)
+    def send(rows, **kwargs):
+        events.extend(rows)
+        return DELIVERED
 
-    assert result["added"] == 1 and result["push"] is None
-    assert [p["title"] for p in library.view()["arrivals"]] == ["Portfolio study this-week"]
+    result = scan(shelf, day=1, push=send)
+    rows = library.view()["arrivals"]
+    assert result["added"] == 3
+    assert [r["issued"] for r in rows if r["backfilled"]] == ["2026-12-04", "2026-11-01"]
+    assert len(events) == 1 and events[0]["title"].endswith("genuinely-new")
     assert scan(shelf, day=2)["added"] == 0
 
 
@@ -139,6 +156,28 @@ def test_pdf_link_requires_an_original_in_the_article(monkeypatch):
     assert enriched["pdf"].endswith("paper.pdf?type=view") and enriched["authors"] == "Researcher"
     monkeypatch.setattr(sources, "fetch_public", lambda *_, **__: (b'<main><a href="/file.pdf">Terms</a></main>', row["url"]))
     assert sources.paper_from_article("two-sigma", {"url": "https://www.twosigma.com/articles/test/"}) is None
+
+
+def test_journal_and_publisher_families_are_bound_to_verified_sources(monkeypatch):
+    work = {
+        "type": "journal-article", "DOI": "10.1093/jjfinec/nbag027", "ISSN": ["1479-8409"],
+        "title": ["Short-Term VIX Futures"], "author": [{"given": "A.", "family": "Writer"}],
+        "published-online": {"date-parts": [[2026, 11, 10]]},
+    }
+    raw = json.dumps({"message": {"items": [work, {**work, "ISSN": ["0000-0000"]}]}}).encode()
+    rows = sources._journal(raw, "jfec")
+    assert [(row["title"], row["issued"]) for row in rows] == [("Short-Term VIX Futures", "2026-11-10")]
+
+    feed = b"""<rss><channel><item><title>Return Prediction at the Portfolio Level -- by A. Writer</title>
+      <link>https://www.nber.org/papers/w12345#fromrss</link></item></channel></rss>"""
+    row = sources._nber(feed)[0]
+    page = b"""<meta name="citation_doi" content="10.3386/w12345">
+      <meta name="citation_publication_date" content="2026/12/01">
+      <meta name="citation_pdf_url" content="https://www.nber.org/system/files/working_papers/w12345/w12345.pdf">"""
+    monkeypatch.setattr(sources, "fetch_public", lambda *a, **kw: (page, {}))
+    enriched = sources.paper_from_article("nber", row)
+    assert enriched["url"] == "https://www.nber.org/papers/w12345"
+    assert enriched["issued"] == "2026-12-01" and enriched["pdf"].endswith("/w12345.pdf")
 
 
 def test_library_poll_has_own_scheduled_event_and_write_grant():
