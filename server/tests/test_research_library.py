@@ -9,7 +9,10 @@ import pytest
 from app.routers.research import get_reading_library
 from datastore import storage
 from module import research_library as library
+from module import research_library_quant as quant
+from module import research_library_reference as reference
 from module import research_library_sources as sources
+from module import research_library_web as web
 
 
 NOW = datetime(2026, 12, 4, 8, tzinfo=UTC)
@@ -182,8 +185,8 @@ def test_fetch_checks_robots_before_the_request(monkeypatch):
             return b"User-agent: *\nDisallow: /research/private\n", {}
         return b"ok", {}
 
-    monkeypatch.setattr(sources, "_fetch_raw", raw)
-    monkeypatch.setattr(sources, "_ROBOTS", {})
+    monkeypatch.setattr(web, "_fetch_raw", raw)
+    monkeypatch.setattr(web, "_ROBOTS", {})
     host = {"www.example.org"}
     assert sources.fetch_public("https://www.example.org/research/open", allowed_hosts=host, mime_types={"text/html"})[0] == b"ok"
     with pytest.raises(sources.RobotsDisallowed):
@@ -208,7 +211,7 @@ def test_scholarly_sources_need_investment_context_and_real_urls():
     bib = (f"@article{{a, title={{{good}}}, year={{2025}}, url={{https://example.org/a}}}}\n"
            "@article{b, title={Execution traces for program repair}, year={2025}, url={https://example.org/b}}\n"
            "@article{c, title={Trading social welfare for incentive compatibility}, year={2025}, url={https://example.org/c}}")
-    assert [r["title"] for r in sources._jpm(bib.encode())] == [good]
+    assert [r["title"] for r in quant._jpm(bib.encode())] == [good]
     assert sources._link(None, "https://example.org/") == ""
     assert sources.identity("https://arxiv.org/abs/2401.00001v1") == sources.identity("https://arxiv.org/pdf/2401.00001.pdf")
     assert sources.entry_id("https://www.aqr.com/Insights/Research/Q/") == sources.entry_id("https://aqr.com/insights/research/q")
@@ -221,10 +224,10 @@ def test_pdf_link_requires_an_original_in_the_article(monkeypatch):
       <h3 class="chart-header">Figure 1</h3>
       <a href="/legal.pdf">Terms</a><a aria-label="Open article as PDF" href="/documents/download/paper.pdf?type=view"></a>
     </main>"""
-    monkeypatch.setattr(sources, "fetch_public", lambda *_, **__: (html.encode(), row["url"]))
+    monkeypatch.setattr(web, "fetch_public", lambda *_, **__: (html.encode(), row["url"]))
     enriched = sources.paper_from_article("man", row)
     assert enriched["pdf"].endswith("paper.pdf?type=view") and enriched["authors"] == "Researcher"
-    monkeypatch.setattr(sources, "fetch_public", lambda *_, **__: (b'<main><a href="/file.pdf">Terms</a></main>', row["url"]))
+    monkeypatch.setattr(web, "fetch_public", lambda *_, **__: (b'<main><a href="/file.pdf">Terms</a></main>', row["url"]))
     assert sources.paper_from_article("two-sigma", {"url": "https://www.twosigma.com/articles/test/"}) is None
 
 
@@ -235,16 +238,16 @@ def test_journal_and_publisher_families_are_bound_to_verified_sources(monkeypatc
         "published-online": {"date-parts": [[2026, 11, 10]]},
     }
     raw = json.dumps({"message": {"items": [work, {**work, "ISSN": ["0000-0000"]}]}}).encode()
-    rows = sources._journal(raw, "jfec")
+    rows = reference._journal(raw, "jfec")
     assert [(row["title"], row["issued"]) for row in rows] == [("Short-Term VIX Futures", "2026-11-10")]
 
     feed = b"""<rss><channel><item><title>Return Prediction at the Portfolio Level -- by A. Writer</title>
       <link>https://www.nber.org/papers/w12345#fromrss</link></item></channel></rss>"""
-    row = sources._nber(feed)[0]
+    row = reference._nber(feed)[0]
     page = b"""<meta name="citation_doi" content="10.3386/w12345">
       <meta name="citation_publication_date" content="2026/12/01">
       <meta name="citation_pdf_url" content="https://www.nber.org/system/files/working_papers/w12345/w12345.pdf">"""
-    monkeypatch.setattr(sources, "fetch_public", lambda *a, **kw: (page, {}))
+    monkeypatch.setattr(web, "fetch_public", lambda *a, **kw: (page, {}))
     enriched = sources.paper_from_article("nber", row)
     assert enriched["url"] == "https://www.nber.org/papers/w12345"
     assert enriched["issued"] == "2026-12-01" and enriched["pdf"].endswith("/w12345.pdf")

@@ -15,6 +15,8 @@ STATE_FILE = "research_library.json"
 HISTORY_DAYS = 120
 HISTORY_LIMIT = 2
 HISTORY_DETAIL_LIMIT = 6
+# The poller Lambda stops at 300 s; leave time for the state write and push delivery.
+SCAN_BUDGET_SECONDS = 200
 
 
 @lru_cache(maxsize=1)
@@ -71,17 +73,27 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     saved = dict(previous)
     try:
         rows = read_listing(source_id)
+    except sources.Deferred:
+        return {**saved, "last_attempt": now}, []
     except Exception as exc:
         return {**saved, "last_attempt": now, "error": type(exc).__name__}, []
     observed = {sources.entry_id(row["url"]): row for row in rows}
+    listing = sources.SOURCES[source_id].listing if source_id in sources.SOURCES else None
     first = not previous.get("baseline")
     seen = set(saved.get("seen", ()))
-    if first:
-        saved["baseline"] = now
+    # A new listing address shows the publisher's back catalogue. Treat it like a first scan:
+    # everything listed now is the baseline, and a small history import runs again. States
+    # written before the address was recorded are re-baselined when nothing listed was seen.
+    relisted = not first and (
+        previous["listing"] != listing if previous.get("listing") else bool(seen and observed and not seen & observed.keys())
+    )
+    history_done = previous.get("history_imported") and not relisted
+    if first or relisted:
+        saved["baseline"] = saved.get("baseline") if relisted else now
         seen.update(observed)
     previously_seen = seen.copy()
-    previous_retries = saved.get("retry", {})
-    retry, additions = {}, []
+    previous_retries = {} if relisted else saved.get("retry", {})
+    retry, additions, failed = {}, [], []
 
     def qualify(key, row, *, historical):
         if known & _identities(row):
@@ -89,8 +101,12 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
             return False
         try:
             paper = read_paper(source_id, row)
+        except sources.Deferred:
+            retry[key] = row
+            return False
         except Exception:
             retry[key] = row
+            failed.append(key)
             return False
         seen.add(key)
         if not paper or known & _identities(paper):
@@ -104,11 +120,12 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
         if key not in seen or key in previous_retries:
             qualify(key, row, historical=key in seen)
 
-    if not previous.get("history_imported"):
+    if not history_done:
+        # Undated listings are confirmed on the item page, which must give a recent date.
         candidates = [
             (key, row) for key, row in observed.items()
             if (key in previously_seen and key not in previous_retries and not known & _identities(row)
-                and (_within_history(row, history_since, now[:10]) or (source_id == "nber" and not row.get("issued"))))
+                and (_within_history(row, history_since, now[:10]) or not row.get("issued")))
         ]
         candidates.sort(key=lambda item: (
             bool(sources.QUANT_METHODS.search(item[1]["title"])), item[1].get("issued", ""), item[1]["url"],
@@ -123,8 +140,8 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     dates.extend(paper["issued"] for paper, _ in additions if paper.get("issued"))
     latest = max(dates, default=saved.get("latest_issue"))
     saved.update(last_attempt=now, seen=sorted(seen), retry=retry, listed_count=len(observed), latest_issue=latest,
-                 error="원문 링크 재확인 중" if retry else None, history_imported=True)
-    if not retry:
+                 error="원문 링크 재확인 중" if failed else None, history_imported=True, listing=listing)
+    if not failed:
         saved["last_success"] = now
     return saved, additions
 
@@ -157,7 +174,8 @@ def refresh(*, now=None, read_listing=sources.read_listing,
     def scan(key):
         return _source_scan(key, state["sources"].get(key, {}), stamp, history_since, known, read_listing, read_paper)
 
-    with ThreadPoolExecutor(max_workers=len(sources.SOURCES)) as pool:
+    # Requests that cannot start inside the scheduled run's budget wait for the next run.
+    with sources.time_budget(SCAN_BUDGET_SECONDS), ThreadPoolExecutor(max_workers=len(sources.SOURCES)) as pool:
         results = list(pool.map(scan, sources.SOURCES))
     for key, (saved, additions) in zip(sources.SOURCES, results):
         state["sources"][key] = saved

@@ -1,0 +1,152 @@
+"""Shared fetching rules and page metadata for the research library's sources."""
+
+import gzip
+from datetime import UTC, datetime, timedelta
+from xml.etree import ElementTree
+
+import pytest
+from bs4 import BeautifulSoup
+
+from module import research_library as library
+from module import research_library_sources as sources
+from module import research_library_web as web
+
+NOW = datetime(2026, 12, 4, 8, tzinfo=UTC)
+
+
+@pytest.fixture
+def robots(monkeypatch):
+    calls = []
+    texts = {}
+
+    def raw(url, **kwargs):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return texts.get(url.split("/")[2], "").encode(), {}
+        return b"ok", {}
+
+    monkeypatch.setattr(web, "_fetch_raw", raw)
+    monkeypatch.setattr(web, "_ROBOTS", {})
+    monkeypatch.setattr(web, "_LAST", {})
+    return calls, texts
+
+
+def test_crawl_delay_spaces_requests_to_one_host(robots, monkeypatch):
+    calls, texts = robots
+    texts["slow.example.org"] = "User-agent: *\nCrawl-delay: 10\nDisallow: /private\n"
+    waits = []
+    monkeypatch.setattr(web, "sleep", waits.append)
+    fetch = web.Fetcher({"slow.example.org", "fast.example.org"})
+    fetch.get("https://slow.example.org/a")
+    fetch.get("https://slow.example.org/b")
+    fetch.get("https://fast.example.org/c")
+    assert len(waits) == 1 and 9 < waits[0] <= 10
+    assert web.crawl_delay("User-agent: *\nCrawl-delay: 500\n") == web.MAX_CRAWL_DELAY
+    assert web.crawl_delay("") == web.MIN_INTERVAL
+    with pytest.raises(web.RobotsDisallowed):
+        fetch.get("https://slow.example.org/private/1")
+
+
+def test_requests_past_the_run_budget_wait_for_the_next_run(robots, monkeypatch):
+    calls, texts = robots
+    texts["slow.example.org"] = "User-agent: *\nCrawl-delay: 20\n"
+    fetch = web.Fetcher({"slow.example.org"})
+    with web.time_budget(5):
+        fetch.get("https://slow.example.org/a")
+        with pytest.raises(web.Deferred):
+            fetch.get("https://slow.example.org/b")
+    assert calls[-1] == "https://slow.example.org/a"
+
+
+def test_gzip_bodies_without_a_header_are_inflated(robots, monkeypatch):
+    body = b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://x.org/a</loc>' \
+           b"<lastmod>2026-11-30</lastmod></url><url><loc>https://x.org/b</loc></url></urlset>"
+    monkeypatch.setattr(web, "fetch_public", lambda *a, **k: (gzip.compress(body), {}))
+    root = web.Fetcher({"x.org"}).xml("https://x.org/sitemap.xml")
+    assert web.sitemap_entries(root) == [("https://x.org/a", "2026-11-30"), ("https://x.org/b", "")]
+    index = ElementTree.fromstring('<sitemapindex><sitemap><loc>https://x.org/s1.xml</loc></sitemap></sitemapindex>')
+    assert web.sitemap_entries(index) == [("https://x.org/s1.xml", "")]
+
+
+def test_page_meta_reads_scholarly_tags_json_ld_and_open_graph():
+    scholarly = BeautifulSoup("""<meta name="citation_title" content="Factor Timing">
+      <meta name="citation_author" content="A. Writer"><meta name="citation_author" content="B. Writer">
+      <meta name="citation_publication_date" content="2026/11/03">
+      <meta name="citation_pdf_url" content="/files/ft.pdf"><meta name="citation_doi" content="10.1/abc">""", "html.parser")
+    meta = web.page_meta(scholarly, "https://www.example.org/paper")
+    assert meta["title"] == "Factor Timing" and meta["authors"] == "A. Writer · B. Writer"
+    assert meta["issued"] == "2026-11-03" and meta["pdf"] == "https://www.example.org/files/ft.pdf"
+    assert meta["doi"] == "10.1/abc"
+    article = BeautifulSoup("""<meta property="og:title" content="Fallback">
+      <script type="application/ld+json">{"@graph": [{"@type": "WebPage"}, {"@type": ["Article"],
+       "headline": "Regimes in Rates", "datePublished": "2026-10-01T09:00:00Z",
+       "author": [{"@type": "Person", "name": "C. Writer"}]}]}</script>""", "html.parser")
+    meta = web.page_meta(article, "https://www.example.org/a")
+    assert (meta["title"], meta["authors"], meta["issued"]) == ("Regimes in Rates", "C. Writer", "2026-10-01")
+    assert [web.iso_date(t) for t in ("November 3, 2026", "Sept 3, 2026", "3 November 2026", "Nov 2026", "soon")] == [
+        "2026-11-03", "2026-09-03", "2026-11-03", "2026-11", ""]
+
+
+def test_page_text_is_read_when_an_article_has_no_pdf(monkeypatch):
+    from module import research_library_text as text
+
+    paragraph = "We estimate expected returns across asset classes using a long sample of prices. " * 4
+    page = f"<main><h1>Title</h1>{''.join(f'<p>{paragraph}</p>' for _ in range(5))}</main>".encode()
+    monkeypatch.setattr(text.sources, "fetch_public", lambda *a, **k: (page, {}))
+    host = next(iter(sources.content_hosts() - {"api.crossref.org"}))
+    document = text.load({"url": f"https://{host}/insights/article"})
+    assert document.scope == "page_text" and len(document.pages["0"]) >= 800
+
+
+def _scan(tmp_path, monkeypatch, listings, day=0, listing=None):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+
+    def read(key):
+        return listings.get(key, [])
+
+    if listing:
+        source = sources.SOURCES["aqr"]
+        monkeypatch.setitem(sources.SOURCES, "aqr", web.Source(
+            source.name, source.url, listing, source.scope, read=source.read))
+    return library.refresh(now=NOW + timedelta(days=day), read_listing=read,
+                           read_paper=lambda _, row: row, dispatch=lambda *a, **k: pytest.fail("no push expected"))
+
+
+def row(n, issued="2026-12-01"):
+    return {"title": f"Portfolio paper {n}", "authors": "A. Writer", "issued": issued,
+            "url": f"https://www.aqr.com/insights/research/journal-article/p{n}"}
+
+
+def test_a_new_listing_address_rebaselines_without_flooding(tmp_path, monkeypatch):
+    _scan(tmp_path, monkeypatch, {"aqr": [row(1)]})
+    catalogue = [row(n, f"2026-{10 + n % 2:02d}-0{n % 9 + 1}") for n in range(2, 30)]
+    result = _scan(tmp_path, monkeypatch, {"aqr": catalogue}, day=1, listing="https://www.aqr.com/new-list")
+    state = library.load()
+    assert result["pending"] == 0 and result["added"] <= library.HISTORY_LIMIT
+    assert state["sources"]["aqr"]["listing"] == "https://www.aqr.com/new-list"
+    assert all(r["backfilled"] for r in state["arrivals"].values() if r["source"] == "aqr" and r["title"] != row(1)["title"])
+
+
+def test_states_without_a_recorded_listing_rebaseline_only_when_nothing_overlaps(tmp_path, monkeypatch):
+    _scan(tmp_path, monkeypatch, {"aqr": [row(1)]})
+    state = library.load()
+    state["sources"]["aqr"].pop("listing")
+    library.storage.write_json(state, library.STATE_FILE)
+    pushed = []
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    library.refresh(now=NOW + timedelta(days=1), read_listing=lambda k: [row(1), row(2, "2026-12-05")] if k == "aqr" else [],
+                    read_paper=lambda _, r: r, dispatch=lambda events, **k: pushed.extend(events) or {})
+    assert [e["title"] for e in pushed] == ["Portfolio paper 2"]
+
+
+def test_deferred_items_retry_without_an_error(tmp_path, monkeypatch):
+    _scan(tmp_path, monkeypatch, {})
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+
+    def later(_, r):
+        raise web.Deferred(r["url"])
+
+    library.refresh(now=NOW + timedelta(days=1), read_listing=lambda k: [row(3)] if k == "aqr" else [],
+                    read_paper=later, dispatch=lambda *a, **k: {})
+    saved = library.load()["sources"]["aqr"]
+    assert saved["error"] is None and list(saved["retry"]) == [sources.entry_id(row(3)["url"])]

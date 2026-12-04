@@ -15,10 +15,12 @@ from module import (
 )
 
 PAGE_LIMIT = 22
+PAGE_TEXT_LIMIT = 16000
+# Publisher hosts of stored items, plus the scholarly hosts their originals link to.
 HTML_HOSTS = {
     "www.aqr.com", "ora.ox.ac.uk", "ojs.aaai.org", "aclanthology.org",
     "www.nber.org", "www.bis.org", "www.sciencedirect.com", "www.federalreserve.gov",
-}
+} | (sources.content_hosts() - {"api.crossref.org", "api.openalex.org"})
 ABSTRACT_SELECTORS = {
     "www.aqr.com": ".article-page-body__wrapper > p",
     "www.nber.org": ".page-header__intro",
@@ -141,7 +143,15 @@ def _landing(url: str) -> Extract | None:
     abstract = main.select_one(selector)
     if abstract:
         return _abstract(url, abstract.get_text(" ", strip=True))
-    return None
+    return _page_text(url, main)
+
+
+def _page_text(url: str, main) -> Extract | None:
+    """Research published as an official web article, read from its own paragraphs."""
+    paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in main.select("p, li")]
+    body = " ".join(text for text in paragraphs if len(text) >= 60)
+    excerpt = _fragment(body, PAGE_TEXT_LIMIT)
+    return Extract(url, "page_text", {"0": excerpt}) if len(excerpt) >= 800 else None
 
 
 def load(row: dict) -> Extract | None:

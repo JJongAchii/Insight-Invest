@@ -208,7 +208,8 @@ def run(
             payload = analysis._request_payload(source.text, row["title"])
             payload["instructions"] += (
                 "\nThe source is "
-                + ("an abstract." if source.scope == "abstract" else "selected text from the PDF.")
+                + {"abstract": "an abstract.", "page_text": "the publisher's own web article."}.get(
+                    source.scope, "selected text from the PDF.")
                 + " State a precise claim in each point and keep the author's stated sample, units, and test conditions."
             )
             timeout = 60
