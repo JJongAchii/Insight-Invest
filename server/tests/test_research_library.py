@@ -152,7 +152,7 @@ def test_library_poll_has_own_scheduled_event_and_write_grant():
 
 def test_subscription_worker_can_only_publish_library_receipts():
     template = (Path(__file__).parents[2] / "infra/template.yaml").read_text()
-    policy = template.split("  MarketDeskLibraryCodexAccess:", 1)[1].split("  ApiRole:", 1)[0]
+    policy = template.split("  MarketDeskLibraryCodexAccess:", 1)[1].split("\n\n  ", 1)[0]
     assert "Roles: [!Ref MarketDeskPublisherRole]" in policy
     writes = policy.split("Action: s3:PutObject", 1)[1]
     assert "app/research_analysis/library/codex/results/*" in writes
