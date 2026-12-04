@@ -246,6 +246,21 @@ jobs:
           URL=$(aws cloudformation describe-stacks --stack-name insight-invest-api \
             --query 'Stacks[0].Outputs[?OutputKey==`FunctionUrl`].OutputValue' --output text)
           curl -sf "$URL/health" | grep healthy
+          library_status() {
+            curl -fsS --max-time 100 -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
+              -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" "$URL/research/library" |
+              jq -ce 'select((.papers | length) >= 7 and (.sources | length) >= 6)
+                | {papers: (.papers | length), sources: [.sources[] | {id,last_success,error}]}'
+          }
+          library_status >/tmp/reading-library-status.json
+          if jq -e 'all(.sources[]; .last_success == null)' /tmp/reading-library-status.json >/dev/null; then
+            AWS_RETRY_MODE=standard AWS_MAX_ATTEMPTS=6 aws lambda invoke --function-name insight-invest-research-poller \
+              --cli-binary-format raw-in-base64-out --payload '{"collection":"reading-library"}' \
+              --cli-read-timeout 310 /tmp/reading-library-bootstrap.json >/dev/null
+            jq -e '.added == 0 and .push == null' /tmp/reading-library-bootstrap.json
+            library_status >/tmp/reading-library-status.json
+          fi
+          jq -e 'select(any(.sources[]; .last_success != null))' /tmp/reading-library-status.json
           curl -sf --max-time 110 \
             -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \

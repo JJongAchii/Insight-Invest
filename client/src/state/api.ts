@@ -1,4 +1,5 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import type { ReadingLibraryResponse } from "@/lib/readingLibrary";
 
 export interface DeskArticle {
   id: string;
@@ -2992,6 +2993,9 @@ export const api = createApi({
       },
       providesTags: ["Actions"],
     }),
+    fetchReadingLibrary: builder.query<ReadingLibraryResponse, void>({
+      query: () => "/research/library",
+    }),
     fetchResearch: builder.query<ResearchFeedResponse, ResearchFeedParams | void>({
       query: (params) => {
         const query = new URLSearchParams();
@@ -3449,6 +3453,7 @@ export const {
   // Attention hook
   useFetchAttentionQuery,
   useFetchActionsQuery,
+  useFetchReadingLibraryQuery,
   useFetchResearchQuery,
   useFetchResearchStatusQuery,
   useAcknowledgeResearchSeenMutation,

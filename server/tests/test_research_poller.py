@@ -62,6 +62,14 @@ def _arrange(monkeypatch, push):
     return captured
 
 
+def test_archive_settles_without_delivering_when_library_owns_notifications(monkeypatch):
+    monkeypatch.setenv("RESEARCH_PUSH_SOURCE", "library")
+    captured = _arrange(monkeypatch, {"enabled": True, "subscriptions": 1, "failed": 0})
+    result = research_poller.run(s3=object())
+    assert result["ok"] and result["delivery_ready"] and result["pending_suppressed"] == 1
+    assert not captured["events"] and len(captured["deleted"]) == 1
+
+
 def test_poller_batches_research_push_and_deletes_settled_pending(monkeypatch):
     captured = _arrange(
         monkeypatch,

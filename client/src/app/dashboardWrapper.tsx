@@ -10,11 +10,11 @@ import PullToRefresh from "./(components)/PullToRefresh";
 import StoreProvider, { useAppSelector } from "./redux";
 import { usePathname } from "next/navigation";
 import {
-  useAcknowledgeResearchSeenMutation,
   useFetchActionsQuery,
   useFetchDeskNewsStatusQuery,
-  useFetchResearchStatusQuery,
+  useFetchReadingLibraryQuery,
 } from "@/state/api";
+import { useLibrarySeenThrough } from "@/lib/readingLibrarySeen";
 
 const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
   const isSidebarCollapsed = useAppSelector(
@@ -31,8 +31,8 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
       refetchOnReconnect: true,
     }
   );
-  const { data: researchStatus } = useFetchResearchStatusQuery(undefined, {
-    pollingInterval: 120_000,
+  const { data: library } = useFetchReadingLibraryQuery(undefined, {
+    pollingInterval: 900_000,
     skipPollingIfUnfocused: true,
     refetchOnFocus: true,
     refetchOnReconnect: true,
@@ -43,14 +43,8 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
     refetchOnFocus: true,
     refetchOnReconnect: true,
   });
-  const [acknowledgeResearchSeen] = useAcknowledgeResearchSeenMutation();
-
-  useEffect(() => {
-    if (researchStatus?.initialized !== false || !researchStatus.generated_at) return;
-    void acknowledgeResearchSeen({ through: researchStatus.generated_at });
-  }, [acknowledgeResearchSeen, researchStatus?.generated_at, researchStatus?.initialized]);
-
-  const researchUnseenCount = researchStatus?.unseen ?? 0;
+  const librarySeenThrough = useLibrarySeenThrough();
+  const researchUnseenCount = library?.arrivals?.filter((paper) => paper.added > librarySeenThrough).length ?? 0;
   const newsUnseenCount = newsStatus?.unseen ?? 0;
   const actionCount = actionStatus?.counts.badge ?? actionStatus?.counts.actionable ?? 0;
 

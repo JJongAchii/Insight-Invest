@@ -513,6 +513,7 @@ Resources:
                   - !Sub arn:aws:s3:::${DataBucket}/research-radar/public/records/*
                   - !Sub arn:aws:s3:::${DataBucket}/research-radar/realtime/pending/*
                   - !Sub arn:aws:s3:::${DataBucket}/app/research_feed.json
+                  - !Sub arn:aws:s3:::${DataBucket}/app/research_library.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/research_analysis/*
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_subscriptions.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_deliveries.parquet
@@ -521,6 +522,7 @@ Resources:
                 Action: [s3:PutObject]
                 Resource:
                   - !Sub arn:aws:s3:::${DataBucket}/app/research_feed.json
+                  - !Sub arn:aws:s3:::${DataBucket}/app/research_library.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/research_analysis/*
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_subscriptions.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_deliveries.parquet
@@ -556,6 +558,7 @@ Resources:
           RADAR_BUCKET: !Ref DataBucket
           RADAR_RECORD_PREFIX: research-radar/public/records/
           RADAR_PENDING_PREFIX: research-radar/realtime/pending/
+          RESEARCH_PUSH_SOURCE: library
           OPENAI_API_KEY: !Ref OpenAIApiKey
           RADAR_ANALYSIS_ENABLED: !Ref ResearchAnalysisEnabled
           RADAR_ANALYSIS_MONTHLY_BUDGET_USD: "0.90"
@@ -583,6 +586,25 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: events.amazonaws.com
       SourceArn: !GetAtt ResearchPollerSchedule.Arn
+
+  ReadingLibrarySchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: insight-invest-reading-library
+      ScheduleExpression: cron(36 0,6,12,18 * * ? *)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt ResearchPollerFunction.Arn
+          Id: reading-library
+          Input: '{"collection":"reading-library"}'
+
+  ReadingLibraryInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ResearchPollerFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ReadingLibrarySchedule.Arn
 
   # 기관 리서치 '자료' 화면(ADR-0038): quant-data 수집기 문서를 읽어 자기 투영과 본문만 쓴다.
   InstitutionsPollerRole:

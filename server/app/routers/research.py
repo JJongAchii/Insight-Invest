@@ -18,6 +18,13 @@ RESEARCH_LANE_FILTERS = frozenset({"core", "discovery", "context", "updates", "a
 MAX_QUERY_LENGTH = 200
 
 
+@router.get("/library")
+def get_reading_library():
+    from module import research_library
+
+    return research_library.view()
+
+
 class ResearchReadRequest(BaseModel):
     read: bool = True
 

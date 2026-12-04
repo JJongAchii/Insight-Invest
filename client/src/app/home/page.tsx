@@ -63,7 +63,7 @@ export default function Home() {
           </nav>
         </div>}
       </details>
-      <section className={styles.reading} aria-label="최신 리서치">
+      <section className={styles.reading} aria-label="연구 서재">
         <ResearchPreview />
       </section>
       <details
