@@ -3,11 +3,13 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 from datastore import storage
 from module import research_analysis as draft_model, research_library as library, research_review
 from module import research_library_analysis as reader
+from module import research_library_codex as codex
 from module import research_library_text as source
 
 NOW = datetime(2026, 12, 4, 8, tzinfo=UTC)
@@ -111,6 +113,108 @@ def test_exhausted_budget_does_not_call_provider_or_hide_original(arrival, monke
     assert reader.run(now=NOW, load_document=pdf, call=no_model)["status"] == "budget_wait"
     assert storage.read_json(path) == {"reserved_nanousd": 900_000_000}
     assert library.view()["arrivals"][0]["url"] == arrival["url"]
+
+
+def test_billing_rejections_keep_paper_queued_and_preserve_budget(arrival):
+    calls = 0
+
+    def refused(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        request = httpx.Request("POST", "https://api.openai.com/v1/responses")
+        response = httpx.Response(
+            429, request=request, json={"error": {"code": "billing_not_active"}}
+        )
+        response.raise_for_status()
+
+    for hours in range(4):
+        result = reader.run(now=NOW + timedelta(hours=hours), load_document=pdf, call=refused)
+        assert (
+            result["status"] == "billing_wait" and result["provider_code"] == "billing_not_active"
+        )
+    result = reader.run(now=NOW + timedelta(hours=3, minutes=10), call=refused)
+    assert calls == 4 and result["status"] == "billing_wait"
+    assert storage.read_json("research_analysis/budget-2026-12.json")["reserved_nanousd"] == 0
+    assert library.view()["arrivals"][0]["url"] == arrival["url"]
+
+
+def test_credit_rejection_queues_both_stages_and_reuses_receipts(arrival):
+    attempted = []
+
+    def credit_error(request, *_args, **_kwargs):
+        attempted.append(request["text"]["format"]["name"])
+        httpx.Response(
+            429,
+            request=httpx.Request("POST", "https://api.openai.com/v1/responses"),
+            json={"error": {"type": "billing_not_active"}},
+        ).raise_for_status()
+
+    def complete_stage(output):
+        task = storage.read_json(codex.REQUEST)
+        storage.write_json(
+            {
+                "version": 1,
+                "id": task["id"],
+                "state": "complete",
+                "output": output,
+                "model": "gpt-6.1-sol",
+            },
+            codex.RESULTS + task["id"] + ".json",
+        )
+
+    def tick(minutes=0):
+        return reader.run(
+            now=NOW + timedelta(minutes=minutes),
+            load_document=pdf,
+            call=credit_error,
+            use_subscription=True,
+        )["status"]
+
+    assert tick() == "subscription_pending"
+    first = storage.read_json(codex.REQUEST)
+    assert first["stage"] == "draft"
+    assert tick(1) == "subscription_pending" and storage.read_json(codex.REQUEST) == first
+    complete_stage(fake_draft())
+    assert tick(2) == "review_pending"
+    assert tick(3) == "subscription_pending"
+    task = storage.read_json(codex.REQUEST)
+    assert task["stage"] == "review" and task["id"] != first["id"]
+    draft = json.loads(task["input"])["draft"]
+    complete_stage(
+        {
+            key: {
+                "status": "supported" if draft[key] not in (None, "") else "not_applicable",
+                "reason_ko": "원문에 명시" if draft[key] not in (None, "") else "",
+                "evidence_ids": [int(key == "finding")] if draft[key] not in (None, "") else [],
+            }
+            for key in research_review.FIELDS
+        }
+    )
+    assert tick(4) == "ready"
+    note = library.view()["arrivals"][0]["analysis"]
+    assert note["draft_backend"] == note["review_backend"] == "subscription"
+    assert attempted == ["research_reading_brief"]
+
+
+def test_ambiguous_paid_call_cannot_switch_to_subscription(arrival, monkeypatch):
+    def timeout(*_args, **_kwargs):
+        raise httpx.ReadTimeout("response lost after request")
+
+    args = {"load_document": pdf, "call": timeout, "use_subscription": True}
+    assert reader.run(now=NOW, **args)["status"] == "api_result_unknown"
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert reader.run(now=NOW + timedelta(hours=2), **args)["status"] == "idle"
+    assert not storage.exists(codex.REQUEST)
+
+
+def test_missing_api_key_uses_subscription_without_a_reservation(arrival, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert (
+        reader.run(now=NOW, load_document=pdf, use_subscription=True)["status"]
+        == "subscription_pending"
+    )
+    assert storage.exists(codex.REQUEST)
+    assert not storage.exists("research_analysis/budget-2026-12.json")
 
 
 def test_abstract_is_read_from_confirmed_doi_metadata(monkeypatch):

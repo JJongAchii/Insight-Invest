@@ -26,7 +26,8 @@ export interface LibraryArrival {
   added: string;
   venue?: string;
   analysis_status?: "review_pending" | "ready" | "partial" | "held" | "source_unavailable"
-    | "provider_unavailable" | "budget_wait" | "retry_pending";
+    | "provider_unavailable" | "billing_wait" | "budget_wait" | "retry_pending"
+    | "subscription_pending" | "api_result_unknown";
   analysis?: LibraryAnalysis;
 }
 
@@ -36,6 +37,8 @@ export interface LibraryAnalysis {
   page_count: number;
   sampled_pages: number;
   status: "ready" | "partial";
+  draft_backend?: "api" | "subscription";
+  review_backend?: "api" | "subscription";
   points: Partial<Record<"question" | "method_data" | "finding" | "limitation" | "why_read", { text: string; pages: number[] }>>;
 }
 

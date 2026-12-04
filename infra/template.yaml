@@ -111,6 +111,31 @@ Resources:
             Action: iot:AssumeRoleWithCertificate
             Resource: !GetAtt MarketDeskRoleAlias.RoleAliasArn
 
+  MarketDeskLibraryCodexAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: insight-reading-library-codex
+      Roles: [!Ref MarketDeskPublisherRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: !Sub arn:${AWS::Partition}:s3:::${DataBucket}
+            Condition:
+              StringLike:
+                s3:prefix:
+                  - app/research_analysis/library/codex/request.json
+                  - app/research_analysis/library/codex/results/*
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/research_analysis/library/codex/request.json
+              - !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/research_analysis/library/codex/results/*
+          - Effect: Allow
+            Action: s3:PutObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/research_analysis/library/codex/results/*
+
   ApiRole:
     Type: AWS::IAM::Role
     Properties:
