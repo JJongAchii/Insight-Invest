@@ -6,8 +6,11 @@ the scheduled run's time budget. Technical refusals (robots, 403, 429, challenge
 retried another way.
 """
 
+import http.client
 import json
 import re
+import socket
+import ssl
 import zlib
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -20,7 +23,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
-from qdata.radar_http import fetch_public as _fetch_raw
+from qdata.radar_http import MAX_BYTES, fetch_public as _fetch_raw, public_address
 
 ROBOTS_TOKEN = "researchradar"
 ROBOTS_TTL = 6 * 3600
@@ -154,11 +157,56 @@ def fetch_public(url, *, allowed_hosts, mime_types):
         if wait > 0:
             sleep(wait)
         try:
-            return _fetch_raw(url, allowed_hosts=allowed_hosts, mime_types=mime_types)
+            return _fetch_or_gzip(url, allowed_hosts=allowed_hosts, mime_types=mime_types)
         finally:
             _LAST[host] = monotonic()
     finally:
         lock.release()
+
+
+class _Pinned(http.client.HTTPSConnection):
+    def __init__(self, host, address, timeout):
+        super().__init__(host, timeout=timeout, context=ssl.create_default_context())
+        self.address = address
+
+    def connect(self):
+        sock = socket.create_connection((self.address, 443), self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        except Exception:
+            sock.close()
+            raise
+
+
+def _fetch_or_gzip(url, *, allowed_hosts, mime_types):
+    """Some publishers send gzip even when asked for identity. Accept that body, nothing else."""
+    try:
+        return _fetch_raw(url, allowed_hosts=allowed_hosts, mime_types=mime_types)
+    except ValueError as exc:
+        if "encoded research response" not in str(exc):
+            raise
+    host, address = public_address(url, allowed_hosts)
+    parts = urlsplit(url)
+    connection = _Pinned(host, address, 20)
+    try:
+        connection.request("GET", parts.path + ("?" + parts.query if parts.query else ""), headers={
+            "User-Agent": "ResearchRadar/1.0 (+https://github.com/JJongAchii/quant-data)",
+            "Accept": ", ".join(sorted(mime_types)), "Accept-Encoding": "gzip",
+        })
+        response = connection.getresponse()
+        headers = {k.casefold(): v for k, v in response.getheaders()}
+        if response.status != 200:
+            raise HTTPError(url, response.status, "research endpoint failed", headers, None)
+        if headers.get("content-type", "").split(";", 1)[0].strip() not in mime_types:
+            raise ValueError("unexpected research response MIME type")
+        if headers.get("content-encoding") != "gzip":
+            raise ValueError("encoded research response is not accepted")
+        raw = response.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("research response exceeds byte limit")
+        return _inflate(raw), headers
+    finally:
+        connection.close()
 
 
 def _inflate(raw):

@@ -241,9 +241,10 @@ def test_journal_and_publisher_families_are_bound_to_verified_sources(monkeypatc
     rows = reference._journal(raw, "jfec")
     assert [(row["title"], row["issued"]) for row in rows] == [("Short-Term VIX Futures", "2026-11-10")]
 
-    feed = b"""<rss><channel><item><title>Return Prediction at the Portfolio Level -- by A. Writer</title>
-      <link>https://www.nber.org/papers/w12345#fromrss</link></item></channel></rss>"""
-    row = reference._nber(feed)[0]
+    listing = {"results": [{"title": "Return Prediction at the Portfolio Level", "url": "/papers/w12345",
+                            "type": "working_paper", "displaydate": "December 2026",
+                            "authors": ['<a href="/people/a">A. Writer</a>']}]}
+    row = reference._nber_listing(listing)[0]
     page = b"""<meta name="citation_doi" content="10.3386/w12345">
       <meta name="citation_publication_date" content="2026/12/01">
       <meta name="citation_pdf_url" content="https://www.nber.org/system/files/working_papers/w12345/w12345.pdf">"""

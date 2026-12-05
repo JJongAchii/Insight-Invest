@@ -3,7 +3,7 @@
 import json
 import re
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +17,10 @@ HISTORY_LIMIT = 2
 HISTORY_DETAIL_LIMIT = 6
 # The poller Lambda stops at 300 s; leave time for the state write and push delivery.
 SCAN_BUDGET_SECONDS = 200
+SCAN_GRACE_SECONDS = 30
+# Sources whose listing changed in the release that started recording listing addresses.
+# Their saved states predate the record, so the change is named here once.
+RELISTED_BEFORE_RECORDING = frozenset({"rfs", "jf", "jfe", "jfec", "nber", "bis", "feds", "man"})
 
 
 @lru_cache(maxsize=1)
@@ -82,10 +86,9 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     first = not previous.get("baseline")
     seen = set(saved.get("seen", ()))
     # A new listing address shows the publisher's back catalogue. Treat it like a first scan:
-    # everything listed now is the baseline, and a small history import runs again. States
-    # written before the address was recorded are re-baselined when nothing listed was seen.
+    # everything listed now is the baseline, and a small silent history import runs again.
     relisted = not first and (
-        previous["listing"] != listing if previous.get("listing") else bool(seen and observed and not seen & observed.keys())
+        previous["listing"] != listing if "listing" in previous else source_id in RELISTED_BEFORE_RECORDING
     )
     history_done = previous.get("history_imported") and not relisted
     if first or relisted:
@@ -174,10 +177,19 @@ def refresh(*, now=None, read_listing=sources.read_listing,
     def scan(key):
         return _source_scan(key, state["sources"].get(key, {}), stamp, history_since, known, read_listing, read_paper)
 
-    # Requests that cannot start inside the scheduled run's budget wait for the next run.
-    with sources.time_budget(SCAN_BUDGET_SECONDS), ThreadPoolExecutor(max_workers=len(sources.SOURCES)) as pool:
-        results = list(pool.map(scan, sources.SOURCES))
-    for key, (saved, additions) in zip(sources.SOURCES, results):
+    # Requests that cannot start inside the scheduled run's budget wait for the next run. A
+    # publisher that trickles a response past the budget is left behind so the state is saved.
+    pool = ThreadPoolExecutor(max_workers=len(sources.SOURCES))
+    with sources.time_budget(SCAN_BUDGET_SECONDS):
+        futures = {key: pool.submit(scan, key) for key in sources.SOURCES}
+        done, _ = wait(futures.values(), timeout=SCAN_BUDGET_SECONDS + SCAN_GRACE_SECONDS)
+    pool.shutdown(wait=False, cancel_futures=True)
+    results = {
+        key: future.result() if future in done
+        else ({**state["sources"].get(key, {}), "last_attempt": stamp, "error": "응답 지연"}, [])
+        for key, future in futures.items()
+    }
+    for key, (saved, additions) in results.items():
         state["sources"][key] = saved
         for row, newly_listed in additions:
             aliases = _identities(row)

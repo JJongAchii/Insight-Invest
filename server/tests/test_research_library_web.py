@@ -127,16 +127,20 @@ def test_a_new_listing_address_rebaselines_without_flooding(tmp_path, monkeypatc
     assert all(r["backfilled"] for r in state["arrivals"].values() if r["source"] == "aqr" and r["title"] != row(1)["title"])
 
 
-def test_states_without_a_recorded_listing_rebaseline_only_when_nothing_overlaps(tmp_path, monkeypatch):
+def test_states_without_a_recorded_listing_rebaseline_once_when_named(tmp_path, monkeypatch):
+    """A widened rule shows older items on the same list; they are not new publications."""
+    monkeypatch.setattr(library, "RELISTED_BEFORE_RECORDING", frozenset({"aqr"}))
     _scan(tmp_path, monkeypatch, {"aqr": [row(1)]})
     state = library.load()
     state["sources"]["aqr"].pop("listing")
     library.storage.write_json(state, library.STATE_FILE)
+    older = [row(n, "2025-01-10") for n in range(2, 12)]
+    result = _scan(tmp_path, monkeypatch, {"aqr": [row(1), *older]}, day=1)
+    assert result["added"] == 0 and library.load()["sources"]["aqr"]["listing"] == sources.SOURCES["aqr"].listing
     pushed = []
-    monkeypatch.setenv("APP_DATA", str(tmp_path))
-    library.refresh(now=NOW + timedelta(days=1), read_listing=lambda k: [row(1), row(2, "2026-12-05")] if k == "aqr" else [],
+    library.refresh(now=NOW + timedelta(days=2), read_listing=lambda k: [row(1), *older, row(20, "2026-12-06")] if k == "aqr" else [],
                     read_paper=lambda _, r: r, dispatch=lambda events, **k: pushed.extend(events) or {})
-    assert [e["title"] for e in pushed] == ["Portfolio paper 2"]
+    assert [e["title"] for e in pushed] == ["Portfolio paper 20"]
 
 
 def test_deferred_items_retry_without_an_error(tmp_path, monkeypatch):
@@ -150,3 +154,25 @@ def test_deferred_items_retry_without_an_error(tmp_path, monkeypatch):
                     read_paper=later, dispatch=lambda *a, **k: {})
     saved = library.load()["sources"]["aqr"]
     assert saved["error"] is None and list(saved["retry"]) == [sources.entry_id(row(3)["url"])]
+
+
+def test_a_trickling_publisher_cannot_hold_the_run_past_its_budget(tmp_path, monkeypatch):
+    import threading
+
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    monkeypatch.setattr(library, "SCAN_BUDGET_SECONDS", 0.2)
+    monkeypatch.setattr(library, "SCAN_GRACE_SECONDS", 0.1)
+    release = threading.Event()
+
+    def read(key):
+        if key == "oxford":
+            release.wait(5)
+        return [row(1)] if key == "aqr" else []
+
+    try:
+        result = library.refresh(now=NOW, read_listing=read, read_paper=lambda _, r: r, dispatch=lambda *a, **k: {})
+    finally:
+        release.set()
+    state = library.load()
+    assert result["source_errors"] == {"oxford": "응답 지연"} and result["added"] == 1
+    assert state["sources"]["aqr"]["baseline"] and "baseline" not in state["sources"]["oxford"]
