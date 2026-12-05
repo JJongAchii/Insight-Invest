@@ -18,6 +18,9 @@ HISTORY_DETAIL_LIMIT = 6
 # The poller Lambda stops at 300 s; leave time for the state write and push delivery.
 SCAN_BUDGET_SECONDS = 200
 SCAN_GRACE_SECONDS = 30
+# An item page that fails this many scheduled runs in a row (about a day) is given up.
+RETRY_LIMIT = 4
+MASS_CHANGE = 25
 # Sources whose listing changed in the release that started recording listing addresses.
 # Their saved states predate the record, so the change is named here once.
 RELISTED_BEFORE_RECORDING = frozenset({"rfs", "jf", "jfe", "jfec", "nber", "bis", "feds", "man"})
@@ -87,8 +90,11 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     seen = set(saved.get("seen", ()))
     # A new listing address shows the publisher's back catalogue. Treat it like a first scan:
     # everything listed now is the baseline, and a small silent history import runs again.
+    # Many unseen items at once mean the publisher reorganised the list (a split sitemap, a
+    # new page layout), not that it published them all today.
     relisted = not first and (
-        previous["listing"] != listing if "listing" in previous else source_id in RELISTED_BEFORE_RECORDING
+        (previous["listing"] != listing if "listing" in previous else source_id in RELISTED_BEFORE_RECORDING)
+        or len(observed.keys() - seen) > MASS_CHANGE
     )
     history_done = previous.get("history_imported") and not relisted
     if first or relisted:
@@ -102,13 +108,18 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
         if known & _identities(row):
             seen.add(key)
             return False
+        attempts = previous_retries.get(key, {}).get("_attempts", 0)
+        row = {k: v for k, v in row.items() if k != "_attempts"}
         try:
             paper = read_paper(source_id, row)
         except sources.Deferred:
-            retry[key] = row
+            retry[key] = {**row, "_attempts": attempts}
             return False
         except Exception:
-            retry[key] = row
+            if attempts + 1 >= RETRY_LIMIT:
+                seen.add(key)  # the item page keeps failing: give it up, not the whole source
+                return False
+            retry[key] = {**row, "_attempts": attempts + 1}
             failed.append(key)
             return False
         seen.add(key)
@@ -174,15 +185,17 @@ def refresh(*, now=None, read_listing=sources.read_listing,
     pending = {key for key in state["pending"] if state["arrivals"][key]["added"] >= expiry}
     before = len(state["arrivals"])
 
+    deadline = sources.monotonic() + SCAN_BUDGET_SECONDS
+
     def scan(key):
+        sources.bind_deadline(deadline)
         return _source_scan(key, state["sources"].get(key, {}), stamp, history_since, known, read_listing, read_paper)
 
     # Requests that cannot start inside the scheduled run's budget wait for the next run. A
     # publisher that trickles a response past the budget is left behind so the state is saved.
     pool = ThreadPoolExecutor(max_workers=len(sources.SOURCES))
-    with sources.time_budget(SCAN_BUDGET_SECONDS):
-        futures = {key: pool.submit(scan, key) for key in sources.SOURCES}
-        done, _ = wait(futures.values(), timeout=SCAN_BUDGET_SECONDS + SCAN_GRACE_SECONDS)
+    futures = {key: pool.submit(scan, key) for key in sources.SOURCES}
+    done, _ = wait(futures.values(), timeout=SCAN_BUDGET_SECONDS + SCAN_GRACE_SECONDS)
     pool.shutdown(wait=False, cancel_futures=True)
     results = {
         key: future.result() if future in done
@@ -197,14 +210,14 @@ def refresh(*, now=None, read_listing=sources.read_listing,
                 continue
             known.update(aliases)
             paper_id = sources.entry_id(row["url"])
-            state["arrivals"][paper_id] = {**row, "id": paper_id, "source": key, "added": stamp,
-                                           "backfilled": not newly_listed}
-            # Listings have different date precision. A newly listed old edition stays
-            # available to read, with its own issue date, without an old-release alert.
+            # Listings have different date precision. A newly listed old edition (or one whose
+            # page gives no date) stays available to read without a new-publication alert.
             issued = row.get("issued", "")
             recent = max(saved["baseline"][:10], recent_since)
-            if (newly_listed and sources.SOURCES[key].shelf == "institution"
-                    and (not issued or issued >= recent[:len(issued)])):
+            fresh = newly_listed and bool(issued) and issued >= recent[:len(issued)]
+            state["arrivals"][paper_id] = {**row, "id": paper_id, "source": key, "added": stamp,
+                                           "backfilled": not fresh}
+            if fresh and sources.SOURCES[key].shelf == "institution":
                 pending.add(paper_id)
 
     state["pending"] = sorted(pending)

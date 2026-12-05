@@ -240,7 +240,7 @@ CORE_JEL = re.compile(r"^(?:G1\d?|E4[34]|C58)$")
 def jel_paper(row):
     """Working papers with JEL codes need a core finance code; stored rows without codes use the title rule."""
     codes = row.get("jel")
-    if codes is not None and not any(CORE_JEL.match(code) for code in codes.split()):
+    if codes and not any(CORE_JEL.match(code) for code in codes.split()):
         return False
     return investment_title(row)
 

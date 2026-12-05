@@ -6,6 +6,7 @@ identifies works across aliases, and decides what the shelves show.
 
 import hashlib
 import re
+from time import monotonic  # noqa: F401  (the scan's run deadline)
 from urllib.parse import urlsplit, urlunsplit
 
 from module import (
@@ -16,7 +17,7 @@ from module import (
 )
 from module.research_library_topics import QUANT_METHODS  # noqa: F401  (history ordering)
 from module.research_library_web import (  # noqa: F401  (re-exported for the library and text loaders)
-    Deferred, RobotsDisallowed, Source, fetch_public, link as _link, robots_allows, time_budget,
+    Deferred, RobotsDisallowed, Source, bind_deadline, fetch_public, link as _link, robots_allows, time_budget,
 )
 
 SOURCES: dict[str, Source] = {}

@@ -176,3 +176,60 @@ def test_a_trickling_publisher_cannot_hold_the_run_past_its_budget(tmp_path, mon
     state = library.load()
     assert result["source_errors"] == {"oxford": "응답 지연"} and result["added"] == 1
     assert state["sources"]["aqr"]["baseline"] and "baseline" not in state["sources"]["oxford"]
+
+
+def _refresh(tmp_path, monkeypatch, listing, detail=lambda _, r: r, day=0):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    pushed = []
+    result = library.refresh(now=NOW + timedelta(days=day), read_listing=lambda k: listing if k == "aqr" else [],
+                             read_paper=detail, dispatch=lambda events, **k: pushed.extend(events) or {})
+    return result, pushed
+
+
+def test_an_item_page_that_keeps_failing_is_given_up_after_a_day(tmp_path, monkeypatch):
+    _refresh(tmp_path, monkeypatch, [row(1)])
+
+    def broken(_, r):
+        raise ValueError("layout")
+
+    for day in range(1, library.RETRY_LIMIT + 1):
+        _refresh(tmp_path, monkeypatch, [row(1), row(2, "2026-12-05")], broken, day=day)
+    saved = library.load()["sources"]["aqr"]
+    assert saved["retry"] == {} and saved["error"] is None
+    assert sources.entry_id(row(2)["url"]) in saved["seen"]
+
+
+def test_a_reorganised_list_or_an_undated_item_never_alerts(tmp_path, monkeypatch):
+    _refresh(tmp_path, monkeypatch, [row(1)])
+    reshuffled = [row(1)] + [row(n, "2026-12-05") for n in range(2, library.MASS_CHANGE + 3)]
+    result, pushed = _refresh(tmp_path, monkeypatch, reshuffled, day=1)
+    assert pushed == [] and result["added"] <= library.HISTORY_LIMIT
+    result, pushed = _refresh(tmp_path, monkeypatch, [*reshuffled, row(99, "")], day=2)
+    assert pushed == [] and result["added"] == 1
+    assert library.load()["arrivals"][sources.entry_id(row(99)["url"])]["backfilled"]
+
+
+def test_an_unreachable_robots_file_is_not_asked_again_for_every_item(robots, monkeypatch):
+    calls, _ = robots
+
+    def down(url, **kwargs):
+        calls.append(url)
+        raise TimeoutError("robots")
+
+    monkeypatch.setattr(web, "_fetch_raw", down)
+    fetch = web.Fetcher({"down.example.org"})
+    for path in ("a", "b"):
+        with pytest.raises((TimeoutError, ConnectionError)):
+            fetch.get(f"https://down.example.org/{path}")
+    assert calls == ["https://down.example.org/robots.txt"]
+
+
+def test_a_thread_left_behind_by_a_finished_run_stops_early(robots):
+    calls, _ = robots
+    web.bind_deadline(web.monotonic() - 1)
+    try:
+        with pytest.raises(web.Deferred):
+            web.Fetcher({"x.example.org"}).get("https://x.example.org/a")
+    finally:
+        web.bind_deadline(None)
+    assert calls == []

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+import threading
 from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError
@@ -42,7 +43,8 @@ _ROBOTS_LOCK = Lock()
 _HOSTS: dict[str, Lock] = {}
 _LAST: dict[str, float] = {}
 _HOSTS_LOCK = Lock()
-_DEADLINE: list[float | None] = [None]
+ROBOTS_RETRY = 600
+_RUN = threading.local()  # each scan thread carries its own run's deadline
 
 
 class RobotsDisallowed(PermissionError):
@@ -53,20 +55,30 @@ class Deferred(Exception):
     """Not attempted in this run (time budget). The item is tried again on the next run."""
 
 
+def bind_deadline(deadline):
+    """Requests from this thread that cannot start before the deadline wait for the next run.
+
+    A thread left behind by a finished run keeps its expired deadline and stops early.
+    """
+    _RUN.deadline = deadline
+
+
 @contextmanager
 def time_budget(seconds):
-    """Requests that cannot start before the deadline wait for the next scheduled run."""
-    _DEADLINE[0] = monotonic() + seconds
+    previous = getattr(_RUN, "deadline", None)
+    bind_deadline(monotonic() + seconds)
     try:
         yield
     finally:
-        _DEADLINE[0] = None
+        bind_deadline(previous)
 
 
 def _robots_text(host):
     with _ROBOTS_LOCK:
         cached = _ROBOTS.get(host)
         if cached and cached[0] > monotonic():
+            if cached[1] is None:
+                raise ConnectionError(f"robots.txt unavailable for {host}")
             return cached[1]
     try:
         raw, _ = _fetch_raw(f"https://{host}/robots.txt", allowed_hosts={host},
@@ -74,11 +86,20 @@ def _robots_text(host):
         text = raw.decode("utf-8", "replace")
     except HTTPError as exc:
         if not 400 <= exc.code < 500:
+            _unreachable(host)
             raise
         text = ""  # RFC 9309: an unavailable (4xx) robots.txt places no restriction.
+    except (OSError, ValueError):
+        _unreachable(host)  # RFC 9309: unreachable means disallowed; don't ask again per item
+        raise
     with _ROBOTS_LOCK:
         _ROBOTS[host] = (monotonic() + ROBOTS_TTL, text)
     return text
+
+
+def _unreachable(host):
+    with _ROBOTS_LOCK:
+        _ROBOTS[host] = (monotonic() + ROBOTS_RETRY, None)
 
 
 def _robots_group(text):
@@ -126,7 +147,7 @@ def crawl_delay(text):
 
 
 def _remaining():
-    deadline = _DEADLINE[0]
+    deadline = getattr(_RUN, "deadline", None)
     return None if deadline is None else deadline - monotonic()
 
 
@@ -152,12 +173,12 @@ def fetch_public(url, *, allowed_hosts, mime_types):
     try:
         wait = _LAST.get(host, -1e9) + delay - monotonic()
         left = _remaining()
-        if left is not None and wait >= left:
+        if left is not None and (left <= 0 or wait >= left):
             raise Deferred(url)
         if wait > 0:
             sleep(wait)
         try:
-            return _fetch_or_gzip(url, allowed_hosts=allowed_hosts, mime_types=mime_types)
+            return _fetch_or_gzip(url, allowed_hosts=allowed_hosts, mime_types=mime_types, delay=delay)
         finally:
             _LAST[host] = monotonic()
     finally:
@@ -178,13 +199,18 @@ class _Pinned(http.client.HTTPSConnection):
             raise
 
 
-def _fetch_or_gzip(url, *, allowed_hosts, mime_types):
+def _fetch_or_gzip(url, *, allowed_hosts, mime_types, delay=MIN_INTERVAL):
     """Some publishers send gzip even when asked for identity. Accept that body, nothing else."""
     try:
         return _fetch_raw(url, allowed_hosts=allowed_hosts, mime_types=mime_types)
     except ValueError as exc:
         if "encoded research response" not in str(exc):
             raise
+    left = _remaining()
+    if left is not None and left <= delay:
+        raise Deferred(url)
+    sleep(delay)  # the second request keeps the publisher's spacing
+    deadline = monotonic() + 20
     host, address = public_address(url, allowed_hosts)
     parts = urlsplit(url)
     connection = _Pinned(host, address, 20)
@@ -201,10 +227,20 @@ def _fetch_or_gzip(url, *, allowed_hosts, mime_types):
             raise ValueError("unexpected research response MIME type")
         if headers.get("content-encoding") != "gzip":
             raise ValueError("encoded research response is not accepted")
-        raw = response.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise ValueError("research response exceeds byte limit")
-        return _inflate(raw), headers
+        chunks, count = [], 0
+        while True:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise TimeoutError("research response deadline exceeded")
+            connection.sock.settimeout(remaining)
+            chunk = response.read1(65_536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            count += len(chunk)
+            if count > MAX_BYTES:
+                raise ValueError("research response exceeds byte limit")
+        return _inflate(b"".join(chunks)), headers
     finally:
         connection.close()
 
