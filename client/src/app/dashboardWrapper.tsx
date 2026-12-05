@@ -44,7 +44,7 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
     refetchOnReconnect: true,
   });
   const librarySeenThrough = useLibrarySeenThrough();
-  const researchUnseenCount = library?.arrivals?.filter((paper) => paper.added > librarySeenThrough).length ?? 0;
+  const researchUnseenCount = library?.arrivals?.filter((paper) => paper.shelf === "institution" && paper.added > librarySeenThrough).length ?? 0;
   const newsUnseenCount = newsStatus?.unseen ?? 0;
   const actionCount = actionStatus?.counts.badge ?? actionStatus?.counts.actionable ?? 0;
 

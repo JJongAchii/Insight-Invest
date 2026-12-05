@@ -246,3 +246,22 @@ def test_abstract_is_read_from_confirmed_doi_metadata(monkeypatch):
     assert document.scope == "abstract"
     assert document.pages == {"0": METHOD + " " + RESULT}
     assert document.page_count == 0 and document.url == url
+
+
+def test_hidden_items_are_never_analyzed_and_institutions_go_first(arrival):
+    state = library.load()
+    state["arrivals"]["off"] = {**arrival, "id": "off", "source": "rfs", "title": "Corporate Investment and Disclosure",
+                                "added": (NOW - timedelta(days=3)).isoformat()}
+    state["arrivals"]["ref"] = {**arrival, "id": "ref", "source": "rfs", "title": "Factor Returns and Volatility",
+                                "added": (NOW - timedelta(days=2)).isoformat()}
+    storage.write_json(state, library.STATE_FILE)
+    loaded = []
+
+    def load_document(row):
+        loaded.append(row["id"])
+        return None
+
+    for _ in range(3):
+        reader.run(now=NOW, load_document=load_document, use_subscription=False)
+    assert loaded == [PAPER_ID, "ref"]
+    assert "analysis_status" not in library.load()["arrivals"]["off"]

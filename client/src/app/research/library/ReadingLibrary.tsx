@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen } from "lucide-reac
 import { useEffect, useState, useSyncExternalStore } from "react";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
-import type { LibraryArrival, LibraryPaper, LibrarySource } from "@/lib/readingLibrary";
+import type { LibraryArrival, LibraryPaper, LibraryShelf, LibrarySource } from "@/lib/readingLibrary";
 import { markLibrarySeen } from "@/lib/readingLibrarySeen";
 import { useFetchReadingLibraryQuery } from "@/state/api";
 import s from "./library.module.css";
@@ -14,9 +14,24 @@ const base = "/research/library";
 const paperLink = (id: string) => `${base}?paper=${encodeURIComponent(id)}`;
 const tabs = [
   { key: "notes", label: "원문과 읽기 노트", href: base },
-  { key: "new", label: "새로 들어온 자료", href: base + "?section=new" },
+  { key: "new", label: "기관 연구", href: base + "?section=new" },
+  { key: "reference", label: "참고 논문", href: base + "?section=reference" },
   { key: "sources", label: "발행처", href: base + "?section=sources" },
 ] as const;
+type Tab = (typeof tabs)[number]["key"];
+
+const shelves: Record<LibraryShelf, { section: Tab; title: string; empty: string; scope: string }> = {
+  institution: {
+    section: "new", title: "기관이 새로 낸 연구",
+    empty: "J.P. Morgan·AQR·Two Sigma 같은 기관의 연구 목록에 새 글이 올라오면 여기에 쌓이고 알림이 갑니다.",
+    scope: "최상위 금융기관·퀀트 운용사·연구소가 직접 발행한 연구",
+  },
+  reference: {
+    section: "reference", title: "참고 논문",
+    empty: "최상위 학술지와 공식 워킹페이퍼 가운데 자산가격·퀀트·시장 국면 연구가 여기에 쌓입니다.",
+    scope: "최상위 학술지와 중앙은행·NBER 워킹페이퍼 중 투자 연구만. 알림 없이 쌓입니다.",
+  },
+};
 
 const kst = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -68,8 +83,23 @@ function ReadingMemo({ id }: { id: string }) {
   </section>;
 }
 
+function PaperShelf({ id, title, papers }: { id: string; title: string; papers: LibraryPaper[] }) {
+  if (!papers.length) return null;
+  return <section className={s.shelf} aria-labelledby={id}>
+    <h2 id={id}>{title}</h2>
+    <ul className={s.index}>{papers.map((p) => <li key={p.slug}>
+      <Link href={paperLink(p.slug)}>
+        <div className={s.meta}>{p.topic} <span>·</span> {p.year}</div>
+        <h3>{p.title}</h3><p>{p.question}</p>
+        <span className={s.publisher}>{p.publisher}</span><ArrowUpRight className={s.corner} size={18} aria-hidden />
+      </Link>
+    </li>)}</ul>
+  </section>;
+}
+
 function PaperIndex({ papers }: { papers: LibraryPaper[] }) {
-  const [featured, ...others] = papers;
+  const institution = papers.filter((p) => p.shelf === "institution");
+  const featured = institution[0] ?? papers[0];
   if (!featured) return <p className={s.empty}>아직 등록된 읽기 노트가 없습니다.</p>;
   const excerpt = featured.notes[1] ?? featured.notes[0];
   return <>
@@ -85,16 +115,10 @@ function PaperIndex({ papers }: { papers: LibraryPaper[] }) {
         <h3>{excerpt.label}</h3><p>{excerpt.text}</p>
       </aside>}
     </section>
-    <section className={s.shelf} aria-labelledby="shelf-title">
-      <h2 id="shelf-title">함께 읽을 원문</h2>
-      <ul className={s.index}>{others.map((p) => <li key={p.slug}>
-        <Link href={paperLink(p.slug)}>
-          <div className={s.meta}>{p.topic} <span>·</span> {p.year}</div>
-          <h3>{p.title}</h3><p>{p.question}</p>
-          <span className={s.publisher}>{p.publisher}</span><ArrowUpRight className={s.corner} size={18} aria-hidden />
-        </Link>
-      </li>)}</ul>
-    </section>
+    <PaperShelf id="shelf-institution" title="기관 연구 원문"
+      papers={institution.filter((p) => p.slug !== featured.slug)} />
+    <PaperShelf id="shelf-reference" title="참고 논문"
+      papers={papers.filter((p) => p.shelf === "reference" && p.slug !== featured.slug)} />
   </>;
 }
 
@@ -105,6 +129,7 @@ function PaperNotes({ paper }: { paper: LibraryPaper }) {
       <p className={s.meta}>{paper.topic} <span>·</span> {paper.year}</p>
       <h2>{paper.title}</h2>
       <p className={s.byline}>{paper.publisher} <span>·</span> {paper.authors}</p>
+      <p className={s.standing}>{paper.shelf === "institution" ? "기관 연구" : "참고 논문"} <span>·</span> {paper.standing}</p>
       <div className={s.actions}><External href={paper.pdf}>{paper.credit}</External>
         {paper.url !== paper.pdf && <External href={paper.url}>서지·발행 정보</External>}</div>
     </div>
@@ -132,7 +157,7 @@ const analysisSections = [
 
 function analysisLabel(row: LibraryArrival) {
   if (row.analysis) {
-    const scope = row.analysis.scope === "abstract" ? "공개 초록·요약" : "PDF 발췌";
+    const scope = { abstract: "공개 초록·요약", page_text: "발행처 웹 본문", pdf_excerpt: "PDF 발췌" }[row.analysis.scope];
     return `${scope} · ${row.analysis.status === "partial" ? "일부 항목 검수 완료" : "AI 노트 작성 완료"}`;
   }
   switch (row.analysis_status) {
@@ -164,6 +189,7 @@ function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
         <h4>{label}</h4><p>{point.text}</p>
         <div className={s.analysisLinks}>
           {note.scope === "abstract" ? <External href={note.url}>발행처 초록·요약</External>
+            : note.scope === "page_text" ? <External href={note.url}>발행처 웹 본문</External>
             : point.pages.map((page) => <External key={page} href={note.url + "#page=" + page}>PDF {page}쪽</External>)}
         </div>
       </section>;
@@ -173,7 +199,7 @@ function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
 
 function ArrivalInfo({ row, source }: { row: LibraryArrival; source?: LibrarySource }) {
   return <article className={s.detail}>
-    <Link className={s.back} href={base + "?section=new"}><ArrowLeft size={14} aria-hidden /> 새로 들어온 자료</Link>
+    <Link className={s.back} href={base + "?section=" + shelves[row.shelf].section}><ArrowLeft size={14} aria-hidden /> {shelves[row.shelf].title}</Link>
     <div className={s.heading}><p className={s.meta}>{source?.name} <span>·</span> {row.issued || "발행일 미제공"}</p>
       <h2>{row.title}</h2>{row.authors && <p className={s.byline}>{row.authors}</p>}
       {row.venue && <p className={s.byline}>{row.venue}</p>}
@@ -189,30 +215,44 @@ function ArrivalInfo({ row, source }: { row: LibraryArrival; source?: LibrarySou
   </article>;
 }
 
-function Arrivals({ rows, sources }: { rows: LibraryArrival[]; sources: LibrarySource[] }) {
+function Arrivals({ rows, sources, shelf }: { rows: LibraryArrival[]; sources: LibrarySource[]; shelf: LibraryShelf }) {
+  const meta = shelves[shelf];
   return <section className={s.collection}>
-    <div className={s.sectionHead}><h2>새로 들어온 자료</h2>
-      <Link href="/actions?tab=alerts"><Bell size={15} aria-hidden /> 이 기기 알림 설정</Link></div>
+    <div className={s.sectionHead}><h2>{meta.title}</h2>
+      {shelf === "institution" ? <Link href="/actions?tab=alerts"><Bell size={15} aria-hidden /> 이 기기 알림 설정</Link>
+        : <span>알림 없이 쌓입니다</span>}</div>
+    <p className={s.shelfScope}>{meta.scope}</p>
     {rows.length ? <ul className={s.arrivals}>{rows.map((r) => <li key={r.id}>
       <Link href={paperLink(r.id)}><div className={s.meta}>{sources.find((src) => src.id === r.source)?.name}
         <span>·</span> {r.issued || "발행일 미제공"}{r.backfilled && <><span>·</span><span>최근 원문 보강</span></>}</div>
         <h3>{r.title}</h3>{r.authors && <p>{r.authors}</p>}
         <span className={s.publisher}>{analysisLabel(r)}</span>
       </Link></li>)}</ul> : <div className={s.empty}><BookOpen size={25} aria-hidden /><h3>새로 도착한 원문이 없습니다</h3>
-      <p>각 발행처를 처음 확인한 뒤 목록에 추가되는 연구가 여기에 쌓입니다.</p>
+      <p>{meta.empty}</p>
       <Link href={base + "?section=sources"}>발행처 확인 시각 보기 <ArrowRight size={14} aria-hidden /></Link></div>}
   </section>;
 }
 
+function SourceList({ sources }: { sources: LibrarySource[] }) {
+  return <ul className={s.sources}>{sources.map((src) => <li key={src.id}>
+    <div><h3><External href={src.url}>{src.name}</External></h3><p>{src.scope}</p></div>
+    <div className={s.status}>{src.error && <strong>재확인 중</strong>}
+      {src.last_success ? <time dateTime={src.last_success}>최근 확인 {kst.format(new Date(src.last_success))}</time> : "첫 확인 대기"}
+      {src.listed_count != null && <small>확인 대상 {src.listed_count}편 · 서재 등록 {src.registered_count ?? 0}편</small>}
+      {src.latest_issue && <small>목록에서 확인된 최신 발행 {src.latest_issue}</small>}</div>
+  </li>)}</ul>;
+}
+
 function Sources({ sources }: { sources: LibrarySource[] }) {
   return <section className={s.collection}><div className={s.sectionHead}><h2>확인하는 발행처</h2><span>6시간마다 확인 · 한국 시각</span></div>
-    <ul className={s.sources}>{sources.map((src) => <li key={src.id}>
-      <div><h3><External href={src.url}>{src.name}</External></h3><p>{src.scope}</p></div>
-      <div className={s.status}>{src.error && <strong>재확인 중</strong>}
-        {src.last_success ? <time dateTime={src.last_success}>최근 확인 {kst.format(new Date(src.last_success))}</time> : "첫 확인 대기"}
-        {src.listed_count != null && <small>확인 대상 {src.listed_count}편 · 서재 등록 {src.registered_count ?? 0}편</small>}
-        {src.latest_issue && <small>목록에서 확인된 최신 발행 {src.latest_issue}</small>}</div>
-    </li>)}</ul>
+    {(["institution", "reference"] as const).map((shelf) => {
+      const rows = sources.filter((src) => src.shelf === shelf);
+      return rows.length ? <section key={shelf} className={s.sourceGroup} aria-labelledby={"sources-" + shelf}>
+        <h3 id={"sources-" + shelf}>{shelf === "institution" ? "기관 연구" : "참고 논문"} <small>{rows.length}곳</small></h3>
+        <p className={s.shelfScope}>{shelves[shelf].scope}</p>
+        <SourceList sources={rows} />
+      </section> : null;
+    })}
   </section>;
 }
 
@@ -220,9 +260,12 @@ export default function ReadingLibrary({ section, paperId }: { section?: string;
   const { data, error, refetch } = useFetchReadingLibraryQuery(undefined, { refetchOnFocus: true, refetchOnReconnect: true });
   const paper = data?.papers.find((p) => p.slug === paperId);
   const arrival = data?.arrivals.find((p) => p.id === paperId);
-  const active = paperId ? (arrival ? "new" : "notes") : (section === "new" || section === "sources" ? section : "notes");
-  const counts = data && { notes: data.papers.length, new: data.arrivals.length, sources: data.sources.length };
-  const latestViewed = !paperId && active === "new" ? data?.arrivals[0]?.added : undefined;
+  const institution = data?.arrivals.filter((r) => r.shelf === "institution") ?? [];
+  const reference = data?.arrivals.filter((r) => r.shelf === "reference") ?? [];
+  const active: Tab = paperId ? (arrival ? shelves[arrival.shelf].section : "notes")
+    : tabs.some((tab) => tab.key === section) ? section as Tab : "notes";
+  const counts = data && { notes: data.papers.length, new: institution.length, reference: reference.length, sources: data.sources.length };
+  const latestViewed = !paperId && active === "new" ? institution[0]?.added : undefined;
   useEffect(() => { if (latestViewed) markLibrarySeen(latestViewed); }, [latestViewed]);
 
   return <div className={s.library}>
@@ -237,7 +280,8 @@ export default function ReadingLibrary({ section, paperId }: { section?: string;
       : arrival ? <ArrivalInfo row={arrival} source={data.sources.find((src) => src.id === arrival.source)} />
       : paperId ? <div className={s.empty}><h2>이 자료를 찾을 수 없습니다</h2><Link href={base}>전체 원문 보기 <ArrowRight size={14} aria-hidden /></Link></div>
       : active === "sources" ? <Sources sources={data.sources} />
-      : active === "new" ? <Arrivals rows={data.arrivals} sources={data.sources} />
+      : active === "new" ? <Arrivals rows={institution} sources={data.sources} shelf="institution" />
+      : active === "reference" ? <Arrivals rows={reference} sources={data.sources} shelf="reference" />
       : <PaperIndex papers={data.papers} />}
   </div>;
 }

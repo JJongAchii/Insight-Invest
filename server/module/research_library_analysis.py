@@ -161,11 +161,16 @@ def run(
     waiting = []
     for row in state["arrivals"].values():
         after = research.parse_timestamp(row.get("_analysis_attempt", {}).get("retry_at"))
-        if row.get("analysis_status") not in FINAL and (not after or after <= clock):
+        if (research_library.visible(row) and row.get("analysis_status") not in FINAL
+                and (not after or after <= clock)):
             waiting.append(row)
     if not waiting:
         return {"ok": True, "status": "idle"}
-    row = min(waiting, key=lambda r: (bool(r.get("backfilled")), r["added"], r["id"]))
+    # Institution research first, then new publications before backfilled ones.
+    row = min(waiting, key=lambda r: (
+        research_library.sources.SOURCES[r["source"]].shelf != "institution",
+        bool(r.get("backfilled")), r["added"], r["id"],
+    ))
 
     def save(status):
         row["analysis_status"] = status
@@ -203,7 +208,8 @@ def run(
             payload = analysis._request_payload(source.text, row["title"])
             payload["instructions"] += (
                 "\nThe source is "
-                + ("an abstract." if source.scope == "abstract" else "selected text from the PDF.")
+                + {"abstract": "an abstract.", "page_text": "the publisher's own web article."}.get(
+                    source.scope, "selected text from the PDF.")
                 + " State a precise claim in each point and keep the author's stated sample, units, and test conditions."
             )
             timeout = 60
