@@ -16,6 +16,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import { DataHealthItem, DataHealthLevel, useFetchOverviewQuery } from "@/state/api";
 import { formatDate } from "@/lib/market";
+import QuantDataStatus from "./QuantDataStatus";
 
 const STATUS: Record<
   DataHealthLevel,
@@ -87,7 +88,7 @@ export default function DataTrustPage() {
     ? "error"
     : statusCounts.warn
       ? "warn"
-      : statusCounts.unknown
+      : statusCounts.unknown || !data?.data_status.length
         ? "unknown"
         : "ok";
   const overall = STATUS[overallLevel];
@@ -98,15 +99,17 @@ export default function DataTrustPage() {
       <PageHeader
         eyebrow="Data provenance"
         title="데이터 상태"
-        description="숫자를 믿기 전에 관측일, 허용 지연, 마지막 빌드, 계산 계약을 한 경로에서 검산합니다."
+        description="수집 데이터의 기준일과 게시 시각, 앱 빌드 상태를 확인합니다."
         meta={
           <>
-            <span>{data?.data_status.length ?? 0} sources</span>
+            <span>앱 빌드 {data?.data_status.length ?? 0}개</span>
             <span>·</span>
             <span>{data ? `evaluated ${new Date(data.generated_at).toLocaleString("ko-KR")}` : "evaluation pending"}</span>
           </>
         }
       />
+
+      <QuantDataStatus />
 
       {error ? (
         <div className="card"><ErrorState message="데이터 상태를 불러오지 못했습니다" onRetry={refetch} /></div>
@@ -119,7 +122,7 @@ export default function DataTrustPage() {
             <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:p-6">
               <div>
                 <p className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${overall.color}`}>
-                  <OverallIcon size={14} aria-hidden /> Pipeline {overall.label}
+                  <OverallIcon size={14} aria-hidden /> 앱 빌드 {overall.label}
                 </p>
                 <h2 id="health-summary-title" className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-ink">
                   {overallLevel === "ok"

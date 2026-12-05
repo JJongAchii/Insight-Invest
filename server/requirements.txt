@@ -2,6 +2,7 @@
 # DB·ETL 스택(sqlalchemy/psycopg2/pyiceberg/boto3/yfinance 등) 전부 제거됨.
 
 fastapi>=0.111
+opentelemetry-api>=1.44,<1.46  # FastAPI 0.165.1 passes logger arguments positionally
 uvicorn>=0.30            # 로컬 실행용
 mangum>=0.17             # Lambda 어댑터
 pandas>=2.1

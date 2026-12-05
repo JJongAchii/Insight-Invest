@@ -187,6 +187,9 @@ Resources:
                 Action: [s3:GetObject]
                 Resource:
                   - !Sub arn:aws:s3:::${DataBucket}/institutions/raw/*
+              - Effect: Allow  # 데이터 상태 화면에서 Research Radar의 수집 상태만 읽는다
+                Action: s3:GetObject
+                Resource: !Sub arn:aws:s3:::${DataBucket}/research-radar/realtime/health/*.json
               - Effect: Allow  # 포트폴리오 저장 + 백테스트 임시결과 (read-modify-write)
                 Action: [s3:PutObject, s3:DeleteObject]
                 Resource:
