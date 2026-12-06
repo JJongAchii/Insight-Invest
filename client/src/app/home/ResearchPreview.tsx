@@ -10,13 +10,14 @@ import styles from "./marketBriefing.module.css";
 
 export default function ResearchPreview() {
   const { data, error, refetch } = useFetchReadingLibraryQuery();
-  const arrivals = data?.arrivals ?? [];
+  // Home shows research the institutions published; reference papers stay on their own shelf.
+  const arrivals = (data?.arrivals ?? []).filter((p) => p.shelf === "institution");
   const items = arrivals.length
     ? arrivals.slice(0, 3).map((p) => ({
         id: p.id, title: p.title, meta: data?.sources.find((src) => src.id === p.source)?.name,
         date: p.issued, description: p.authors,
       }))
-    : (data?.papers ?? []).slice(0, 3).map((p) => ({
+    : (data?.papers ?? []).filter((p) => p.shelf === "institution").slice(0, 3).map((p) => ({
         id: p.slug, title: p.title, meta: p.publisher, date: p.year, description: p.question,
       }));
   return <Card headingLevel={2} title={arrivals.length ? "연구 서재에 도착한 원문" : "연구 서재에서 읽을 원문"}

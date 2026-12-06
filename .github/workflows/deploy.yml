@@ -202,7 +202,7 @@ jobs:
               --data-binary @- "$site/api/auth/login" | jq -e '.authenticated == true' >/dev/null
           library_status() {
             curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/research/library" |
-              jq -ce 'select((.papers | length) >= 17 and (.sources | length) >= 14
+              jq -ce 'select((.papers | length) >= 17 and (.sources | length) >= 40
                 and (.arrivals | type == "array")
                 and any(.papers[]; .slug == "jpm-factor-timing" and any(.notes[]; .page == 90)))
                 | {papers: (.papers | length), notes: ([.papers[].notes[]] | length),

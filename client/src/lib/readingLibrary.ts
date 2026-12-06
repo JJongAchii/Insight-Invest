@@ -1,7 +1,13 @@
+/** institution: research a top institution publishes itself. reference: top journals and official working papers. */
+export type LibraryShelf = "institution" | "reference";
+
 export interface LibraryPaper {
   slug: string;
   title: string;
   publisher: string;
+  shelf: LibraryShelf;
+  /** Why this paper qualifies, e.g. the journal it appeared in. */
+  standing: string;
   authors: string;
   year: string;
   topic: string;
@@ -17,6 +23,7 @@ export interface LibraryPaper {
 export interface LibraryArrival {
   id: string;
   source: string;
+  shelf: LibraryShelf;
   title: string;
   url: string;
   pdf?: string;
@@ -33,7 +40,7 @@ export interface LibraryArrival {
 }
 
 export interface LibraryAnalysis {
-  scope: "pdf_excerpt" | "abstract";
+  scope: "pdf_excerpt" | "abstract" | "page_text";
   url: string;
   page_count: number;
   sampled_pages: number;
@@ -48,6 +55,7 @@ export interface LibrarySource {
   name: string;
   url: string;
   scope: string;
+  shelf: LibraryShelf;
   last_success: string | null;
   error: string | null;
   listed_count?: number | null;

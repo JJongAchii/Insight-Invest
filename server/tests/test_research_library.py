@@ -9,7 +9,10 @@ import pytest
 from app.routers.research import get_reading_library
 from datastore import storage
 from module import research_library as library
+from module import research_library_quant as quant
+from module import research_library_reference as reference
 from module import research_library_sources as sources
+from module import research_library_web as web
 
 
 NOW = datetime(2026, 12, 4, 8, tzinfo=UTC)
@@ -102,11 +105,11 @@ def test_history_upgrade_imports_two_recent_papers_and_alerts_only_on_new_public
         article("the-month-before", issued="2026-10-04"), article("out-of-window", issued="2025-11-04"),
     ]
     state = library.load()
-    state["sources"]["rfs"] = {
+    state["sources"]["aqr"] = {
         "baseline": date, "seen": [sources.entry_id(row["url"]) for row in older], "recent_imported": True,
     }
     storage.write_json(state, library.STATE_FILE)
-    shelf["rfs"] = [*older, article("genuinely-new", issued="2026-12-05")]
+    shelf["aqr"] = [*older, article("genuinely-new", issued="2026-12-05")]
     events = []
 
     def send(rows, **kwargs):
@@ -119,6 +122,76 @@ def test_history_upgrade_imports_two_recent_papers_and_alerts_only_on_new_public
     assert [r["issued"] for r in rows if r["backfilled"]] == ["2026-12-04", "2026-11-01"]
     assert len(events) == 1 and events[0]["title"].endswith("genuinely-new")
     assert scan(shelf, day=2)["added"] == 0
+
+
+def test_reference_shelf_is_silent_and_shows_only_investment_research(shelf):
+    scan(shelf)
+    stored = [
+        article("factor", title="A Sparsity Test of the Factor Loading Matrix"),
+        article("bond-stock", title="The Real Channel for Nominal Bond\u2010Stock Puzzles"),
+        article("corporate", title="The Horizon of Investors' Information and Corporate Investment"),
+        article("household", title="Inflation Expectations, AI Advice, and Household Spending"),
+        article("macro-ai", title="Artificial Intelligence and the U.S. Economy: Current Evidence"),
+        article("llm", title="Large Language Models and Stock Returns"),
+    ]
+    shelf["rfs"] = stored
+    result = scan(shelf, day=1)  # dispatch would fail the test: reference arrivals never alert
+    assert result["pending"] == 0
+    view = library.view()
+    assert {r["title"] for r in view["arrivals"]} == {
+        "A Sparsity Test of the Factor Loading Matrix", "The Real Channel for Nominal Bond\u2010Stock Puzzles",
+        "Large Language Models and Stock Returns",
+    }
+    assert {r["shelf"] for r in view["arrivals"]} == {"reference"}
+    assert next(s for s in view["sources"] if s["id"] == "rfs")["registered_count"] == 3
+    assert {s["shelf"] for s in view["sources"]} == {"institution", "reference"}
+
+
+def test_rules_hide_stored_items_without_deleting_them(shelf):
+    state = library.load()
+    off = {**article("off"), "title": "Climate Risk Disclosure and Risk Sharing", "id": "off", "source": "rfs",
+           "added": NOW.isoformat(), "backfilled": True}
+    gone = {**article("gone"), "id": "gone", "source": "retired-source", "added": NOW.isoformat()}
+    state["arrivals"].update(off=off, gone=gone)
+    storage.write_json(state, library.STATE_FILE)
+    assert library.view()["arrivals"] == []
+    assert set(library.load()["arrivals"]) == {"off", "gone"}
+
+
+def test_catalog_marks_each_paper_with_its_shelf_and_standing():
+    papers = library.catalog()
+    assert {p["shelf"] for p in papers} == {"institution", "reference"}
+    assert all(p["standing"] for p in papers)
+    assert {p["slug"] for p in papers if p["shelf"] == "institution"} >= {
+        "two-sigma-market-regimes", "jpm-factor-timing", "deep-hedging", "aqr-volatility-surfaces",
+    }
+
+
+def test_robots_rules_follow_rfc9309():
+    text = "User-agent: *\nDisallow: /private\nAllow: /private/ok\nDisallow: /*.pdf$\n"
+    assert not sources.robots_allows(text, "/private/x") and sources.robots_allows(text, "/private/ok/1")
+    assert not sources.robots_allows(text, "/a/x.pdf") and sources.robots_allows(text, "/a/x.pdf?view=1")
+    own = text + "\nUser-agent: ResearchRadar/1.0\nDisallow: /blocked\n"
+    assert sources.robots_allows(own, "/private/x") and not sources.robots_allows(own, "/blocked/1")
+    assert sources.robots_allows("", "/anything")
+
+
+def test_fetch_checks_robots_before_the_request(monkeypatch):
+    calls = []
+
+    def raw(url, **kwargs):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return b"User-agent: *\nDisallow: /research/private\n", {}
+        return b"ok", {}
+
+    monkeypatch.setattr(web, "_fetch_raw", raw)
+    monkeypatch.setattr(web, "_ROBOTS", {})
+    host = {"www.example.org"}
+    assert sources.fetch_public("https://www.example.org/research/open", allowed_hosts=host, mime_types={"text/html"})[0] == b"ok"
+    with pytest.raises(sources.RobotsDisallowed):
+        sources.fetch_public("https://www.example.org/research/private/1", allowed_hosts=host, mime_types={"text/html"})
+    assert calls == ["https://www.example.org/robots.txt", "https://www.example.org/research/open"]
 
 
 def test_durable_failed_delivery_then_retry_or_expiry(shelf):
@@ -138,7 +211,7 @@ def test_scholarly_sources_need_investment_context_and_real_urls():
     bib = (f"@article{{a, title={{{good}}}, year={{2025}}, url={{https://example.org/a}}}}\n"
            "@article{b, title={Execution traces for program repair}, year={2025}, url={https://example.org/b}}\n"
            "@article{c, title={Trading social welfare for incentive compatibility}, year={2025}, url={https://example.org/c}}")
-    assert [r["title"] for r in sources._jpm(bib.encode())] == [good]
+    assert [r["title"] for r in quant._jpm(bib.encode())] == [good]
     assert sources._link(None, "https://example.org/") == ""
     assert sources.identity("https://arxiv.org/abs/2401.00001v1") == sources.identity("https://arxiv.org/pdf/2401.00001.pdf")
     assert sources.entry_id("https://www.aqr.com/Insights/Research/Q/") == sources.entry_id("https://aqr.com/insights/research/q")
@@ -151,10 +224,10 @@ def test_pdf_link_requires_an_original_in_the_article(monkeypatch):
       <h3 class="chart-header">Figure 1</h3>
       <a href="/legal.pdf">Terms</a><a aria-label="Open article as PDF" href="/documents/download/paper.pdf?type=view"></a>
     </main>"""
-    monkeypatch.setattr(sources, "fetch_public", lambda *_, **__: (html.encode(), row["url"]))
+    monkeypatch.setattr(web, "fetch_public", lambda *_, **__: (html.encode(), row["url"]))
     enriched = sources.paper_from_article("man", row)
     assert enriched["pdf"].endswith("paper.pdf?type=view") and enriched["authors"] == "Researcher"
-    monkeypatch.setattr(sources, "fetch_public", lambda *_, **__: (b'<main><a href="/file.pdf">Terms</a></main>', row["url"]))
+    monkeypatch.setattr(web, "fetch_public", lambda *_, **__: (b'<main><a href="/file.pdf">Terms</a></main>', row["url"]))
     assert sources.paper_from_article("two-sigma", {"url": "https://www.twosigma.com/articles/test/"}) is None
 
 
@@ -165,16 +238,17 @@ def test_journal_and_publisher_families_are_bound_to_verified_sources(monkeypatc
         "published-online": {"date-parts": [[2026, 11, 10]]},
     }
     raw = json.dumps({"message": {"items": [work, {**work, "ISSN": ["0000-0000"]}]}}).encode()
-    rows = sources._journal(raw, "jfec")
+    rows = reference._journal(raw, "jfec")
     assert [(row["title"], row["issued"]) for row in rows] == [("Short-Term VIX Futures", "2026-11-10")]
 
-    feed = b"""<rss><channel><item><title>Return Prediction at the Portfolio Level -- by A. Writer</title>
-      <link>https://www.nber.org/papers/w12345#fromrss</link></item></channel></rss>"""
-    row = sources._nber(feed)[0]
+    listing = {"results": [{"title": "Return Prediction at the Portfolio Level", "url": "/papers/w12345",
+                            "type": "working_paper", "displaydate": "December 2026",
+                            "authors": ['<a href="/people/a">A. Writer</a>']}]}
+    row = reference._nber_listing(listing)[0]
     page = b"""<meta name="citation_doi" content="10.3386/w12345">
       <meta name="citation_publication_date" content="2026/12/01">
       <meta name="citation_pdf_url" content="https://www.nber.org/system/files/working_papers/w12345/w12345.pdf">"""
-    monkeypatch.setattr(sources, "fetch_public", lambda *a, **kw: (page, {}))
+    monkeypatch.setattr(web, "fetch_public", lambda *a, **kw: (page, {}))
     enriched = sources.paper_from_article("nber", row)
     assert enriched["url"] == "https://www.nber.org/papers/w12345"
     assert enriched["issued"] == "2026-12-01" and enriched["pdf"].endswith("/w12345.pdf")
