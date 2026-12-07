@@ -40,6 +40,9 @@ WRITE_MARGIN_SECONDS = 60.0  # kept for writing documents.json and status.json a
 MIN_BUDGET_SECONDS = 10.0
 ANALYSIS_SECONDS = 280.0  # without a Lambda context (tests, a manual run)
 ANALYSIS_MARGIN_SECONDS = 20.0  # kept for the summary and the document-list write
+# Text extraction stops a PDF before this much of the run is left: search, alerts, the analysis and
+# the briefing still run after it.
+AFTER_TEXT_SECONDS = 120.0
 
 
 def _error(exc: Exception) -> str:
@@ -171,7 +174,11 @@ def run(
     bucket = os.environ.get("INSTITUTIONS_BUCKET", DEFAULT_BUCKET)
     now = (now or datetime.now(UTC)).astimezone(UTC)
     summary = institutions_projection.reconcile(
-        s3=client, bucket=bucket, now=now, extract_budget_seconds=budget_seconds
+        s3=client,
+        bucket=bucket,
+        now=now,
+        extract_budget_seconds=budget_seconds,
+        text_seconds_left=lambda: remaining() - AFTER_TEXT_SECONDS,
     )
     result = {"ok": not summary["invalid"], **summary}
     search_budget = min(35.0, remaining() - 15.0)

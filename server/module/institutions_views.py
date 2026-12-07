@@ -177,16 +177,8 @@ ANALYSIS_FIELDS = (
     "view_count",
     "forecast_count",
 )
-# §9: about 12k input tokens for flagship documents and 6k for the rest.
-INPUT_CHARS = {"flagship": 48_000, "standard": 24_000, "low": 12_000}
-HEAD_SHARE = 0.6  # of an excerpt, read from the start; the rest goes to cue sentences
 MIN_CITABLE = 15
 MAX_CITABLE = 1_200
-CUE = re.compile(
-    r"forecast|target|expect|outlook|overweight|underweight|neutral|prefer|favor|recession"
-    r"|Korea|KOSPI|\bwon\b|\d+(?:\.\d+)?\s?%",
-    re.IGNORECASE,
-)
 # Filled by the acceptance sample (Task 2): analysed first, so a prompt change is re-checked early.
 ACCEPTANCE_SAMPLE: tuple[str, ...] = (
     "b9299b7cc99f6373e4bb2a504bdc82006cf7ba6b3cefd1680daa4a20eec4ef27",  # J.P. Morgan · jpm-am-outlook-2027 · house view, 2027 outlook, excerpt
@@ -269,31 +261,15 @@ def passages(pages: list[str]) -> list[Passage]:
     return numbered
 
 
-def select_passages(passages: list[Passage], max_chars: int) -> tuple[list[Passage], dict]:
-    """The sentences a model reads: all of them, or the head of the document and then, in
-    document order, the cue sentences where views and forecasts usually sit."""
-    source = sum(len(p.text) for p in passages)
-    if source <= max_chars:
-        chosen, scope = list(passages), "full"
-    else:
-        picked: set[int] = set()
-        total = 0
-        for p in passages:
-            if total + len(p.text) > max_chars * HEAD_SHARE:
-                break
-            picked.add(p.id)
-            total += len(p.text)
-        for p in passages:
-            if p.id in picked or not p.citable or not CUE.search(p.text):
-                continue
-            if total + len(p.text) <= max_chars:
-                picked.add(p.id)
-                total += len(p.text)
-        chosen, scope = [p for p in passages if p.id in picked], "excerpt"
+def select_passages(passages: list[Passage]) -> tuple[list[Passage], dict]:
+    """The sentences a model reads: every one of them. Until 2026-12-07 a long document was cut to
+    its head and cue sentences; those analyses carry the scope "excerpt" and are read again."""
+    chosen = list(passages)
+    source = sum(len(p.text) for p in chosen)
     return chosen, {
-        "scope": scope,
+        "scope": "full",
         "source_chars": source,
-        "analyzed_chars": sum(len(p.text) for p in chosen),
+        "analyzed_chars": source,
         "pages": [chosen[0].page, chosen[-1].page] if chosen else [],
     }
 

@@ -67,6 +67,20 @@ def test_run_reads_the_bucket_from_the_environment(monkeypatch):
     assert seen["bucket"] == "other-bucket"
 
 
+def test_the_poller_keeps_time_after_text_extraction(monkeypatch):
+    seen = {}
+
+    def reconcile(**kwargs):
+        seen.update(kwargs)
+        return _summary()
+
+    monkeypatch.setattr(institutions_poller.institutions_projection, "reconcile", reconcile)
+
+    institutions_poller.run(s3=object(), remaining=lambda: 500.0)
+
+    assert seen["text_seconds_left"]() == 380.0  # 120 s kept for search, alerts and analysis
+
+
 class _Context:
     def __init__(self, remaining_ms):
         self.remaining_ms = remaining_ms

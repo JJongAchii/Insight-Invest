@@ -28,7 +28,6 @@ from module.institutions_projection import DOCUMENTS_KEY, TEXT_PREFIX, get_json,
 from module.institutions_views import (
     ACCEPTANCE_SAMPLE,
     ANALYSIS_FIELDS,
-    INPUT_CHARS,
     TOPICS,
     analysis_priority,
     passages,
@@ -41,9 +40,14 @@ DRAFTS_PREFIX = f"{LEDGER_PREFIX}drafts/"  # grounded extractions waiting for th
 BUDGET_ENV = "INSTITUTIONS_ANALYSIS_MONTHLY_BUDGET_USD"
 FALLBACK_ENV = "INSTITUTIONS_CODEX_FALLBACK_ENABLED"
 CREDIT_ERRORS = {
-    "billing_not_active", "insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached",
-    "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
-    "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded",
+    "billing_not_active",
+    "insufficient_quota",
+    "credit_balance_exhausted",
+    "billing_hard_limit_reached",
+    "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
 }
 CREDIT_REFUSALS = {400, 402, 403, 429}
 MAX_ATTEMPTS = 3
@@ -264,9 +268,12 @@ class _Ledger:
             return blocked is True
         # Ledgers written before subscription support store the code in the HTTP detail.
         detail = str(self.data.get("provider_error") or "").split(maxsplit=3)
-        return (len(detail) >= 3 and detail[0] == "HTTP"
-                and detail[1] in {str(status) for status in CREDIT_REFUSALS}
-                and detail[2].rstrip(":") in CREDIT_ERRORS)
+        return (
+            len(detail) >= 3
+            and detail[0] == "HTTP"
+            and detail[1] in {str(status) for status in CREDIT_REFUSALS}
+            and detail[2].rstrip(":") in CREDIT_ERRORS
+        )
 
     def pause(self, detail: str, *, credits: bool = False) -> None:
         self.data["provider_pause_until"] = (self.now + PROVIDER_PAUSE).isoformat()
@@ -365,9 +372,13 @@ def _invoke(
         if prior["state"] == "complete":
             return prior["output"], prior["usage"], prior["cost_nanousd"]
         if prior["state"] == "invalid":
-            raise extraction.ExtractionError("previous API result did not meet the analysis contract")
+            raise extraction.ExtractionError(
+                "previous API result did not meet the analysis contract"
+            )
         if prior["state"] != "refused":
-            raise _UncertainApiCall("reconcile the previous institutional API request before retrying")
+            raise _UncertainApiCall(
+                "reconcile the previous institutional API request before retrying"
+            )
 
     queue = not kwargs["api_key"] or ledger.credit_paused() or not fits
     completed = fallback.resolve(job, enqueue=queue)
@@ -433,7 +444,7 @@ def _analyse(
             raise extraction.ExtractionError("text file is missing")
         pages = [str(page) for page in text["pages"]]
         numbered = passages(pages)
-        chosen, scope = select_passages(numbered, INPUT_CHARS[analysis_priority(item)])
+        chosen, scope = select_passages(numbered)
         if not any(p.citable for p in chosen):
             return "no_text"
         review_source = {
@@ -575,9 +586,12 @@ def run(
             changed |= _set(item, analysis_status=status)
         elif _candidate(item, analysis_key(item), now):
             candidates.append(item)
-    candidates.sort(key=lambda item: (
-        not (fallback and fallback.matches(item, analysis_key(item))), _order(item)
-    ))
+    candidates.sort(
+        key=lambda item: (
+            not (fallback and fallback.matches(item, analysis_key(item))),
+            _order(item),
+        )
+    )
 
     stop = ""
     called = 0
@@ -630,9 +644,14 @@ def run(
             changed |= _set(item, analysis_status="waiting_budget" if budget_wait else "pending")
             continue
         except _UncertainApiCall as exc:
-            changed |= _set(item, analysis_status="held", analysis_key=key,
-                            analysis_contract=CONTRACT_REVISION, analysis_retry_at=None,
-                            analysis_error=str(exc))
+            changed |= _set(
+                item,
+                analysis_status="held",
+                analysis_key=key,
+                analysis_contract=CONTRACT_REVISION,
+                analysis_retry_at=None,
+                analysis_error=str(exc),
+            )
             summary["held"] += 1
             continue
         except extraction.ExtractionError as exc:
