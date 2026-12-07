@@ -106,6 +106,9 @@ ADR 번호는 실행 시점의 최대 번호 + 1이다. 2는 1의 첫 아침 회
   - 응답의 `realtime_start`는 요청한 `realtime_start`로 잘린다. 그 날짜에 이미 유효하던 값도 시작이 요청일로 나온다.
   - 값 `"."`은 결측이다. CPIAUCSL 2025-10분은 2025-12-18부터 `"."`이다(셧다운으로 미수집).
   - `series/vintagedates?realtime_start=X`는 X를 포함해 그 뒤의 빈티지 날짜를 준다.
+  - (2026-12-07 확인) X 뒤에 빈티지가 하나도 없으면 빈 목록이 아니라 HTTP 500(`Internal Server Error`)을 준다. 다시 물어도 같다.
+  - (2026-12-07 확인) X가 FRED 기준 오늘(미국 중부 날짜)보다 뒤면 HTTP 400이다. `series/observations`도 같다.
+  - 그래서 새 빈티지 확인은 늘 이미 본 빈티지 L부터 묻는다(L+1일이 아니다). L은 FRED가 그 시리즈에 이미 낸 날짜라 범위가 비거나 미래가 되지 않는다.
   - 첫 빈티지와 전체 실시간 이력 행 수:
 
     | 시리즈 | 첫 빈티지 | 행 | 시리즈 | 첫 빈티지 | 행 |
@@ -271,7 +274,7 @@ L = last_seen_vintage(root, sid, today)        # 오늘 파일은 보지 않는�
 if L is None:
     R = FULL_HISTORY                           # 첫 조각: 전체 실시간 이력
 else:
-    if not vintage_dates_since(sid, L + 1일):  # 새 빈티지 없음
+    if not [d for d in vintage_dates_since(sid, L) if d > L]:  # 새 빈티지 없음 — L부터 묻는다(빈 범위 500·미래 400 회피)
         return None
     R = L                                      # 마지막으로 본 빈티지 날짜부터 다시 — 그날 늦게 들어온 정정도 잡는다
 write_raw_snapshot(root, SOURCE, sid, fetch_slice(sid, R), today)
@@ -319,7 +322,7 @@ def test_first_run_backfills_full_history_across_pages(lake_env, monkeypatch, fa
 
 def test_incremental_refetches_from_last_seen_vintage(lake_env, fake_fred):
     seed_slice(lake_env, "UNRATE", asof="2026-12-01", max_realtime_start="2026-11-06")
-    fake_fred.vintage_dates("UNRATE", since="2026-11-07", dates=["2026-12-04"])
+    fake_fred.vintage_dates("UNRATE", since="2026-11-06", dates=["2026-11-06", "2026-12-04"])
     fake_fred.observations("UNRATE", count=2)
     out = alfred.fetch_fred_vintages(lake_env, ["UNRATE"], today="2026-12-05")
     assert fake_fred.calls("series/observations")[0]["realtime_start"] == "2026-11-06"
@@ -328,7 +331,7 @@ def test_incremental_refetches_from_last_seen_vintage(lake_env, fake_fred):
 
 def test_no_new_vintage_writes_nothing(lake_env, fake_fred):
     seed_slice(lake_env, "UNRATE", asof="2026-12-01", max_realtime_start="2026-11-06")
-    fake_fred.vintage_dates("UNRATE", since="2026-11-07", dates=[])
+    fake_fred.vintage_dates("UNRATE", since="2026-11-06", dates=["2026-11-06"])
     assert alfred.fetch_fred_vintages(lake_env, ["UNRATE"], today="2026-12-05") == {"UNRATE": None}
     assert fake_fred.calls("series/observations") == []
     assert not (lake_env / "raw/fred_vintages/UNRATE/2026-12-05.parquet").exists()
@@ -337,7 +340,7 @@ def test_no_new_vintage_writes_nothing(lake_env, fake_fred):
 def test_same_day_rerun_uses_only_files_before_today(lake_env, fake_fred):
     seed_slice(lake_env, "UNRATE", asof="2026-12-01", max_realtime_start="2026-11-06")
     seed_slice(lake_env, "UNRATE", asof="2026-12-05", max_realtime_start="2026-12-04")
-    fake_fred.vintage_dates("UNRATE", since="2026-11-07", dates=["2026-12-04"])
+    fake_fred.vintage_dates("UNRATE", since="2026-11-06", dates=["2026-11-06", "2026-12-04"])
     fake_fred.observations("UNRATE", count=2)
     alfred.fetch_fred_vintages(lake_env, ["UNRATE"], today="2026-12-05")
     assert fake_fred.calls("series/observations")[0]["realtime_start"] == "2026-11-06"
@@ -345,7 +348,7 @@ def test_same_day_rerun_uses_only_files_before_today(lake_env, fake_fred):
 
 def test_new_series_backfills_while_others_increment(lake_env, fake_fred):
     seed_slice(lake_env, "UNRATE", asof="2026-12-01", max_realtime_start="2026-11-06")
-    fake_fred.vintage_dates("UNRATE", since="2026-11-07", dates=[])
+    fake_fred.vintage_dates("UNRATE", since="2026-11-06", dates=["2026-11-06"])
     fake_fred.observations("NFCI", count=2)
     out = alfred.fetch_fred_vintages(lake_env, ["UNRATE", "NFCI"], today="2026-12-05")
     assert out["UNRATE"] is None and out["NFCI"] is not None
@@ -786,7 +789,7 @@ def test_alfred_stage_sits_after_morning_earnings_and_before_forward_records():
   - 맥락: ADR-0021은 PIT 빈티지 API를 범위 밖으로 두었다. 국면 모델 랩 감사 F3(b)가 고정 시차 규칙의 누수를 확인했다(BLS 원본 393개월 = ALFRED 첫 발표일).
   - 결정:
     - D1 새 원천 `fred_vintages`. raw 디렉터리가 등록부라 `raw/fred` 밖에 둔다.
-    - D2 조각 수집. 첫 조각은 전체 이력, 그 뒤는 새 빈티지가 있을 때 마지막으로 본 빈티지 날짜부터 받는다. 오늘 파일은 계산에서 뺀다. 페이지 `count`를 검사한다. `"."`는 NaN으로 남긴다. 같은 날 덮인 파일을 S3 복원이 옛 사본으로 되돌려도 다음 날 같은 규칙이 빠진 빈티지를 다시 받는다.
+    - D2 조각 수집. 첫 조각은 전체 이력, 그 뒤는 새 빈티지가 있을 때 마지막으로 본 빈티지 날짜부터 받는다. 새 빈티지 확인도 마지막으로 본 빈티지 L부터 묻고 L보다 뒤 날짜가 있는지 본다 — FRED `series/vintagedates`는 빈 범위에 500, FRED 기준 오늘보다 뒤인 시작일에 400을 준다(2026-12-07 확인). 오늘 파일은 계산에서 뺀다. 페이지 `count`를 검사한다. `"."`는 NaN으로 남긴다. 같은 날 덮인 파일을 S3 복원이 옛 사본으로 되돌려도 다음 날 같은 규칙이 빠진 빈티지를 다시 받는다.
     - D3 clean 구간표. 조각은 요청 시작일부터 진실이고, 앞 구간을 그 전날로 닫는다. 같은 값의 이웃 구간은 합친다. 열린 끝은 NaT다. 겹침은 오류다.
     - D4 API 세 개. 시프트하지 않는다. 날짜는 미국 발표일이고 한국 시각 규칙은 소비자 몫이다. ALFRED 첫 빈티지가 과거를 한꺼번에 실은 관측은 `in_first_vintage`로 표시한다.
     - D5 HTTP. fredapi는 `realtime_end`와 페이지를 다루지 못해 FRED JSON API를 직접 부른다. User-Agent는 연락처 없는 `qdata/0.3`이다. 키는 `redact()`로 가린다. 요청 간격은 0.5초다.
