@@ -70,7 +70,10 @@ _CONTRACT_CODES = {
 }
 _CONTRACT_PARAMS = ("text", "reasoning", "model", "max_output_tokens", "store", "instructions")
 # Headroom kept for the review call when an extraction starts; its exact size is known only after.
-REVIEW_RESERVE_BOUND = (60_000 + 4_000) * extraction.CACHE_WRITE_12H_NANOUSD_PER_TOKEN + (
+# The review reads each kept view and forecast with its evidence, about 1,200 bytes a claim.
+REVIEW_RESERVE_BOUND = (
+    1_200 * (extraction.LIMITS["views"] + extraction.LIMITS["forecasts"]) + 4_000
+) * extraction.CACHE_WRITE_12H_NANOUSD_PER_TOKEN + (
     extraction.REVIEW_MAX_OUTPUT_TOKENS * extraction.OUTPUT_NANOUSD_PER_TOKEN
 )
 ITEM_FIELDS = ANALYSIS_FIELDS

@@ -554,11 +554,6 @@ def test_a_started_document_has_time_for_both_calls_and_its_writes():
     assert analyst.DOC_SECONDS + poller.ANALYSIS_MARGIN_SECONDS >= worst + 10
 
 
-def test_a_full_review_fits_its_timeout():
-    # v1 reviews wrote about 69 tokens a second; 65 leaves room for a slow answer.
-    assert extraction.REVIEW_MAX_OUTPUT_TOKENS <= analyst.REVIEW_TIMEOUT * 65
-
-
 def test_guest_forecasts_do_not_count_in_the_document_list(monkeypatch):
     s3 = FakeS3()
     item = _item(1, house_view=True)

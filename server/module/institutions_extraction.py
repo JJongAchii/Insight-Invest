@@ -26,8 +26,14 @@ PROMPT_VERSION = "institution-views-v4"
 REVIEW_PROMPT_VERSION = "institution-views-review-v4"
 REASONING_EFFORT = "medium"
 REVIEW_REASONING_EFFORT = "medium"
-MAX_OUTPUT_TOKENS = 10_000
-REVIEW_MAX_OUTPUT_TOKENS = 5_000  # up to 50 claims; reasoning counts in it
+# The model's whole output allowance for both calls: a long document is never cut for lack of room
+# to answer. Reasoning counts in it.
+MAX_OUTPUT_TOKENS = 128_000
+REVIEW_MAX_OUTPUT_TOKENS = 128_000
+# One call reads the whole document; a request above this is refused with its size, not cut.
+MAX_INPUT_TOKENS = 350_000
+# A typical answer, for estimating how long a stage takes (the fit in estimated_seconds).
+EXPECTED_OUTPUT_TOKENS = 4_000
 # GPT-6.1 Terra Standard rates, including prompt cache reads and writes.
 INPUT_NANOUSD_PER_TOKEN = 1_000
 CACHED_INPUT_NANOUSD_PER_TOKEN = 50
@@ -40,7 +46,7 @@ CONNECT_TIMEOUT = 10.0  # the answer may take minutes; a connection should not
 # A prompt version outside this registry carries '검증 중' on the document screen.
 ACCEPTED_PROMPT_VERSIONS: dict[str, str] = {"institution-views-v4": "2026-12-03"}
 
-LIMITS = {"summary": 5, "views": 20, "mentions": 20, "forecasts": 30, "korea_mentions": 10}
+LIMITS = {"summary": 5, "views": 60, "mentions": 60, "forecasts": 100, "korea_mentions": 30}
 MAX_EVIDENCE_IDS = 3
 MAX_TEXT_KO = 160
 MAX_REASON_KO = 100
@@ -101,7 +107,9 @@ _CUE_YEARS = re.compile(
     r"20(\d\d)|'(\d\d)\b|\bye\s*-?\s*(\d\d)(?=e?\b)|\bdec-(\d\d)\b|\b(?:4q|q4)\s*(\d\d)\b", re.I
 )
 _DASHES = str.maketrans({c: "-" for c in "‐‑‒–—―−"} | {"’": "'", "‘": "'"})
-_NOTES_HEADING = re.compile(r"^[ \t]*(?:endnotes|footnotes|source notes)[ \t]*:?[ \t\r]*$", re.I | re.M)
+_NOTES_HEADING = re.compile(
+    r"^[ \t]*(?:endnotes|footnotes|source notes)[ \t]*:?[ \t\r]*$", re.I | re.M
+)
 _MAX_NOTE_CHARS = 2_000
 _MAX_NEARBY_CHARS = 1_200
 # A target range is a quarter point wide; its upper end is the variable.
@@ -388,13 +396,32 @@ def request_payload(
             {"id": p.id, "page": p.page, "text": p.text, "citable": p.citable} for p in passages
         ],
     }
-    return _payload(
+    payload = _payload(
         instructions=SYSTEM,
         body=body,
         schema=SCHEMA,
         name="institution_views",
         effort=REASONING_EFFORT,
         max_tokens=MAX_OUTPUT_TOKENS,
+    )
+    if (tokens := estimated_input_tokens(payload)) > MAX_INPUT_TOKENS:
+        raise ExtractionError(
+            f"document too long for one analysis: about {tokens:,} input tokens"
+            f" (limit {MAX_INPUT_TOKENS:,})"
+        )
+    return payload
+
+
+def estimated_input_tokens(payload: dict) -> int:
+    """About four UTF-8 bytes per token over the whole request."""
+    return len(json.dumps(payload, ensure_ascii=False).encode()) // 4
+
+
+def estimated_seconds(payload: dict) -> float:
+    """How long one call takes, from the measured fit: 5.6 s plus 0.44 s per thousand input tokens
+    and 9.29 s per thousand output tokens, at a typical answer's length."""
+    return (
+        5.6 + 0.44 * estimated_input_tokens(payload) / 1000 + 9.29 * EXPECTED_OUTPUT_TOKENS / 1000
     )
 
 
@@ -635,7 +662,9 @@ def _nearby(ids: list[int], by_id: dict[int, Passage]) -> list[dict]:
         neighbor
         for number in cited
         for neighbor in (number - 1, number + 1)
-        if neighbor not in cited and neighbor in by_id and by_id[neighbor].page == by_id[number].page
+        if neighbor not in cited
+        and neighbor in by_id
+        and by_id[neighbor].page == by_id[number].page
     }
     nearby = []
     remaining = _MAX_NEARBY_CHARS
@@ -733,7 +762,9 @@ def _forecast_confirmed(item: dict, readback: Any) -> bool:
     ):
         return False
     basis = readback.get("basis")
-    return basis in BASES and _grounded_basis(basis, item["evidence"], item["period"]) == item["basis"]
+    return (
+        basis in BASES and _grounded_basis(basis, item["evidence"], item["period"]) == item["basis"]
+    )
 
 
 def apply_review(extraction: dict, raw: dict) -> dict:
