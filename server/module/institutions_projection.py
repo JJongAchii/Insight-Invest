@@ -73,12 +73,17 @@ def get_json(s3: Any, bucket: str, key: str) -> dict | None:
         raise
 
 
+def json_body(payload: dict) -> bytes:
+    """The bytes put_json writes."""
+    # pypdf can return lone surrogates; they must not make a text file unwritable.
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8", "replace")
+
+
 def put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
     s3.put_object(
         Bucket=bucket,
         Key=key,
-        # pypdf can return lone surrogates; they must not make a text file unwritable.
-        Body=json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8", "replace"),
+        Body=json_body(payload),
         ContentType="application/json",
     )
 

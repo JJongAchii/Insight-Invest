@@ -6,7 +6,6 @@ import httpx
 import pytest
 from botocore.exceptions import ClientError
 
-from app import institutions_poller as poller
 from module import institutions_analyst as analyst
 from module import institutions_extraction as extraction
 from module.institutions_projection import DOCUMENTS_KEY, TEXT_PREFIX
@@ -129,6 +128,7 @@ class Model:
         self.payloads: list[dict] = []
         self.review_payloads: list[dict] = []
         self.reserved_at_call: list[int] = []
+        self.timeouts: list[float] = []
         self.reviews = 0
 
     def _reserved(self):
@@ -136,7 +136,8 @@ class Model:
         return self.s3.json(key)["reserved_nanousd"] if key in self.s3.objects else 0
 
     def extract(self, payload, api_key, *, timeout):
-        assert api_key == "test-key" and timeout == analyst.EXTRACT_TIMEOUT
+        assert api_key == "test-key"
+        self.timeouts.append(timeout)
         title = json.loads(payload["input"])["title"]
         self.titles.append(title)
         self.payloads.append(payload)
@@ -147,7 +148,7 @@ class Model:
         return json.loads(json.dumps(RAW)), dict(self.usage)
 
     def review(self, payload, api_key, *, timeout):
-        assert timeout == analyst.REVIEW_TIMEOUT
+        self.timeouts.append(timeout)
         self.reviews += 1
         self.review_payloads.append(json.loads(payload["input"]))
         if self.review_fail is not None:
@@ -237,12 +238,15 @@ def test_the_acceptance_sample_and_house_views_go_first(monkeypatch):
 def test_a_call_is_reserved_before_it_starts_and_the_cap_is_never_crossed(monkeypatch):
     s3 = FakeS3()
     _store(s3, [_item(1)])
-    model = Model(s3, usage={
-        **EXTRACT_USAGE,
-        "cached_input_tokens": 200,
-        "cache_write_30m_tokens": 300,
-        "cache_write_12h_tokens": 100,
-    })
+    model = Model(
+        s3,
+        usage={
+            **EXTRACT_USAGE,
+            "cached_input_tokens": 200,
+            "cache_write_30m_tokens": 300,
+            "cache_write_12h_tokens": 100,
+        },
+    )
 
     summary = _run(s3, model)
 
@@ -333,15 +337,42 @@ def test_stale_analysis_is_redone_and_a_finished_one_is_never_paid_twice():
     assert documents[old["doc_id"]]["analysis_key"] == analyst.analysis_key(old)
 
 
-def test_no_call_starts_without_time_to_finish_it():
+def test_no_call_starts_without_time_to_finish_it(monkeypatch):
+    monkeypatch.setattr(extraction, "estimated_seconds", lambda payload: 100.0)
     s3 = FakeS3()
     _store(s3, [_item(1)])
     model = Model(s3)
 
-    summary = _run(s3, model, remaining=analyst.DOC_SECONDS - 1)
+    summary = _run(s3, model, remaining=205.0)
 
     assert model.titles == [] and summary["reason"] == "time"
     assert _documents(s3)[_item(1)["doc_id"]]["analysis_status"] == "pending"
+
+    _run(s3, model, remaining=215.0)
+    assert model.titles == ["Document 1"]
+
+
+def test_each_call_waits_for_the_rest_of_the_run():
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    model = Model(s3)
+
+    _run(s3, model, remaining=500.0)
+
+    assert model.timeouts == [490.0, 490.0]
+
+
+def test_without_codex_a_stage_too_long_for_this_run_waits_for_a_fresh_one(monkeypatch):
+    monkeypatch.setattr(extraction, "estimated_seconds", lambda payload: 500.0)
+    s3 = FakeS3()
+    _store(s3, [_item(1)])
+    model = Model(s3)
+
+    late = _run(s3, model, remaining=700.0)
+    assert model.titles == [] and late["reason"] == "time"
+
+    _run(s3, model, remaining=800.0)
+    assert model.timeouts == [790.0, 790.0]
 
 
 def test_no_key_or_a_zero_budget_means_off(monkeypatch):
@@ -548,12 +579,6 @@ def test_a_failed_call_that_reports_its_usage_is_settled_to_it():
     assert _ledger(s3)["reserved_nanousd"] == 500 * 1_000 + 9_000 * 5_000
 
 
-def test_a_started_document_has_time_for_both_calls_and_its_writes():
-    # Each call may also wait out its connect timeout; the poller keeps a margin after this stage.
-    worst = analyst.EXTRACT_TIMEOUT + analyst.REVIEW_TIMEOUT + 2 * extraction.CONNECT_TIMEOUT
-    assert analyst.DOC_SECONDS + poller.ANALYSIS_MARGIN_SECONDS >= worst + 10
-
-
 def test_guest_forecasts_do_not_count_in_the_document_list(monkeypatch):
     s3 = FakeS3()
     item = _item(1, house_view=True)
@@ -569,18 +594,31 @@ def test_guest_forecasts_do_not_count_in_the_document_list(monkeypatch):
 
 
 def _run_with_fallback(s3, model, *, now=NOW, api_key=None):
-    return analyst.run(s3=s3, bucket=BUCKET, now=now, remaining=lambda: 280,
-                       api_key=api_key, extract_call=model.extract, review_call=model.review)
+    return analyst.run(
+        s3=s3,
+        bucket=BUCKET,
+        now=now,
+        remaining=lambda: 280,
+        api_key=api_key,
+        extract_call=model.extract,
+        review_call=model.review,
+    )
 
 
 def _finish_codex(s3, output):
     from module.institutions_codex import REQUEST_KEY, RESULT_PREFIX
 
     job = s3.json(REQUEST_KEY)
-    s3.objects[RESULT_PREFIX + job["id"] + ".json"] = json.dumps({
-        "version": 1, "id": job["id"], "state": "complete", "output": output, "model": "gpt-6.1-sol",
-        "usage": {"input_tokens": 100, "output_tokens": 50},
-    }).encode()
+    s3.objects[RESULT_PREFIX + job["id"] + ".json"] = json.dumps(
+        {
+            "version": 1,
+            "id": job["id"],
+            "state": "complete",
+            "output": output,
+            "model": "gpt-6.1-sol",
+            "usage": {"input_tokens": 100, "output_tokens": 50},
+        }
+    ).encode()
     return job
 
 
@@ -610,9 +648,15 @@ def test_missing_key_uses_codex_for_both_stages_even_after_api_recovers(monkeypa
 
     claims = json.loads(review["input"])["claims"]
     verdicts = [
-        {"index": claim["index"], "supported": True,
-         "forecast": {"period": "2027", "basis": "year_end", "speaker": "house"}
-         if claim["kind"] == "forecast" else None}
+        {
+            "index": claim["index"],
+            "supported": True,
+            "forecast": (
+                {"period": "2027", "basis": "year_end", "speaker": "house"}
+                if claim["kind"] == "forecast"
+                else None
+            ),
+        }
         for claim in claims
     ]
     _finish_codex(s3, {"verdicts": verdicts})
@@ -642,15 +686,29 @@ def test_api_review_credit_refusal_keeps_the_paid_extraction(monkeypatch, code):
     assert report["provider_error"] is None and code in report["api_provider_error"]
     assert len(model.titles) == model.reviews == 1
     assert s3.json(REQUEST_KEY)["stage"] == "review"
-    assert s3.json(f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json")["provider_credit_blocked"] is True
+    assert (
+        s3.json(f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json")["provider_credit_blocked"]
+        is True
+    )
 
     review = s3.json(REQUEST_KEY)
-    _finish_codex(s3, {"verdicts": [
-        {"index": claim["index"], "supported": True,
-         "forecast": {"period": "2027", "basis": "year_end", "speaker": "house"}
-         if claim["kind"] == "forecast" else None}
-        for claim in json.loads(review["input"])["claims"]
-    ]})
+    _finish_codex(
+        s3,
+        {
+            "verdicts": [
+                {
+                    "index": claim["index"],
+                    "supported": True,
+                    "forecast": (
+                        {"period": "2027", "basis": "year_end", "speaker": "house"}
+                        if claim["kind"] == "forecast"
+                        else None
+                    ),
+                }
+                for claim in json.loads(review["input"])["claims"]
+            ]
+        },
+    )
     complete = _run_with_fallback(s3, model, api_key="test-key")
     saved = s3.json(f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json")
     assert complete["analyzed"] == 1 and saved["forecasts"][0]["value"] == 7400
@@ -659,10 +717,13 @@ def test_api_review_credit_refusal_keeps_the_paid_extraction(monkeypatch, code):
     assert len(model.titles) == model.reviews == 1
 
 
-@pytest.mark.parametrize(("code", "reason"), [
-    ("billing_not_active", "waiting_codex"),
-    ("rate_limit_exceeded", "provider_paused"),
-])
+@pytest.mark.parametrize(
+    ("code", "reason"),
+    [
+        ("billing_not_active", "waiting_codex"),
+        ("rate_limit_exceeded", "provider_paused"),
+    ],
+)
 def test_previous_ledger_pause_only_routes_confirmed_billing_refusals(monkeypatch, code, reason):
     from module.institutions_codex import REQUEST_KEY
 
@@ -670,11 +731,13 @@ def test_previous_ledger_pause_only_routes_confirmed_billing_refusals(monkeypatc
     monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
     s3 = FakeS3()
     _store(s3, [_item(106)])
-    s3.objects[f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json"] = json.dumps({
-        "provider_pause_until": (NOW + timedelta(hours=1)).isoformat(),
-        "provider_error": f"HTTP 429 {code}: request refused",
-        "reserved_nanousd": 900,
-    }).encode()
+    s3.objects[f"{analyst.LEDGER_PREFIX}budget-{NOW:%Y-%m}.json"] = json.dumps(
+        {
+            "provider_pause_until": (NOW + timedelta(hours=1)).isoformat(),
+            "provider_error": f"HTTP 429 {code}: request refused",
+            "reserved_nanousd": 900,
+        }
+    ).encode()
     model = Model(s3)
 
     result = _run_with_fallback(s3, model, api_key="test-key")
@@ -691,10 +754,12 @@ def test_previous_ledger_pause_only_routes_confirmed_billing_refusals(monkeypatc
         assert result["api_provider_error"] is None
 
 
-@pytest.mark.parametrize("failure, reason", [
-    (_http_error(429, {"code": "rate_limit_exceeded"}), "provider_paused"),
-    (httpx.ReadTimeout("answer may have been billed"), "settled"),
-])
+@pytest.mark.parametrize(
+    "failure, reason",
+    [
+        (_http_error(429, {"code": "rate_limit_exceeded"}), "provider_paused"),
+    ],
+)
 def test_nonbilling_api_fault_does_not_submit_codex(monkeypatch, failure, reason):
     from module.institutions_codex import REQUEST_KEY
 
@@ -706,9 +771,6 @@ def test_nonbilling_api_fault_does_not_submit_codex(monkeypatch, failure, reason
     model = Model(s3, fail=failure)
     assert _run_with_fallback(s3, model, api_key="test-key")["reason"] == reason
     assert REQUEST_KEY not in s3.objects
-    if isinstance(failure, httpx.ReadTimeout):
-        resumed = _run_with_fallback(s3, model, now=NOW + timedelta(minutes=31))
-        assert resumed["held"] == 1 and REQUEST_KEY not in s3.objects
 
 
 def test_budget_exhaustion_queues_codex_and_healthy_api_stays_primary(monkeypatch):
@@ -726,3 +788,154 @@ def test_budget_exhaustion_queues_codex_and_healthy_api_stays_primary(monkeypatc
     _store(s3, [_item(105)])
     assert _run_with_fallback(s3, model, api_key="test-key")["reason"] == "waiting_codex"
     assert s3.json(REQUEST_KEY)["stage"] == "extract" and len(model.titles) == 1
+
+
+def test_a_stage_too_long_for_any_run_goes_straight_to_codex(monkeypatch):
+    from module.institutions_codex import REQUEST_KEY
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    monkeypatch.setattr(extraction, "estimated_seconds", lambda payload: 500.0)
+    s3 = FakeS3()
+    _store(s3, [_item(107)])
+    model = Model(s3)
+
+    summary = _run_with_fallback(s3, model, api_key="test-key")
+
+    assert not model.titles and summary["reason"] == "waiting_codex"
+    assert s3.json(REQUEST_KEY)["stage"] == "extract"
+
+
+def test_an_api_timeout_is_handed_to_codex_and_never_called_again(monkeypatch):
+    from module.institutions_codex import PREFIX, REQUEST_KEY
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    s3 = FakeS3()
+    item = _item(108)
+    _store(s3, [item])
+    model = Model(s3, fail=httpx.ReadTimeout("no answer"))
+
+    summary = _run_with_fallback(s3, model, api_key="test-key")
+
+    request = s3.json(REQUEST_KEY)
+    assert summary["reason"] == "waiting_codex" and request["stage"] == "extract"
+    assert s3.json(f"{PREFIX}api/{request['id']}.json")["state"] == "timed_out"
+    assert _documents(s3)[item["doc_id"]]["analysis_status"] == "pending"
+    assert summary["calls"][0]["outcome"] == "timeout"
+    # The answer may still be billed: the reservation made for the call stays spent.
+    assert _ledger(s3)["reserved_nanousd"] == model.reserved_at_call[0] > 0
+
+    _finish_codex(s3, RAW)
+    done = _run_with_fallback(s3, model, api_key="test-key")
+
+    assert len(model.titles) == 1 and model.reviews == 1  # extraction only by Codex now
+    assert done["analyzed"] == 1
+    assert _documents(s3)[item["doc_id"]]["analysis_status"] == "ok"
+
+
+def test_an_interrupted_api_call_goes_to_codex_instead_of_held(monkeypatch):
+    from module.institutions_codex import PREFIX, REQUEST_KEY
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    s3 = FakeS3()
+    item = _item(109)
+    _store(s3, [item])
+
+    with pytest.raises(RuntimeError, match="the run died"):
+        _run_with_fallback(s3, Model(s3, fail=RuntimeError("the run died")), api_key="test-key")
+    receipts = [key for key in s3.objects if key.startswith(f"{PREFIX}api/")]
+    assert [s3.json(key)["state"] for key in receipts] == ["running"]
+
+    healthy = Model(s3)
+    summary = _run_with_fallback(s3, healthy, api_key="test-key")
+
+    assert not healthy.titles and s3.json(REQUEST_KEY)["stage"] == "extract"
+    assert _documents(s3)[item["doc_id"]]["analysis_status"] == "pending"
+    assert summary["held"] == 0
+
+
+def _fail_codex(s3, reason):
+    from module.institutions_codex import REQUEST_KEY, RESULT_PREFIX
+
+    job = s3.json(REQUEST_KEY)
+    s3.objects[RESULT_PREFIX + job["id"] + ".json"] = json.dumps(
+        {"version": 1, "id": job["id"], "state": "failed", "reason": reason}
+    ).encode()
+    return job
+
+
+def test_a_failed_codex_stage_is_retried_as_a_new_request_then_held_with_its_reason(monkeypatch):
+    from module.institutions_codex import REQUEST_KEY
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    s3 = FakeS3()
+    item = _item(110)
+    _store(s3, [item])
+    model = Model(s3)
+
+    _run_with_fallback(s3, model)
+    first = _fail_codex(s3, "uncertain")
+    assert "attempt" not in first
+    _run_with_fallback(s3, model)
+    doc = _documents(s3)[item["doc_id"]]
+    assert (doc["analysis_status"], doc["analysis_attempts"]) == ("failed", 1)
+    assert doc["analysis_error"] == "institutional Codex request failed: uncertain"
+
+    later = NOW + timedelta(minutes=31)
+    _run_with_fallback(s3, model, now=later)
+    second = _fail_codex(s3, "uncertain")
+    assert second["attempt"] == 1 and second["id"] != first["id"]
+    _run_with_fallback(s3, model, now=later)
+    assert _documents(s3)[item["doc_id"]]["analysis_attempts"] == 2
+
+    last = later + timedelta(minutes=31)
+    _run_with_fallback(s3, model, now=last)
+    third = _fail_codex(s3, "uncertain")
+    assert third["attempt"] == 2 and third["id"] not in {first["id"], second["id"]}
+    _run_with_fallback(s3, model, now=last)
+    doc = _documents(s3)[item["doc_id"]]
+    assert (doc["analysis_status"], doc["analysis_attempts"]) == ("held", 3)
+    assert "uncertain" in doc["analysis_error"]
+
+    _run_with_fallback(s3, model, now=last + timedelta(hours=2))
+    assert s3.json(REQUEST_KEY)["id"] == third["id"] and not model.titles
+
+
+def test_a_first_try_keeps_todays_request_id():
+    import hashlib
+
+    from module.institutions_codex import CodexFallback
+
+    request = {
+        "instructions": "Read the passages.",
+        "input": json.dumps({"title": "Outlook", "passages": []}),
+        "text": {"format": {"schema": {"type": "object"}}},
+    }
+    job = CodexFallback.job("d" * 64, "key-1", "extract", request)
+    payload = {name: value for name, value in job.items() if name != "id"}
+
+    assert CodexFallback.attempt_job(job, attempt=0, revision=1) == job
+    retried = CodexFallback.attempt_job(job, attempt=1, revision=1)
+    encoded = json.dumps(
+        {**payload, "attempt": 1}, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    assert retried == {**payload, "attempt": 1, "id": hashlib.sha256(encoded.encode()).hexdigest()}
+    revised = CodexFallback.attempt_job(job, attempt=0, revision=2)
+    assert revised["revision"] == 2 and "attempt" not in revised
+    assert len({job["id"], retried["id"], revised["id"]}) == 3
+
+
+def test_a_job_too_large_for_the_mailbox_is_never_queued(monkeypatch):
+    from module import institutions_codex
+    from module.institutions_codex import REQUEST_KEY
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    monkeypatch.setattr(institutions_codex, "MAX_JOB_BYTES", 1_000)
+    s3 = FakeS3()
+    item = _item(111)
+    _store(s3, [item])
+
+    _run_with_fallback(s3, Model(s3))
+
+    doc = _documents(s3)[item["doc_id"]]
+    assert REQUEST_KEY not in s3.objects and doc["analysis_status"] == "failed"
+    assert "too large for the Codex mailbox" in doc["analysis_error"]

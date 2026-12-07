@@ -53,10 +53,12 @@ CREDIT_REFUSALS = {400, 402, 403, 429}
 MAX_ATTEMPTS = 3
 RETRY_AFTER = timedelta(minutes=30)
 PROVIDER_PAUSE = timedelta(hours=1)
-# Keep the time box for the full output allowance, including reasoning tokens.
-EXTRACT_TIMEOUT = 150
-REVIEW_TIMEOUT = 80
-DOC_SECONDS = 240  # both calls and the writes: a document is started only with this much time left
+# A call may use the rest of the run, less the writes after it. It starts only with twice its
+# estimated time left (extraction.estimated_seconds); without Codex, a stage longer than any run
+# waits for a fresh one, which has about FRESH_RUN_SECONDS for analysis.
+WRITE_SECONDS = 10
+FRESH_RUN_SECONDS = 780
+RUN_FLOOR_SECONDS = 15
 MAX_DOCS_PER_RUN = 4
 # Raise to retry held documents after fixing a limit or timeout; finished analyses are kept.
 CONTRACT_REVISION = 1
@@ -99,8 +101,8 @@ class _DeferCall(Exception):
     """This run cannot dispatch the next stage."""
 
 
-class _UncertainApiCall(Exception):
-    pass
+class _ApiTimeout(extraction.ExtractionError):
+    """No answer in the call's time; it may still be billed, so it is never called again."""
 
 
 def _error_body(response: httpx.Response) -> dict:
@@ -344,7 +346,7 @@ def _call(
         raise _ProviderError(type(exc).__name__, rejected=True) from exc
     except httpx.TimeoutException as exc:
         note("timeout")  # the answer may still be billed: the reservation stays spent
-        raise extraction.ExtractionError(f"no answer within {timeout} s") from exc
+        raise _ApiTimeout(f"no answer within {timeout:.0f} s") from exc
     except httpx.TransportError as exc:
         note(type(exc).__name__)
         raise _ProviderError(type(exc).__name__) from exc
@@ -359,17 +361,25 @@ def _invoke(
     fallback: CodexFallback | None,
     key: str,
     remaining: Callable[[], float],
+    attempt: int,
     extra_reservation: int = 0,
     **kwargs,
 ) -> tuple[dict, dict, int]:
     request = kwargs["request"]
     fits = ledger.fits(kwargs["reservation"] + extra_reservation)
+    need = 2 * extraction.estimated_seconds(request)
+    limit = remaining() - WRITE_SECONDS
     if fallback is None:
         if not fits:
             raise _DeferCall("monthly_budget_reached")
-        return _call(ledger=ledger, **kwargs)
+        if limit < min(need, FRESH_RUN_SECONDS):
+            raise _DeferCall("time")
+        return _call(ledger=ledger, timeout=limit, **kwargs)
 
+    # The API receipt belongs to the stage; each Codex attempt is its own request.
     job = fallback.job(kwargs["doc_id"], key, kwargs["stage"], request)
+    codex_job = fallback.attempt_job(job, attempt=attempt, revision=CONTRACT_REVISION)
+    handed = False
     prior = fallback.api_receipt(job)
     if prior:
         if prior["state"] == "complete":
@@ -378,29 +388,36 @@ def _invoke(
             raise extraction.ExtractionError(
                 "previous API result did not meet the analysis contract"
             )
-        if prior["state"] != "refused":
-            raise _UncertainApiCall(
-                "reconcile the previous institutional API request before retrying"
-            )
+        # A call that timed out or never recorded its end may still be billed: Codex takes it.
+        handed = prior["state"] != "refused"
 
-    queue = not kwargs["api_key"] or ledger.credit_paused() or not fits
-    completed = fallback.resolve(job, enqueue=queue)
+    queue = (
+        handed
+        or not kwargs["api_key"]
+        or ledger.credit_paused()
+        or not fits
+        or need > FRESH_RUN_SECONDS
+    )
+    completed = fallback.resolve(codex_job, enqueue=queue)
     if completed is not None:
         return completed
     if ledger.paused():
         raise _DeferCall("provider_paused")
-    if remaining() < kwargs["timeout"] + 8:
+    if limit < need:
         raise _DeferCall("time")
 
     # Persist the paid route before dispatch. An interrupted reservation must not
-    # be replayed on either provider after the worker restarts.
+    # be replayed on the API after the worker restarts.
     fallback.save_api_receipt(job, "running")
     try:
-        output, usage, cost = _call(ledger=ledger, **kwargs)
+        output, usage, cost = _call(ledger=ledger, timeout=limit, **kwargs)
+    except _ApiTimeout:
+        fallback.save_api_receipt(job, "timed_out")
+        return fallback.resolve(codex_job, enqueue=True)
     except _CreditExhausted as exc:
         fallback.save_api_receipt(job, "refused")
         ledger.pause(exc.detail, credits=True)
-        return fallback.resolve(job, enqueue=True)
+        return fallback.resolve(codex_job, enqueue=True)
     except _ProviderError as exc:
         if exc.rejected:
             fallback.save_api_receipt(job, "refused")
@@ -424,6 +441,7 @@ def _analyse(
     api_key: str | None,
     fallback: CodexFallback | None,
     remaining: Callable[[], float],
+    attempt: int,
     extract_call: Callable,
     review_call: Callable,
     calls: list[dict],
@@ -468,12 +486,12 @@ def _analyse(
             fallback=fallback,
             key=key,
             remaining=remaining,
+            attempt=attempt,
             extra_reservation=REVIEW_RESERVE_BOUND,
             reservation=reservation,
             call=extract_call,
             request=request,
             api_key=api_key,
-            timeout=EXTRACT_TIMEOUT,
             stage="extract",
             doc_id=item["doc_id"],
             calls=calls,
@@ -503,11 +521,11 @@ def _analyse(
             fallback=fallback,
             key=key,
             remaining=remaining,
+            attempt=attempt,
             reservation=review_reservation,
             call=review_call,
             request=review_request,
             api_key=api_key,
-            timeout=REVIEW_TIMEOUT,
             stage="review",
             doc_id=item["doc_id"],
             calls=calls,
@@ -607,7 +625,7 @@ def run(
             continue
         if called >= MAX_DOCS_PER_RUN:
             stop = "max_documents"
-        elif remaining() < (15 if fallback else DOC_SECONDS):
+        elif remaining() < RUN_FLOOR_SECONDS:
             stop = "time"
         elif ledger.paused() and not (
             fallback and (not api_key or ledger.credit_paused() or fallback.matches(item, key))
@@ -621,6 +639,9 @@ def run(
             changed |= _apply(item, cached, key)  # a run that died after writing it
             summary["cached"] += 1
             continue
+        same = (
+            item.get("analysis_key") == key and item.get("analysis_contract") == CONTRACT_REVISION
+        )
         try:
             outcome = _analyse(
                 s3=s3,
@@ -632,6 +653,7 @@ def run(
                 api_key=api_key,
                 fallback=fallback,
                 remaining=remaining,
+                attempt=(item.get("analysis_attempts") or 0) if same else 0,
                 extract_call=extract_call,
                 review_call=review_call,
                 calls=summary["calls"],
@@ -646,23 +668,8 @@ def run(
             summary["waiting_budget"] += budget_wait
             changed |= _set(item, analysis_status="waiting_budget" if budget_wait else "pending")
             continue
-        except _UncertainApiCall as exc:
-            changed |= _set(
-                item,
-                analysis_status="held",
-                analysis_key=key,
-                analysis_contract=CONTRACT_REVISION,
-                analysis_retry_at=None,
-                analysis_error=str(exc),
-            )
-            summary["held"] += 1
-            continue
         except extraction.ExtractionError as exc:
             called += 1
-            same = (
-                item.get("analysis_key") == key
-                and item.get("analysis_contract") == CONTRACT_REVISION
-            )
             attempts = (item.get("analysis_attempts") or 0) + 1 if same else 1
             held = attempts >= MAX_ATTEMPTS
             changed |= _set(

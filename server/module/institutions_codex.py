@@ -9,11 +9,13 @@ from botocore.exceptions import ClientError
 from jsonschema import Draft202012Validator, ValidationError
 
 from module.institutions_extraction import ExtractionError
-from module.institutions_projection import get_json, put_json
+from module.institutions_projection import get_json, json_body, put_json
 
 PREFIX = "app/institutions/analysis/codex/"
 REQUEST_KEY = PREFIX + "request.json"
 RESULT_PREFIX = PREFIX + "results/"
+# The company worker's limit for one request (research_fallback.MAX_BYTES), in written bytes.
+MAX_JOB_BYTES = 8 * 1024 * 1024
 
 
 class WaitingForCodex(Exception):
@@ -46,21 +48,47 @@ class CodexFallback:
             "instructions": request["instructions"],
             # Drafts are reloaded from sorted S3 JSON between the two stages.
             # The task ID depends on the input values, not their JSON key order.
-            "input": json.dumps(json.loads(request["input"]), sort_keys=True, ensure_ascii=False,
-                                separators=(",", ":"), allow_nan=False),
+            "input": json.dumps(
+                json.loads(request["input"]),
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            ),
             "schema": request["text"]["format"]["schema"],
         }
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return {**payload, "id": hashlib.sha256(encoded.encode()).hexdigest()}
 
+    @staticmethod
+    def attempt_job(job, *, attempt, revision):
+        """The request for one Codex attempt. The first try under the first contract keeps the
+        stage's ID; a retry or a contract revision is a new request the company server hashes the
+        same way."""
+        if attempt == 0 and revision == 1:
+            return job
+        payload = {name: value for name, value in job.items() if name != "id"}
+        if attempt > 0:
+            payload["attempt"] = attempt
+        if revision != 1:
+            payload["revision"] = revision
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return {**payload, "id": hashlib.sha256(encoded.encode()).hexdigest()}
+
     def matches(self, item, key):
-        return bool(self.current and self.current["document"] == item["doc_id"]
-                    and self.current["analysis_key"] == key)
+        return bool(
+            self.current
+            and self.current["document"] == item["doc_id"]
+            and self.current["analysis_key"] == key
+        )
 
     def get_result(self, job):
         result = self._read(RESULT_PREFIX + job["id"] + ".json")
-        if result is not None and (result.get("version") != 1 or result.get("id") != job["id"]
-                                   or result.get("state") not in {"complete", "failed"}):
+        if result is not None and (
+            result.get("version") != 1
+            or result.get("id") != job["id"]
+            or result.get("state") not in {"complete", "failed"}
+        ):
             raise ExtractionError("invalid institutional Codex receipt")
         return result
 
@@ -68,21 +96,38 @@ class CodexFallback:
         result = self.get_result(job)
         if result:
             if result["state"] == "failed":
-                raise ExtractionError("institutional Codex request failed")
+                reason = result.get("reason") or "unknown"
+                raise ExtractionError(f"institutional Codex request failed: {reason}")
             output, model = result.get("output"), result.get("model")
             if not isinstance(model, str) or not model:
                 raise ExtractionError("invalid institutional Codex receipt model")
             try:
                 Draft202012Validator(job["schema"]).validate(output)
             except ValidationError:
-                raise ExtractionError("institutional Codex result did not match its schema") from None
+                raise ExtractionError(
+                    "institutional Codex result did not match its schema"
+                ) from None
             usage = result.get("usage") or {}
-            return output, {**usage, "backend": "codex_cli", "billing_mode": "subscription",
-                            "actual_model": model}, 0
+            return (
+                output,
+                {
+                    **usage,
+                    "backend": "codex_cli",
+                    "billing_mode": "subscription",
+                    "actual_model": model,
+                },
+                0,
+            )
         if self.current and self.current["id"] == job["id"]:
             raise WaitingForCodex
         if not enqueue:
             return None
+        # Measured as put_json writes it; the company worker refuses a larger request.
+        size = len(json_body(job))
+        if size > MAX_JOB_BYTES:
+            raise ExtractionError(
+                f"analysis request is too large for the Codex mailbox ({size:,} bytes)"
+            )
         if self.current is None or self.get_result(self.current) is not None:
             put_json(self.s3, self.bucket, REQUEST_KEY, job)
             self.current = job
@@ -92,5 +137,6 @@ class CodexFallback:
         return self._read(PREFIX + "api/" + job["id"] + ".json")
 
     def save_api_receipt(self, job, state, **fields):
-        put_json(self.s3, self.bucket, PREFIX + "api/" + job["id"] + ".json",
-                 {"state": state, **fields})
+        put_json(
+            self.s3, self.bucket, PREFIX + "api/" + job["id"] + ".json", {"state": state, **fields}
+        )
