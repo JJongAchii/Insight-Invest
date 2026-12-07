@@ -173,10 +173,27 @@ def _ineligible(item: dict) -> str | None:
     return None
 
 
+def _reread_due(item: dict, now: datetime) -> bool:
+    """An excerpt analysis is read again in full, up to MAX_ATTEMPTS times, RETRY_AFTER apart."""
+    if item.get("analysis_scope") != "excerpt":
+        return False
+    if (item.get("reread_attempts") or 0) >= MAX_ATTEMPTS:
+        return False
+    retry_at = _timestamp(item.get("reread_retry_at"))
+    return retry_at is None or retry_at <= now
+
+
+def _rereading(item: dict, key: str) -> bool:
+    """The shown analysis stays while this one is read again; its status is never changed."""
+    return item.get("analysis_status") == "ok" and item.get("analysis_key") == key
+
+
 def _candidate(item: dict, key: str, now: datetime) -> bool:
     if item.get("analysis_key") != key:
         return True
     status = item.get("analysis_status")
+    if status == "ok":
+        return _reread_due(item, now)
     if status in _SETTLED:
         return False
     if status == "held":  # until a contract revision gives it another try
@@ -218,7 +235,38 @@ def _apply(item: dict, result: dict, key: str) -> bool:
         korea=bool(result.get("korea_mentions")),
         view_count=len(views),
         forecast_count=sum(f.get("speaker") != "guest" for f in result.get("forecasts") or []),
+        analysis_scope=result.get("scope") or "full",
+        reread_attempts=0,
+        reread_retry_at=None,
+        reread_error="",
     )
+
+
+def _reread_failed(item: dict, error: str, now: datetime) -> bool:
+    attempts = (item.get("reread_attempts") or 0) + 1
+    return _set(
+        item,
+        reread_attempts=attempts,
+        reread_retry_at=(now + RETRY_AFTER).isoformat() if attempts < MAX_ATTEMPTS else None,
+        reread_error=error[:300],
+    )
+
+
+def _backfill_scope(s3: Any, bucket: str, items: list[dict]) -> bool:
+    """Record once which part of the text each finished analysis read, from its result file."""
+    changed = False
+    for item in items:
+        if item.get("analysis_status") != "ok" or item.get("analysis_scope"):
+            continue
+        result = (
+            get_json(s3, bucket, f"{VIEWS_PREFIX}{item['latest_sha']}.json")
+            if item.get("latest_sha")
+            else None
+        )
+        same = isinstance(result, dict) and result.get("key") == item.get("analysis_key")
+        excerpt = same and result.get("scope") == "excerpt"
+        changed |= _set(item, analysis_scope="excerpt" if excerpt else "full")
+    return changed
 
 
 class _Ledger:
@@ -454,6 +502,9 @@ def _analyse(
         isinstance(draft, dict)
         and draft.get("key") == key
         and isinstance(draft.get("grounded"), dict)
+        # An excerpt draft from before full reads is extracted again.
+        and isinstance(draft.get("scope"), dict)
+        and draft["scope"].get("scope") == "full"
     ):
         # Extracted and paid for by an earlier run whose review failed or did not fit the budget.
         grounded, scope = draft["grounded"], draft["scope"]
@@ -572,6 +623,8 @@ def run(
         "enabled": False,
         "reason": "",
         "analyzed": 0,
+        "reread": 0,
+        "reread_failed": 0,
         "cached": 0,
         "failed": 0,
         "held": 0,
@@ -599,7 +652,7 @@ def run(
     fallback = CodexFallback(s3, bucket) if fallback_enabled else None
     if ledger.paused() and not (fallback and ledger.credit_paused()):
         summary["provider_error"] = ledger.data.get("provider_error")
-    changed = False
+    changed = _backfill_scope(s3, bucket, items)
     candidates = []
     for item in items:
         status = _ineligible(item)
@@ -607,9 +660,11 @@ def run(
             changed |= _set(item, analysis_status=status)
         elif _candidate(item, analysis_key(item), now):
             candidates.append(item)
+    # The mailbox's document first, then documents without an analysis, then full re-reads.
     candidates.sort(
         key=lambda item: (
             not (fallback and fallback.matches(item, analysis_key(item))),
+            _rereading(item, analysis_key(item)),
             _order(item),
         )
     )
@@ -618,10 +673,12 @@ def run(
     called = 0
     for item in candidates:
         key = analysis_key(item)
+        rereading = _rereading(item, key)
         if stop:
-            waiting = "waiting_budget" if stop == "monthly_budget_reached" else "pending"
-            summary["waiting_budget"] += waiting == "waiting_budget"
-            changed |= _set(item, analysis_status=waiting)
+            if not rereading:
+                waiting = "waiting_budget" if stop == "monthly_budget_reached" else "pending"
+                summary["waiting_budget"] += waiting == "waiting_budget"
+                changed |= _set(item, analysis_status=waiting)
             continue
         if called >= MAX_DOCS_PER_RUN:
             stop = "max_documents"
@@ -632,16 +689,25 @@ def run(
         ):
             stop = "provider_paused"
         if stop:
-            changed |= _set(item, analysis_status="pending")
+            if not rereading:
+                changed |= _set(item, analysis_status="pending")
             continue
         cached = get_json(s3, bucket, f"{VIEWS_PREFIX}{item['latest_sha']}.json")
-        if isinstance(cached, dict) and cached.get("key") == key:
+        if (
+            isinstance(cached, dict)
+            and cached.get("key") == key
+            and (not rereading or cached.get("scope") == "full")
+        ):
             changed |= _apply(item, cached, key)  # a run that died after writing it
             summary["cached"] += 1
             continue
         same = (
             item.get("analysis_key") == key and item.get("analysis_contract") == CONTRACT_REVISION
         )
+        if rereading:
+            attempt = item.get("reread_attempts") or 0
+        else:
+            attempt = (item.get("analysis_attempts") or 0) if same else 0
         try:
             outcome = _analyse(
                 s3=s3,
@@ -653,23 +719,31 @@ def run(
                 api_key=api_key,
                 fallback=fallback,
                 remaining=remaining,
-                attempt=(item.get("analysis_attempts") or 0) if same else 0,
+                attempt=attempt,
                 extract_call=extract_call,
                 review_call=review_call,
                 calls=summary["calls"],
             )
         except WaitingForCodex:
             stop = "waiting_codex"
-            changed |= _set(item, analysis_status="pending")
+            if not rereading:
+                changed |= _set(item, analysis_status="pending")
             continue
         except _DeferCall as exc:
             stop = str(exc)
-            budget_wait = stop == "monthly_budget_reached"
-            summary["waiting_budget"] += budget_wait
-            changed |= _set(item, analysis_status="waiting_budget" if budget_wait else "pending")
+            if not rereading:
+                budget_wait = stop == "monthly_budget_reached"
+                summary["waiting_budget"] += budget_wait
+                changed |= _set(
+                    item, analysis_status="waiting_budget" if budget_wait else "pending"
+                )
             continue
         except extraction.ExtractionError as exc:
             called += 1
+            if rereading:
+                changed |= _reread_failed(item, str(exc), now)
+                summary["reread_failed"] += 1
+                continue
             attempts = (item.get("analysis_attempts") or 0) + 1 if same else 1
             held = attempts >= MAX_ATTEMPTS
             changed |= _set(
@@ -687,14 +761,18 @@ def run(
             ledger.pause(exc.detail, credits=isinstance(exc, _CreditExhausted))
             summary["provider_error"] = exc.detail
             stop = "provider_paused"
-            changed |= _set(item, analysis_status="pending")
+            if not rereading:
+                changed |= _set(item, analysis_status="pending")
             continue
-        if outcome == "no_text":
+        if outcome == "no_text" and rereading:
+            changed |= _reread_failed(item, "no citable passages in the full text", now)
+            summary["reread_failed"] += 1
+        elif outcome == "no_text":
             changed |= _set(item, analysis_status="no_text", analysis_key=key)
         else:
             called += 1
             changed |= _apply(item, outcome, key)
-            summary["analyzed"] += 1
+            summary["reread" if rereading else "analyzed"] += 1
     if changed:
         put_json(s3, bucket, DOCUMENTS_KEY, payload)
     if fallback and ledger.credit_paused():

@@ -939,3 +939,180 @@ def test_a_job_too_large_for_the_mailbox_is_never_queued(monkeypatch):
     doc = _documents(s3)[item["doc_id"]]
     assert REQUEST_KEY not in s3.objects and doc["analysis_status"] == "failed"
     assert "too large for the Codex mailbox" in doc["analysis_error"]
+
+
+def _ok(n, scope="excerpt", **overrides):
+    """A document analysed before full reads: ok under its current key."""
+    item = _item(n, analysis_status="ok", view_count=1, **overrides)
+    if scope is not None:
+        item["analysis_scope"] = scope
+    item.update(
+        analysis_key=analyst.analysis_key(item), analysis_contract=analyst.CONTRACT_REVISION
+    )
+    return item
+
+
+def _put_result(s3, item, scope):
+    s3.objects[f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json"] = json.dumps(
+        {
+            "schema_version": 1,
+            "doc_id": item["doc_id"],
+            "sha256": item["latest_sha"],
+            "key": item["analysis_key"],
+            "scope": scope,
+            "source_chars": 1_000,
+            "analyzed_chars": 400 if scope == "excerpt" else 1_000,
+            "pages": [1, 1],
+            "summary": [],
+            "views": [{"topic": "us_equities", "stance": "확대", "speaker": "house"}],
+            "mentions": [],
+            "forecasts": [],
+            "korea_mentions": [],
+        }
+    ).encode()
+
+
+def _verdicts(s3):
+    from module.institutions_codex import REQUEST_KEY
+
+    return {
+        "verdicts": [
+            {
+                "index": claim["index"],
+                "supported": True,
+                "forecast": (
+                    {"period": "2027", "basis": "year_end", "speaker": "house"}
+                    if claim["kind"] == "forecast"
+                    else None
+                ),
+            }
+            for claim in json.loads(s3.json(REQUEST_KEY)["input"])["claims"]
+        ]
+    }
+
+
+def test_an_excerpt_analysis_is_reread_in_full_while_it_stays_on_screen(monkeypatch):
+    from module.institutions_codex import REQUEST_KEY
+    from module.institutions_views import passages
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    s3 = FakeS3()
+    item = _ok(120)
+    _store(s3, [item])
+    _put_result(s3, item, "excerpt")
+    model = Model(s3)
+
+    _run_with_fallback(s3, model)
+    sent = json.loads(s3.json(REQUEST_KEY)["input"])["passages"]
+    assert [p["text"] for p in sent] == [p.text for p in passages([PAGE])]
+    doc = _documents(s3)[item["doc_id"]]
+    assert (doc["analysis_status"], doc["view_count"]) == ("ok", 1)
+
+    _finish_codex(s3, RAW)
+    _run_with_fallback(s3, model)
+    assert s3.json(REQUEST_KEY)["stage"] == "review"
+    assert _documents(s3)[item["doc_id"]]["analysis_status"] == "ok"
+
+    _finish_codex(s3, _verdicts(s3))
+    summary = _run_with_fallback(s3, model)
+
+    doc = _documents(s3)[item["doc_id"]]
+    result = s3.json(f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json")
+    assert (doc["analysis_status"], doc["analysis_scope"]) == ("ok", "full")
+    assert result["scope"] == "full" and result["analyzed_chars"] == result["source_chars"]
+    assert summary["reread"] == 1
+
+
+def test_new_documents_go_before_rereads():
+    s3 = FakeS3()
+    reread, new = _ok(1), _item(2)  # the excerpt document is the more recent one
+    _store(s3, [reread, new])
+    _put_result(s3, reread, "excerpt")
+    model = Model(s3)
+
+    _run(s3, model)
+
+    assert model.titles == ["Document 2", "Document 1"]
+
+
+def test_the_scope_is_filled_from_existing_results(monkeypatch):
+    from module.institutions_codex import REQUEST_KEY
+
+    monkeypatch.setenv(analyst.FALLBACK_ENV, "true")
+    s3 = FakeS3()
+    excerpt, full, missing = _ok(121, scope=None), _ok(122, scope=None), _ok(123, scope=None)
+    _store(s3, [excerpt, full, missing])
+    _put_result(s3, excerpt, "excerpt")
+    _put_result(s3, full, "full")
+
+    _run_with_fallback(s3, Model(s3))
+
+    documents = _documents(s3)
+    scopes = [documents[d["doc_id"]]["analysis_scope"] for d in (excerpt, full, missing)]
+    assert scopes == ["excerpt", "full", "full"]
+    assert s3.json(REQUEST_KEY)["document"] == excerpt["doc_id"]
+
+
+def test_a_failing_reread_keeps_the_excerpt_and_stops_after_three():
+    s3 = FakeS3()
+    item = _ok(1)
+    _store(s3, [item])
+    _put_result(s3, item, "excerpt")
+    model = Model(s3, fail=extraction.ExtractionError("bad output"))
+
+    _run(s3, model)
+
+    doc = _documents(s3)[item["doc_id"]]
+    assert (doc["analysis_status"], doc["view_count"], doc["reread_attempts"]) == ("ok", 1, 1)
+    assert doc["reread_retry_at"] == (NOW + timedelta(minutes=30)).isoformat()
+    assert "bad output" in doc["reread_error"]
+
+    _run(s3, model, now=NOW + timedelta(minutes=31))
+    _run(s3, model, now=NOW + timedelta(minutes=62))
+    doc = _documents(s3)[item["doc_id"]]
+    assert (doc["analysis_status"], doc["reread_attempts"], doc["reread_retry_at"]) == (
+        "ok",
+        3,
+        None,
+    )
+
+    _run(s3, model, now=NOW + timedelta(minutes=93))
+    assert len(model.titles) == 3
+
+
+def test_an_old_excerpt_draft_or_result_is_not_reused_for_a_reread():
+    from module.institutions_views import passages
+
+    s3 = FakeS3()
+    item = _ok(1)
+    _store(s3, [item])
+    _put_result(s3, item, "excerpt")
+    s3.objects[f"{analyst.DRAFTS_PREFIX}{item['latest_sha']}.json"] = json.dumps(
+        {
+            "schema_version": 1,
+            "key": item["analysis_key"],
+            "scope": {"scope": "excerpt", "source_chars": 1_000, "analyzed_chars": 400},
+            "grounded": extraction.ground(json.loads(json.dumps(RAW)), passages([PAGE])),
+            "review_source": {"firm": "J.P. Morgan", "title": "Document 1"},
+            "usage": {},
+            "cost_nanousd": 0,
+        }
+    ).encode()
+    model = Model(s3)
+
+    summary = _run(s3, model)
+
+    assert model.titles == ["Document 1"] and summary["cached"] == 0
+    assert s3.json(f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json")["scope"] == "full"
+
+
+def test_a_reread_left_for_later_stays_ok():
+    s3 = FakeS3()
+    item = _ok(1)
+    _store(s3, [item])
+    _put_result(s3, item, "excerpt")
+
+    summary = _run(s3, Model(s3), remaining=10.0)
+
+    assert summary["reason"] == "time"
+    assert _documents(s3)[item["doc_id"]]["analysis_status"] == "ok"

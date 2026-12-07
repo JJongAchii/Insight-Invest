@@ -176,6 +176,11 @@ ANALYSIS_FIELDS = (
     "korea",
     "view_count",
     "forecast_count",
+    # Which part of the text the shown analysis read, and the full re-read of an excerpt one.
+    "analysis_scope",
+    "reread_attempts",
+    "reread_retry_at",
+    "reread_error",
 )
 MIN_CITABLE = 15
 MAX_CITABLE = 1_200
