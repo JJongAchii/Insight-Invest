@@ -58,6 +58,14 @@ def _scope(entry: dict) -> str:
     return entry.get("scope") or "full"
 
 
+def _shows(entry: dict, doc: dict) -> bool:
+    """Whether a cached entry still copies the analysis the document shows. A full re-read keeps
+    the analysis key, so the part of the text read and the analysis's time tell them apart;
+    analyses made before the time was recorded have none on either side."""
+    same_scope = _scope(entry) == (doc.get("analysis_scope") or "full")
+    return same_scope and entry.get("analysis_at") == doc.get("analysis_at")
+
+
 def _cache(snapshot: dict | None) -> dict:
     if snapshot and snapshot.get("schema_version") == VERSION:
         return snapshot["analyses"]
@@ -72,12 +80,10 @@ def refresh(
     snapshot = get_json(s3, bucket, KEY)
     previous = _cache(snapshot)
     wanted = {key: doc for doc in documents if (key := _candidate(doc))}
-    # A full re-read keeps the analysis key: a cached entry stands only for the part of the text
-    # the document's shown analysis read.
     analyses = {
         key: previous[key]
         for key in wanted.keys() & previous.keys()
-        if _scope(previous[key]) == (wanted[key].get("analysis_scope") or "full")
+        if _shows(previous[key], wanted[key])
     }
     missing = [key for key in wanted if key not in analyses]
 
@@ -93,6 +99,8 @@ def refresh(
             entry = {field: result.get(field) or [] for field in RESULT_FIELDS}
             if result.get("scope") == "excerpt":
                 entry["scope"] = "excerpt"
+            if analysis_at := wanted[key].get("analysis_at"):
+                entry["analysis_at"] = analysis_at
             return key, entry
         return key, None
 

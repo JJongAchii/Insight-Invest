@@ -178,6 +178,8 @@ ANALYSIS_FIELDS = (
     "forecast_count",
     # Which part of the text the shown analysis read, and the full re-read of an excerpt one.
     "analysis_scope",
+    # When the shown analysis was made: a re-read keeps the key but not the time.
+    "analysis_at",
     "reread_attempts",
     "reread_retry_at",
     "reread_error",

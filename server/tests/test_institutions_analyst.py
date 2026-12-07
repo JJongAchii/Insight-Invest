@@ -1053,6 +1053,104 @@ def test_the_scope_is_filled_from_existing_results(monkeypatch):
     assert s3.json(REQUEST_KEY)["document"] == excerpt["doc_id"]
 
 
+def test_an_unreadable_result_file_leaves_only_its_scope_for_later():
+    s3 = FakeS3()
+    old, new = _ok(124, scope=None), _item(125)
+    _store(s3, [old, new])
+    s3.objects[f"{analyst.VIEWS_PREFIX}{old['latest_sha']}.json"] = b"{not json"
+    model = Model(s3)
+
+    summary = _run(s3, model)
+
+    assert model.titles == ["Document 125"] and summary["scope_read_errors"] == 1
+    assert "analysis_scope" not in _documents(s3)[old["doc_id"]]
+
+    _put_result(s3, old, "full")
+    _run(s3, model)
+
+    assert _documents(s3)[old["doc_id"]]["analysis_scope"] == "full"
+
+
+class IndexedS3(FakeS3):
+    """FakeS3 that also keeps object metadata, as the search index needs."""
+
+    def __init__(self):
+        super().__init__()
+        self.metadata: dict[str, dict] = {}
+
+    def head_object(self, *, Bucket, Key):  # noqa: N803, ARG002
+        if Key not in self.objects:
+            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        return {"Metadata": self.metadata.get(Key, {})}
+
+    def put_object(self, *, Bucket, Key, Body, Metadata=None, **kwargs):  # noqa: N803
+        body = Body.read() if hasattr(Body, "read") else Body
+        super().put_object(Bucket=Bucket, Key=Key, Body=body)
+        if Metadata is not None:
+            self.metadata[Key] = Metadata
+        return {}
+
+
+def _reread_in_the_first_run_after_deploy(s3):
+    """An excerpt analysis from before the deploy, already in the views snapshot and the search
+    index, re-read in full by the API in the run that records its scope. The re-read keeps its
+    topics and Korea flag, so nothing but the analysis itself changes."""
+    from module import institutions_briefing as briefing
+    from module import institutions_search as search
+
+    item = _ok(126, scope=None, display="full", topics=["us_equities", "ai_cycle"], korea=True)
+    _store(s3, [item])
+    result_key = f"{analyst.VIEWS_PREFIX}{item['latest_sha']}.json"
+    _put_result(s3, item, "excerpt")
+    excerpt = {**s3.json(result_key), "prompt_version": extraction.PROMPT_VERSION}
+    s3.objects[result_key] = json.dumps(excerpt).encode()
+    entry = {field: excerpt[field] for field in briefing.RESULT_FIELDS}
+    s3.objects[briefing.KEY] = json.dumps(
+        {
+            "schema_version": briefing.VERSION,
+            "generated_at": NOW.isoformat(),
+            "analyses": {item["analysis_key"]: entry},
+        }
+    ).encode()
+    indexed = search.refresh(s3=s3, bucket=BUCKET, documents=[item], budget_seconds=10)
+    assert indexed["wrote"] and indexed["read_errors"] == 0
+
+    summary = _run(s3, Model(s3))
+
+    documents = list(_documents(s3).values())
+    assert summary["reread"] == 1 and documents[0]["analysis_scope"] == "full"
+    assert (documents[0]["topics"], documents[0]["korea"]) == (["us_equities", "ai_cycle"], True)
+    return documents
+
+
+def test_a_reread_in_the_first_run_after_deploy_replaces_the_briefing_entry():
+    from module import institutions_briefing as briefing
+
+    s3 = IndexedS3()
+    documents = _reread_in_the_first_run_after_deploy(s3)
+
+    briefing.refresh(s3=s3, bucket=BUCKET, documents=documents, now=NOW, budget_seconds=25)
+
+    full = s3.json(f"{analyst.VIEWS_PREFIX}{documents[0]['latest_sha']}.json")
+    entry = s3.json(briefing.KEY)["analyses"][documents[0]["analysis_key"]]
+    assert full["scope"] == "full" and entry["views"] == full["views"]
+
+
+def test_a_reread_in_the_first_run_after_deploy_refreshes_the_search_row(tmp_path):
+    from module import institutions_search as search
+
+    s3 = IndexedS3()
+    documents = _reread_in_the_first_run_after_deploy(s3)
+
+    receipt = search.refresh(s3=s3, bucket=BUCKET, documents=documents, budget_seconds=10)
+
+    path = tmp_path.joinpath(*search.INDEX_PARTS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(s3.objects[search.INDEX_KEY])
+    hits = search.lookup(path, "유지한다")  # the full analysis's summary
+    assert receipt["wrote"] and search.current_hit(documents[0], hits.get(documents[0]["doc_id"]))
+
+
 def test_a_failing_reread_keeps_the_excerpt_and_stops_after_three():
     s3 = FakeS3()
     item = _ok(1)

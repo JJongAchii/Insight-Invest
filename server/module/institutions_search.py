@@ -218,10 +218,13 @@ def refresh(
         if body_key:
             verified = verified_analysis_key(item)
             parts = [body_key, verified, _title_terms(item), verified_tags(item)]
-            # A full re-read keeps the analysis key; marking an excerpt row re-indexes it
-            # when the full analysis replaces it, without touching every other row.
+            # A full re-read keeps the analysis key; marking an excerpt row, and the time of an
+            # analysis made since times were recorded, re-indexes the row when a new analysis
+            # replaces it, without touching every other row.
             if item.get("analysis_scope") == "excerpt":
                 parts.append("excerpt")
+            if item.get("analysis_at"):
+                parts.append(item["analysis_at"])
             fingerprint = _digest(parts)
             desired[item["doc_id"]] = (item, body_key, verified, fingerprint)
     snapshot = _digest(sorted((doc_id, row[3]) for doc_id, row in desired.items()))

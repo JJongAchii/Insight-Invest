@@ -21,6 +21,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
+from botocore.exceptions import BotoCoreError, ClientError
 
 from module import institutions_extraction as extraction
 from module.institutions_codex import CodexFallback, WaitingForCodex
@@ -236,6 +237,9 @@ def _apply(item: dict, result: dict, key: str) -> bool:
         view_count=len(views),
         forecast_count=sum(f.get("speaker") != "guest" for f in result.get("forecasts") or []),
         analysis_scope=result.get("scope") or "full",
+        # Which analysis the document shows: a re-read keeps the key, so the views snapshot and
+        # the search index tell a new analysis by its time.
+        analysis_at=result.get("analyzed_at"),
         reread_attempts=0,
         reread_retry_at=None,
         reread_error="",
@@ -252,21 +256,29 @@ def _reread_failed(item: dict, error: str, now: datetime) -> bool:
     )
 
 
-def _backfill_scope(s3: Any, bucket: str, items: list[dict]) -> bool:
-    """Record once which part of the text each finished analysis read, from its result file."""
-    changed = False
+def _backfill_scope(s3: Any, bucket: str, items: list[dict]) -> tuple[bool, int]:
+    """Record once which part of the text each finished analysis read, from its result file.
+
+    Returns whether a document changed and how many result files could not be read.
+    """
+    changed, read_errors = False, 0
     for item in items:
         if item.get("analysis_status") != "ok" or item.get("analysis_scope"):
             continue
-        result = (
-            get_json(s3, bucket, f"{VIEWS_PREFIX}{item['latest_sha']}.json")
-            if item.get("latest_sha")
-            else None
-        )
+        try:
+            result = (
+                get_json(s3, bucket, f"{VIEWS_PREFIX}{item['latest_sha']}.json")
+                if item.get("latest_sha")
+                else None
+            )
+        except (BotoCoreError, ClientError, OSError, TypeError, ValueError):
+            # Only this document waits: its scope is read again on the next run.
+            read_errors += 1
+            continue
         same = isinstance(result, dict) and result.get("key") == item.get("analysis_key")
         excerpt = same and result.get("scope") == "excerpt"
         changed |= _set(item, analysis_scope="excerpt" if excerpt else "full")
-    return changed
+    return changed, read_errors
 
 
 class _Ledger:
@@ -625,6 +637,7 @@ def run(
         "analyzed": 0,
         "reread": 0,
         "reread_failed": 0,
+        "scope_read_errors": 0,
         "cached": 0,
         "failed": 0,
         "held": 0,
@@ -652,7 +665,7 @@ def run(
     fallback = CodexFallback(s3, bucket) if fallback_enabled else None
     if ledger.paused() and not (fallback and ledger.credit_paused()):
         summary["provider_error"] = ledger.data.get("provider_error")
-    changed = _backfill_scope(s3, bucket, items)
+    changed, summary["scope_read_errors"] = _backfill_scope(s3, bucket, items)
     candidates = []
     for item in items:
         status = _ineligible(item)
