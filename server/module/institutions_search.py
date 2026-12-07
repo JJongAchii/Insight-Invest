@@ -82,12 +82,7 @@ _TOPIC_ENGLISH = {
 
 def _fold(text: str) -> str:
     # Extracted PDF text can contain stray surrogate characters.
-    folded = (
-        unicodedata.normalize("NFKC", text)
-        .casefold()
-        .encode("utf-8", "replace")
-        .decode()
-    )
+    folded = unicodedata.normalize("NFKC", text).casefold().encode("utf-8", "replace").decode()
     return _ACRONYM.sub(lambda match: match[0].replace(".", ""), folded)
 
 
@@ -96,10 +91,7 @@ def _words(text: str) -> list[str]:
 
 
 _QUERY_ALIASES = {
-    **{
-        " ".join(_words(TOPIC_NAMES[topic])): english
-        for topic, english in _TOPIC_ENGLISH.items()
-    },
+    **{" ".join(_words(TOPIC_NAMES[topic])): english for topic, english in _TOPIC_ENGLISH.items()},
     "미국 근원 pce": "core pce",
     "근원 pce": "core pce",
     "미국 10년 금리": "treasury yields",
@@ -108,9 +100,7 @@ _QUERY_ALIASES = {
     "물가": "inflation",
 }
 _ALIAS_PATTERN = re.compile(
-    r"\b(?:"
-    + "|".join(map(re.escape, sorted(_QUERY_ALIASES, key=len, reverse=True)))
-    + r")\b"
+    r"\b(?:" + "|".join(map(re.escape, sorted(_QUERY_ALIASES, key=len, reverse=True))) + r")\b"
 )
 
 
@@ -118,9 +108,7 @@ def _expression(query: str) -> str:
     words = _words(query)
     if not words:
         return ""
-    translated = _ALIAS_PATTERN.sub(
-        lambda match: _QUERY_ALIASES[match[0]], " ".join(words)
-    ).split()
+    translated = _ALIAS_PATTERN.sub(lambda match: _QUERY_ALIASES[match[0]], " ".join(words)).split()
     # Quote ordinary words, so pasted punctuation and FTS operators stay literal.
     # Hangul prefixes cover common endings, such as 한국 matching 한국의.
     variants = []
@@ -164,9 +152,9 @@ def verified_tags(item: dict) -> tuple[list[str], bool | None]:
         return [], None
     topics = item.get("topics") or []
     korea = item.get("korea")
-    return [topic for topic in TOPIC_NAMES if topic in topics], korea if isinstance(
-        korea, bool
-    ) else None
+    return [topic for topic in TOPIC_NAMES if topic in topics], (
+        korea if isinstance(korea, bool) else None
+    )
 
 
 def _title_terms(item: dict) -> list[str]:
@@ -200,9 +188,7 @@ def _contents(s3: Any, bucket: str, item: dict, verified: str) -> str:
         ):
             raise ValueError("verified analysis is unavailable")
         sections.extend(
-            entry["text"]
-            for entry in (result.get("summary") or [])
-            if entry.get("text")
+            entry["text"] for entry in (result.get("summary") or []) if entry.get("text")
         )
         topics, korea = verified_tags(item)
         for topic in topics:
@@ -231,9 +217,12 @@ def refresh(
         body_key = _body_key(item)
         if body_key:
             verified = verified_analysis_key(item)
-            fingerprint = _digest(
-                [body_key, verified, _title_terms(item), verified_tags(item)]
-            )
+            parts = [body_key, verified, _title_terms(item), verified_tags(item)]
+            # A full re-read keeps the analysis key; marking an excerpt row re-indexes it
+            # when the full analysis replaces it, without touching every other row.
+            if item.get("analysis_scope") == "excerpt":
+                parts.append("excerpt")
+            fingerprint = _digest(parts)
             desired[item["doc_id"]] = (item, body_key, verified, fingerprint)
     snapshot = _digest(sorted((doc_id, row[3]) for doc_id, row in desired.items()))
     head = _head(s3, bucket)
@@ -288,18 +277,14 @@ def refresh(
                     if time.monotonic() >= cutoff:
                         break
                     batch = changed[start : start + _BATCH_SIZE]
-                    for doc_id, content in zip(
-                        batch, pool.map(read, batch), strict=True
-                    ):
+                    for doc_id, content in zip(batch, pool.map(read, batch), strict=True):
                         if content is None:
                             read_errors += 1
                             continue
                         _, body_key, verified, fingerprint = desired[doc_id]
                         if doc_id in known:
                             (rowid, _) = known[doc_id]
-                            db.execute(
-                                "DELETE FROM body_search WHERE rowid = ?", (rowid,)
-                            )
+                            db.execute("DELETE FROM body_search WHERE rowid = ?", (rowid,))
                             db.execute("DELETE FROM records WHERE rowid = ?", (rowid,))
                         rowid = db.execute(
                             "INSERT INTO records (doc_id, body_key, verified_key, fingerprint) VALUES (?, ?, ?, ?)",
@@ -335,9 +320,7 @@ def lookup(path: Path, query: str) -> dict[str, tuple[str, str]]:
     expression = _expression(query)
     if not expression:
         return {}
-    with closing(
-        sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
-    ) as db:
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)) as db:
         return {
             doc_id: (body_key, verified)
             for doc_id, body_key, verified in db.execute(
@@ -350,7 +333,5 @@ def lookup(path: Path, query: str) -> dict[str, tuple[str, str]]:
 
 def current_hit(item: dict, hit: tuple[str, str] | None) -> bool:
     return bool(
-        hit
-        and hit[0] == _body_key(item)
-        and (not hit[1] or hit[1] == verified_analysis_key(item))
+        hit and hit[0] == _body_key(item) and (not hit[1] or hit[1] == verified_analysis_key(item))
     )
