@@ -737,7 +737,7 @@ Resources:
       Role: !GetAtt InstitutionsPollerRole.Arn
       Architectures: [x86_64]
       MemorySize: 1536
-      Timeout: 300
+      Timeout: 900
       ReservedConcurrentExecutions: 1
       Environment:
         Variables:

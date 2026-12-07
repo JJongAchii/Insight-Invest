@@ -95,8 +95,9 @@ def test_schema_allows_only_known_topics_stances_variables_and_bases():
     assert forecast["basis"]["enum"] == list(BASES)
     assert forecast["speaker"]["enum"] == ["house", "author", "guest", "other"]
     assert set(forecast["unit"]["enum"]) == {u for v in VARIABLES for u in v.units}
-    assert schema["summary_ko"]["maxItems"] == 5 and schema["views"]["maxItems"] == 20
-    assert schema["forecasts"]["maxItems"] == 30 and schema["korea_mentions"]["maxItems"] == 10
+    assert schema["summary_ko"]["maxItems"] == 5 and schema["views"]["maxItems"] == 60
+    assert schema["mentions"]["maxItems"] == 60
+    assert schema["forecasts"]["maxItems"] == 100 and schema["korea_mentions"]["maxItems"] == 30
 
 
 def test_reservation_covers_the_request_and_the_whole_output_budget():
@@ -105,7 +106,79 @@ def test_reservation_covers_the_request_and_the_whole_output_budget():
     reserved = extraction.reservation_nanousd(payload)
 
     request_bytes = len(json.dumps(payload, ensure_ascii=False).encode())
-    assert reserved == (request_bytes + 4_000) * 2_500 + 10_000 * 5_000
+    assert reserved == (request_bytes + 4_000) * 2_500 + 128_000 * 5_000
+
+
+def test_both_calls_may_use_the_whole_output_allowance():
+    review = extraction.review_payload(extraction.ground(_raw(), NUMBERED))
+
+    assert _payload()["max_output_tokens"] == review["max_output_tokens"] == 128_000
+
+
+def test_stage_estimates_follow_the_measured_fit():
+    payload = {"input": "x" * (280_000 - len(json.dumps({"input": ""})))}
+    assert len(json.dumps(payload, ensure_ascii=False).encode()) == 280_000
+
+    assert extraction.estimated_input_tokens(payload) == 70_000
+    # 5.6 s fixed, 0.44 s per thousand input tokens, 9.29 s per thousand of the 4,000 expected out
+    assert extraction.estimated_seconds(payload) == pytest.approx(5.6 + 30.8 + 37.16)
+
+
+def test_a_document_beyond_the_input_limit_is_refused_with_its_size(monkeypatch):
+    monkeypatch.setattr(extraction, "MAX_INPUT_TOKENS", 100)
+
+    with pytest.raises(extraction.ExtractionError, match="document too long for one analysis"):
+        _payload()
+
+
+# quant-ai-company contracts.ArtifactDraft.content (max_length=60000): a Codex stage's output
+# travels as one artifact, so the largest extraction must fit it.
+CODEX_ARTIFACT_MAX_CHARS = 60_000
+
+
+def test_the_largest_extraction_fits_one_codex_artifact():
+    props = extraction.SCHEMA["properties"]
+    view = props["views"]["items"]["properties"]
+    forecast = props["forecasts"]["items"]["properties"]
+
+    def longest(field):
+        return max(field["enum"], key=len)
+
+    text, ids = "가" * 200, [1000, 1001, 1002]
+    largest = {
+        "summary_ko": [{"text_ko": text, "evidence_ids": ids}] * extraction.LIMITS["summary"],
+        "views": [
+            {
+                "topic": longest(view["topic"]),
+                "stance": longest(view["stance"]),
+                "horizon": longest(view["horizon"]),
+                "speaker": longest(view["speaker"]),
+                "reason_ko": text,
+                "evidence_ids": ids,
+            }
+        ]
+        * extraction.LIMITS["views"],
+        "mentions": [{"topic": longest(view["topic"]), "evidence_ids": ids}]
+        * extraction.LIMITS["mentions"],
+        "forecasts": [
+            {
+                "variable": longest(forecast["variable"]),
+                "period": "2027-Q4",
+                "basis": longest(forecast["basis"]),
+                "value": -12345.678,
+                "value_high": -12345.678,
+                "unit": longest(forecast["unit"]),
+                "speaker": longest(forecast["speaker"]),
+                "evidence_ids": ids,
+            }
+        ]
+        * extraction.LIMITS["forecasts"],
+        "korea_mentions": [{"text_ko": text, "evidence_ids": ids}]
+        * extraction.LIMITS["korea_mentions"],
+    }
+
+    compact = json.dumps(largest, ensure_ascii=False, separators=(",", ":"))
+    assert len(compact) < CODEX_ARTIFACT_MAX_CHARS
 
 
 def test_evidence_comes_back_as_the_original_sentences_with_their_pages():
@@ -214,7 +287,7 @@ def test_review_keeps_only_supported_claims():
     assert claims[2]["claim"] == "S&P 500 지수 = 7400 index"
     assert payload["text"]["format"]["strict"] is True and payload["store"] is False
     assert payload["model"] == "gpt-6.1-terra"
-    assert payload["max_output_tokens"] == 5_000  # up to 50 claims, reasoning included
+    assert payload["max_output_tokens"] == 128_000  # the whole allowance, reasoning included
     assert payload["reasoning"]["effort"] == "medium"
     assert [v["topic"] for v in reviewed["views"]] == ["us_equities"]  # index 1 had no verdict
     assert [f["value"] for f in reviewed["forecasts"]] == [7400]
@@ -259,11 +332,13 @@ def test_review_uses_the_same_basis_rules_as_extraction():
     reviewed = extraction.apply_review(
         grounded,
         {
-            "verdicts": [{
-                "index": 0,
-                "supported": True,
-                "forecast": {"period": "2026-Q4", "basis": "q4_over_q4", "speaker": "house"},
-            }]
+            "verdicts": [
+                {
+                    "index": 0,
+                    "supported": True,
+                    "forecast": {"period": "2026-Q4", "basis": "q4_over_q4", "speaker": "house"},
+                }
+            ]
         },
     )
 

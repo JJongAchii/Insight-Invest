@@ -746,3 +746,32 @@ def test_analysis_fields_survive_a_refreshed_record_but_reset_on_a_new_revision(
 
     assert {k: refreshed.get(k) for k in ANALYSIS} == ANALYSIS
     assert all(new_revision.get(k) is None for k in ANALYSIS)
+
+
+def test_text_extraction_waits_when_the_run_has_no_time_left():
+    s3 = FakeS3()
+    _add_doc(s3, n=1)
+
+    summary = projection.reconcile(
+        s3=s3, bucket=BUCKET, now=NOW, clock=Clock(), text_seconds_left=lambda: 0.0
+    )
+
+    (item,) = _documents(s3)
+    assert item["text_status"] == "pending"
+    assert not any(key.startswith(projection.TEXT_PREFIX) for key in s3.objects)
+    assert summary["backlog"] == 1 and summary["extracted"] == 0
+
+
+def test_a_pdf_that_runs_out_of_time_mid_document_fails_and_the_run_finishes():
+    s3 = FakeS3()
+    _add_doc(s3, n=1, raw=make_pdf(["one", "two", "three"]))
+    left = iter([10.0, 10.0, 0.0])
+
+    summary = projection.reconcile(
+        s3=s3, bucket=BUCKET, now=NOW, clock=Clock(), text_seconds_left=lambda: next(left)
+    )
+
+    (item,) = _documents(s3)
+    assert item["text_status"] == "failed"
+    assert item["text_error"] == "ran out of time after 1 of 3 pages"
+    assert summary["extracted"] == 1 and projection.DOCUMENTS_KEY in s3.objects

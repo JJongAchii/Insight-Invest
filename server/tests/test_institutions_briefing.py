@@ -239,7 +239,10 @@ def test_stance_changes_are_representative_real_changes_for_both_horizons():
         ({"analysis_status": "held"}, False),
         ({"analysis_status": "pending", "house_view": False}, False),
         ({"analysis_status": "pending", "division": "Private Bank"}, False),
-        ({"analysis_status": "pending", "backfill": True}, False),  # a backfill never moves a change
+        (
+            {"analysis_status": "pending", "backfill": True},
+            False,
+        ),  # a backfill never moves a change
         ({"analysis_status": "pending", "days": 0}, False),  # after the change
         ({"analysis_status": "pending", "days": 8}, False),  # its own change is never announced
     ],
@@ -270,3 +273,35 @@ def test_stance_changes_wait_for_a_complete_snapshot():
 
     assert briefing.stance_changes(docs + [waiting], s3.json(briefing.KEY), now=NOW) is None
     assert briefing.stance_changes(docs, None, now=NOW) is None
+
+
+def test_a_full_reread_replaces_the_cached_excerpt_analysis():
+    item = _item(1, analysis_scope="excerpt")
+    docs, s3, _ = _publish((item, {**_claims(item, views=[_view(0)]), "scope": "excerpt"}))
+    assert s3.json(briefing.KEY)["analyses"][item["analysis_key"]]["scope"] == "excerpt"
+
+    full = {**_claims(item, views=[_view(2)]), "scope": "full"}
+    s3.objects[f"app/institutions/views/{item['latest_sha']}.json"] = json.dumps(full).encode()
+    reread = {**item, "analysis_scope": "full"}
+    result = briefing.refresh(s3=s3, bucket="test", documents=[reread], now=NOW, budget_seconds=25)
+
+    # Entries carry no time of their own: the new one is known by its claims.
+    entry = s3.json(briefing.KEY)["analyses"][item["analysis_key"]]
+    assert result["wrote"] and "scope" not in entry
+    assert [view["stance_index"] for view in entry["views"]] == [2]
+
+
+def test_full_analyses_keep_their_cached_entries():
+    item = _item(1)  # analysed before scopes were recorded
+    claims = _claims(item, views=[_view(1)])
+    snapshot = {
+        "schema_version": briefing.VERSION,
+        "generated_at": NOW.isoformat(),
+        "analyses": {item["analysis_key"]: {f: claims[f] for f in briefing.RESULT_FIELDS}},
+    }
+    result_key = f"app/institutions/views/{item['latest_sha']}.json"
+    s3 = FakeS3({briefing.KEY: snapshot}, fail_get={result_key: "AccessDenied"})
+
+    result = briefing.refresh(s3=s3, bucket="test", documents=[item], now=NOW, budget_seconds=25)
+
+    assert result == {"analyses": 1, "pending": 0, "wrote": False} and s3.puts == []

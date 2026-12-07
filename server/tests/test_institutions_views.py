@@ -3,7 +3,6 @@ import re
 from module.institutions_views import (
     ACCEPTANCE_SAMPLE,
     BASES,
-    INPUT_CHARS,
     TOPICS,
     VARIABLES,
     analysis_priority,
@@ -37,7 +36,6 @@ def test_topics_and_variables_follow_the_spec():
     assert ids[:3] == ["sp500_level", "sp500_eps", "us_real_gdp"]
     assert all(v.units and set(v.units) <= UNITS and v.name_ko for v in VARIABLES)
     assert BASES == ("year_end", "annual_average", "q4_over_q4", "next_12_months", "unclear")
-    assert INPUT_CHARS == {"flagship": 48_000, "standard": 24_000, "low": 12_000}
 
 
 def test_sentences_keep_their_page_and_text_verbatim():
@@ -72,37 +70,25 @@ def test_fragments_and_broken_numbers_are_not_citable():
     assert tail.text.endswith("the year before") and tail.citable is False  # unfinished tail
 
 
-def test_a_short_document_is_read_in_full():
-    numbered = passages(["Real rates remain restrictive.", "We prefer quality credit."])
-
-    chosen, scope = select_passages(numbered, 1_000)
-
-    assert chosen == numbered
-    assert scope == {
-        "scope": "full",
-        "source_chars": sum(len(p.text) for p in numbered),
-        "analyzed_chars": sum(len(p.text) for p in numbered),
-        "pages": [1, 2],
-    }
-
-
-def test_a_long_document_is_cut_to_its_head_and_cue_sentences():
+def test_every_document_is_read_in_full():
     filler = [
         f"Paragraph {n} discusses the market backdrop in some detail for readers."
-        for n in range(200)
+        for n in range(1_000)
     ]
     cue = "We expect the S&P 500 to end 2027 at 7,400."
-    numbered = passages([" ".join(filler[:100]), " ".join(filler[100:]) + " " + cue])
+    numbered = passages([" ".join(filler[:500]), " ".join(filler[500:]) + " " + cue])
 
-    chosen, scope = select_passages(numbered, 6_000)
+    chosen, scope = select_passages(numbered)
 
-    texts = [p.text for p in chosen]
-    assert scope["scope"] == "excerpt"
-    assert cue in texts
-    assert scope["analyzed_chars"] == sum(map(len, texts)) <= 6_000
-    assert scope["source_chars"] == sum(len(p.text) for p in numbered)
-    assert [p.id for p in chosen] == sorted(p.id for p in chosen)
-    assert chosen[0].id == 0 and scope["pages"] == [1, 2]
+    assert chosen == numbered
+    source = sum(len(p.text) for p in numbered)
+    assert source > 48_000  # longer than the old flagship excerpt
+    assert scope == {
+        "scope": "full",
+        "source_chars": source,
+        "analyzed_chars": source,
+        "pages": [1, 2],
+    }
 
 
 def test_priority_comes_from_the_record_or_the_house_view():

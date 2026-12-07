@@ -54,6 +54,18 @@ def _has_claims(item: dict) -> bool:
     return bool(item.get("view_count") or item.get("forecast_count") or item.get("korea"))
 
 
+def _scope(entry: dict) -> str:
+    return entry.get("scope") or "full"
+
+
+def _shows(entry: dict, doc: dict) -> bool:
+    """Whether a cached entry still copies the analysis the document shows. A full re-read keeps
+    the analysis key, so the part of the text read and the analysis's time tell them apart;
+    analyses made before the time was recorded have none on either side."""
+    same_scope = _scope(entry) == (doc.get("analysis_scope") or "full")
+    return same_scope and entry.get("analysis_at") == doc.get("analysis_at")
+
+
 def _cache(snapshot: dict | None) -> dict:
     if snapshot and snapshot.get("schema_version") == VERSION:
         return snapshot["analyses"]
@@ -67,12 +79,16 @@ def refresh(
     deadline = monotonic() + budget_seconds
     snapshot = get_json(s3, bucket, KEY)
     previous = _cache(snapshot)
-    wanted = {key: doc["latest_sha"] for doc in documents if (key := _candidate(doc))}
-    analyses = {key: previous[key] for key in wanted.keys() & previous.keys()}
+    wanted = {key: doc for doc in documents if (key := _candidate(doc))}
+    analyses = {
+        key: previous[key]
+        for key in wanted.keys() & previous.keys()
+        if _shows(previous[key], wanted[key])
+    }
     missing = [key for key in wanted if key not in analyses]
 
     def fetch(key: str) -> tuple[str, dict | None]:
-        sha = wanted[key]
+        sha = wanted[key]["latest_sha"]
         result = get_json(s3, bucket, f"app/institutions/views/{sha}.json")
         if (
             isinstance(result, dict)
@@ -80,7 +96,12 @@ def refresh(
             and result.get("sha256") == sha
             and result.get("prompt_version") in extraction.ACCEPTED_PROMPT_VERSIONS
         ):
-            return key, {field: result.get(field) or [] for field in RESULT_FIELDS}
+            entry = {field: result.get(field) or [] for field in RESULT_FIELDS}
+            if result.get("scope") == "excerpt":
+                entry["scope"] = "excerpt"
+            if analysis_at := wanted[key].get("analysis_at"):
+                entry["analysis_at"] = analysis_at
+            return key, entry
         return key, None
 
     if missing:

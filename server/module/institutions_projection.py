@@ -73,12 +73,17 @@ def get_json(s3: Any, bucket: str, key: str) -> dict | None:
         raise
 
 
+def json_body(payload: dict) -> bytes:
+    """The bytes put_json writes."""
+    # pypdf can return lone surrogates; they must not make a text file unwritable.
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8", "replace")
+
+
 def put_json(s3: Any, bucket: str, key: str, payload: dict) -> None:
     s3.put_object(
         Bucket=bucket,
         Key=key,
-        # pypdf can return lone surrogates; they must not make a text file unwritable.
-        Body=json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8", "replace"),
+        Body=json_body(payload),
         ContentType="application/json",
     )
 
@@ -263,7 +268,13 @@ def _needs_text(item: dict) -> bool:
     )
 
 
-def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
+def _ensure_text(
+    s3: Any,
+    bucket: str,
+    item: dict,
+    now: datetime,
+    seconds_left: Callable[[], float] | None = None,
+) -> bool:
     """Fill the item's text fields; True when this call extracted the text. A text file written
     by another parser version is extracted again and overwritten."""
     key = f"{TEXT_PREFIX}{item['latest_sha']}.json"
@@ -273,7 +284,7 @@ def _ensure_text(s3: Any, bucket: str, item: dict, now: datetime) -> bool:
         return False
     raw = _get(s3, bucket, item["revisions"][-1]["raw_key"])
     put_json(s3, bucket, key, _text_payload(item, now, Extracted("failed", (), "", UNFINISHED)))
-    result = extract(raw, fmt=item["format"])
+    result = extract(raw, fmt=item["format"], seconds_left=seconds_left)
     text = _text_payload(item, now, result)
     put_json(s3, bucket, key, text)
     _apply_text(item, text)
@@ -367,6 +378,7 @@ def reconcile(
     now: datetime,
     clock: Callable[[], float] = time.monotonic,
     extract_budget_seconds: float = 200.0,
+    text_seconds_left: Callable[[], float] | None = None,
 ) -> dict:
     started = clock()
     now = now.astimezone(UTC)
@@ -410,14 +422,15 @@ def reconcile(
     for item in ordered:
         if not _needs_text(item):
             continue
-        if clock() - started > extract_budget_seconds:
+        out_of_time = text_seconds_left is not None and text_seconds_left() <= 0
+        if clock() - started > extract_budget_seconds or out_of_time:
             if not item["text_file"]:
                 item["text_status"] = "pending"
             # else: an older parser's text stays on screen until the next run replaces it
             backlog += 1
             continue
         try:
-            extracted += int(_ensure_text(s3, bucket, item, now))
+            extracted += int(_ensure_text(s3, bucket, item, now, text_seconds_left))
         except Exception as exc:  # unreadable raw: retried on the next run
             item.update(
                 text_status="failed",

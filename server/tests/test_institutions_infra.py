@@ -89,7 +89,7 @@ def test_poller_function_uses_the_shared_image_and_its_own_schedule():
         'ImageConfig: { Command: ["app.institutions_poller.handler"] }',
         "Role: !GetAtt InstitutionsPollerRole.Arn",
         "MemorySize: 1536",
-        "Timeout: 300",
+        "Timeout: 900",
         "ReservedConcurrentExecutions: 1",
         "INSTITUTIONS_BUCKET: !Ref DataBucket",
         "DependsOn: InstitutionsPollerLogGroup",
@@ -117,7 +117,7 @@ def test_deploy_smoke_runs_the_poller_and_checks_the_library_api():
         "\n", 2
     )[-1]
     assert "AWS_MAX_ATTEMPTS=1" in smoke
-    assert "--cli-read-timeout 310" in DEPLOY
+    assert "--cli-read-timeout 910" in DEPLOY
     # An alert step that errors (rights, keys) never fails the poller, so the smoke checks it.
     assert '(.alerts | has("error") | not)' in DEPLOY
     # Nor does a stance comparison that raises; it only says so in the alert step's summary.
@@ -140,9 +140,10 @@ def test_deploy_smoke_retries_a_throttled_poller_invoke():
     # A scheduled run can hold the single concurrency slot when the smoke invokes the poller.
     before = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[0]
     loop = before.rsplit("\n", 2)[-2]  # the line right above the invoke
-    # A scheduled run with an analysis backlog holds the one concurrency slot for up to ~300 s.
-    assert "for attempt in 1 2 3 4 5 6; do" in loop
+    # A scheduled run can hold the one concurrency slot for up to 900 s.
+    assert "for attempt in $(seq 1 17); do" in loop
     after = DEPLOY.split("--function-name insight-invest-institutions-poller", 1)[1]
+    assert '[ "$attempt" = 17 ] && exit 1' in after.split("jq -e", 1)[0]
     assert "sleep 60" in after.split("jq -e", 1)[0]
 
 

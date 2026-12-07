@@ -64,6 +64,27 @@ def test_page_cap():
     assert len(result.pages) == 2
 
 
+def test_institutional_pdfs_have_no_page_cap():
+    result = extract(make_pdf([f"page {n}" for n in range(301)]), fmt="pdf")
+
+    assert result.status == "ok"
+    assert len(result.pages) == 301 and result.source_pages == 301
+
+
+def test_a_pdf_that_runs_out_of_time_fails_with_its_reason():
+    left = iter([5.0, 5.0, 0.0])
+
+    result = extract(
+        make_pdf(["one", "two", "three", "four", "five"]),
+        fmt="pdf",
+        seconds_left=lambda: next(left),
+    )
+
+    assert result.status == "failed"
+    assert result.error == "ran out of time after 2 of 5 pages"
+    assert result.source_pages == 5
+
+
 def test_csv_and_json_get_a_preview_page():
     csv = "\n".join(f"2026-11-{i % 28 + 1:02d},{i}" for i in range(300)).encode()
     csv_result = extract(b"\xef\xbb\xbfDate,Value\n" + csv, fmt="csv")

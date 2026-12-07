@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -110,7 +111,7 @@ def _pdf_title(reader: PdfReader) -> str:
     return " ".join(str(metadata.get("/Title") or "").split())
 
 
-def _pdf(raw: bytes, max_pages: int) -> Extracted:
+def _pdf(raw: bytes, max_pages: int | None, seconds_left: Callable[[], float] | None) -> Extracted:
     start = raw.find(b"%PDF-")
     if start < 0:
         return Extracted("failed", (), "", "no %PDF- header")
@@ -126,9 +127,13 @@ def _pdf(raw: bytes, max_pages: int) -> Extracted:
                 return Extracted("encrypted", (), "", _failure(exc))
         title = _pdf_title(reader)
         total = len(reader.pages)
-        count = min(total, max_pages)
+        count = total if max_pages is None else min(total, max_pages)
         pages, unreadable = [], 0
         for i in range(count):
+            if seconds_left is not None and seconds_left() <= 0:
+                # The run must finish its other steps; the document keeps the reason.
+                error = f"ran out of time after {i} of {total} pages"
+                return Extracted("failed", (), title, error, source_pages=total)
             # One damaged page must not cost the rest of the document.
             try:
                 pages.append((reader.pages[i].extract_text() or "").strip())
@@ -205,9 +210,17 @@ def _podcast(raw: bytes) -> Extracted:
     )
 
 
-def extract(raw: bytes, *, fmt: str, max_pages: int = 300) -> Extracted:
+def extract(
+    raw: bytes,
+    *,
+    fmt: str,
+    max_pages: int | None = None,
+    seconds_left: Callable[[], float] | None = None,
+) -> Extracted:
+    """The document's text. Institutional PDFs have no page cap; the research library passes its
+    own. With seconds_left, a PDF stops before a page when the run has no time left."""
     if fmt == "pdf":
-        return _pdf(raw, max_pages)
+        return _pdf(raw, max_pages, seconds_left)
     if fmt == "csv":
         return _csv(raw)
     if fmt == "json":

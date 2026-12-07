@@ -39,9 +39,7 @@ class IndexS3:
         self.metadata = Metadata
 
 
-def _doc(
-    s3, name, body, *, topics=None, korea=None, verified=True, summary=None, **overrides
-):
+def _doc(s3, name, body, *, topics=None, korea=None, verified=True, summary=None, **overrides):
     sha = hashlib.sha256(body.encode()).hexdigest()
     item = {
         "doc_id": name,
@@ -88,18 +86,14 @@ def _doc(
 
 
 def _publish(s3, tmp_path, items, **kwargs):
-    receipt = search.refresh(
-        s3=s3, bucket=BUCKET, documents=items, budget_seconds=10, **kwargs
-    )
+    receipt = search.refresh(s3=s3, bucket=BUCKET, documents=items, budget_seconds=10, **kwargs)
     path = tmp_path.joinpath(*search.INDEX_PARTS)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(s3.objects[search.INDEX_KEY])
     return path, receipt
 
 
-def test_body_search_and_reviewed_korean_fields_share_the_normal_list_route(
-    monkeypatch, tmp_path
-):
+def test_body_search_and_reviewed_korean_fields_share_the_normal_list_route(monkeypatch, tmp_path):
     s3 = IndexS3()
     original = _doc(s3, "original", "We see core PCE slowing by year-end.")
     tagged = _doc(
@@ -121,9 +115,7 @@ def test_body_search_and_reviewed_korean_fields_share_the_normal_list_route(
     )
     limited = _doc(s3, "limited", "restricted text", display="link_only")
     metadata_only = _doc(s3, "metadata", "metadata only text", ai_use="metadata_only")
-    confirms_no_korea = _doc(
-        s3, "other", "Another market note.", topics=["credit"], korea=False
-    )
+    confirms_no_korea = _doc(s3, "other", "Another market note.", topics=["credit"], korea=False)
     items = [original, tagged, unverified, limited, metadata_only, confirms_no_korea]
 
     _, receipt = _publish(s3, tmp_path, items)
@@ -159,10 +151,7 @@ def test_body_search_and_reviewed_korean_fields_share_the_normal_list_route(
     assert [row["doc_id"] for row in result["items"]] == ["tagged"]
     assert result["items"][0]["topics"] == [{"id": "inflation", "name": "인플레이션"}]
     assert result["items"][0]["korea"] is True
-    assert (
-        client.get("/institutions/docs", params={"topic": "not-a-topic"}).status_code
-        == 422
-    )
+    assert client.get("/institutions/docs", params={"topic": "not-a-topic"}).status_code == 422
 
 
 def test_refresh_skips_unchanged_rows_and_never_serves_an_old_revision(tmp_path):
@@ -171,9 +160,7 @@ def test_refresh_skips_unchanged_rows_and_never_serves_an_old_revision(tmp_path)
     kept = _doc(s3, "kept", "Another source")
     path, _ = _publish(s3, tmp_path, [original, kept])
     s3.reads.clear()
-    unchanged = search.refresh(
-        s3=s3, bucket=BUCKET, documents=[original, kept], budget_seconds=10
-    )
+    unchanged = search.refresh(s3=s3, bucket=BUCKET, documents=[original, kept], budget_seconds=10)
     assert not unchanged["wrote"] and s3.reads == []
 
     revised = _doc(s3, "document", "Revised forecast")
@@ -181,9 +168,7 @@ def test_refresh_skips_unchanged_rows_and_never_serves_an_old_revision(tmp_path)
     recovered_body = s3.objects.pop(revised_body_key)
     _, pending = _publish(s3, tmp_path, [revised, kept])
     assert pending["pending"] == pending["read_errors"] == 1
-    assert not search.current_hit(
-        revised, search.lookup(path, "earlier").get("document")
-    )
+    assert not search.current_hit(revised, search.lookup(path, "earlier").get("document"))
 
     s3.reads.clear()
     s3.objects[revised_body_key] = recovered_body
@@ -231,3 +216,36 @@ def test_s3_search_cache_uses_the_published_etag(monkeypatch):
     ]
     reader.etag = '"two"'
     assert store.load_search_index(*search.INDEX_PARTS).read_bytes() == b'"two"'
+
+
+def test_a_reread_refreshes_the_search_row(tmp_path):
+    s3 = IndexS3()
+    item = _doc(
+        s3,
+        "reread",
+        "A note on rates.",
+        topics=["inflation"],
+        korea=False,
+        analysis_scope="excerpt",
+    )
+    path, _ = _publish(s3, tmp_path, [item])
+    assert search.lookup(path, "quasar") == {}
+
+    result_key = f"app/institutions/views/{item['latest_sha']}.json"
+    result = json.loads(s3.objects[result_key])
+    s3.objects[result_key] = json.dumps({**result, "summary": [{"text": "quasar"}]}).encode()
+    path, _ = _publish(s3, tmp_path, [{**item, "analysis_scope": "full"}])
+
+    assert search.current_hit(item, search.lookup(path, "quasar")["reread"])
+
+
+def test_full_analyses_keep_their_search_rows(tmp_path):
+    s3 = IndexS3()
+    item = _doc(s3, "kept", "A note on credit.", topics=["credit"], korea=False)
+    _publish(s3, tmp_path, [item])
+
+    again = search.refresh(
+        s3=s3, bucket=BUCKET, documents=[{**item, "analysis_scope": "full"}], budget_seconds=10
+    )
+
+    assert not again["wrote"]
