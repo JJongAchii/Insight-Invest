@@ -848,13 +848,17 @@ def test_vintage_dates_include_the_start_live():
 TMP=$(mktemp -d)
 QDATA_LAKE=$TMP /usr/bin/time -p uv run qdata alfred update 2>&1 | tail -30
 QDATA_LAKE=$TMP uv run python -c "from qdata import api; c=api.coverage(); print(c[c.source=='fred_vintages'])"
-QDATA_LAKE=$TMP uv run qdata alfred update | tail -3   # 같은 날 두 번째 — 모두 '변화 없음'
+# 다음 날 아침 흉내: 오늘 조각을 어제 asof로 옮기고 다시 돈다(임시 레이크라 옮겨도 된다)
+TODAY=$(date +%F); YESTERDAY=$(date -v-1d +%F)
+for d in $TMP/raw/fred_vintages/*/; do mv "$d$TODAY.parquet" "$d$YESTERDAY.parquet"; done
+QDATA_LAKE=$TMP /usr/bin/time -p uv run qdata alfred update 2>&1 | tail -25
 ```
 
   - Expected:
     - 21개 시리즈의 first가 Global Constraints 표의 첫 빈티지와 같다.
     - `n_obs` 합계가 약 2.6백만 이하다.
-    - 두 번째 실행은 모든 시리즈가 `변화 없음`이다.
+    - 다음 날 흉내 실행은 시리즈마다 `변화 없음`이거나, 그 시리즈의 마지막 빈티지 L부터인 `새 조각 <L>~`이다. 걸린 시간이 매일 아침의 평상 비용이다.
+    - 같은 날 그대로 다시 돌리면 `변화 없음`이 아니다. 오늘 파일은 L 계산에서 빠지므로 첫 실행과 같은 범위를 다시 받아 오늘 파일을 덮는다(설계대로 — 같은 날 재실행이 오늘의 넓은 조각을 좁은 조각으로 덮지 않게 한다).
   - `real` 초를 PR 본문에 적는다. 600초를 넘으면 단계 상한을 `timeout 25m`으로 올리고 Task 6 테스트의 `"timeout 15m"`도 같이 고친다(us_morning 여유 약 50분).
 
 - [ ] **Step 3: 전체 검증**
