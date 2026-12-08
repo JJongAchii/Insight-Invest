@@ -62,7 +62,7 @@ def view():
             "latest_issue": saved.get("latest_issue"),
         })
     public_rows = [
-        {**{key: value for key, value in row.items() if key != "_analysis_attempt"},
+        {**{key: value for key, value in row.items() if not key.startswith("_")},
          "shelf": sources.SOURCES[row["source"]].shelf}
         for row in shown
     ]

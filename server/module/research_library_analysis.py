@@ -161,7 +161,10 @@ def run(
     waiting = []
     for row in state["arrivals"].values():
         after = research.parse_timestamp(row.get("_analysis_attempt", {}).get("retry_at"))
-        if (research_library.visible(row) and row.get("analysis_status") not in FINAL
+        status = row.get("analysis_status")
+        # An item the loader could not read is tried again once the loader has learned more.
+        retry_source = status == "source_unavailable" and row.get("_source_loader", 1) < text_source.VERSION
+        if (research_library.visible(row) and (status not in FINAL or retry_source)
                 and (not after or after <= clock)):
             waiting.append(row)
     if not waiting:
@@ -200,6 +203,7 @@ def run(
     try:
         source = text_source.Extract(**cached["source"]) if cached else load_document(row)
         if not source:
+            row["_source_loader"] = text_source.VERSION
             return save("source_unavailable")
         if draft:
             payload = research_review.request_payload(source.text, row["title"], draft["brief"])
@@ -208,7 +212,8 @@ def run(
             payload = analysis._request_payload(source.text, row["title"])
             payload["instructions"] += (
                 "\nThe source is "
-                + {"abstract": "an abstract.", "page_text": "the publisher's own web article."}.get(
+                + {"abstract": "an abstract.", "index_abstract": "an abstract.",
+                   "page_text": "the publisher's own web article."}.get(
                     source.scope, "selected text from the PDF.")
                 + " State a precise claim in each point and keep the author's stated sample, units, and test conditions."
             )

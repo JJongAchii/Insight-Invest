@@ -233,3 +233,76 @@ def test_a_thread_left_behind_by_a_finished_run_stops_early(robots):
     finally:
         web.bind_deadline(None)
     assert calls == []
+
+
+def test_deutsche_bank_reports_are_read_through_their_viewer(monkeypatch):
+    from module import research_library_text as text
+
+    report = "https://www.dbresearch.com/PROD/IE-PROD/PROD0000000000660330/Long-Term_Asset_Return_Study%3A.pdf"
+    viewer = "<script>var pdfUrl = '/PROD/IE-PROD/PROD0000000000660330.pdf?download=true&amp;directLoad=a~b/c=';</script>"
+    asked = []
+
+    def fetch(url, **kwargs):
+        asked.append(url)
+        if "PDFVIEWER" in url:
+            assert kwargs["mime_types"] == {"text/html"}
+            return viewer.encode(), {}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(text.sources, "fetch_public", fetch)
+    monkeypatch.setattr(text, "_pdf", lambda url: text.Extract(url, "pdf_excerpt", {"1": "x"}, 1))
+    document = text.load({"url": report, "pdf": report})
+    assert asked == [
+        "https://www.dbresearch.com/PROD/IE-PROD/PDFVIEWER.calias?pdfViewerPdfUrl=PROD0000000000660330&rwnode=REPORT"]
+    read = []
+    monkeypatch.setattr(text, "_pdf", lambda url: read.append(url) or text.Extract(url, "pdf_excerpt", {"1": "x"}, 1))
+    asked.clear()
+    document = text.load({"url": report, "pdf": report})
+    assert read == ["https://www.dbresearch.com/PROD/IE-PROD/PROD0000000000660330.pdf?download=true&directLoad=a~b/c="]
+    assert document.url == report
+
+    # A viewer that names another report's file is not followed.
+    viewer = "<script>var pdfUrl = '/PROD/IE-PROD/PROD0000000000000001.pdf?download=true';</script>"
+    monkeypatch.setattr(text, "_openalex_abstract", lambda row: None)
+    assert text.load({"url": report, "pdf": report}) is None
+
+
+def test_a_paper_without_publisher_text_uses_its_indexed_abstract(monkeypatch):
+    import json
+
+    from module import research_library_text as text
+
+    words = ("We build an adaptive macro regime signal and use it to time equity exposure, "
+             "reporting returns and drawdowns over a long sample of monthly data.").split()
+    index = {}
+    for position, word in enumerate(words * 3):
+        index.setdefault(word, []).append(position)
+    works = {"results": [
+        {"id": "https://openalex.org/W1", "title": "Adaptive Macro Regimes for Dynamic Equity Allocation",
+         "authorships": [{"author": {"display_name": "Someone Else"}}], "abstract_inverted_index": index},
+        {"id": "https://openalex.org/W2", "title": "Adaptive macro regimes for dynamic equity allocation.",
+         "authorships": [{"author": {"display_name": "J. Masturzo"}}], "abstract_inverted_index": index},
+    ]}
+    page = b"<main><h1>Adaptive Macro Regimes</h1><a href='https://journal.example/paper'>Read Paper</a></main>"
+    asked = []
+
+    def fetch(url, **kwargs):
+        asked.append(url)
+        if url.startswith("https://api.openalex.org/works?"):
+            assert kwargs["allowed_hosts"] == {"api.openalex.org"}
+            return json.dumps(works).encode(), {}
+        return page, {}
+
+    monkeypatch.setattr(text.sources, "fetch_public", fetch)
+    row = {"url": "https://www.syzygyassetmanagement.com/insights/journal-papers/1108-adaptive-macro-regimes",
+           "title": "Adaptive Macro Regimes for Dynamic Equity Allocation",
+           "authors": "Jim Masturzo · Omid Shakernia · Alex Pickard"}
+    document = text.load(row)
+    assert document.scope == "index_abstract" and document.url == "https://openalex.org/W2"
+    assert document.pages["0"].startswith("We build an adaptive macro regime signal")
+    assert "title.search%3Aadaptive+macro+regimes+for+dynamic+equity+allocation" in asked[-1]
+
+    # Without a named author there is nothing to match the indexed work against.
+    asked.clear()
+    assert text.load({**row, "authors": ""}) is None
+    assert not any("openalex" in url for url in asked)

@@ -40,7 +40,7 @@ export interface LibraryArrival {
 }
 
 export interface LibraryAnalysis {
-  scope: "pdf_excerpt" | "abstract" | "page_text";
+  scope: "pdf_excerpt" | "abstract" | "index_abstract" | "page_text";
   url: string;
   page_count: number;
   sampled_pages: number;

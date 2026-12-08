@@ -1,10 +1,11 @@
 """Load a bounded, citable extract from a publication already in the library."""
 
+import html
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.error import HTTPError
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -14,6 +15,9 @@ from module import (
     research_library_sources as sources,
 )
 
+# Raise when the loader learns to read something it could not before: items it once found
+# unreadable are then tried again, once per version.
+VERSION = 2
 PAGE_LIMIT = 22
 PAGE_TEXT_LIMIT = 16000
 # Publisher hosts of stored items, plus the scholarly hosts their originals link to.
@@ -82,6 +86,35 @@ def _pdf(url: str) -> Extract | None:
     return None
 
 
+DB_HOST = "www.dbresearch.com"
+DB_REPORT = re.compile(r"/PROD/IE-PROD/(PROD\d{16})(?:/[^/]+)?\.pdf", re.I)
+
+
+def _db_pdf(url: str) -> Extract | None:
+    """Deutsche Bank Research sends a report's address to its PDF viewer, which names the file's download address."""
+    report = DB_REPORT.fullmatch(urlsplit(url).path)
+    if not report:
+        return None
+    viewer = f"https://{DB_HOST}/PROD/IE-PROD/PDFVIEWER.calias?pdfViewerPdfUrl={report[1]}&rwnode=REPORT"
+    try:
+        raw, _ = sources.fetch_public(viewer, allowed_hosts=HTML_HOSTS, mime_types={"text/html"})
+    except HTTPError as exc:
+        if exc.code in {401, 403, 404, 410}:
+            return None
+        raise
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    found = re.search(r"\bvar pdfUrl\s*=\s*'([^']+)'", text)
+    if not found:
+        return None
+    target = sources._link(html.unescape(found[1]), viewer)
+    parts = urlsplit(target)
+    if parts.hostname != DB_HOST or parts.path != f"/PROD/IE-PROD/{report[1]}.pdf":
+        return None
+    document = _pdf(target)
+    # Readers follow the report's lasting address; the download address is only good for a while.
+    return replace(document, url=url) if document else None
+
+
 def _abstract(url: str, text: str) -> Extract | None:
     excerpt = _fragment(text, 6000)
     return Extract(url, "abstract", {"0": excerpt}) if len(excerpt) >= 180 else None
@@ -146,6 +179,43 @@ def _landing(url: str) -> Extract | None:
     return _page_text(url, main)
 
 
+OPENALEX_WORKS = "https://api.openalex.org/works"
+
+
+def _words(text: str) -> list[str]:
+    return re.sub(r"[^\w]+", " ", text.casefold()).split()
+
+
+def _surnames(names) -> set[str]:
+    return {words[-1] for name in names if (words := _words(name))}
+
+
+def _openalex_abstract(row: dict) -> Extract | None:
+    """A paper whose publisher shows no text: its abstract as OpenAlex indexes it, matched by title and author."""
+    title = _words(row.get("title") or "")
+    authors = _surnames(re.split(r"\s*·\s*", row.get("authors") or ""))
+    if len(title) < 2 or not authors:
+        return None
+    query = urlencode({
+        "filter": "title.search:" + " ".join(title),
+        "select": "id,title,abstract_inverted_index,authorships",
+        "per-page": "5",
+    })
+    raw, _ = sources.fetch_public(
+        f"{OPENALEX_WORKS}?{query}", allowed_hosts={"api.openalex.org"}, mime_types={"application/json"}
+    )
+    for work in json.loads(raw).get("results") or []:
+        names = (author.get("author", {}).get("display_name") or "" for author in work.get("authorships") or [])
+        index = work.get("abstract_inverted_index") or {}
+        if _words(work.get("title") or "") != title or not authors & _surnames(names) or not index:
+            continue
+        placed = sorted((position, word) for word, positions in index.items() for position in positions)
+        excerpt = _fragment(" ".join(word for _, word in placed), 6000)
+        if len(excerpt) >= 180:
+            return Extract(work["id"], "index_abstract", {"0": excerpt})
+    return None
+
+
 def _page_text(url: str, main) -> Extract | None:
     """Research published as an official web article, read from its own paragraphs."""
     paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in main.select("p, li")]
@@ -162,7 +232,9 @@ def load(row: dict) -> Extract | None:
         seen.add(url)
         parts = urlsplit(url)
         document = None
-        if parts.hostname == "arxiv.org" and re.fullmatch(r"/abs/[\w./-]+", parts.path):
+        if parts.hostname == DB_HOST and DB_REPORT.fullmatch(parts.path):
+            document = _db_pdf(url)
+        elif parts.hostname == "arxiv.org" and re.fullmatch(r"/abs/[\w./-]+", parts.path):
             # One request at a time to arXiv. The scheduled worker makes calls minutes apart.
             document = _pdf("https://arxiv.org/pdf/" + parts.path.removeprefix("/abs/"))
         elif parts.hostname in PDF_HOSTS and (
@@ -175,4 +247,4 @@ def load(row: dict) -> Extract | None:
             document = _landing(url)
         if document:
             return document
-    return None
+    return _openalex_abstract(row)

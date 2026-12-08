@@ -265,3 +265,29 @@ def test_hidden_items_are_never_analyzed_and_institutions_go_first(arrival):
         reader.run(now=NOW, load_document=load_document, use_subscription=False)
     assert loaded == [PAPER_ID, "ref"]
     assert "analysis_status" not in library.load()["arrivals"]["off"]
+
+
+def test_unreadable_items_are_tried_again_once_the_loader_improves(arrival, monkeypatch):
+    loaded = []
+
+    def load_document(row):
+        loaded.append(row["id"])
+        return None
+
+    assert reader.run(now=NOW, load_document=load_document, use_subscription=False)["status"] == "source_unavailable"
+    assert reader.run(now=NOW, load_document=load_document, use_subscription=False)["status"] == "idle"
+    row = library.load()["arrivals"][PAPER_ID]
+    assert row["_source_loader"] == source.VERSION
+    assert all(not key.startswith("_") for key in library.view()["arrivals"][0])
+
+    monkeypatch.setattr(source, "VERSION", source.VERSION + 1)
+    reader.run(now=NOW, load_document=load_document, use_subscription=False)
+    assert reader.run(now=NOW, load_document=load_document, use_subscription=False)["status"] == "idle"
+    assert loaded == [PAPER_ID, PAPER_ID]
+
+    # Items unreadable before the loader recorded its version count as the first version.
+    state = library.load()
+    state["arrivals"][PAPER_ID].pop("_source_loader")
+    storage.write_json(state, library.STATE_FILE)
+    reader.run(now=NOW, load_document=load_document, use_subscription=False)
+    assert loaded == [PAPER_ID] * 3
