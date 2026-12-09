@@ -157,7 +157,7 @@ const analysisSections = [
 
 function analysisLabel(row: LibraryArrival) {
   if (row.analysis) {
-    const scope = { abstract: "공개 초록·요약", page_text: "발행처 웹 본문", pdf_excerpt: "PDF 발췌" }[row.analysis.scope];
+    const scope = { abstract: "공개 초록·요약", index_abstract: "학술 색인 초록", page_text: "발행처 웹 본문", pdf_excerpt: "PDF 발췌" }[row.analysis.scope];
     return `${scope} · ${row.analysis.status === "partial" ? "일부 항목 검수 완료" : "AI 노트 작성 완료"}`;
   }
   switch (row.analysis_status) {
@@ -189,6 +189,7 @@ function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
         <h4>{label}</h4><p>{point.text}</p>
         <div className={s.analysisLinks}>
           {note.scope === "abstract" ? <External href={note.url}>발행처 초록·요약</External>
+            : note.scope === "index_abstract" ? <External href={note.url}>OpenAlex 초록</External>
             : note.scope === "page_text" ? <External href={note.url}>발행처 웹 본문</External>
             : point.pages.map((page) => <External key={page} href={note.url + "#page=" + page}>PDF {page}쪽</External>)}
         </div>
