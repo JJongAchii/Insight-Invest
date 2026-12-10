@@ -4,9 +4,15 @@ from datetime import date
 
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import app
+from app.routers import institutions_briefing as routes
 from module import institutions_actuals as actuals
+from module import institutions_briefing as briefing
+from test_institutions_briefing import NOW, _build, _claims, _item, _publish
 
+client = TestClient(app)
 
 TODAY = date(2026, 12, 8)
 
@@ -314,3 +320,101 @@ def test_attach_reads_each_variable_once_and_keeps_the_forecast(monkeypatch):
     assert [row["check"]["state"] for row in checked] == ["open", "open", "no_data"]
     assert checked[0]["value"] == 7800 and "check" not in forecasts[0]
     assert actuals.attach([], today=TODAY) == []
+
+
+# GET /institutions/forecasts
+
+
+def _sp500(value, high=None, *, period="2026", basis="year_end"):
+    return {
+        **_forecast(value, high, period=period, basis=basis),
+        "comparable": basis != "unclear",
+        "speaker": "house",
+        "evidence": [{"page": 4, "text": "A synthetic sentence with a synthetic number."}],
+    }
+
+
+@pytest.fixture
+def board(monkeypatch):
+    first = _item(1, days=3, firm="Firm A", view_count=0, forecast_count=2)
+    second = _item(2, days=2, firm="Firm B", view_count=0, forecast_count=1)
+    docs, s3, _ = _publish(
+        (first, _claims(first, forecasts=[_sp500(7800, 8000), _sp500(7900, basis="unclear")])),
+        (second, _claims(second, forecasts=[_sp500(8700, period="2027")])),
+    )
+    monkeypatch.setattr(
+        routes, "_briefing", lambda horizon, korea: _build(docs, s3, horizon=horizon, korea=korea)
+    )
+    monkeypatch.setattr(actuals, "kst_today", lambda: TODAY)
+
+
+def test_the_forecasts_screen_gets_the_actual_and_a_check_per_forecast(board, monkeypatch):
+    days = pd.bdate_range("2024-11-01", "2026-12-08")
+    line = pd.Series([7000.0] * (len(days) - 1) + [7257.08], index=days)
+    monkeypatch.setattr(
+        actuals, "series", lambda variable: line if variable == "sp500_level" else None
+    )
+
+    response = client.get("/institutions/forecasts", params={"variable": "sp500_level"})
+
+    assert response.status_code == 200
+    body = response.json()
+    actual = body["actual"]
+    assert {key: actual[key] for key in ("variable", "kind", "source", "unit", "latest")} == {
+        "variable": "sp500_level",
+        "kind": "level",
+        "source": "S&P 500 지수(^GSPC)",
+        "unit": "index",
+        "latest": {"value": 7257.08, "date": "2026-12-08"},
+    }
+    assert actual["series"][-1] == {"date": "2026-12-08", "value": 7257.08}
+    assert len(actual["series"]) in (105, 106)
+    checks = {
+        (item["doc"]["firm"], item["period"]): item["check"]
+        for group in body["groups"]
+        for item in group["items"]
+    }
+    assert checks[("Firm A", "2026")]["position"] == "below"
+    assert checks[("Firm A", "2026")]["weekdays_left"] == 17
+    assert checks[("Firm B", "2027")]["state"] == "open"
+    (unclear,) = body["other"]
+    assert unclear["check"]["state"] == "basis_differs"
+
+
+def test_a_failing_source_leaves_the_forecasts_screen_open(board, monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise OSError("mirror unavailable")
+
+    monkeypatch.setattr(actuals.qdata_api, "load_prices", unavailable)
+
+    response = client.get("/institutions/forecasts", params={"variable": "sp500_level"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["actual"]["kind"], body["actual"]["latest"], body["actual"]["series"]) == (
+        "none",
+        None,
+        [],
+    )
+    states = {item["check"]["state"] for group in body["groups"] for item in group["items"]}
+    assert states == {"no_data"}
+
+
+def test_no_forecasts_at_all_still_answers_with_an_empty_actual(monkeypatch):
+    monkeypatch.setattr(
+        routes,
+        "_briefing",
+        lambda horizon, korea: briefing.build([], None, now=NOW, horizon=horizon, korea=korea),
+    )
+
+    body = client.get("/institutions/forecasts").json()
+
+    assert body["variable"] is None
+    assert body["actual"] == {
+        "variable": None,
+        "kind": "none",
+        "source": None,
+        "unit": None,
+        "latest": None,
+        "series": [],
+    }

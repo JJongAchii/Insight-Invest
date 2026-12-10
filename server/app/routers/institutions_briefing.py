@@ -5,6 +5,7 @@ from typing import Literal
 
 from datastore import institutions as store
 from fastapi import APIRouter, HTTPException
+from module import institutions_actuals as actuals
 from module import institutions_briefing as briefing
 
 router = APIRouter()
@@ -186,6 +187,17 @@ def get_forecasts(variable: str | None = None, korea: bool = False) -> dict:
     available = {f["variable"] for f in representative + other}
     if variable is None:
         variable = next((v.id for v in briefing.VARIABLES if v.id in available), None)
+    # Our own value of the variable beside each forecast (spec 2026-12-10 §2); a source that
+    # cannot be read leaves kind "none" and the screen still opens.
+    actual = actuals.load(variable)
+    today = actuals.kst_today()
+
+    def checked(forecasts: list[dict]) -> list[dict]:
+        return [{**f, "check": actuals.check(f, actual, today=today)} for f in forecasts]
+
+    groups = briefing.forecast_groups(
+        [f for f in representative if f["variable"] == variable]
+    )
     return {
         **_status(data),
         "variable": variable,
@@ -193,11 +205,10 @@ def get_forecasts(variable: str | None = None, korea: bool = False) -> dict:
             {"id": v.id, "name": v.name_ko, "available": v.id in available}
             for v in briefing.VARIABLES
         ],
-        "groups": briefing.forecast_groups(
-            [f for f in representative if f["variable"] == variable]
-        ),
-        "other": [f for f in other if f["variable"] == variable][:25],
+        "groups": [{**group, "items": checked(group["items"])} for group in groups],
+        "other": checked([f for f in other if f["variable"] == variable][:25]),
         "changes": [
             e for e in data["forecast_events"] if e["after"]["variable"] == variable
         ][:20],
+        "actual": actuals.payload(actual),
     }
