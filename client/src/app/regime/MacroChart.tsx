@@ -6,6 +6,7 @@ import TimeSeriesChart, {
 } from "@/components/charts/TimeSeriesChart";
 import InfoTip from "@/components/ui/InfoTip";
 import type { IndicatorCaptionText } from "@/content/indicatorCaptions";
+import { CADENCE_WORDS, observedText, pointText, yearMonthText, type Cadence } from "@/lib/usIndicators.mjs";
 import IndicatorCaption from "./IndicatorCaption";
 
 interface MacroData {
@@ -26,6 +27,10 @@ interface MacroChartProps {
   helpKey?: string;
   /** Role and direction lines under the title (spec 2026-12-10 regime base rates §6). */
   caption?: IndicatorCaptionText;
+  /** Observation cadence of the primary series: its dates read "12월 8일" (daily) or "11월분" (monthly). */
+  cadence: Cadence;
+  /** Newest date on the tab; a date in another year keeps its year. */
+  relativeTo?: string | null;
 }
 
 const MacroChart: React.FC<MacroChartProps> = ({
@@ -38,6 +43,8 @@ const MacroChart: React.FC<MacroChartProps> = ({
   baseline,
   helpKey,
   caption,
+  cadence,
+  relativeTo,
 }) => {
   const { chartData, recessionAreas } = useMemo(() => {
     const data = (primaryData ?? []).map((d) => ({
@@ -72,7 +79,9 @@ const MacroChart: React.FC<MacroChartProps> = ({
     return { chartData: data, recessionAreas: areas };
   }, [primaryData, recessionData]);
 
-  const latestValue = primaryData?.[primaryData.length - 1]?.value;
+  const latest = primaryData?.[primaryData.length - 1];
+  const latestValue = latest?.value;
+  const latestWhen = observedText(latest?.base_date, cadence, relativeTo);
 
   return (
     <div className="card">
@@ -91,13 +100,15 @@ const MacroChart: React.FC<MacroChartProps> = ({
             </div>
           )}
           <p className="text-xs text-ink-muted mt-0.5">
-            {subtitle ?? `${primaryLabel} · 음영: ${recessionLabel}`}
+            {subtitle ?? `${primaryLabel} · ${CADENCE_WORDS[cadence]} · 음영: ${recessionLabel}`}
           </p>
         </div>
         {latestValue !== undefined && (
           <span className="num text-sm font-medium text-ink-secondary">
             {latestValue.toFixed(2)}
-            <span className="mt-1 block font-sans text-[11px] text-ink-muted">{primaryData[primaryData.length - 1]?.base_date} 기준</span>
+            <span className="mt-1 block font-sans text-[11px] text-ink-muted">
+              {cadence === "daily" ? `${latestWhen} 기준` : latestWhen}
+            </span>
           </span>
         )}
       </div>
@@ -108,6 +119,8 @@ const MacroChart: React.FC<MacroChartProps> = ({
         showBrush
         referenceAreas={recessionAreas}
         baseline={baseline}
+        xFormatter={yearMonthText}
+        xLabelFormatter={(date) => pointText(date, cadence)}
       />
     </div>
   );
