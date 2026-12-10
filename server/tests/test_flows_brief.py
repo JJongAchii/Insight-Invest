@@ -3,13 +3,34 @@
 스펙: docs/superpowers/specs/2026-12-10-insight-flows-eight-devices-design.md §4·§5·§8.
 """
 
+import json
+import os
 import re
+import sys
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from module import flows_brief as fb
+
+_SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import build_insights as bi  # noqa: E402
+
+CONTRACT_KEYS = {
+    "as_of",
+    "regime",
+    "sums",
+    "sectors",
+    "streaks",
+    "data_state",
+    "cumulative_1y",
+    "stocks",
+    "sentences",
+}
 
 
 def _net_from_signs(signs, start="2026-01-05"):
@@ -335,3 +356,112 @@ def test_stock_rows_rank_against_own_history_and_leave_gaps_empty():
     assert rows["000040"]["d5"] == round(np.nansum(halted[-5:]))
     d5 = [row["d5"] for row in fb.stock_rows(net, mktcap, spac, streak, {})]
     assert d5 == sorted(d5)
+
+
+# ---------------------------------------------------------------- 빌더
+
+
+def _lake(n=300):
+    """6종목(코스피 4·코스닥 2) × 3주체 × n세션 합성 레이크. 하루는 수급이 비어 있다."""
+    price_days = pd.bdate_range("2025-09-01", periods=n)
+    hole = price_days[-12]
+    days = price_days.drop(hole)
+    rng = np.random.default_rng(3)
+    stocks = {
+        "005930": ("KOSPI", "삼성전자", "전기·전자", 4e14),
+        "005935": ("KOSPI", "삼성전자우", "전기·전자", 5e13),  # 우선주
+        "105560": ("KOSPI", "KB금융", "금융", 3e13),
+        "123450": ("KOSPI", "하나금융스팩1호", "금융", 1e10),  # 스팩
+        "247540": ("KOSDAQ", "에코프로비엠", "화학", 2e13),
+        "0009K0": ("KOSDAQ", "에임드바이오", "제약", 5e12),
+    }
+    flows = []
+    for ticker, (market, _, _, _) in stocks.items():
+        for investor in fb.INVESTORS:
+            net = rng.normal(0, 1e10, len(days))
+            buy = rng.uniform(1e11, 2e11, len(days))
+            flows.append(
+                pd.DataFrame(
+                    {
+                        "date": days,
+                        "ticker": ticker,
+                        "market": market,
+                        "investor": investor,
+                        "buy_value": buy,
+                        "sell_value": buy - net,
+                        "net_value": net,
+                        "net_volume": 0,
+                    }
+                )
+            )
+    flows = pd.concat(flows, ignore_index=True)
+    snapshot = pd.DataFrame(
+        {
+            "market": [v[0] for v in stocks.values()],
+            "close": 1.0,
+            "chg_pct": 0.0,
+            "mktcap": [v[3] for v in stocks.values()],
+        },
+        index=pd.Index(list(stocks), name="ticker"),
+    )
+    prices = pd.DataFrame(
+        [
+            {"date": day, "ticker": ticker, "close": 1, "mktcap": cap}
+            for day in price_days
+            for ticker, (_, _, _, cap) in stocks.items()
+        ]
+    )
+    sectors = pd.DataFrame(
+        [
+            {"date": day, "ticker": t, "market": m, "sector": s, "name": name}
+            for day in price_days[::20]
+            for t, (m, name, s, _) in stocks.items()
+        ]
+    )
+    names = {ticker: v[1] for ticker, v in stocks.items()}
+    return flows, snapshot, prices, sectors, names, hole
+
+
+def _built(monkeypatch):
+    """합성 레이크로 로더를 바꿔 끼우고 build_flows_brief를 돌린다."""
+    flows, snapshot, prices, sectors, names, hole = _lake()
+
+    def load_krx_prices(start=None, end=None, tickers=None, market=None, columns=None):
+        out = prices
+        if start is not None:
+            out = out[out["date"] >= pd.Timestamp(start)]
+        if end is not None:
+            out = out[out["date"] <= pd.Timestamp(end)]
+        if tickers is not None:
+            out = out[out["ticker"].isin(tickers)]
+        return out[["date", "ticker", *(columns or ["close", "mktcap"])]].reset_index(drop=True)
+
+    monkeypatch.setattr(bi, "_cache", {})
+    monkeypatch.setattr(bi, "_flows", lambda: flows)
+    monkeypatch.setattr(bi, "_latest_price_snapshot", lambda: snapshot)
+    monkeypatch.setattr(bi, "_name_map", lambda: names)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_prices", load_krx_prices)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_sector", lambda **_: sectors.copy())
+    return bi.build_flows_brief(), flows, hole
+
+
+def test_builder_writes_six_briefs_with_the_contract_keys(monkeypatch):
+    df, flows, hole = _built(monkeypatch)
+
+    assert list(df.columns) == ["investor", "market", "as_of", "brief_json", "calculation_version"]
+    assert sorted(zip(df["investor"], df["market"])) == sorted(
+        (i, m) for i in fb.INVESTORS for m in fb.MARKETS
+    )
+    assert set(df["calculation_version"]) == {"kr_flows_brief_v1"}
+    assert set(df["as_of"]) == {flows["date"].max().strftime("%Y-%m-%d")}
+    for row in df.itertuples():
+        brief = json.loads(row.brief_json)
+        assert set(brief) == CONTRACT_KEYS
+        assert brief["data_state"]["sessions_1y"]["missing"] == [hole.strftime("%Y-%m-%d")]
+        assert brief["sentences"] and all(_formal(line) for line in brief["sentences"])
+        assert brief["cumulative_1y"][0]["KOSPI"] == 0 == brief["cumulative_1y"][0]["KOSDAQ"]
+        tickers = [stock["ticker"] for stock in brief["stocks"]["rows"]]
+        expected = {"005930", "105560"} if row.market == "KOSPI" else {"247540", "0009K0"}
+        assert set(tickers) == expected  # 우선주·스팩 제외
+        # 연속 모집단은 우선주를 넣고 스팩만 뺀다
+        assert brief["streaks"]["universe"] == (3 if row.market == "KOSPI" else 2)
