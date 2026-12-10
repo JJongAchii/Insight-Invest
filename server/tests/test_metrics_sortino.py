@@ -21,10 +21,12 @@ def test_sortino_divides_by_downside_deviation_hand_computed():
     assert metrics.ann_semi_variances(prices)["value"] == pytest.approx(0.63)
     assert metrics.ann_semi_volatilies(prices)["value"] == pytest.approx(0.63**0.5)
 
-    # 분자는 그대로 연수익(CAGR) — 가격 5개 = 5/252년
-    cagr = 1.089 ** (252 / 5) - 1
-    assert metrics.ann_returns(prices)["value"] == pytest.approx(cagr)
-    assert metrics.sortino_ratios(prices)["value"] == pytest.approx(cagr / 0.63**0.5)
+    # 분자·연환산은 샤프와 같다: 일평균 0.025, √252. 분모만 하방 편차 √0.0025 = 0.05
+    assert metrics.sortino_ratios(prices)["value"] == pytest.approx(0.025 / 0.05 * 252**0.5)
+    # 그래서 두 비율의 비는 전체 표준편차 ÷ 하방 편차뿐이다
+    daily = pd.Series([0.10, -0.10, 0.0, 0.10])
+    ratio = metrics.sortino_ratios(prices)["value"] / metrics.sharpe_ratios(prices)["value"]
+    assert ratio == pytest.approx(daily.std() / 0.05)
 
 
 def test_sortino_denominator_ignores_upside_moves():
