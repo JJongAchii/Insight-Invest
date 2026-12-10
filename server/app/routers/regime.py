@@ -10,6 +10,7 @@ from fastapi import APIRouter
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.abspath(__file__), "../../../")))
 import datastore
 from datastore import storage
+from module import policy_rate as policy_rate_mod
 from module import regime as regime_mod
 
 router = APIRouter(prefix="/regime", tags=["Regime"])
@@ -122,6 +123,16 @@ async def get_gauge():
     if missing:
         return regime_mod.gauge_unavailable(missing)
     return _gauge_payload(regime_mod.risk_gauge_from(**inputs))
+
+
+@router.get("/policy-rate")
+async def get_policy_rate():
+    """미국 정책금리 — 연준 목표 범위·일간 실효금리(DFF)·실효금리 월평균(FEDFUNDS)과 5년 주간 이력.
+
+    목표 범위는 연준의 결정이고 FEDFUNDS는 다음 달 초에 나오는 한 달 평균이라 결정이 한두 달 늦게 보인다. 원천이
+    레이크에 없거나 읽지 못하면 그 부분만 null·[]이고 missing에 시리즈 id를 적는다 — 늘 200이다(module/policy_rate.py).
+    """
+    return _round2(policy_rate_mod.policy_rate())
 
 
 @router.get("/kr")
