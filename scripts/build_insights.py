@@ -77,6 +77,7 @@ from module import (  # noqa: E402
     asset_master,
     earnings,
     external_events,
+    flows_brief,
     macro_event_results,
     regime,
     spotlight,
@@ -620,11 +621,7 @@ def build_flows_signals() -> pd.DataFrame:
             .pivot(index="date", columns="ticker", values="net_value")
             .sort_index()
         )
-        sign = np.sign(w.to_numpy(dtype="float64"))  # NaN 보존
-        last_sign = sign[-1]
-        match = sign == last_sign[None, :]  # NaN 비교 → False (streak 단절)
-        streak_len = np.cumprod(match[::-1], axis=0).sum(axis=0)
-        streak = streak_len * np.nan_to_num(last_sign)
+        streak = flows_brief.latest_streak(w)  # 수급 브리프와 같은 규칙 (NaN은 연속 단절)
 
         d = pd.DataFrame(
             {
