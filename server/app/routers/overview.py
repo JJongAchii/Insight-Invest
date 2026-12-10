@@ -40,6 +40,7 @@ APP_DATASETS: dict[str, dict] = {
     "flows_by_ticker": {"label": "KR 종목별 수급"},
     "flows_signals": {"label": "KR 수급 신호"},
     "flows_brief": {"label": "KR 수급 브리프"},
+    "etf_flows": {"label": "국내 ETF 자금흐름"},
     "sector_index": {"label": "KR 업종 지수"},
     "sector_perf": {"label": "KR 업종 성과"},
     "market_groups": {"label": "KR 섹터·테마 지도"},

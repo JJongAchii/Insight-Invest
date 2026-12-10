@@ -31,6 +31,14 @@ export function fmtKrw(value: number | null | undefined): string {
   return `${sign}${eok.toLocaleString("ko-KR")}억`;
 }
 
+/** Unsigned KRW size, for net assets and market caps: "404.7조", "1,489억", "0억". Same rounding as fmtKrw. */
+export function fmtKrwSize(value: number | null | undefined): string {
+  if (missing(value)) return DASH;
+  const eok = Math.round(Math.abs(value) / 1e8);
+  if (eok >= 1e4) return `${(Math.round(Math.abs(value) / 1e11) / 10).toFixed(1)}조`;
+  return `${eok.toLocaleString("ko-KR")}억`;
+}
+
 /** Signed percentage from a fraction: −0.0123 → "−1.23%". */
 export function fmtSignedRatio(value: number | null | undefined, digits = 2): string {
   if (missing(value)) return DASH;
