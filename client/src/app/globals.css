@@ -115,8 +115,9 @@ body,
     --text-primary-rgb: 23 32 58;
     --text-secondary: #55617a;
     --text-secondary-rgb: 85 97 122;
-    --text-muted: #647086;
-    --text-muted-rgb: 100 112 134;
+    /* 인셋 웰(#f0f2f5) 위에서도 4.5:1 — 웰을 넣기 전 값 #647086은 웰 위 4.45 */
+    --text-muted: #5f6b81;
+    --text-muted-rgb: 95 107 129;
 
     --primary: #6845d6;
     --primary-rgb: 104 69 214;
@@ -135,8 +136,9 @@ body,
 
     --status-good: var(--text-secondary);
     --status-good-rgb: var(--text-secondary-rgb);
-    --status-warn: var(--warning);
-    --status-warn-rgb: var(--warning-rgb);
+    /* --warning(#b45309)은 웰 위 4.48이라 상태 글자는 한 단계 진하게: 웰 4.77 · 캔버스 4.95 · 카드 5.35 */
+    --status-warn: #ad5008;
+    --status-warn-rgb: 173 80 8;
     --status-bad: #c2410c;
     --status-bad-rgb: 194 65 12;
 
