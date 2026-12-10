@@ -8,15 +8,17 @@ export interface PercentileCellProps {
   emptyLabel?: string;
 }
 
-/** Strongest tint at the tails, in percent of the token colour. Text stays in the text colour. */
+/** Tint at the top of the range, in percent of the sky hue. Text stays in the text colour. */
 const MAX_TINT = 36;
 
-/** Diverging tint around 50: toward --losses near 0, toward --gains near 100, neutral in the middle. */
+/**
+ * One hue, deeper as the position rises: none at 0, MAX_TINT at 100. A position in its own history is a magnitude,
+ * not a gain or a loss, so it never wears the up/down colours; the words ("상위 18%") say which end it is near.
+ */
 export function percentileTint(value: number): string {
-  const strength = Math.round((Math.abs(value - 50) / 50) * MAX_TINT);
+  const strength = Math.round((Math.min(100, Math.max(0, value)) / 100) * MAX_TINT);
   if (strength === 0) return "var(--surface-raised)";
-  const hue = value < 50 ? "var(--losses)" : "var(--gains)";
-  return `color-mix(in srgb, ${hue} ${strength}%, var(--surface-raised))`;
+  return `color-mix(in srgb, var(--secondary) ${strength}%, var(--surface-raised))`;
 }
 
 /** History-table preset: where today's value sits in its own history, in tint and in words. */

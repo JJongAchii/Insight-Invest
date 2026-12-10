@@ -76,12 +76,12 @@ export default function PortfolioOnboarding({ onManual }: { onManual: () => void
       </p>
       <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
         <button onClick={onManual} className="rounded-xl border border-edge p-4 text-left hover:bg-raised">
-          <Plus size={20} className="text-primary-400" aria-hidden />
+          <Plus size={20} className="text-ink-secondary" aria-hidden />
           <p className="mt-3 font-semibold text-ink">수동 입력</p>
           <p className="mt-1 text-sm text-ink-muted">종목·수량·평단과 투자 논거를 한 건씩 입력</p>
         </button>
         <div className="rounded-xl border border-edge p-4">
-          <FileUp size={20} className="text-primary-400" aria-hidden />
+          <FileUp size={20} className="text-ink-secondary" aria-hidden />
           <p className="mt-3 font-semibold text-ink">CSV 가져오기</p>
           <p className="mt-1 text-sm text-ink-muted">템플릿으로 여러 개시 포지션을 한 번에 등록</p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -95,7 +95,7 @@ export default function PortfolioOnboarding({ onManual }: { onManual: () => void
           </div>
         </div>
         <button onClick={() => setShowSample((value) => !value)} className="rounded-xl border border-edge p-4 text-left hover:bg-raised">
-          <FlaskConical size={20} className="text-primary-400" aria-hidden />
+          <FlaskConical size={20} className="text-ink-secondary" aria-hidden />
           <p className="mt-3 font-semibold text-ink">샘플로 둘러보기</p>
           <p className="mt-1 text-sm text-ink-muted">실제 데이터를 저장하지 않고 화면 구조 이해</p>
         </button>

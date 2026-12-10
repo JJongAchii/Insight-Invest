@@ -27,6 +27,7 @@ import {
   fmtMonthDay,
   fmtSignedRatio,
   percentileText,
+  StatusIcon,
   toneOf,
 } from "@/components/info";
 import LoadingState from "@/components/ui/LoadingState";
@@ -108,17 +109,22 @@ const rankLine = (report: InsightEtfFlows, key: "w1" | "w4" | "w13") =>
 function Kpis({ report }: { report: InsightEtfFlows }) {
   const { total } = report;
   return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
-      <KpiTile label={`${report.week.word} 순유입`} value={fmtKrw(total.w1)} tone={toneOf(total.w1)} baselines={[rankLine(report, "w1")]} />
+    // The week's net flow concludes the section, so it stands above the row of supporting tiles.
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
+      <div className="col-span-2 grid xl:col-span-3">
+        <KpiTile hero label={`${report.week.word} 순유입`} value={fmtKrw(total.w1)} tone={toneOf(total.w1)} baselines={[rankLine(report, "w1")]} />
+      </div>
       <KpiTile label="4주 누적" value={fmtKrw(total.w4)} tone={toneOf(total.w4)} baselines={[rankLine(report, "w4")]} />
       <KpiTile label="13주 누적" value={fmtKrw(total.w13)} tone={toneOf(total.w13)} baselines={[rankLine(report, "w13")]} />
-      <KpiTile
-        label="순자산"
-        value={fmtKrwSize(total.aum)}
-        baselines={[
-          `1년 전 ${fmtKrwSize(total.aum_1y)} · 순유입 ${fmtKrw(total.w52)} · 가격 효과 ${fmtKrw(total.price_effect)}`,
-        ]}
-      />
+      <div className="col-span-2 grid xl:col-span-1">
+        <KpiTile
+          label="순자산"
+          value={fmtKrwSize(total.aum)}
+          baselines={[
+            `1년 전 ${fmtKrwSize(total.aum_1y)} · 순유입 ${fmtKrw(total.w52)} · 가격 효과 ${fmtKrw(total.price_effect)}`,
+          ]}
+        />
+      </div>
     </div>
   );
 }
@@ -151,7 +157,8 @@ function Summary({ report }: { report: InsightEtfFlows }) {
       </ChartFrame>
       {partial && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-edge bg-surface px-4 py-2.5 text-xs text-ink-secondary sm:px-5">
-          <span className="inline-flex items-center rounded-md border border-warning/50 bg-warning/10 px-1.5 py-px font-medium text-ink">
+          <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/50 bg-status-warn/10 px-1.5 py-px font-medium text-ink">
+            <StatusIcon level="warn" size={12} />
             잠정
           </span>
           <span>
@@ -288,7 +295,7 @@ function EtfName({ row, bucket }: { row: InsightEtfFlowsTopRow; bucket: string }
       <Link
         prefetch={false}
         href={stockHref(row.ticker)}
-        className="break-keep break-words font-medium text-ink underline-offset-4 hover:text-primary-300 hover:underline"
+        className="break-keep break-words font-medium text-ink underline-offset-4 hover:underline"
       >
         {row.name}
       </Link>{" "}
@@ -536,7 +543,7 @@ function Maturing({ report }: { report: InsightEtfFlows }) {
                   <Link
                     prefetch={false}
                     href={stockHref(row.ticker)}
-                    className="min-w-0 flex-1 break-keep font-medium text-ink underline-offset-4 hover:text-primary-300 hover:underline"
+                    className="min-w-0 flex-1 break-keep font-medium text-ink underline-offset-4 hover:underline"
                   >
                     {row.name}
                   </Link>

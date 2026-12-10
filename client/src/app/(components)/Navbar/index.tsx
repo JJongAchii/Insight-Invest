@@ -94,7 +94,7 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
   };
 
   return (
-    <header className="sticky top-3 z-30 mb-7 flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-edge bg-surface/75 px-3 shadow-[0_16px_44px_rgba(3,5,14,0.16)] backdrop-blur-xl md:top-5 md:px-4">
+    <header className="sticky top-3 z-30 mb-7 flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-edge bg-surface/75 px-3 backdrop-blur-xl md:top-5 md:px-4">
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
@@ -159,7 +159,7 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
           aria-label={isDarkMode ? "라이트 모드로 전환" : "다크 모드로 전환"}
         >
           {isDarkMode ? (
-            <Sun className="text-[color:var(--primary)]" size={19} aria-hidden />
+            <Sun className="text-ink-secondary" size={19} aria-hidden />
           ) : (
             <Moon size={19} aria-hidden />
           )}

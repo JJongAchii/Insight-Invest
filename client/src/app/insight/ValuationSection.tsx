@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { InsightMarket, useFetchInsightValuationQuery } from "@/state/api";
 import Card from "@/components/ui/Card";
 import StatTile from "@/components/ui/StatTile";
+import { percentileTint } from "@/components/info";
 import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -101,15 +102,8 @@ const ValuationSection: React.FC = () => {
                     ? `역사적 상위 ${(100 - pctRankPbr).toFixed(1)}%`
                     : `역사적 하위 ${pctRankPbr.toFixed(1)}%`
               }
-              deltaType={
-                pctRankPbr === null
-                  ? "neutral"
-                  : pctRankPbr <= 20
-                    ? "gain"
-                    : pctRankPbr >= 80
-                      ? "loss"
-                      : "neutral"
-              }
+              // 백분위 위치는 싸다·비싸다로 읽혀도 등락이 아니다: 하늘색 한 색의 농도와 '상위·하위 n%'로 쓴다.
+              tint={pctRankPbr === null ? undefined : percentileTint(pctRankPbr)}
               sub="역사적 백분위 (낮을수록 저평가)"
             />
           </div>

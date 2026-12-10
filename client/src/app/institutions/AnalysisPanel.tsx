@@ -49,7 +49,7 @@ function PageNotes({ evidence, source }: { evidence?: InstitutionEvidence[]; sou
         const name = `원문 ${isWebFormat(source.format) ? `부분 ${page}` : `${page}쪽`} 보기`;
         const href = pageHref(page, source);
         const look =
-          "num font-mono text-[11px] font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
+          "num text-[11px] font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
         if (!href) return <span key={page} className={look}>{label}</span>;
         return source.reader ? (
           <Link key={page} href={href} aria-label={name} className={look}>{label}</Link>
@@ -91,7 +91,7 @@ function Section({
       <h3 className="flex items-baseline gap-1.5 text-sm font-semibold text-ink">
         {title}
         {count !== undefined && (
-          <span className="num font-mono text-xs font-normal text-ink-muted">{count}</span>
+          <span className="num text-xs font-normal text-ink-muted">{count}</span>
         )}
       </h3>
       {children}
@@ -283,7 +283,7 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
                     docDate={source?.date}
                   />
                 </span>
-                <span className="num shrink-0 font-mono text-base font-semibold text-ink">
+                <span className="num shrink-0 text-base font-semibold text-ink">
                   {forecastValue(forecast.value, forecast.value_high, forecast.unit)}
                 </span>
               </li>

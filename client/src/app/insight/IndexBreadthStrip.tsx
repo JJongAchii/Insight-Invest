@@ -76,7 +76,7 @@ const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
         headingLevel={2}
         title="KOSPI와 KOSDAQ 흐름"
         action={
-          <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">1년 · 시작값 100</span>
+          <span className="text-[10px] uppercase tracking-wider text-ink-muted">1년 · 시작값 100</span>
         }
       >
         {indexError ? (
@@ -165,7 +165,6 @@ const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
               label="20일선 상회 비율"
               helpKey="breadth.ma20"
               value={`${latest.pct_above_ma20.toFixed(1)}%`}
-              deltaType={latest.pct_above_ma20 >= 50 ? "gain" : "loss"}
             />
           </div>
         )}

@@ -20,11 +20,11 @@ const WatchlistSection: React.FC = () => {
     <section id="watchlist" className="scroll-mt-24 overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="watchlist-title">
       <header className="flex items-center justify-between gap-4 px-5 py-4 md:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-warning/25 bg-warning/10 text-warning">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-edge bg-raised text-ink-secondary">
             <Star size={15} fill="currentColor" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register{data ? ` · ${items.length}` : ""}</p>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register{data ? ` · ${items.length}` : ""}</p>
             <h2 id="watchlist-title" className="mt-0.5 truncate text-base font-semibold text-ink">관심 논거가 있는 종목</h2>
           </div>
         </div>

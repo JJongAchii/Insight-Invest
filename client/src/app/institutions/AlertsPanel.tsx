@@ -1,6 +1,7 @@
 "use client";
 
 import { BellRing } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import Link from "next/link";
 
 import {
@@ -45,24 +46,25 @@ export default function AlertsPanel() {
         새 연간 전망이 나오면 알림
       </button>
       <p className="text-xs leading-5 text-ink-muted">
-        새 호 알림 <span className="num font-mono">{alerts?.series.length ?? 0}</span>개 시리즈
+        새 호 알림 <span className="num">{alerts?.series.length ?? 0}</span>개 시리즈
         <span className="block">문서 화면에서 시리즈마다 켭니다.</span>
       </p>
       <p className="text-xs leading-5 text-ink-muted">
-        입장 변화 알림 <span className="num font-mono">{alerts?.topics?.length ?? 0}</span>개 주제
+        입장 변화 알림 <span className="num">{alerts?.topics?.length ?? 0}</span>개 주제
         <span className="block">주제 화면에서 주제마다 켭니다.</span>
       </p>
       {alerts && !alerts.push_ready && (
         <p className="text-xs leading-5 text-ink-muted">
           이 기기에서 알림을 받으려면{" "}
-          <Link href="/actions" className="text-primary-300 hover:underline">
+          <Link href="/actions" className="text-ink underline underline-offset-4">
             알림 설정
           </Link>
           에서 먼저 켜세요.
         </p>
       )}
       {isError && (
-        <p className="text-xs leading-5 text-warning">
+        <p className="text-xs leading-5 text-status-warn">
+          <StatusIcon level="warn" size={12} inline />
           알림 설정을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.
         </p>
       )}

@@ -25,11 +25,12 @@ import PhaseCrisisCard from "./analysis/PhaseCrisisCard";
 import MonthlyStatsCard from "./analysis/MonthlyStatsCard";
 import TradingRealityCard from "./analysis/TradingRealityCard";
 import Link from "next/link";
-import { Activity, ArrowLeft, Radio, ShieldAlert } from "lucide-react";
+import { Activity, ArrowLeft, CircleCheck, Radio, ShieldAlert } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import StatusIcon from "@/components/info/StatusIcon";
 import CaseSection from "@/components/ui/CaseSection";
 import PeriodBarChart from "@/components/charts/PeriodBarChart";
 import { calculatePeriodReturns, NavPoint } from "@/components/charts/returns";
@@ -108,7 +109,7 @@ const PartNotice = ({ message, onRetry }: { message: string; onRetry: () => void
     role="alert"
     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-raised px-3 py-2 text-xs"
   >
-    <span className="text-warning">{message}</span>
+    <span className="text-status-warn"><StatusIcon level="warn" size={12} inline />{message}</span>
     <button type="button" className="btn-secondary" onClick={onRetry}>
       다시 시도
     </button>
@@ -204,7 +205,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         <EmptyState
           title="전략을 찾을 수 없습니다"
           hint={
-            <Link href="/backtest/strategy_list" className="text-[color:var(--primary)] hover:underline">
+            <Link href="/backtest/strategy_list" className="text-ink underline underline-offset-4">
               결과 목록으로 돌아가기
             </Link>
           }
@@ -390,7 +391,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
           <div className="flex flex-wrap items-center gap-3">
             <span>{strategyName}</span>
             {isActive && (
-              <span className="badge-success font-mono text-[9px] tracking-[0.1em]">
+              <span className="badge-good text-[9px] tracking-[0.1em]">
+                <CircleCheck size={11} aria-hidden />
                 LIVE TRACKING
               </span>
             )}
@@ -438,10 +440,10 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         }
       />
 
-      <aside className="relative overflow-hidden rounded-2xl border border-warning/25 bg-warning/5 px-5 py-4">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-warning" />
+      <aside className="relative overflow-hidden rounded-2xl border border-status-warn/40 bg-status-warn/10 px-5 py-4">
+        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-status-warn" />
         <div className="flex items-start gap-3">
-          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-status-warn" aria-hidden />
           <div>
             <p className="text-sm font-semibold text-ink">검증되지 않은 연구 기록</p>
             <p className="mt-1 text-xs leading-5 text-ink-secondary">
@@ -452,7 +454,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
       </aside>
 
       {statusError && (
-        <p role="alert" className="rounded-xl border border-losses/30 bg-losses/5 px-4 py-3 text-sm text-losses">
+        <p role="alert" className="rounded-xl border border-status-bad/40 bg-status-bad/10 px-4 py-3 text-sm text-ink">
+          <StatusIcon level="bad" inline />
           추적 상태를 변경하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.
         </p>
       )}
@@ -477,7 +480,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
             href={href}
             className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
-            <span className="font-mono text-[10px] text-primary-300">{index}</span>
+            <span className="num text-[10px] text-ink-muted">{index}</span>
             {label}
           </a>
         ))}

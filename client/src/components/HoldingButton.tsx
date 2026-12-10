@@ -190,7 +190,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
           onClick={handleRemove}
           disabled={removing}
           aria-label="보유 제거"
-          className="p-1.5 rounded-full text-ink-muted hover:text-losses hover:bg-overlay transition-colors disabled:opacity-50"
+          className="p-1.5 rounded-full text-ink-muted hover:text-status-bad hover:bg-overlay transition-colors disabled:opacity-50"
         >
           <Trash2 size={13} aria-hidden />
         </button>

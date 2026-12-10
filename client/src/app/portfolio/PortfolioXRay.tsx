@@ -148,7 +148,7 @@ const PortfolioXRay = ({ positions, summary }: PortfolioXRayProps) => {
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-raised">
                       <div
-                        className="h-full rounded-full bg-primary-400"
+                        className="h-full rounded-full bg-secondary-400"
                         style={{ width: `${riskWidth}%` }}
                       />
                     </div>
@@ -169,16 +169,16 @@ const PortfolioXRay = ({ positions, summary }: PortfolioXRayProps) => {
               {checkpoints.map((item) => (
                 <li
                   key={item}
-                  className="flex gap-2 rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm leading-6 text-ink-secondary"
+                  className="flex gap-2 rounded-xl border border-status-warn/40 bg-status-warn/10 p-3 text-sm leading-6 text-ink-secondary"
                 >
-                  <AlertTriangle className="mt-1 shrink-0 text-warning" size={15} aria-hidden />
+                  <AlertTriangle className="mt-1 shrink-0 text-status-warn" size={15} aria-hidden />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           ) : (
             <div className="flex gap-2 rounded-xl border border-edge bg-raised/40 p-3 text-sm leading-6 text-ink-secondary">
-              <CircleCheck className="mt-1 shrink-0 text-gains" size={15} aria-hidden />
+              <CircleCheck className="mt-1 shrink-0 text-status-good" size={15} aria-hidden />
               <p>
                 설정한 휴리스틱 기준에서 큰 구조적 쏠림은 감지되지 않았습니다. 이는 손실 가능성이 낮다는 뜻은 아닙니다.
               </p>

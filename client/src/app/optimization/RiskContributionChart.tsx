@@ -18,12 +18,6 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
     return { sortedData: sorted, total: totalRisk, maxContrib: max };
   }, [data]);
 
-  const colors = [
-    "from-violet-400 to-violet-500",
-    "from-blue-400 to-blue-500",
-    "from-cyan-400 to-cyan-500",
-    "from-emerald-400 to-emerald-500",
-  ];
 
   return (
     <div className="card">
@@ -45,10 +39,9 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
 
       {/* Bar Chart */}
       <div className="space-y-3">
-        {sortedData.map(([ticker, value], index) => {
+        {sortedData.map(([ticker, value]) => {
           const percentage = (Math.abs(value) / total) * 100;
           const barWidth = (Math.abs(value) / maxContrib) * 100;
-          const colorClass = colors[index % colors.length];
 
           return (
             <div key={ticker} className="flex items-center gap-3">
@@ -57,7 +50,7 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
               </span>
               <div className="flex-1 h-7 bg-raised rounded-lg overflow-hidden relative">
                 <div
-                  className={`h-full bg-gradient-to-r ${colorClass} rounded-lg transition-all duration-500`}
+                  className="h-full rounded-lg bg-secondary-400/70 transition-all duration-500"
                   style={{ width: `${barWidth}%` }}
                 />
                 <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-ink-secondary">

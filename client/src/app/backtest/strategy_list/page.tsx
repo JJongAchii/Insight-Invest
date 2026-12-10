@@ -78,10 +78,10 @@ const StrategyList = () => {
         }
       />
 
-      <aside className="relative overflow-hidden rounded-2xl border border-warning/25 bg-warning/5 px-5 py-4">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-warning" />
+      <aside className="relative overflow-hidden rounded-2xl border border-status-warn/40 bg-status-warn/10 px-5 py-4">
+        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-status-warn" />
         <div className="flex items-start gap-3">
-          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-status-warn" aria-hidden />
           <div>
             <p className="text-sm font-semibold text-ink">현재 저장된 결과는 전부 연구 단계입니다</p>
             <p className="mt-1 max-w-4xl text-xs leading-5 text-ink-secondary">
@@ -91,10 +91,10 @@ const StrategyList = () => {
         </div>
       </aside>
 
-      <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.12)]" aria-labelledby="strategy-index-title">
+      <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper" aria-labelledby="strategy-index-title">
         <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5 md:px-6 md:pt-6">
           <div>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Result index</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Result index</p>
             <h2 id="strategy-index-title" className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 결과</h2>
           </div>
           <p className="text-xs text-ink-muted">선택하면 실행 조건 → 백테스트 결과 → 운영 추적 순서로 열립니다</p>

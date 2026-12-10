@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { use } from "react";
+import StatusIcon from "@/components/info/StatusIcon";
 
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -97,7 +98,7 @@ export default function InstitutionDocumentPage({
               icon={<SearchX size={28} />}
               title="이 자료를 찾지 못했습니다. 목록에서 다시 골라 주세요."
               hint={
-                <Link href="/institutions" className="text-primary-300 hover:underline">
+                <Link href="/institutions" className="text-ink underline underline-offset-4">
                   자료 목록으로
                 </Link>
               }
@@ -146,14 +147,14 @@ export default function InstitutionDocumentPage({
           <p className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
             <span>
               처음 본 시각{" "}
-              <time className="num font-mono" dateTime={doc.first_seen_at}>
+              <time className="num" dateTime={doc.first_seen_at}>
                 {formatKst(doc.first_seen_at, "full")}
               </time>
             </span>
             {doc.issue_date && (
               <span>
                 · 호 날짜{" "}
-                <time className="num font-mono" dateTime={doc.issue_date}>
+                <time className="num" dateTime={doc.issue_date}>
                   {formatKst(doc.issue_date, "date")}
                 </time>
               </span>
@@ -161,7 +162,7 @@ export default function InstitutionDocumentPage({
             {doc.published_at && (
               <span data-testid="institution-doc-published">
                 · 발행{" "}
-                <time className="num font-mono" dateTime={doc.published_at}>
+                <time className="num" dateTime={doc.published_at}>
                   {formatKst(doc.published_at, "full")}
                 </time>
               </span>
@@ -204,7 +205,8 @@ export default function InstitutionDocumentPage({
             ))}
         </div>
         {archiveAllowed && archiveError && (
-          <p data-testid="archive-error" className="text-sm text-warning">
+          <p data-testid="archive-error" className="text-sm text-status-warn">
+            <StatusIcon level="warn" inline />
             {archiveErrorMessage(archiveError)}
           </p>
         )}
@@ -229,7 +231,7 @@ export default function InstitutionDocumentPage({
               href={doc.media_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex w-fit items-center gap-1.5 text-sm text-primary-300 hover:underline"
+              className="inline-flex w-fit items-center gap-1.5 text-sm text-ink underline underline-offset-4"
             >
               <Headphones size={15} aria-hidden /> 음성 파일 열기
             </a>
@@ -270,13 +272,13 @@ export default function InstitutionDocumentPage({
               void updateSeriesAlert({ seriesId: doc.series_id, enabled: !following })
             }
           >
-            <BellRing size={15} aria-hidden className={following ? "text-primary-300" : undefined} />
+            <BellRing size={15} aria-hidden className={following ? "text-ink" : undefined} />
             이 시리즈 새 호 알림
             {/* The state in words; aria-pressed already tells it to screen readers. */}
             {following && (
               <span
                 aria-hidden
-                className="rounded-md bg-primary-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary-300"
+                className="rounded-md border border-edge-strong px-1.5 py-0.5 text-[11px] font-semibold text-ink"
               >
                 켜짐
               </span>
@@ -311,10 +313,10 @@ export default function InstitutionDocumentPage({
         <ul className="space-y-1.5 text-sm text-ink-secondary">
           {doc.revisions.map((revision) => (
             <li key={revision.sha256} className="flex flex-wrap justify-between gap-2">
-              <time className="num font-mono" dateTime={revision.seen_at}>
+              <time className="num" dateTime={revision.seen_at}>
                 {formatKst(revision.seen_at, "full")}
               </time>
-              <span className="num font-mono text-xs text-ink-muted">
+              <span className="num text-xs text-ink-muted">
                 {formatBytes(revision.bytes)}
               </span>
             </li>

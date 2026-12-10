@@ -98,7 +98,7 @@ function Table({ chart, unit, id }: { chart: Chart; unit: string; id: string }) 
               <tr key={index}>
                 <td className="py-1.5 pr-3">{mark.firm}</td>
                 <td className="py-1.5 pr-3">{mark.when}</td>
-                <td className="num py-1.5 pr-3 font-mono tabular-nums">{mark.value}</td>
+                <td className="num py-1.5 pr-3">{mark.value}</td>
                 <td className="py-1.5">{dayText(mark.docDate, reference)}</td>
               </tr>
             ))}
@@ -123,7 +123,7 @@ function Table({ chart, unit, id }: { chart: Chart; unit: string; id: string }) 
             {[...chart.line].reverse().map((point) => (
               <tr key={point.date}>
                 <td className="px-3 py-1">{dayText(point.date, reference)}</td>
-                <td className="num px-3 py-1 text-right font-mono tabular-nums">{actualValue(point.value, unit)}</td>
+                <td className="num px-3 py-1 text-right">{actualValue(point.value, unit)}</td>
               </tr>
             ))}
           </tbody>
@@ -377,7 +377,7 @@ export default function ForecastChart({
             }}
             data-testid="forecast-tooltip"
           >
-            <p className="num font-mono font-semibold text-ink">{tip.value}</p>
+            <p className="num font-semibold text-ink">{tip.value}</p>
             <p className="text-ink-secondary">{tip.label}</p>
           </div>
         )}

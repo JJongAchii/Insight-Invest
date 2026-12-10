@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 
 import { useFetchActionsQuery } from "@/state/api";
+import StatusIcon from "@/components/info/StatusIcon";
 
 export default function ActionCenterSummary() {
   const { data, isLoading, error } = useFetchActionsQuery({ horizonDays: 30 });
@@ -25,17 +26,17 @@ export default function ActionCenterSummary() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <BellRing size={18} className="text-primary-400" aria-hidden />
+            <BellRing size={18} className="text-ink-secondary" aria-hidden />
             <h2 className="font-semibold text-ink">Action Center</h2>
             {data && data.counts.actionable > 0 && (
-              <span className="rounded-full bg-primary-500 px-2 py-0.5 text-xs font-semibold text-white num">
+              <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-canvas num">
                 {data.counts.actionable}
               </span>
             )}
           </div>
           <p className="mt-1 text-sm text-ink-secondary">지금 내 판단에 영향을 주는 변화만 모았습니다.</p>
         </div>
-        <Link href="/actions" className="flex items-center gap-1 text-sm font-medium text-primary-400">
+        <Link href="/actions" className="flex items-center gap-1 text-sm font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline">
           View All <ChevronRight size={15} />
         </Link>
       </div>
@@ -49,8 +50,8 @@ export default function ActionCenterSummary() {
           {items.map((item) => (
             <Link key={item.event_id} href={item.link} className="rounded-xl border border-edge p-3 hover:bg-raised">
               <div className="flex items-center gap-2 text-xs text-ink-muted">
-                <span className={`h-2 w-2 rounded-full ${item.severity === "high" ? "bg-losses" : "bg-warning"}`} />
-                <span>{item.category}</span>
+                <StatusIcon level={item.severity === "high" ? "bad" : "warn"} size={12} />
+                <span>{item.severity === "high" ? "높음" : "보통"} · {item.category}</span>
                 {item.ticker && <span className="ml-auto num">{item.ticker}</span>}
               </div>
               <p className="mt-2 text-sm font-semibold text-ink line-clamp-2">{item.title}</p>

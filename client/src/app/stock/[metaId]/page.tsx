@@ -13,6 +13,7 @@ import {
 } from "@/state/api";
 import Card from "@/components/ui/Card";
 import StatTile from "@/components/ui/StatTile";
+import StatusIcon from "@/components/info/StatusIcon";
 import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -364,7 +365,7 @@ const StockDetailPage = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-3 text-xs">
                 <span className="font-semibold text-ink">{seriesContract.label}</span>
                 <span className="text-ink-muted num">{seriesContract.calculation_version}</span>
-                {seriesContract.warning && <span className="w-full text-warning">{seriesContract.warning}</span>}
+                {seriesContract.warning && <span className="w-full text-status-warn"><StatusIcon level="warn" size={12} inline />{seriesContract.warning}</span>}
               </div>
               <StockPriceFlowsChart
                 prices={priceData.prices}
@@ -384,7 +385,7 @@ const StockDetailPage = () => {
 
         <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
           <div className="border-b border-edge px-5 py-4">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Instrument index</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Instrument index</p>
             <h2 className="mt-1 text-base font-semibold text-ink">종목 기준값</h2>
           </div>
           <dl className="divide-y divide-edge px-5">
@@ -420,7 +421,7 @@ const StockDetailPage = () => {
                 </p>
                 <p className="mt-1 num">{summary.valuation.calculation_version}</p>
                 <p className="mt-2">같은 날짜의 KRX 가격·시가총액·주식수와 EPS/BPS/DPS로 재계산해 원천값과 대조합니다.</p>
-                {summary.valuation.missing_reasons.length > 0 && <p className="mt-2 text-warning">{summary.valuation.missing_reasons.join(" ")}</p>}
+                {summary.valuation.missing_reasons.length > 0 && <p className="mt-2 text-status-warn"><StatusIcon level="warn" size={12} inline />{summary.valuation.missing_reasons.join(" ")}</p>}
               </>
             )}
           </div>

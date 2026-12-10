@@ -228,7 +228,7 @@ function Firms({ filters, href, firm }: { filters: BriefingFilters; href: Href; 
                       <span className="mr-auto text-sm font-semibold text-ink">{entry.name}</span>
                       <span className="text-xs text-ink-secondary">입장 {entry.view_count}건</span>
                       {entry.issue_count > 0 && <span className="text-xs text-ink-secondary">수집 확인 {entry.issue_count}개</span>}
-                      <time dateTime={entry.latest} className="font-data text-xs text-ink-muted">{formatKst(entry.latest, "date")}</time>
+                      <time dateTime={entry.latest} className="num text-xs text-ink-muted">{formatKst(entry.latest, "date")}</time>
                       <ChevronRight size={15} aria-hidden className="text-ink-muted" />
                     </Link>
                   </li>

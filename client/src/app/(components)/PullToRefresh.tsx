@@ -168,7 +168,7 @@ export default function PullToRefresh() {
       ) : (
         <ArrowDown
           size={15}
-          className={view.phase === "armed" ? "text-primary-400" : "text-ink-muted"}
+          className={view.phase === "armed" ? "text-ink" : "text-ink-muted"}
           style={{ transform: `rotate(${view.progress * 180}deg)` }}
         />
       )}

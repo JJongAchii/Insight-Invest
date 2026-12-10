@@ -7,7 +7,7 @@ import {
   useFetchDeskNewsQuery,
   type DeskArticle, type DeskNewsItem, type MapMarket, type MapStock, type MarketMap as MarketMapData,
 } from "@/state/api";
-import { ClaimTag, fmtAsOf } from "@/components/info";
+import { ClaimTag, StatusIcon, fmtAsOf } from "@/components/info";
 import { PLACE_CLAIMS, mapSentences, sentenceText, signed, type MapSentence } from "@/lib/homeDevices.mjs";
 import { Sources, dayOf, refresh } from "./deskParts";
 import styles from "./marketMap.module.css";
@@ -127,7 +127,7 @@ export default function MarketMap({ map, reports, failed, loading, retry }: {
   return <section className={styles.card} aria-labelledby="market-map-title">
     <header className={styles.header}>
       <h2 id="market-map-title">지금 시장</h2>
-      {ready && <span className={styles.meta} data-state={map.state}>{basis(map)}</span>}
+      {ready && <span className={styles.meta} data-state={map.state}>{map.state === "delayed" && <StatusIcon level="warn" size={12} inline />}{basis(map)}</span>}
       <Link className={styles.link} href="/insight?tab=intraday">장중 전체 <ArrowRight size={13} aria-hidden /></Link>
     </header>
     {!ready ? <p className={styles.empty}>

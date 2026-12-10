@@ -129,8 +129,8 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
             key={`${area.x1}-${area.x2}-${i}`}
             x1={area.x1}
             x2={area.x2}
-            fill={area.color ?? "var(--losses)"}
-            fillOpacity={0.08}
+            fill={area.color ?? "var(--text-muted)"}
+            fillOpacity={0.14}
             strokeOpacity={0}
           />
         ))}

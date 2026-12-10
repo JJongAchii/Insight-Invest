@@ -19,5 +19,7 @@ export type { ClaimKind, ClaimTagProps } from "./ClaimTag";
 export { default as MethodNote } from "./MethodNote";
 export type { MethodNoteProps } from "./MethodNote";
 export { default as CoverageLine } from "./CoverageLine";
+export { default as StatusIcon } from "./StatusIcon";
+export type { StatusIconProps, StatusLevel } from "./StatusIcon";
 export type { CoverageLineProps } from "./CoverageLine";
 export * from "./format";

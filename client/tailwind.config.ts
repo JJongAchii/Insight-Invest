@@ -37,9 +37,12 @@ const config: Config = {
         gains: "rgb(var(--gains-rgb) / <alpha-value>)",
         losses: "rgb(var(--losses-rgb) / <alpha-value>)",
         warning: "rgb(var(--warning-rgb) / <alpha-value>)",
-        // Legacy aliases
-        success: "rgb(var(--gains-rgb) / <alpha-value>)",
-        danger: "rgb(var(--losses-rgb) / <alpha-value>)",
+        // Status, apart from up/down: good is quiet ink, warn and bad carry colour. Always with an icon and words.
+        status: {
+          good: "rgb(var(--status-good-rgb) / <alpha-value>)",
+          warn: "rgb(var(--status-warn-rgb) / <alpha-value>)",
+          bad: "rgb(var(--status-bad-rgb) / <alpha-value>)",
+        },
 
         // Semantic surface/text tokens — :root(다크 기본)/.light 가 정의 (globals.css)
         canvas: "rgb(var(--canvas-rgb) / <alpha-value>)",
@@ -81,12 +84,24 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        // Pretendard Variable (layout.tsx loads it) carries Hangul and Latin with one set of metrics.
+        sans: [
+          "Pretendard Variable",
+          "Pretendard",
+          "-apple-system",
+          "BlinkMacSystemFont",
+          "Apple SD Gothic Neo",
+          "Noto Sans KR",
+          "Malgun Gothic",
+          "system-ui",
+          "sans-serif",
+        ],
+        // Code, IDs, hashes and keys only: numbers use the sans font with tabular figures (.num).
         mono: ["SF Mono", "ui-monospace", "Fira Code", "monospace"],
       },
       borderRadius: {
         xl: "12px",
-        "2xl": "16px",
+        "2xl": "12px",
       },
       boxShadow: {
         sm: "0 1px 2px rgba(0, 0, 0, 0.04)",
@@ -94,6 +109,7 @@ const config: Config = {
         md: "0 4px 6px rgba(0, 0, 0, 0.06)",
         lg: "0 10px 15px rgba(0, 0, 0, 0.08)",
         xl: "0 20px 25px rgba(0, 0, 0, 0.10)",
+        paper: "var(--shadow-paper)",
       },
       transitionDuration: {
         "150": "150ms",

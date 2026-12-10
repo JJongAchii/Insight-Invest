@@ -7,6 +7,7 @@ import Card from "@/components/ui/Card";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import { tokenSelectStyles } from "@/components/ui/selectStyles";
+import StatusIcon from "@/components/info/StatusIcon";
 import {
   LedgerEventType,
   useAddPortfolioLedgerEventMutation,
@@ -306,7 +307,8 @@ export default function LedgerPanel() {
                 />
               </label>
               {error && (
-                <p className="text-sm text-losses">
+                <p className="text-sm text-status-bad">
+                  <StatusIcon level="bad" inline />
                   이벤트를 저장하지 못했습니다. 매도 수량과 필수 값을
                   확인하세요.
                 </p>
@@ -314,7 +316,7 @@ export default function LedgerPanel() {
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs text-ink-muted">
                   <p>처음 기록할 때 현재 보유 종목이 개시 스냅샷으로 고정됩니다. 이후 수량은 매수·매도 이벤트에서만 바뀝니다.</p>
-                  {!canSubmit && <p className="mt-1 text-warning">종목과 0보다 큰 필수 값을 모두 입력하세요.</p>}
+                  {!canSubmit && <p className="mt-1 text-status-warn">종목과 0보다 큰 필수 값을 모두 입력하세요.</p>}
                 </div>
                 <button className="btn-primary" disabled={saving || !canSubmit}>
                   {saving ? "기록 중..." : "불변 이벤트 기록"}

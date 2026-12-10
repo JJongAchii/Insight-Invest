@@ -12,6 +12,7 @@ import type {
 } from "@/state/api";
 import { levelIndex, stateStyle, unitStatusLabel } from "@/lib/regimeScale.mjs";
 import { PHASE_COLORS } from "../phases";
+import StatusIcon from "@/components/info/StatusIcon";
 
 /** 질문 Q1~Q6 순서(백엔드 Question 선언 순서). */
 export const QUESTION_ORDER: RegimeQuestion[] = [
@@ -153,7 +154,8 @@ export function UnitStatusBadge({ status }: { status: string | null | undefined 
   const label = status ? unitStatusLabel(status) : "";
   if (!label) return null;
   return (
-    <span className="badge whitespace-nowrap border border-warning/40 bg-warning/10 text-warning">
+    <span className="badge gap-1 whitespace-nowrap border border-status-warn/50 bg-status-warn/10 text-ink">
+      <StatusIcon level="warn" size={12} />
       {label}
     </span>
   );

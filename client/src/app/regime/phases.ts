@@ -1,10 +1,13 @@
 import { RegimePhaseName } from "@/state/api";
 
-/** Fixed phase → color mapping (entity-stable, never reassigned). */
+/**
+ * Fixed phase → color mapping (entity-stable, never reassigned). Phases are categories, so they take chart colours,
+ * not the up/down colours (design layer 1 §3.3); the name and the arrows always come with the colour.
+ */
 export const PHASE_COLORS: Record<RegimePhaseName, string> = {
-  Goldilocks: "var(--gains)",
+  Goldilocks: "var(--chart-5)",
   Reflation: "var(--chart-4)",
-  Stagflation: "var(--losses)",
+  Stagflation: "var(--chart-3)",
   Deflation: "var(--chart-2)",
 };
 

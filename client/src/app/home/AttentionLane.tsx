@@ -2,6 +2,7 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
+import StatusIcon from "@/components/info/StatusIcon";
 
 import {
   AttentionItem,
@@ -15,12 +16,8 @@ const SEVERITY_RANK: Record<AttentionSeverity, number> = {
   low: 2,
 };
 
-// high = losses(red), medium = chart-4(amber), low = chart-2(blue)
-const SEVERITY_DOT: Record<AttentionSeverity, string> = {
-  high: "var(--losses)",
-  medium: "var(--chart-4)",
-  low: "var(--chart-2)",
-};
+// Severity is a status with its words: high = bad (✕), medium = warn (!), low = quiet. Never the up/down colours.
+const SEVERITY_LABEL: Record<AttentionSeverity, string> = { high: "높음", medium: "보통", low: "참고" };
 
 const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
   <Link
@@ -29,11 +26,14 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
                hover:border-edge-strong hover:bg-raised transition-all duration-200"
   >
     <div className="flex items-center gap-2 mb-2">
-      <span
-        className="w-2 h-2 rounded-full shrink-0"
-        style={{ backgroundColor: SEVERITY_DOT[item.severity] }}
-        aria-hidden
-      />
+      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-secondary">
+        {item.severity === "high" ? (
+          <StatusIcon level="bad" size={12} />
+        ) : item.severity === "medium" ? (
+          <StatusIcon level="warn" size={12} />
+        ) : null}
+        {SEVERITY_LABEL[item.severity]}
+      </span>
       <span className="badge-neutral">{item.category}</span>
       {(item.ticker || item.name) && (
         <span className="ml-auto text-xs text-ink-muted num truncate">
@@ -64,7 +64,7 @@ const AttentionLane: React.FC = () => {
     return (
       <div className="rounded-xl border border-edge px-4 py-3 flex items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">내 자산 확인점을 불러오지 못했습니다.</p>
-        <button onClick={refetch} className="text-xs font-semibold text-primary-400 hover:underline">
+        <button onClick={refetch} className="text-xs font-semibold text-ink underline underline-offset-4">
           다시 시도
         </button>
       </div>
@@ -78,7 +78,7 @@ const AttentionLane: React.FC = () => {
           className="w-4 h-4 rounded-full animate-spin"
           style={{
             border: "2px solid var(--border)",
-            borderTopColor: "var(--primary)",
+            borderTopColor: "var(--text-secondary)",
           }}
           aria-hidden
         />

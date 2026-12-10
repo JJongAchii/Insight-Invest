@@ -27,9 +27,10 @@ import {
   tieText,
 } from "@/lib/riskGauge.mjs";
 
-// 구간 색은 지금처럼 상승·하락 토큰을 쓴다(좋음/나쁨 색 분리는 디자인 층 결정 대기, 설계 §1).
+// 위험 압력은 0~100의 크기다(디자인 층 1 §3.4). 등락색 대신 국면 척도와 같은 한 색의 농도로 구간을 가른다 —
+// 낮음 30%, 중립 60%, 높음 100%. 구간 이름과 숫자가 늘 함께 있다.
 // 경계값은 API bands에서 읽는다 — bands가 없는 옛 응답이면 중립 잉크로 둔다.
-const BAND_COLORS = ["var(--gains)", "var(--chart-4)", "var(--losses)"];
+const BAND_COLORS = ["var(--regime-level-0)", "var(--regime-level-1)", "var(--regime-level-2)"];
 const NEUTRAL = "var(--text-primary)";
 const TRACK = "color-mix(in srgb, var(--text-muted) 18%, transparent)";
 
@@ -42,17 +43,22 @@ const ARC_R = 80;
 const ARC_CX = 100;
 const ARC_CY = 100;
 const ARC_LEN = Math.PI * ARC_R;
+// 바늘은 가운데에서 떨어진 띠(반지름 46~86)에만 긋는다. 점수 숫자는 반지름 약 36 안에 있어 어느 점수에서도
+// 바늘이 숫자를 가리지 않는다(디자인 층 1 §4).
+const NEEDLE_FROM = 46;
+const NEEDLE_TO = ARC_R + 6;
 
-/** Semicircle SVG gauge: 0 (left) → 100 (right), higher = market risk. */
+/** Semicircle SVG gauge: 0 (left) → 100 (right), higher = market risk. The score sits in the middle, clear of the needle. */
 const GaugeArc: React.FC<{ score: number; color: string }> = ({ score, color }) => {
   const clamped = Math.max(0, Math.min(100, score));
   // Needle: 180° at score 0 → 0° at score 100.
   const angle = Math.PI * (1 - clamped / 100);
-  const nx = ARC_CX + (ARC_R - 14) * Math.cos(angle);
-  const ny = ARC_CY - (ARC_R - 14) * Math.sin(angle);
+  const point = (radius: number) => [ARC_CX + radius * Math.cos(angle), ARC_CY - radius * Math.sin(angle)];
+  const [x1, y1] = point(NEEDLE_FROM);
+  const [x2, y2] = point(NEEDLE_TO);
 
   return (
-    <svg viewBox="0 0 200 112" className="w-full max-w-[280px] mx-auto">
+    <svg viewBox="0 0 200 112" className="block w-full">
       <title>시장 위험 점수 {Math.round(clamped)}점</title>
       {/* Track */}
       <path
@@ -73,8 +79,7 @@ const GaugeArc: React.FC<{ score: number; color: string }> = ({ score, color }) 
         style={{ transition: "stroke-dasharray 0.6s ease, stroke 0.3s ease" }}
       />
       {/* Needle */}
-      <line x1={ARC_CX} y1={ARC_CY} x2={nx} y2={ny} stroke={color} strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx={ARC_CX} cy={ARC_CY} r="5" fill={color} />
+      <line data-testid="gauge-needle" x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--text-primary)" strokeWidth="2.5" strokeLinecap="round" />
       {/* Scale labels */}
       <text x={ARC_CX - ARC_R} y={ARC_CY + 11} fontSize="9" fill="var(--text-muted)" textAnchor="middle">
         0
@@ -86,8 +91,8 @@ const GaugeArc: React.FC<{ score: number; color: string }> = ({ score, color }) 
   );
 };
 
-/** 0–35–65–100 가로 눈금 막대: 구간 이름과 지금 점수의 위치. 경계는 API bands. */
-const BandScale: React.FC<{ score: number; bands: [number, number]; color: string }> = ({ score, bands, color }) => {
+/** 0–35–65–100 가로 눈금 막대: 구간마다 제 농도, 구간 이름과 지금 점수의 위치. 경계는 API bands. */
+const BandScale: React.FC<{ score: number; bands: [number, number] }> = ({ score, bands }) => {
   const segments = bandSegments(bands);
   const active = bandIndex(score, bands);
   const at = Math.max(0, Math.min(100, score));
@@ -107,13 +112,13 @@ const BandScale: React.FC<{ score: number; bands: [number, number]; color: strin
               // 구간 사이 2px 틈(표면색) — 선을 긋지 않고 빈칸으로 가른다
               left: index === 0 ? `${segment.from}%` : `calc(${segment.from}% + 1px)`,
               width: `calc(${segment.to - segment.from}% - ${index === 0 || index === segments.length - 1 ? 1 : 2}px)`,
-              backgroundColor: index === active ? `color-mix(in srgb, ${color} 45%, transparent)` : TRACK,
+              backgroundColor: BAND_COLORS[index] ?? TRACK,
             }}
           />
         ))}
         <span
           className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{ left: `${at}%`, backgroundColor: color, boxShadow: "0 0 0 2px var(--surface)" }}
+          style={{ left: `${at}%`, backgroundColor: "var(--text-primary)", boxShadow: "0 0 0 2px var(--surface)" }}
         />
       </div>
       <div className="relative mt-1 h-4 text-[10px] leading-4 text-ink-muted num" aria-hidden>
@@ -166,8 +171,8 @@ const InputRow: React.FC<{
           <span className="break-keep text-sm font-medium text-ink">{meta?.name ?? component.value_label ?? component.name}</span>
           {meta?.helpKey && <InfoTip helpKey={meta.helpKey} />}
           {stale && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-warning/50 bg-warning/10 px-1.5 text-[11px] leading-5 text-ink">
-              <TriangleAlert aria-hidden size={12} className="shrink-0 text-warning" />
+            <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/50 bg-status-warn/10 px-1.5 text-[11px] leading-5 text-ink">
+              <TriangleAlert aria-hidden size={12} className="shrink-0 text-status-warn" />
               {stale}
             </span>
           )}
@@ -206,7 +211,6 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
   return (
     <div className="flex flex-col gap-4">
       <div
-        className="relative"
         role="meter"
         aria-label="시장 위험 압력"
         aria-valuemin={0}
@@ -214,25 +218,27 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
         aria-valuenow={Math.round(data.score)}
         aria-valuetext={data.label ? `${data.label}, ${Math.round(data.score)}점` : `${Math.round(data.score)}점`}
       >
-        <GaugeArc score={data.score} color={color} />
-        <div className="absolute inset-x-0 bottom-0 text-center pointer-events-none">
-          <p className="num text-4xl font-semibold leading-none" style={{ color }}>
+        <div className="relative mx-auto w-full max-w-[280px]">
+          <GaugeArc score={data.score} color={color} />
+          {/* 이 절의 결론 숫자 — 잉크로, 바늘이 닿지 않는 가운데에 */}
+          <p
+            data-testid="gauge-score"
+            className="metric-hero pointer-events-none absolute inset-x-0 bottom-[7%] text-center text-ink"
+          >
             {Math.round(data.score)}
           </p>
-          <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
         </div>
+        <p className="mt-0.5 text-center text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
       </div>
       {data.label && (
         <div className="-mt-1 flex items-center justify-center">
-          <span
-            className="badge"
-            style={{ color, backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)` }}
-          >
+          <span className="badge gap-1.5 border border-edge text-ink">
+            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
             {data.label}
           </span>
         </div>
       )}
-      {bands && <BandScale score={data.score} bands={bands} color={color} />}
+      {bands && <BandScale score={data.score} bands={bands} />}
       {formula.length > 0 && (
         <div className="space-y-1 rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-ink-secondary" data-testid="gauge-formula">
           {formula.map((line) => (

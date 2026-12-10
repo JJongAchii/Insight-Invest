@@ -140,7 +140,7 @@ const EfficientFrontierChart: React.FC<EfficientFrontierChartProps> = ({
             <Scatter
               name="Max Sharpe"
               data={maxSharpePoint}
-              fill="var(--gains)"
+              fill="var(--chart-2)"
               shape="diamond"
             />
             <Scatter
@@ -156,7 +156,7 @@ const EfficientFrontierChart: React.FC<EfficientFrontierChartProps> = ({
         <span className="flex items-center gap-2">
           <span
             className="w-3 h-3 rotate-45"
-            style={{ backgroundColor: "var(--gains)" }}
+            style={{ backgroundColor: "var(--chart-2)" }}
           ></span>
           Max Sharpe:{" "}
           <span className="num">{data.max_sharpe.sharpe_ratio.toFixed(2)}</span>

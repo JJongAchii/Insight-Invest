@@ -23,6 +23,10 @@ const fmtDelta = (v: number | undefined | null, digits = 2) => {
   return `${sign}${v.toFixed(digits)}`;
 };
 
+// A change reads in the up/down colours by its sign alone; a falling CPI is not painted as good news.
+const deltaClass = (v: number | undefined | null) =>
+  v === undefined || v === null || v === 0 ? "num text-ink-secondary" : v > 0 ? "metric-positive" : "metric-negative";
+
 interface PhaseQuadrantProps {
   className?: string;
 }
@@ -65,13 +69,13 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
           {current && (
             <div className="grid gap-3 rounded-xl border border-edge bg-raised/55 p-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-muted">Current coordinate</p>
+                <p className="text-[10px] uppercase tracking-[0.16em] text-ink-muted">Current coordinate</p>
                 <p className="mt-1 text-2xl font-semibold tracking-[-0.03em]" style={{ color: PHASE_COLORS[current.phase] }}>
                   {current.phase}
                 </p>
                 <p className="mt-1 text-xs text-ink-secondary">{PHASE_AXES[current.phase]}</p>
               </div>
-              <p className="font-mono text-[10px] text-ink-muted">OBS {current.as_of}</p>
+              <p className="num text-[10px] text-ink-muted">OBS {current.as_of}</p>
             </div>
           )}
           <div
@@ -130,7 +134,7 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
                             }}
                           />
                           <span
-                            className="font-mono text-[10px] font-semibold uppercase tracking-wider"
+                            className="text-[10px] font-semibold uppercase tracking-wider"
                             style={{ color: PHASE_COLORS[phase] }}
                           >
                             observed
@@ -155,26 +159,14 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
             <span>
               CLI{" "}
               <span className="num text-ink">{fmtNum(current?.cli)}</span>{" "}
-              <span
-                className={
-                  (current?.cli_delta ?? 0) >= 0
-                    ? "metric-positive"
-                    : "metric-negative"
-                }
-              >
+              <span className={deltaClass(current?.cli_delta)}>
                 (Δ{fmtDelta(current?.cli_delta)})
               </span>
             </span>
             <span>
               CPI YoY{" "}
               <span className="num text-ink">{fmtNum(current?.cpi_yoy)}%</span>{" "}
-              <span
-                className={
-                  (current?.cpi_yoy_delta ?? 0) <= 0
-                    ? "metric-positive"
-                    : "metric-negative"
-                }
-              >
+              <span className={deltaClass(current?.cpi_yoy_delta)}>
                 (Δ{fmtDelta(current?.cpi_yoy_delta)})
               </span>
             </span>

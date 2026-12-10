@@ -150,7 +150,7 @@ const RiskCard: React.FC = () => {
       {(data.warnings ?? []).length > 0 && (
         <div className="mt-4 flex flex-col gap-1">
           {(data.warnings ?? []).map((w, i) => (
-            <p key={i} className="text-xs" style={{ color: "var(--chart-4)" }}>
+            <p key={i} className="text-xs text-status-warn">
               ⚠ {w.ticker ? `${w.ticker} — ` : ""}{w.detail}
             </p>
           ))}

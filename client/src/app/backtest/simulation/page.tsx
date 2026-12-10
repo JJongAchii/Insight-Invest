@@ -11,6 +11,7 @@ import PeriodBarChart from "@/components/charts/PeriodBarChart";
 import EmptyState from "@/components/ui/EmptyState";
 import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
+import StatusIcon from "@/components/info/StatusIcon";
 import {
   useRunBacktestMutation,
   BacktestPayload,
@@ -176,7 +177,7 @@ const Simulation = () => {
               <button onClick={cancelClear} className="btn-secondary">
                 취소
               </button>
-              <button onClick={confirmClear} className="btn-danger">
+              <button onClick={confirmClear} className="btn-secondary text-status-bad">
                 모두 지우기
               </button>
             </div>
@@ -196,7 +197,7 @@ const Simulation = () => {
             >
               저장된 결과
             </Link>
-            <button onClick={handleClearClick} disabled={isLoading} className="btn-danger">
+            <button onClick={handleClearClick} disabled={isLoading} className="btn-secondary text-status-bad">
               현재 결과 지우기
             </button>
           </div>
@@ -206,23 +207,23 @@ const Simulation = () => {
       <SetStrategy onRunBacktest={handleRunBacktest} isLoading={isLoading} />
 
       {runError && (
-        <div className="rounded-xl border border-losses/30 bg-losses/5 px-4 py-3 text-sm text-losses">
+        <div className="rounded-xl border border-status-bad/40 bg-status-bad/10 px-4 py-3 text-sm text-ink">
+          <StatusIcon level="bad" inline />
           {runError}
         </div>
       )}
 
       {backtestResult ? (
         <section className="relative space-y-6 border-t border-edge pt-8" aria-labelledby="backtest-output">
-          <span aria-hidden className="absolute -top-px left-0 h-px w-44 bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
           <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Historical output</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Historical output</p>
               <h2 id="backtest-output" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">
                 {backtestResult.strategy_name}
               </h2>
               <p className="mt-1 text-sm text-ink-muted">과거 시뮬레이션 결과 · 실전 성과가 아닙니다.</p>
             </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+            <div className="flex flex-wrap gap-x-3 gap-y-1 num text-[10px] uppercase tracking-[0.06em] text-ink-muted">
               <span>관측 {backtestResult.nav.length}</span>
               <span>·</span>
               <span>리밸런스 기록 {rebalanceCount}</span>
@@ -266,7 +267,8 @@ const Simulation = () => {
             수익률 기준 · {backtestResult.calculation_contract.return_basis} · 체결 · 리밸런스 거래일 종가
           </p>
           {backtestResult.calculation_contract.cash_distributions !== "included" && (
-            <p className="mt-1 text-warning">
+            <p className="mt-1 text-status-warn">
+              <StatusIcon level="warn" size={12} inline />
               정확한 현금분배 이벤트를 합성한 Total Return이 아닙니다. 서로 다른 수익률 기준의 자산은 한 실행에서 혼합하지 않습니다.
             </p>
           )}
@@ -374,7 +376,7 @@ const Simulation = () => {
                   {
                     key: "strategy",
                     name: backtestResult?.strategy_name ?? "Strategy",
-                    color: "var(--gains)",
+                    color: "var(--chart-1)",
                   },
                   {
                     key: "benchmark",
@@ -401,7 +403,7 @@ const Simulation = () => {
                   {
                     key: "strategy",
                     name: backtestResult?.strategy_name ?? "Strategy",
-                    color: "var(--gains)",
+                    color: "var(--chart-1)",
                   },
                   {
                     key: "benchmark",
@@ -553,7 +555,7 @@ const Simulation = () => {
       ) : (
         <div className="grid overflow-hidden rounded-2xl border border-dashed border-edge bg-surface/50 md:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
           <div className="px-5 py-8 md:px-7 md:py-10">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Output pending</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Output pending</p>
             <h2 className="mt-2 text-lg font-semibold text-ink">첫 백테스트 결과를 기다리고 있습니다</h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-ink-muted">
               위 가정표를 채우고 백테스트를 실행하면 성과·낙폭·롤링 지표·기여도·위기 구간이 이곳에 기록됩니다.
@@ -562,7 +564,7 @@ const Simulation = () => {
           <ol className="grid grid-cols-3 border-t border-edge bg-raised/40 md:border-l md:border-t-0">
             {["가정 고정", "과거 실행", "결과 반증"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
-                <span className="font-mono text-[10px] text-primary-300">0{index + 1}</span>
+                <span className="num text-[10px] text-ink-muted">0{index + 1}</span>
                 <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
               </li>
             ))}

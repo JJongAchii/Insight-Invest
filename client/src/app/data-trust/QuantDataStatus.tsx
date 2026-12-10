@@ -1,9 +1,10 @@
-import { ChevronDown, Database } from "lucide-react";
+import { ArrowRight, ChevronDown, Database } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import StatusIcon, { type StatusLevel } from "@/components/info/StatusIcon";
 import { type LakeStatusDataset, useFetchLakeStatusQuery } from "@/state/api";
 
 const formatTime = (value: string | null) => value
@@ -18,10 +19,10 @@ const dateFallback = {
   unchecked: "확인 중",
 };
 
-const radarState = {
-  ok: { label: "정상", color: "text-gains" },
-  partial: { label: "부분 실패", color: "text-warning" },
-  error: { label: "실패", color: "text-losses" },
+const radarState: Record<string, { label: string; color: string; level?: StatusLevel }> = {
+  ok: { label: "정상", color: "text-status-good", level: "good" },
+  partial: { label: "부분 실패", color: "text-status-warn", level: "warn" },
+  error: { label: "실패", color: "text-status-bad", level: "bad" },
   unknown: { label: "미확인", color: "text-ink-muted" },
 };
 
@@ -106,15 +107,21 @@ function RadarStatus() {
         <LoadingState label="출처별 수집 상태를 확인하는 중..." />
       ) : radar?.length ? (
         <ul>
-          {radar.map((source) => (
-            <li key={source.source_id} className="grid gap-2 border-t border-edge px-5 py-3 text-xs md:grid-cols-2 md:px-6">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span className="break-all font-mono text-ink">{source.source_id}</span>
-                <span className={radarState[source.state].color}>{radarState[source.state].label}</span>
-              </div>
-              <p className="text-ink-muted">마지막 성공 {formatTime(source.last_success_at)} · 마지막 시도 {formatTime(source.last_attempt_at)}</p>
-            </li>
-          ))}
+          {radar.map((source) => {
+            const state = radarState[source.state];
+            return (
+              <li key={source.source_id} className="grid gap-2 border-t border-edge px-5 py-3 text-xs md:grid-cols-2 md:px-6">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="break-all font-mono text-ink">{source.source_id}</span>
+                  <span className={`inline-flex items-center gap-1 ${state.color}`}>
+                    {state.level && <StatusIcon level={state.level} size={12} />}
+                    {state.label}
+                  </span>
+                </div>
+                <p className="text-ink-muted">마지막 성공 {formatTime(source.last_success_at)} · 마지막 시도 {formatTime(source.last_attempt_at)}</p>
+              </li>
+            );
+          })}
         </ul>
       ) : <p className="border-t border-edge px-5 py-3 text-xs text-ink-muted">게시된 출처가 없습니다.</p>}
     </details>
@@ -144,7 +151,7 @@ export default function QuantDataStatus() {
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="quant-data-title">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-5 md:px-6">
         <div className="flex items-start gap-3">
-          <Database size={18} className="mt-1 text-primary-300" aria-hidden />
+          <Database size={18} className="mt-1 text-ink-secondary" aria-hidden />
           <div>
             <h2 id="quant-data-title" className="text-lg font-semibold text-ink">Quant Data 수집 현황</h2>
             <p className="mt-1 text-xs leading-5 text-ink-muted">기준일은 데이터별 최근 날짜, 게시 시각은 S3 파일 교체 시각입니다.</p>
@@ -164,7 +171,7 @@ export default function QuantDataStatus() {
           <div className="border-t border-edge px-5 py-4 md:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">기관 리서치 {series ? `· ${series.total}개 시리즈` : ""}</h3>
-              <Link href="/institutions" prefetch={false} className="text-xs text-primary-300 hover:underline">기관 리서치 보기</Link>
+              <Link href="/institutions" prefetch={false} className="inline-flex items-center gap-1 text-xs text-ink-secondary underline-offset-4 hover:text-ink hover:underline">기관 리서치 보기 <ArrowRight size={12} aria-hidden /></Link>
             </div>
             {series ? (
               <>
@@ -181,7 +188,7 @@ export default function QuantDataStatus() {
                 </p>
                 {!!institutions?.attention.length && (
                   <details className="mt-2 text-xs">
-                    <summary className="cursor-pointer text-warning">확인할 시리즈 {institutions.attention.length}개</summary>
+                    <summary className="cursor-pointer text-status-warn"><StatusIcon level="warn" size={12} inline />확인할 시리즈 {institutions.attention.length}개</summary>
                     <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                       {institutions.attention.map(({ series_id, state }) => (
                         <li key={`${series_id}:${state}`} className="break-all text-ink-muted">

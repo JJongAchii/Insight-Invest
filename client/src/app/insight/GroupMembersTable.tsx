@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import { MarketGroupMember, MarketGroupSummary } from "@/state/api";
 import { fmtEok, fmtJo, fmtPct, signClass } from "./format";
 import { fmtPp, plainPct, updateGroupView } from "./groupView";
@@ -41,9 +42,9 @@ const columns: Record<View, { key: keyof MarketGroupMember; label: string; forma
 
 function MemberName({ row }: { row: MarketGroupMember }) {
   return <div className="min-w-0">
-    {row.meta_id != null ? <Link prefetch={false} href={`/stock/${row.meta_id}`} className="inline-flex max-w-full items-center gap-1 font-medium text-ink underline-offset-4 hover:text-primary-300 hover:underline"><span className="break-keep">{row.name}</span><ArrowUpRight className="shrink-0 text-ink-muted" size={12} /></Link> : <span className="font-medium text-ink">{row.name}</span>}
+    {row.meta_id != null ? <Link prefetch={false} href={`/stock/${row.meta_id}`} className="inline-flex max-w-full items-center gap-1 font-medium text-ink underline-offset-4 hover:underline"><span className="break-keep">{row.name}</span><ArrowUpRight className="shrink-0 text-ink-muted" size={12} /></Link> : <span className="font-medium text-ink">{row.name}</span>}
     <p className="mt-1 text-[10px] text-ink-muted"><span className="num">{row.ticker}</span> · {row.market ?? "시장 미확인"}{row.sector ? ` · ${row.sector}` : ""}</p>
-    {row.close == null && <p className="mt-1 text-[10px] text-warning">최근 가격 없음</p>}
+    {row.close == null && <p className="mt-1 text-[10px] text-status-warn"><StatusIcon level="warn" size={10} inline />최근 가격 없음</p>}
   </div>;
 }
 

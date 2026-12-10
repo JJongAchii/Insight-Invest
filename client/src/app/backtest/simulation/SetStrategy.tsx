@@ -20,6 +20,7 @@ import {
   tokenSelectErrorStyles,
 } from "@/components/ui/selectStyles";
 import InfoTip from "@/components/ui/InfoTip";
+import StatusIcon from "@/components/info/StatusIcon";
 
 interface TickerData {
   iso_code: string;
@@ -329,15 +330,15 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.14)]">
-      <div aria-hidden className="h-px bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
+    <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper">
+      <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Experiment protocol</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Experiment protocol</p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 가정표</h2>
           <p className="mt-1 text-sm text-ink-muted">결과를 보기 전에 가설·대상·체결 조건을 먼저 고정합니다.</p>
         </div>
-        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-[10px] uppercase tracking-[0.08em] text-ink-muted">
           Research only · 01—04
         </span>
       </header>
@@ -345,14 +346,14 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
       <div className="divide-y divide-edge">
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-hypothesis">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">01</p>
+            <p className="num text-xs font-semibold text-ink-muted">01</p>
             <h3 id="backtest-hypothesis" className="mt-1 text-sm font-semibold text-ink">가설과 규칙</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">백테스트를 식별하고 매매 규칙을 선택합니다.</p>
           </div>
           <div className="min-w-0 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div>
-                <label className="input-label" htmlFor="strategy-name">백테스트 이름 <span className="text-danger">*</span></label>
+                <label className="input-label" htmlFor="strategy-name">백테스트 이름 <span className="text-status-bad">*</span></label>
                 <input
                   id="strategy-name"
                   type="text"
@@ -364,10 +365,10 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                     if (errors.strategyName) setErrors((previous) => ({ ...previous, strategyName: undefined }));
                   }}
                 />
-                {errors.strategyName && <p className="mt-1 text-xs text-danger">{errors.strategyName}</p>}
+                {errors.strategyName && <p className="mt-1 text-xs text-status-bad">{errors.strategyName}</p>}
               </div>
               <div>
-                <label className="input-label" htmlFor="strategy-algorithm">전략 규칙 <span className="text-danger">*</span></label>
+                <label className="input-label" htmlFor="strategy-algorithm">전략 규칙 <span className="text-status-bad">*</span></label>
                 <Select<SelectOption>
                   inputId="strategy-algorithm"
                   placeholder="규칙 선택"
@@ -381,8 +382,8 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                   }}
                   styles={errors.algorithm ? selectErrorStyles : selectStyles}
                 />
-                {errors.algorithm && <p className="mt-1 text-xs text-danger">{errors.algorithm}</p>}
-                {errors.weights && <p className="mt-1 text-xs text-danger">{errors.weights}</p>}
+                {errors.algorithm && <p className="mt-1 text-xs text-status-bad">{errors.algorithm}</p>}
+                {errors.weights && <p className="mt-1 text-xs text-status-bad">{errors.weights}</p>}
               </div>
             </div>
 
@@ -425,7 +426,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-universe">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">02</p>
+            <p className="num text-xs font-semibold text-ink-muted">02</p>
             <h3 id="backtest-universe" className="mt-1 text-sm font-semibold text-ink">투자 유니버스</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">필터는 검색을 돕고, 선택 자산이 실제 입력입니다.</p>
           </div>
@@ -454,7 +455,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 />
               </div>
               <div>
-                <label className="input-label" htmlFor="strategy-tickers">자산 <span className="text-danger">*</span></label>
+                <label className="input-label" htmlFor="strategy-tickers">자산 <span className="text-status-bad">*</span></label>
                 <Select<SelectOption, true>
                   inputId="strategy-tickers"
                   closeMenuOnSelect={false}
@@ -468,12 +469,12 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                   }}
                   styles={errors.tickers ? selectErrorStyles : selectStyles}
                 />
-                {errors.tickers && <p className="mt-1 text-xs text-danger">{errors.tickers}</p>}
+                {errors.tickers && <p className="mt-1 text-xs text-status-bad">{errors.tickers}</p>}
               </div>
             </div>
 
             <div className="flex min-h-11 flex-wrap items-center gap-2 border-t border-edge pt-3 text-xs">
-              <span className="font-mono text-ink-muted">UNIVERSE / {selectedTickers.length}</span>
+              <span className="num text-ink-muted">UNIVERSE / {selectedTickers.length}</span>
               {selectedTickers.length > 0 ? (
                 selectedTickers.map((ticker) => (
                   <span key={ticker.value} className="rounded-full border border-edge bg-raised px-2.5 py-1 font-mono text-ink-secondary">
@@ -490,7 +491,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 <p className="input-label">최적화에서 전달된 고정 비중</p>
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(customWeights).map(([ticker, weight]) => (
-                    <span key={ticker} className="inline-flex items-center gap-1.5 rounded-full border border-primary-400/20 bg-primary-500/10 px-3 py-1.5 text-xs font-medium text-ink-secondary">
+                    <span key={ticker} className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-raised px-3 py-1.5 text-xs font-medium text-ink-secondary">
                       {ticker}<span className="num text-ink">{(weight * 100).toFixed(1)}%</span>
                     </span>
                   ))}
@@ -502,7 +503,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-execution">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">03</p>
+            <p className="num text-xs font-semibold text-ink-muted">03</p>
             <h3 id="backtest-execution" className="mt-1 text-sm font-semibold text-ink">체결 조건</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">비용·기준·검증 구간을 명시합니다.</p>
           </div>
@@ -517,7 +518,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                       type="button"
                       onClick={() => setRebalFreq(option.value)}
                       aria-pressed={rebalFreq === option.value}
-                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${rebalFreq === option.value ? "bg-primary-500 text-white shadow-lg shadow-primary-500/20" : "text-ink-muted hover:text-ink"}`}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${rebalFreq === option.value ? "bg-primary-500 text-white" : "text-ink-muted hover:text-ink"}`}
                     >
                       {option.label}
                     </button>
@@ -559,7 +560,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                       type="button"
                       onClick={() => setCurrency(option)}
                       aria-pressed={currency === option}
-                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${currency === option ? "bg-primary-500 text-white shadow-lg shadow-primary-500/20" : "text-ink-muted hover:text-ink"}`}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${currency === option ? "bg-primary-500 text-white" : "text-ink-muted hover:text-ink"}`}
                     >
                       {option}
                     </button>
@@ -598,7 +599,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 />
               </div>
             </div>
-            {errors.dates && <p className="text-xs text-danger">{errors.dates}</p>}
+            {errors.dates && <p className="text-xs text-status-bad">{errors.dates}</p>}
 
             {selectedTickers.length > 0 && (
               <div className="rounded-xl border border-edge bg-raised/60 p-4">
@@ -610,10 +611,10 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                     ) : coverage?.complete ? (
                       <p className="mt-1 text-xs text-ink-secondary">{coverage.effective_start} ~ {coverage.effective_end} · 조정주가</p>
                     ) : (
-                      <p className="mt-1 text-xs text-danger">가격이 없는 자산이 있어 공통 구간을 만들 수 없습니다.</p>
+                      <p className="mt-1 text-xs text-status-bad">가격이 없는 자산이 있어 공통 구간을 만들 수 없습니다.</p>
                     )}
                     {coverage?.assets.some((asset) => asset.rows === 0) && (
-                      <p className="mt-1 text-xs text-danger">
+                      <p className="mt-1 text-xs text-status-bad">
                         누락: {coverage.assets.filter((asset) => asset.rows === 0).map((asset) => asset.ticker ?? asset.meta_id).join(", ")}
                       </p>
                     )}
@@ -623,7 +624,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                     공통 구간 적용
                   </button>
                 </div>
-                {errors.coverage && <p className="mt-2 text-xs text-danger">{errors.coverage}</p>}
+                {errors.coverage && <p className="mt-2 text-xs text-status-bad">{errors.coverage}</p>}
               </div>
             )}
           </div>
@@ -631,7 +632,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-review">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">04</p>
+            <p className="num text-xs font-semibold text-ink-muted">04</p>
             <h3 id="backtest-review" className="mt-1 text-sm font-semibold text-ink">실행 확인</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">연구 한계를 확인한 뒤 실행합니다.</p>
           </div>
@@ -639,20 +640,20 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
             <dl className="grid grid-cols-3 divide-x divide-edge border-y border-edge">
               <div className="px-3 py-3">
                 <dt className="text-[10px] uppercase tracking-wide text-ink-muted">자산</dt>
-                <dd className="mt-1 font-mono text-sm font-semibold text-ink">{selectedTickers.length}개</dd>
+                <dd className="mt-1 num text-sm font-semibold text-ink">{selectedTickers.length}개</dd>
               </div>
               <div className="px-3 py-3">
                 <dt className="text-[10px] uppercase tracking-wide text-ink-muted">리밸런싱</dt>
-                <dd className="mt-1 font-mono text-sm font-semibold text-ink">{REBAL_OPTIONS.find((option) => option.value === rebalFreq)?.label}</dd>
+                <dd className="mt-1 num text-sm font-semibold text-ink">{REBAL_OPTIONS.find((option) => option.value === rebalFreq)?.label}</dd>
               </div>
               <div className="px-3 py-3">
                 <dt className="text-[10px] uppercase tracking-wide text-ink-muted">거래비용</dt>
-                <dd className="mt-1 font-mono text-sm font-semibold text-ink">{costBps} bp</dd>
+                <dd className="mt-1 num text-sm font-semibold text-ink">{costBps} bp</dd>
               </div>
             </dl>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-              <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 text-xs leading-5 text-ink-secondary">
-                <p className="font-semibold text-ink">Research Lab · 연구용 미검증 결과</p>
+              <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-4 text-xs leading-5 text-ink-secondary">
+                <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />Research Lab · 연구용 미검증 결과</p>
                 <p className="mt-1">
                   종목 선정 시점·상장폐지 포함 여부와 데이터 누출 감사를 통과한 결과가 아닙니다.
                   체결 비용을 입력했더라도 실전 배분 근거로 바로 사용하지 마세요.

@@ -21,7 +21,7 @@ const CountBadge = ({ count, label }: { count: number; label: string }) => {
     <span
       aria-label={`${label} ${count}개`}
       title={`${label} ${count}개`}
-      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-losses px-1.5 text-[10px] font-bold leading-none text-white shadow-sm shadow-rose-500/30 md:group-data-[collapsed=true]:absolute md:group-data-[collapsed=true]:right-1 md:group-data-[collapsed=true]:top-1 md:group-data-[collapsed=true]:h-2.5 md:group-data-[collapsed=true]:min-w-2.5 md:group-data-[collapsed=true]:w-2.5 md:group-data-[collapsed=true]:p-0 md:group-data-[collapsed=true]:text-transparent md:group-data-[collapsed=true]:ring-2 md:group-data-[collapsed=true]:ring-surface"
+      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[10px] font-bold leading-none text-canvas md:group-data-[collapsed=true]:absolute md:group-data-[collapsed=true]:right-1 md:group-data-[collapsed=true]:top-1 md:group-data-[collapsed=true]:h-2.5 md:group-data-[collapsed=true]:min-w-2.5 md:group-data-[collapsed=true]:w-2.5 md:group-data-[collapsed=true]:p-0 md:group-data-[collapsed=true]:text-transparent md:group-data-[collapsed=true]:ring-2 md:group-data-[collapsed=true]:ring-surface"
     >
       <span aria-hidden>{display}</span>
     </span>
@@ -78,13 +78,13 @@ const Sidebar = ({
             alt=""
             width={32}
             height={32}
-            className="h-8 w-8 shrink-0 rounded-xl shadow-lg shadow-primary-500/20"
+            className="h-8 w-8 shrink-0 rounded-xl"
           />
           <span className={`${isSidebarCollapsed ? "md:hidden" : ""} min-w-0`}>
             <strong className="block truncate text-[15px] font-semibold tracking-[0.01em] text-ink">
               Insight Invest
             </strong>
-            <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted">
+            <span className="mt-0.5 block text-[9px] uppercase tracking-[0.12em] text-ink-muted">
               Market & research
             </span>
           </span>
@@ -134,12 +134,12 @@ const Sidebar = ({
                       isSidebarCollapsed ? "md:justify-center md:px-0" : ""
                     } ${
                       active
-                        ? "border-primary-400/25 bg-gradient-to-r from-primary-500/15 to-secondary-400/5 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_10px_28px_rgba(3,5,14,0.16)]"
-                        : "border-transparent text-ink-secondary hover:border-primary-400/10 hover:bg-primary-500/[0.05] hover:text-ink"
+                        ? "border-edge bg-raised text-ink"
+                        : "border-transparent text-ink-secondary hover:bg-raised/60 hover:text-ink"
                     }`}
                   >
                     {active && (
-                      <span className="absolute -left-px h-5 w-[3px] rounded-r bg-gradient-to-b from-secondary-400 to-primary-400 shadow-[0_0_10px_rgba(124,91,255,0.35)]" />
+                      <span className="absolute -left-px h-5 w-[3px] rounded-r bg-primary-400" />
                     )}
                     <Icon
                       size={18}
@@ -203,7 +203,7 @@ const Sidebar = ({
         >
           <span className="relative">
             <ShieldCheck size={17} strokeWidth={1.7} aria-hidden />
-            <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-primary-400 ring-2 ring-surface" />
+            <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-ink-secondary ring-2 ring-surface" />
           </span>
           <span className={isSidebarCollapsed ? "md:hidden" : ""}>데이터 상태 확인</span>
         </Link>

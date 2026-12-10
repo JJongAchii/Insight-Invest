@@ -34,6 +34,8 @@ body,
     --surface-raised-rgb: 23 32 47;
     --surface-overlay: #1c2839;
     --surface-overlay-rgb: 28 40 57;
+    /* Cards sit flat on a hairline; only light mode lifts them, and only this much. */
+    --shadow-paper: 0 0 #0000;
 
     --regime-hue: #f97316;
     --regime-level-0: color-mix(in srgb, var(--regime-hue) 30%, var(--surface));
@@ -58,7 +60,10 @@ body,
     --secondary: #38bdf8;
     --secondary-rgb: 56 189 248;
     --focus: #c4b5fd;
-    --font-data: "SF Mono", ui-monospace, "Fira Code", monospace;
+    /* 숫자도 본문 서체로 쓴다(.num이 tabular-nums를 더한다). 표의 자리는 그대로 맞고, 숫자 속 한글('2026년 12월')이
+       다른 서체로 바뀌지 않는다. */
+    --font-data: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+      "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
     --market-ticker-height: max(79px, calc(var(--ticker-content-height, 0px) + 1px));
     --mobile-nav-height: 63px;
     --app-bottom-inset: calc(var(--market-ticker-height) + var(--mobile-nav-height) + env(safe-area-inset-bottom));
@@ -70,6 +75,14 @@ body,
     --warning: #fbbf24;
     --warning-rgb: 251 191 36;
 
+    /* 상태색은 등락색과 다른 값이다. 정상은 조용히(무채), 주의·문제에만 색을 쓴다. 상태는 늘 아이콘(✓ ! ✕)과 말을 함께 단다. */
+    --status-good: var(--text-secondary);
+    --status-good-rgb: var(--text-secondary-rgb);
+    --status-warn: var(--warning);
+    --status-warn-rgb: var(--warning-rgb);
+    --status-bad: #ff7a45;
+    --status-bad-rgb: 255 122 69;
+
     /* 범주 색은 상승(--gains)·하락(--losses)과 겹치지 않는 색상만 쓴다 — 계열이 등락으로 읽히지 않게. */
     --chart-1: #9b7eff;
     --chart-2: #38bdf8;
@@ -78,13 +91,6 @@ body,
     --chart-5: #2563eb;
     --chart-6: #22d3ee;
     --grid-line: rgba(148, 163, 184, 0.1);
-
-    --ambient: radial-gradient(1200px 600px at 15% -10%, rgba(124, 91, 255, 0.09), transparent 60%),
-      radial-gradient(900px 500px at 90% 0%, rgba(56, 189, 248, 0.06), transparent 55%);
-
-    /* Legacy aliases */
-    --success: var(--gains);
-    --danger: var(--losses);
   }
 
   .light {
@@ -94,10 +100,11 @@ body,
     --canvas-rgb: 245 246 250;
     --surface: #ffffff;
     --surface-rgb: 255 255 255;
-    --surface-raised: #ffffff;
-    --surface-raised-rgb: 255 255 255;
+    --surface-raised: #f0f2f5;
+    --surface-raised-rgb: 240 242 245;
     --surface-overlay: #ffffff;
     --surface-overlay-rgb: 255 255 255;
+    --shadow-paper: 0 1px 2px rgba(15, 23, 42, 0.06);
 
     --regime-hue: #c2410c;
 
@@ -108,8 +115,9 @@ body,
     --text-primary-rgb: 23 32 58;
     --text-secondary: #55617a;
     --text-secondary-rgb: 85 97 122;
-    --text-muted: #647086;
-    --text-muted-rgb: 100 112 134;
+    /* 인셋 웰(#f0f2f5) 위에서도 4.5:1 — 웰을 넣기 전 값 #647086은 웰 위 4.45 */
+    --text-muted: #5f6b81;
+    --text-muted-rgb: 95 107 129;
 
     --primary: #6845d6;
     --primary-rgb: 104 69 214;
@@ -126,6 +134,14 @@ body,
     --warning: #b45309;
     --warning-rgb: 180 83 9;
 
+    --status-good: var(--text-secondary);
+    --status-good-rgb: var(--text-secondary-rgb);
+    /* --warning(#b45309)은 웰 위 4.48이라 상태 글자는 한 단계 진하게: 웰 4.77 · 캔버스 4.95 · 카드 5.35 */
+    --status-warn: #ad5008;
+    --status-warn-rgb: 173 80 8;
+    --status-bad: #c2410c;
+    --status-bad-rgb: 194 65 12;
+
     --chart-1: #7c5bff;
     --chart-2: #0ea5e9;
     --chart-3: #a21caf;
@@ -133,15 +149,10 @@ body,
     --chart-5: #1d4ed8;
     --chart-6: #0891b2;
     --grid-line: rgba(15, 23, 42, 0.07);
-
-    --ambient: radial-gradient(1200px 600px at 15% -10%, rgba(124, 91, 255, 0.06), transparent 60%),
-      radial-gradient(900px 500px at 90% 0%, rgba(14, 165, 233, 0.05), transparent 55%);
   }
 
   body {
     background-color: var(--canvas);
-    background-image: var(--ambient);
-    background-attachment: fixed;
     padding-top: env(safe-area-inset-top);
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
@@ -209,10 +220,7 @@ body,
      ============================================ */
   .card {
     @apply rounded-2xl border border-edge bg-surface p-5 md:p-6;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.14);
-  }
-  .light .card {
-    @apply shadow-black/5;
+    box-shadow: var(--shadow-paper);
   }
 
   .card-interactive {
@@ -226,8 +234,8 @@ body,
   }
 
   .card-glow {
-    @apply card transition-all duration-200;
-    @apply hover:shadow-xl hover:shadow-primary-500/10 hover:border-edge-strong;
+    @apply card transition-colors duration-200;
+    @apply hover:border-edge-strong;
   }
 
   /* ============================================
@@ -235,10 +243,8 @@ body,
      ============================================ */
   .btn-primary {
     @apply px-4 py-2 rounded-xl font-medium text-white;
-    @apply bg-gradient-to-r from-primary-500 to-primary-600;
-    @apply shadow-lg shadow-primary-500/25;
-    @apply hover:from-primary-400 hover:to-primary-500 hover:shadow-primary-500/35;
-    @apply transition-all duration-200;
+    @apply bg-primary-500 hover:bg-primary-600;
+    @apply transition-colors duration-200;
     @apply disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
@@ -256,22 +262,6 @@ body,
     @apply transition-all duration-200;
   }
 
-  .btn-success {
-    @apply px-4 py-2 rounded-xl font-medium text-white;
-    @apply bg-gradient-to-r from-emerald-500 to-emerald-600;
-    @apply shadow-lg shadow-emerald-500/25;
-    @apply hover:from-emerald-400 hover:to-emerald-500;
-    @apply transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .btn-danger {
-    @apply px-4 py-2 rounded-xl font-medium text-white;
-    @apply bg-gradient-to-r from-rose-500 to-rose-600;
-    @apply shadow-lg shadow-rose-500/25;
-    @apply hover:from-rose-400 hover:to-rose-500;
-    @apply transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
   /* ============================================
      INPUTS
      ============================================ */
@@ -283,10 +273,10 @@ body,
   }
 
   .input-error {
-    @apply input border-losses focus:border-losses;
+    @apply input border-status-bad focus:border-status-bad;
   }
   .input-error:focus {
-    --tw-ring-color: color-mix(in srgb, var(--losses) 20%, transparent);
+    --tw-ring-color: color-mix(in srgb, var(--status-bad) 20%, transparent);
   }
 
   .input-label {
@@ -308,13 +298,23 @@ body,
     @apply mt-1 text-sm leading-6 text-ink-secondary;
   }
 
-  /* 수치는 전부 tabular 모노 — 퀀트 터미널 시그니처 */
+  /* 수치는 본문 서체(Pretendard)의 고정폭 숫자(tabular-nums)로 — 표의 자리는 그대로 맞는다. */
   .num {
-    @apply font-mono tabular-nums;
+    font-family: var(--font-data);
+    @apply tabular-nums;
   }
 
   .metric-value {
     @apply num text-2xl font-semibold text-ink;
+  }
+
+  /* 한 절의 결론을 맡는 숫자 하나에만(화면 전체 다섯 곳 이하). 나란한 타일 줄에는 쓰지 않는다. 색은 부모나 부호가 정한다. */
+  .metric-hero {
+    @apply num;
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   .metric-label {
@@ -323,7 +323,7 @@ body,
 
   .metric-strip {
     @apply grid overflow-hidden rounded-2xl border border-edge bg-surface;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-paper);
   }
 
   .metric-strip > .metric-tile {
@@ -357,7 +357,7 @@ body,
   }
 
   .segmented-control > button[aria-pressed="true"] {
-    @apply bg-primary-500 text-white shadow-lg shadow-primary-500/20;
+    @apply bg-primary-500 text-white;
   }
 
   .filter-chip {
@@ -396,18 +396,28 @@ body,
     @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium;
   }
 
-  .badge-success {
-    @apply badge text-gains;
-    background-color: color-mix(in srgb, var(--gains) 10%, transparent);
-  }
-
-  .badge-danger {
-    @apply badge text-losses;
-    background-color: color-mix(in srgb, var(--losses) 10%, transparent);
-  }
-
   .badge-neutral {
     @apply badge bg-raised text-ink-secondary;
+  }
+
+  /* 상태 배지: 아이콘(✓ ! ✕)과 말을 함께 넣는다. 정상은 조용히, 주의·문제만 색을 띤다. 등락색은 쓰지 않는다. */
+  .badge-good {
+    @apply badge gap-1 border border-edge text-ink-secondary;
+  }
+  .badge-warn {
+    @apply badge gap-1 border border-status-warn/50 bg-status-warn/10 text-ink;
+  }
+  .badge-bad {
+    @apply badge gap-1 border border-status-bad/50 bg-status-bad/10 text-ink;
+  }
+  .badge-good > svg {
+    @apply shrink-0 text-status-good;
+  }
+  .badge-warn > svg {
+    @apply shrink-0 text-status-warn;
+  }
+  .badge-bad > svg {
+    @apply shrink-0 text-status-bad;
   }
 
   /* Legacy aliases */
@@ -427,17 +437,6 @@ body,
 }
 
 .text-losses {
-  color: var(--losses) !important;
-  font-weight: 500;
-}
-
-/* Legacy support */
-.text-success {
-  color: var(--gains) !important;
-  font-weight: 500;
-}
-
-.text-danger {
   color: var(--losses) !important;
   font-weight: 500;
 }

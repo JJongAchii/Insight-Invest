@@ -2,6 +2,7 @@
 
 import { Bell, BellOff, Send } from "lucide-react";
 import { useEffect, useState } from "react";
+import StatusIcon from "@/components/info/StatusIcon";
 
 import {
   useFetchNotificationConfigQuery,
@@ -100,7 +101,7 @@ export default function NotificationSettings() {
   return (
     <section className="card">
       <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-primary-500/15 p-2 text-primary-400">
+        <div className="rounded-xl bg-raised p-2 text-ink-secondary">
           {subscription ? <Bell size={20} /> : <BellOff size={20} />}
         </div>
         <div className="min-w-0 flex-1">
@@ -114,11 +115,12 @@ export default function NotificationSettings() {
           </p>
 
           {!supported ? (
-            <p className="mt-3 text-sm text-warning">이 브라우저는 Web Push를 지원하지 않습니다.</p>
+            <p className="mt-3 text-sm text-status-warn"><StatusIcon level="warn" inline />이 브라우저는 Web Push를 지원하지 않습니다.</p>
           ) : isLoading ? (
             <p className="mt-3 text-sm text-ink-muted">알림 설정을 확인하는 중...</p>
           ) : !config?.enabled ? (
-            <p className="mt-3 text-sm text-warning">
+            <p className="mt-3 text-sm text-status-warn">
+              <StatusIcon level="warn" inline />
               서버 Push Key 설정이 완료되지 않아 아직 활성화할 수 없습니다.
             </p>
           ) : (

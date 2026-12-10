@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { CircleCheck, CircleX } from "lucide-react";
 import {
   useFetchMacroDataQuery,
   useFetchMacroInfoQuery,
@@ -138,7 +139,8 @@ const USIndicators: React.FC = () => {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="section-header mb-0">미국 경제 지표 요약</h2>
           {/* NBER는 침체를 사후에 발표한다 — 최근 달의 0을 '침체 아님 확정'으로 읽지 않게 판정 주체와 시차를 적는다 */}
-          <span className={!latestRecession ? "badge-neutral" : isRecession ? "badge-danger" : "badge-success"}>
+          <span className={!latestRecession ? "badge-neutral" : isRecession ? "badge-bad" : "badge-good"}>
+            {latestRecession && (isRecession ? <CircleX size={12} aria-hidden /> : <CircleCheck size={12} aria-hidden />)}
             {!latestRecession ? "경기 관측값 없음" : isRecession ? "NBER 판정: 침체" : "NBER 판정: 침체 아님(사후 발표)"}
           </span>
         </div>
@@ -151,9 +153,8 @@ const USIndicators: React.FC = () => {
             helpKey="macro.t10y2y"
             value={latestT10Y2Y ? `${latestT10Y2Y.value.toFixed(2)}%p` : "—"}
             sub={`${latestT10Y2Y ? observedText(latestT10Y2Y.base_date, FRED_CADENCE.T10Y2Y, relativeTo) : "기준일 미확인"} · FRED`}
-            deltaType={
-              !latestT10Y2Y ? "neutral" : latestT10Y2Y.value >= 0 ? "gain" : "loss"
-            }
+            // 금리차의 부호는 좋고 나쁨이 아니다(디자인 층 1 §3.5): 잉크로 쓰고, 0 아래면 '역전'을 말로 단다.
+            delta={latestT10Y2Y && latestT10Y2Y.value < 0 ? "역전" : undefined}
           />
           <StatTile
             label="실업률"

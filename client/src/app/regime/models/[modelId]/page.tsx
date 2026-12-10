@@ -254,7 +254,7 @@ function SourceLink({ source }: { source: Spec["sources"][number] }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="break-words text-primary-300 underline-offset-2 hover:underline"
+      className="break-words text-ink underline underline-offset-2"
     >
       {title}
       <ExternalLink size={12} aria-hidden className="ml-1 inline-block align-baseline" />
@@ -705,7 +705,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
             hint={
               <>
                 주소의 모델 이름을 확인하거나{" "}
-                <Link prefetch={false} href={CATALOG_HREF} className="text-primary-300 underline-offset-2 hover:underline">
+                <Link prefetch={false} href={CATALOG_HREF} className="text-ink underline underline-offset-2">
                   국면 모델 목록
                 </Link>
                 에서 고르세요.
@@ -751,7 +751,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
             onClick={(event) => jumpToSection(event, id)}
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
-            <span className="font-mono text-[10px] text-primary-300">{index}</span>
+            <span className="num text-[10px] text-ink-muted">{index}</span>
             {label}
           </a>
         ))}

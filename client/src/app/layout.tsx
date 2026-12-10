@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+// Pretendard Variable, self-hosted: the dynamic-subset CSS splits the font by Unicode range, so a page downloads
+// only the ranges its text uses. The files ship with the app; no font CDN is contacted.
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import DashboardWrapper from "./dashboardWrapper";
-
-const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Insight Invest",
@@ -45,7 +45,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko">
-      <body className={inter.className}>
+      <body>
         <DashboardWrapper>{children}</DashboardWrapper>
       </body>
     </html>

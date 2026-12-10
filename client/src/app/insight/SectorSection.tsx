@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDownUp, ExternalLink, Grid2X2, Layers3, RefreshCw } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import {
   InsightSectorPeriod, MarketGroupKind, MarketGroupMarket, MarketGroupSummary,
   useFetchMarketGroupDetailQuery, useFetchMarketGroupsQuery,
@@ -129,7 +130,8 @@ export default function SectorSection() {
         <button className="btn-ghost p-2" aria-label="섹터·테마 새로고침" disabled={isFetching} onClick={() => { void refetch(); if (selected) void refetchDetail(); }}><RefreshCw size={14} /></button>
       </div>
     </div>
-    {data?.stale && <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-6 text-ink">
+    {data?.stale && <p role="status" className="rounded-xl border border-status-warn/40 bg-status-warn/10 px-4 py-3 text-sm leading-6 text-ink">
+      <StatusIcon level="warn" inline />
       이 지도는 {data.as_of} 정산 가격 기준입니다. 최신 거래일 {data.market_as_of}의 가격·수급은 아직 반영되지 않았습니다.
     </p>}
     <div className="flex flex-wrap gap-3 rounded-xl border border-edge bg-surface px-4 py-3">
@@ -157,7 +159,7 @@ export default function SectorSection() {
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <section className="min-w-0 self-start overflow-hidden rounded-2xl border border-edge bg-surface" aria-label="섹터·테마 지도">
             <div className="flex items-center justify-between gap-2 border-b border-edge px-4 py-4">
-              <h3 className="flex items-center gap-2 font-semibold"><Layers3 size={16} className="text-primary-300" />{kind === "theme" ? "테마 탐색" : "섹터 탐색"}<span className="num text-xs font-normal text-ink-muted">{rows.length}</span></h3>
+              <h3 className="flex items-center gap-2 font-semibold"><Layers3 size={16} className="text-ink-secondary" />{kind === "theme" ? "테마 탐색" : "섹터 탐색"}<span className="num text-xs font-normal text-ink-muted">{rows.length}</span></h3>
               <div className="flex gap-1">
                 <button className="filter-chip inline-flex items-center gap-1.5" aria-pressed={!list} onClick={() => updateGroupView({ group_view: "map" })}><Grid2X2 size={12} />지도</button>
                 <button className="filter-chip inline-flex items-center gap-1.5" aria-pressed={list} onClick={() => updateGroupView({ group_view: "list" })}><ArrowDownUp size={12} />순위</button>
@@ -195,7 +197,7 @@ export default function SectorSection() {
                 <div className="my-4 min-w-0">
                   {detailFetching && !detail ? <div className="flex h-[220px] items-center justify-center"><LoadingState label="추이를 불러오는 중..." /></div>
                     : detail?.history.length ? <TimeSeriesChart height={220} data={detail.history} series={[
-                      { key: "group_pct", name: summary.name, color: "var(--primary)", strokeWidth: 2.5 },
+                      { key: "group_pct", name: summary.name, color: "var(--chart-1)", strokeWidth: 2.5 },
                       { key: "benchmark_pct", name: summary.benchmark_name, color: "var(--secondary)", opacity: .7 },
                     ]} yFormatter={(value) => `${value.toFixed(1)}%`} baseline={0} />
                       : <div className="py-12 text-center text-xs text-ink-muted">선택 기간의 추이를 계산할 가격이 부족합니다.</div>}
@@ -214,7 +216,7 @@ export default function SectorSection() {
               <p>기간 수급이 모두 확인된 종목만 합산합니다. 자료 없음은 0원 또는 0%가 아닙니다.</p>
             </div>
             <div>{kind === "theme" ? <><p>공개자료를 참고해 선정한 일부 대표 종목입니다. 전체 테마 종목이나 현재 ETF의 보유종목·운용비중을 뜻하지 않습니다. 한 종목이 여러 테마에 포함될 수 있습니다.</p><p className="mt-2">구성 검토 {summary.reviewed_at} · 참고자료 기준 {summary.source_as_of}</p><p>구성표는 수동으로 검토하며, 가격·수급은 매일 갱신합니다. 과거 추이는 현재 대표종목으로 재구성합니다.</p></> : <><p>KRX 업종 분류와 현행 종목 마스터를 사용합니다. 과거 추이는 당시 분류를 따르므로 현재 구성 종목과 다를 수 있습니다.</p><p>구성 기준 {summary.classification_as_of} · 소수 종목 업종도 포함</p></>}
-              <div className="mt-3 flex flex-col items-start gap-2">{summary.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-primary-300 underline-offset-4 hover:underline">{source.label}<ExternalLink size={12} /></a>)}</div>
+              <div className="mt-3 flex flex-col items-start gap-2">{summary.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-ink underline underline-offset-4">{source.label}<ExternalLink size={12} /></a>)}</div>
             </div>
           </div>
         </details>}

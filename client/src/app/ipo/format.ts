@@ -127,15 +127,16 @@ const RULE_LABEL: Record<string, string> = {
 export const ruleLabel = (spec: string | null | undefined): string | null =>
   spec ? RULE_LABEL[spec] ?? spec : null;
 
-export const POSITION_META: Record<IpoPosition, { label: string; style: string }> = {
-  signal: { label: "신호", style: "bg-primary-500/15 text-primary-300" },
-  holding: { label: "보유", style: "bg-warning/15 text-warning" },
+// 포지션 상태는 범주(무채 + 말)다. 데이터를 기다리는 칸만 주의 상태(warn: ! 아이콘과 함께)로 둔다.
+export const POSITION_META: Record<IpoPosition, { label: string; style: string; warn?: boolean }> = {
+  signal: { label: "신호", style: "border border-edge-strong text-ink" },
+  holding: { label: "보유", style: "bg-ink text-canvas" },
   sold: { label: "매도 완료", style: "bg-raised text-ink" },
   unfilled: { label: "미체결", style: "bg-raised text-ink-muted" },
-  awaiting_listing_data: { label: "상장 데이터 대기", style: "bg-warning/15 text-warning" },
+  awaiting_listing_data: { label: "상장 데이터 대기", style: "gap-1 border border-status-warn/50 bg-status-warn/10 text-ink", warn: true },
 };
 
-export const positionMeta = (position: IpoRow["position"]) =>
+export const positionMeta = (position: IpoRow["position"]): { label: string; style: string; warn?: boolean } | null =>
   position ? POSITION_META[position] ?? { label: position, style: "bg-raised text-ink-secondary" } : null;
 
 /** 판단: 매수 / 패스 / 판단 불가. 이유는 배치가 만든 쉬운 문장(explain)을 먼저 쓴다. */
@@ -147,7 +148,7 @@ export const judgement = (
     return { label: "판단 불가", style: "bg-raised text-ink-muted", reason };
   }
   if (row.buy) {
-    return { label: "매수", style: "bg-primary-500/15 text-primary-300", reason };
+    return { label: "매수", style: "bg-ink text-canvas", reason };
   }
   if (row.status === "decided") {
     return { label: "패스 · 매수 안 함", style: "bg-raised text-ink-secondary", reason };

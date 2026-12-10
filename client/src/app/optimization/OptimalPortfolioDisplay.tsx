@@ -38,10 +38,10 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
 
   return (
     <article className="overflow-hidden rounded-2xl border border-edge bg-surface">
-      <div className="h-px" style={{ backgroundColor: accentColor.includes("emerald") ? "var(--gains)" : accentColor.includes("amber") ? "var(--warning)" : "var(--primary)" }} />
+      <div className="h-px" style={{ backgroundColor: accentColor }} />
       <div className="p-5 md:p-6">
       <div className="mb-4 flex items-center gap-2">
-        <div className={`w-3 h-3 rounded-full ${accentColor}`}></div>
+        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: accentColor }}></div>
         <h4 className="text-sm font-semibold text-ink">{title}</h4>
       </div>
 
@@ -80,14 +80,8 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
               </span>
               <div className="flex-1 h-5 bg-raised rounded-full overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${
-                    accentColor === "bg-emerald-500"
-                      ? "bg-gradient-to-r from-emerald-400 to-emerald-500"
-                      : accentColor === "bg-amber-500"
-                        ? "bg-gradient-to-r from-amber-400 to-amber-500"
-                        : "bg-gradient-to-r from-violet-400 to-violet-500"
-                  }`}
-                  style={{ width: `${weight * 100}%` }}
+                  className="h-full rounded-full"
+                  style={{ width: `${weight * 100}%`, backgroundColor: accentColor }}
                 />
               </div>
               <span className="w-14 text-xs text-ink-secondary text-right">
@@ -120,7 +114,7 @@ const OptimalPortfolioDisplay: React.FC<OptimalPortfolioDisplayProps> = ({
       <PortfolioCard
         title={title || "리스크 패리티 배분"}
         portfolio={riskParity}
-        accentColor="bg-violet-500"
+        accentColor="var(--chart-3)"
       />
     );
   }
@@ -131,14 +125,14 @@ const OptimalPortfolioDisplay: React.FC<OptimalPortfolioDisplayProps> = ({
         <PortfolioCard
           title="최대 샤프 배분"
           portfolio={maxSharpe}
-          accentColor="bg-emerald-500"
+          accentColor="var(--chart-2)"
         />
       )}
       {minVol && (
         <PortfolioCard
           title="최소 변동성 배분"
           portfolio={minVol}
-          accentColor="bg-amber-500"
+          accentColor="var(--chart-4)"
         />
       )}
     </div>

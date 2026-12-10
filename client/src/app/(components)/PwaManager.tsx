@@ -93,7 +93,7 @@ export default function PwaManager() {
           aria-label="앱 설치 안내"
           className="fixed inset-x-4 bottom-[calc(var(--app-bottom-inset)+1rem)] z-[60] mx-auto max-w-md overflow-hidden rounded-2xl border border-edge-strong bg-overlay/95 p-4 shadow-2xl backdrop-blur-xl md:left-auto md:right-6 md:mx-0"
         >
-          <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-gradient-to-b from-primary-400 to-secondary-400" />
+          <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
           <button
             type="button"
             onClick={dismissGuide}
@@ -103,11 +103,11 @@ export default function PwaManager() {
             <X size={17} />
           </button>
           <div className="flex gap-3 pr-7">
-            <div className="mt-0.5 rounded-xl bg-primary-500/15 p-2 text-primary-400">
+            <div className="mt-0.5 rounded-xl bg-raised p-2 text-ink-secondary">
               {showIosGuide ? <Share size={20} aria-hidden /> : <Download size={20} aria-hidden />}
             </div>
             <div>
-              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">App access</p>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">App access</p>
               <h2 className="mt-0.5 font-semibold text-ink">Insight Invest 설치</h2>
               {showIosGuide ? (
                 <p className="mt-1 text-sm leading-5 text-ink-secondary">
@@ -129,9 +129,9 @@ export default function PwaManager() {
           aria-label="앱 업데이트 안내"
           className="fixed inset-x-4 top-[calc(1rem+env(safe-area-inset-top))] z-[70] mx-auto flex max-w-md items-center justify-between gap-3 overflow-hidden rounded-2xl border border-edge-strong bg-overlay/95 p-4 shadow-2xl backdrop-blur-xl"
         >
-          <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-gradient-to-b from-primary-400 to-secondary-400" />
+          <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
           <div className="flex items-center gap-3">
-            <RefreshCw size={19} className="text-primary-400" aria-hidden />
+            <RefreshCw size={19} className="text-ink-secondary" aria-hidden />
             <div>
               <h2 className="text-sm font-semibold text-ink">업데이트 준비 완료</h2>
               <p className="text-xs text-ink-muted" role="status" aria-live="polite">새 버전을 다시 불러올 수 있습니다.</p>

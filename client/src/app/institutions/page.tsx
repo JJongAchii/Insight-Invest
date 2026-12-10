@@ -387,7 +387,7 @@ export default function InstitutionsPage() {
                   >
                     이전 50건
                   </button>
-                  <span className="num font-mono text-xs text-ink-muted">
+                  <span className="num text-xs text-ink-muted">
                     {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} / {total}
                   </span>
                   <button

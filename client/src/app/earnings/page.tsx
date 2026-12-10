@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ChevronRight,
   Clock3,
-  Database,
   ExternalLink,
   History,
   Search,
@@ -19,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadingState from "@/components/ui/LoadingState";
 import PageHeader from "@/components/ui/PageHeader";
+import StatusIcon, { type StatusLevel } from "@/components/info/StatusIcon";
 import {
   EarningsEvent,
   EarningsDisplayStatus,
@@ -60,18 +60,20 @@ const TIMING: Record<string, { label: string; hint: string }> = {
   tbd: { label: "Time TBD", hint: "발표 시각 미정" },
 };
 
+// Beat·Miss는 추정치 대비 실제치의 부호라 등락색을 둔다. 엇갈림(Mixed)은 부호가 없어 무채.
 const SIGNAL: Record<Exclude<EarningsResultSignal, null>, { label: string; style: string }> = {
   beat: { label: "Beat", style: "bg-gains/15 text-gains" },
   miss: { label: "Miss", style: "bg-losses/15 text-losses" },
-  mixed: { label: "Mixed", style: "bg-warning/15 text-warning" },
+  mixed: { label: "Mixed", style: "border border-edge-strong text-ink-secondary" },
   in_line: { label: "In Line", style: "bg-raised text-ink-secondary" },
 };
 
-const DISPLAY_STATUS: Record<EarningsDisplayStatus, { label: string; style: string }> = {
+// 발표 단계는 상태다: 아이콘과 말, 상태 색(정상은 조용히).
+const DISPLAY_STATUS: Record<EarningsDisplayStatus, { label: string; style: string; level?: StatusLevel }> = {
   upcoming: { label: "Estimated", style: "bg-raised text-ink-secondary" },
-  awaiting_results: { label: "Awaiting Results", style: "bg-warning/15 text-warning" },
-  result_unavailable: { label: "Result Unavailable", style: "bg-losses/15 text-losses" },
-  reported: { label: "Reported", style: "bg-gains/15 text-gains" },
+  awaiting_results: { label: "Awaiting Results", style: "border border-status-warn/50 bg-status-warn/10 text-ink", level: "warn" },
+  result_unavailable: { label: "Result Unavailable", style: "border border-status-bad/50 bg-status-bad/10 text-ink", level: "bad" },
+  reported: { label: "Reported", style: "border border-edge text-ink-secondary", level: "good" },
 };
 
 const dateLabel = (value: string) =>
@@ -183,16 +185,11 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
       ? "Finnhub standardized"
       : null;
   const releaseDate = dateParts(item.release_date);
-  const railStyle = item.display_status === "reported"
-    ? "from-gains via-gains/60 to-transparent"
-    : item.display_status === "awaiting_results" || item.display_status === "result_unavailable"
-      ? "from-warning via-warning/60 to-transparent"
-      : "from-primary-400 via-primary-500/60 to-transparent";
-  const dotStyle = item.display_status === "reported"
-    ? "border-gains shadow-[0_0_12px_rgba(52,211,153,0.55)]"
-    : item.display_status === "awaiting_results" || item.display_status === "result_unavailable"
-      ? "border-warning shadow-[0_0_12px_rgba(251,191,36,0.55)]"
-      : "border-primary-300 shadow-[0_0_12px_rgba(155,126,255,0.65)]";
+  const waiting = item.display_status === "awaiting_results" || item.display_status === "result_unavailable";
+  const railStyle = waiting
+    ? "from-status-warn via-status-warn/60 to-transparent"
+    : "from-ink-muted/60 via-ink-muted/30 to-transparent";
+  const dotStyle = waiting ? "border-status-warn" : item.display_status === "reported" ? "border-ink-secondary" : "border-ink-muted";
 
   const saveToJournal = () => {
     const result = item.display_status === "reported"
@@ -229,7 +226,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         <span aria-hidden className={`absolute bottom-0 left-0 top-0 w-px bg-gradient-to-b md:left-auto md:right-0 ${railStyle}`} />
         <span aria-hidden className={`absolute left-[-3px] top-1 h-[7px] w-[7px] rounded-full border bg-surface md:left-auto md:right-[-3px] ${dotStyle}`} />
         <div className="flex items-baseline gap-2 md:block">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-300">{releaseDate.month}</p>
+          <p className="num text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">{releaseDate.month}</p>
           <p className="num text-2xl font-semibold tracking-[-0.04em] text-ink md:mt-1 md:text-3xl">{releaseDate.day}</p>
           <p className="text-xs text-ink-muted md:mt-1">{releaseDate.weekday} · US</p>
         </div>
@@ -243,11 +240,14 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
               {item.is_market_leader && <span className="badge-neutral">Market #{item.marketcap_rank}</span>}
               {item.scope === "portfolio" && <span className="badge-neutral">Portfolio</span>}
               {item.scope === "watchlist" && <span className="badge-neutral">Watchlist</span>}
-              <span className={`rounded-full px-2 py-0.5 font-medium ${displayStatus.style}`}>{displayStatus.label}</span>
-              {officialResultFiled && <span className="rounded-full bg-primary-400/15 px-2 py-0.5 font-semibold text-primary-400">Official Result Filed</span>}
-              {officialFallback && <span className="rounded-full bg-primary-400/15 px-2 py-0.5 font-semibold text-primary-300">Official Actual</span>}
-              {reconciliationMatched && <span className="rounded-full bg-gains/15 px-2 py-0.5 font-semibold text-gains">Sources Matched</span>}
-              {reconciliationDiffers && <span className="rounded-full bg-warning/15 px-2 py-0.5 font-semibold text-warning">Source Difference</span>}
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${displayStatus.style}`}>
+                {displayStatus.level && <StatusIcon level={displayStatus.level} size={11} />}
+                {displayStatus.label}
+              </span>
+              {officialResultFiled && <span className="rounded-full border border-edge px-2 py-0.5 font-semibold text-ink-secondary">Official Result Filed</span>}
+              {officialFallback && <span className="rounded-full border border-edge px-2 py-0.5 font-semibold text-ink-secondary">Official Actual</span>}
+              {reconciliationMatched && <span className="inline-flex items-center gap-1 rounded-full border border-edge px-2 py-0.5 font-semibold text-ink-secondary"><StatusIcon level="good" size={11} />Sources Matched</span>}
+              {reconciliationDiffers && <span className="inline-flex items-center gap-1 rounded-full border border-status-warn/50 bg-status-warn/10 px-2 py-0.5 font-semibold text-ink"><StatusIcon level="warn" size={11} />Source Difference</span>}
               {signal && <span className={`rounded-full px-2 py-0.5 font-semibold ${signal.style}`}>{signal.label}</span>}
             </div>
             <h3 className="mt-2 truncate text-lg font-semibold tracking-[-0.02em] text-ink">
@@ -359,7 +359,7 @@ function Section({
         <p className="mt-1 text-sm text-ink-muted">{description}</p>
       </div>
       {items.length ? (
-        <div className="divide-y divide-edge overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.12)]">
+        <div className="divide-y divide-edge overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper">
           {items.map((item) => <EarningsCard key={item.event_id} item={item} />)}
         </div>
       ) : (
@@ -500,7 +500,7 @@ export default function EarningsPage() {
               aria-pressed={tab === target}
             >
               <div className="flex items-center gap-2 text-xs text-ink-muted"><MetricIcon size={15} />{String(label)}</div>
-              <p className={`mt-2 text-2xl font-semibold num ${label === "결과 대기" && Number(value) > 0 ? "text-warning" : "text-ink"}`}>{Number(value)}</p>
+              <p className="mt-2 text-2xl font-semibold num text-ink">{Number(value)}</p>
             </button>
           );
         })}
@@ -562,14 +562,14 @@ export default function EarningsPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
           <span>검색 범위: Market Leaders + My Coverage</span>
           {debouncedSearch && data && <span className="text-ink-secondary">매칭 이벤트 {data.coverage.filtered_events}건</span>}
-          {isFetching && !isLoading && <span className="ml-auto text-primary-400" role="status">Updating…</span>}
+          {isFetching && !isLoading && <span className="ml-auto text-ink-muted" role="status">Updating…</span>}
         </div>
       </div>
 
       {data && (
-        <div className={`rounded-xl border p-3 text-sm ${sourceReady ? "border-gains/30 bg-gains/10" : "border-warning/30 bg-warning/10"}`}>
+        <div className={`rounded-xl border p-3 text-sm ${sourceReady ? "border-edge bg-raised/40" : "border-status-warn/40 bg-status-warn/10"}`}>
           <div className="flex items-start gap-2">
-            <Database size={17} className={sourceReady ? "text-gains" : "text-warning"} aria-hidden />
+            <StatusIcon level={sourceReady ? "good" : "warn"} size={17} />
             <div className="min-w-0 flex-1">
               <p className="font-medium text-ink">{sourceTitle}</p>
               <p className="mt-0.5 text-xs leading-5 text-ink-secondary">
@@ -596,8 +596,8 @@ export default function EarningsPage() {
       )}
 
       {data && data.summary.awaiting_results > 0 && (
-        <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm">
-          <p className="font-medium text-ink">Awaiting Results · {data.summary.awaiting_results}건</p>
+        <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-3 text-sm">
+          <p className="font-medium text-ink"><StatusIcon level="warn" inline />Awaiting Results · {data.summary.awaiting_results}건</p>
           <p className="mt-1 text-xs leading-5 text-ink-secondary">
             {sourceStale
               ? awaitingDescription
@@ -612,7 +612,7 @@ export default function EarningsPage() {
         <div className="card"><LoadingState label="Earnings 일정과 결과를 불러오는 중..." /></div>
       ) : error ? (
         <div className="card text-center">
-          <p className="text-sm text-losses">Earnings 데이터를 불러오지 못했습니다.</p>
+          <p className="text-sm text-status-bad"><StatusIcon level="bad" inline />Earnings 데이터를 불러오지 못했습니다.</p>
           <button type="button" className="btn-secondary mt-3" onClick={() => refetch()}>다시 시도</button>
         </div>
       ) : (

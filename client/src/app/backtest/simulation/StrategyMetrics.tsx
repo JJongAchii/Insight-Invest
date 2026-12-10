@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import InfoTip from "@/components/ui/InfoTip";
+import StatusIcon from "@/components/info/StatusIcon";
 import {
   useSaveStrategyMutation,
   BacktestRunResult,
@@ -112,10 +113,11 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
               role={currentFeedback.kind === "error" ? "alert" : "status"}
               className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
                 currentFeedback.kind === "error"
-                  ? "border-losses/30 bg-losses/5 text-losses"
-                  : "border-gains/30 bg-gains/5 text-gains"
+                  ? "border-status-bad/40 bg-status-bad/10 text-ink"
+                  : "border-edge bg-raised/40 text-ink-secondary"
               }`}
             >
+              <StatusIcon level={currentFeedback.kind === "error" ? "bad" : "good"} size={12} inline />
               {currentFeedback.kind === "error" ? (
                 "결과를 저장하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요."
               ) : (

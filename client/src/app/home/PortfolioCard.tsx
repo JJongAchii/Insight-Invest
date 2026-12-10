@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight, CalendarClock } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import Link from "next/link";
 import { useMemo } from "react";
 
@@ -85,13 +86,13 @@ export default function PortfolioCard() {
         </div>
         <Link
           href="/portfolio"
-          className="flex shrink-0 items-center gap-1 text-xs font-medium text-[color:var(--primary)] transition-colors hover:text-ink"
+          className="flex shrink-0 items-center gap-1 text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         >
           포트폴리오 열기 <ArrowUpRight size={13} aria-hidden />
         </Link>
       </header>
 
-      <div className="overflow-hidden rounded-2xl border border-primary-400/20 bg-gradient-to-br from-raised/90 to-surface/85 shadow-[0_18px_50px_rgba(3,5,14,0.20),inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
         {error ? (
           <ErrorState message="보유 자산을 불러오지 못했습니다" onRetry={refetch} />
         ) : isLoading ? (
@@ -100,7 +101,7 @@ export default function PortfolioCard() {
           <EmptyState
             title="연결된 보유 자산이 없습니다"
             hint={
-              <Link href="/portfolio" className="text-[color:var(--primary)] hover:underline">
+              <Link href="/portfolio" className="text-ink underline underline-offset-4">
                 포트폴리오에서 자산을 추가하세요 →
               </Link>
             }
@@ -108,11 +109,11 @@ export default function PortfolioCard() {
         ) : (
           <div className="grid lg:grid-cols-[0.82fr_1.35fr_0.78fr]">
             <div className="p-5 lg:p-6">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
                 {summary.valuation_complete ? "확인된 평가액" : "가격 확인분"}
               </p>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <strong className="font-mono text-2xl font-medium tracking-[-0.035em] text-ink">
+                <strong className="num text-2xl font-medium tracking-[-0.035em] text-ink">
                   {summary.priced_positions > 0
                     ? fmtJo(summary.total_value_krw)
                     : "—"}
@@ -138,14 +139,15 @@ export default function PortfolioCard() {
                 </div>
               </div>
               {!summary.valuation_complete && (
-                <p className="mt-3 text-[10px] leading-relaxed text-warning">
+                <p className="mt-3 text-[10px] leading-relaxed text-status-warn">
+                  <StatusIcon level="warn" size={11} inline />
                   가격 미확인 {summary.unpriced_positions}개는 합계에서 제외했습니다.
                 </p>
               )}
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
                 상위 노출
               </p>
               <div className="mt-4 space-y-3">
@@ -170,11 +172,11 @@ export default function PortfolioCard() {
                       </span>
                       <span className="h-1 overflow-hidden rounded-full bg-overlay">
                         <span
-                          className="block h-full rounded-full bg-gradient-to-r from-secondary-400 to-primary-400 shadow-[0_0_10px_rgba(124,91,255,0.28)]"
+                          className="block h-full rounded-full bg-secondary-400"
                           style={{ width: `${Math.min(Math.max(weight, 0), 100)}%` }}
                         />
                       </span>
-                      <strong className="font-mono text-[10px] font-medium text-ink-secondary">
+                      <strong className="num text-[10px] font-medium text-ink-secondary">
                         {weight.toFixed(1)}%
                       </strong>
                     </Link>
@@ -184,7 +186,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
                 다음 점검
               </p>
               {nextReview && reviewDate ? (
@@ -192,7 +194,7 @@ export default function PortfolioCard() {
                   href={`/stock/${nextReview.meta_id}`}
                   className="mt-4 flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
                 >
-                  <span className="min-w-12 border-r border-edge pr-3 text-center font-mono">
+                  <span className="min-w-12 border-r border-edge pr-3 text-center num">
                     <strong className="block text-xl font-medium text-ink">
                       {reviewDate[2]}
                     </strong>

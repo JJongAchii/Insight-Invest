@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarRange, FlaskConical } from "lucide-react";
+import { ArrowUpRight, CalendarRange, CircleCheck, FlaskConical, TriangleAlert } from "lucide-react";
 import SparklineChart from "@/components/charts/SparklineChart";
 import EmptyState from "@/components/ui/EmptyState";
 import LiveBadge from "@/components/LiveBadge";
@@ -50,7 +50,7 @@ const Contents = ({
 
   return (
     <div>
-      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
+      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
         <span>Strategy record</span>
         <span>Research evidence</span>
         <span>Track</span>
@@ -71,7 +71,7 @@ const Contents = ({
           >
             <span
               aria-hidden
-              className="absolute bottom-3 left-0 top-3 w-px origin-center scale-y-0 bg-gradient-to-b from-primary-400 to-secondary-400 transition-transform group-hover:scale-y-100"
+              className="absolute bottom-3 left-0 top-3 w-px origin-center scale-y-0 bg-ink-muted transition-transform group-hover:scale-y-100"
             />
             <div className="min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -79,18 +79,20 @@ const Contents = ({
                   {strategy.port_name}
                 </span>
                 {strategy.status === "active" && (
-                  <span className="badge-success font-mono text-[9px] tracking-[0.1em]">
+                  <span className="badge-good text-[9px] tracking-[0.1em]">
+                    <CircleCheck size={11} aria-hidden />
                     TRACKING
                   </span>
                 )}
-                <span className="badge-neutral font-mono text-[9px] tracking-[0.08em] text-warning">
+                <span className="badge-warn text-[9px] tracking-[0.08em]">
+                  <TriangleAlert size={11} aria-hidden />
                   UNVERIFIED
                 </span>
               </div>
               <p className="truncate text-xs text-ink-muted">
                 {strategy.strategy_name}
               </p>
-              <p className="mt-3 flex items-center gap-1.5 font-mono text-[10px] text-ink-muted">
+              <p className="mt-3 flex items-center gap-1.5 num text-[10px] text-ink-muted">
                 <CalendarRange size={12} aria-hidden />
                 저장 {formatDate(strategy.created_at)}
               </p>
@@ -153,7 +155,7 @@ const Contents = ({
             <ArrowUpRight
               size={18}
               aria-hidden
-              className="hidden text-ink-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary-300 xl:block"
+              className="hidden text-ink-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink xl:block"
             />
           </Link>
         );

@@ -17,7 +17,7 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
           {!item.read && (
             <span
               aria-label="안 읽음"
-              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary-400"
+              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-ink"
             />
           )}
           <span
@@ -49,7 +49,7 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
         )}
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
-        {item.saved && <Bookmark size={14} aria-label="보관" className="text-primary-300" />}
+        {item.saved && <Bookmark size={14} aria-label="보관" className="text-ink-secondary" />}
         {item.backfill && (
           <span
             data-testid="institution-row-backfill"
@@ -59,13 +59,13 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
             지난 글
           </span>
         )}
-        <span className="rounded-md border border-edge px-1.5 py-0.5 font-mono text-[10px]">
+        <span className="rounded-md border border-edge px-1.5 py-0.5 text-[10px]">
           {formatLabel(item.format)}
         </span>
         {item.published_at && (
           <time
             data-testid="institution-row-published"
-            className="num font-mono"
+            className="num"
             dateTime={item.published_at}
             title="발행일"
           >
@@ -73,7 +73,7 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
           </time>
         )}
         {/* The list is ordered by first-seen time (the point-in-time key), so it shows that date. */}
-        <time className="num font-mono" dateTime={item.first_seen_at} title="처음 본 날">
+        <time className="num" dateTime={item.first_seen_at} title="처음 본 날">
           {formatKst(item.first_seen_at, "date")}
         </time>
       </span>

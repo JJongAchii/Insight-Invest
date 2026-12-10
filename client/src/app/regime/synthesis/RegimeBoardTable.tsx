@@ -39,7 +39,7 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
             <Link
               prefetch={false}
               href={modelHref(row.original.model_id, region)}
-              className="font-medium text-ink underline-offset-4 hover:text-primary-300 hover:underline"
+              className="font-medium text-ink underline-offset-4 hover:underline"
             >
               {row.original.name_ko}
             </Link>

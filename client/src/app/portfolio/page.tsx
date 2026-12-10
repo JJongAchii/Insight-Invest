@@ -147,7 +147,7 @@ const PortfolioPage = () => {
 
           <Card
             title="보유 포지션"
-            action={<span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">비중순 · 행을 눌러 종목 보기</span>}
+            action={<span className="text-[10px] uppercase tracking-wider text-ink-muted">비중순 · 행을 눌러 종목 보기</span>}
           >
             <PortfolioTable
               positions={positions}

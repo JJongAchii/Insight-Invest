@@ -141,7 +141,7 @@ const TrackRecordStrip: React.FC<{
         })}
       </div>
       {showWarning && h20 && b20 && delta20 !== null && (
-        <p className="text-[11px] text-losses">
+        <p className="text-[11px] text-status-warn">
           ⚠ 이 신호는 아무 종목이나 골랐을 때보다 20일 성과가 낮았습니다 —
           중앙값 기준선 대비 {delta20 >= 0 ? "+" : ""}
           {delta20.toFixed(2)}%p, 승률 {h20.hit_rate.toFixed(1)}% vs 기준선{" "}
@@ -375,9 +375,9 @@ const SignalsSection: React.FC = () => {
                       </td>
                       <td className="table-cell">
                         {row.divergence === "bull" ? (
-                          <span className="badge-success">매집형</span>
+                          <span className="badge-neutral">매집형</span>
                         ) : (
-                          <span className="badge-danger">이탈형</span>
+                          <span className="badge-neutral">이탈형</span>
                         )}
                       </td>
                       <td className="table-cell text-right">

@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import React, { useMemo, useState } from "react";
 
 import type {
@@ -35,9 +36,10 @@ const STAGE_LABEL: Record<IpoStage, string> = {
   listing_scheduled: "상장일 확정",
 };
 
+// 단계는 범주다: 무채에 말. 사용자가 움직일 두 단계(청약·상장일 확정)만 진한 테두리로 띄운다.
 const STAGE_STYLE: Partial<Record<IpoStage, string>> = {
-  subscription: "bg-warning/15 text-warning",
-  listing_scheduled: "bg-primary-500/15 text-primary-300",
+  subscription: "border border-edge-strong bg-raised text-ink",
+  listing_scheduled: "border border-edge-strong bg-raised text-ink",
 };
 
 /** 타임라인에서 그 단계까지 진행된 마지막 칸(-1: 아직 수요예측 전). */
@@ -53,11 +55,11 @@ const STAGE_REACHED: Record<IpoStage, number> = {
 const KIND_META: Record<IpoCalendarEventKind, { label: string; style: string }> = {
   bookbuild: { label: "수요예측", style: "bg-secondary-400/15 text-secondary-400" },
   price: { label: "공모가", style: "bg-secondary-400/25 text-ink" },
-  subscription: { label: "청약", style: "bg-warning/15 text-warning" },
+  subscription: { label: "청약", style: "border border-edge-strong bg-raised text-ink" },
   payment: { label: "납입", style: "border border-edge bg-raised text-ink-secondary" },
-  listing: { label: "상장", style: "bg-primary-500/15 text-primary-300" },
-  decision: { label: "신호 계산", style: "border border-primary-400/60 text-primary-300" },
-  buy: { label: "매수", style: "bg-primary-500 text-white" },
+  listing: { label: "상장", style: "border border-edge-strong bg-raised text-ink" },
+  decision: { label: "신호 계산", style: "border border-dashed border-edge-strong text-ink-secondary" },
+  buy: { label: "매수", style: "bg-ink text-canvas" },
   sell: { label: "매도", style: "bg-secondary-500 text-white" },
 };
 
@@ -105,9 +107,9 @@ function Timeline({ item }: { item: IpoCalendarItem }) {
         const state = index < reached ? "done" : index === reached ? "current" : "next";
         const bar =
           state === "done"
-            ? "bg-primary-400/60"
+            ? "bg-ink-muted"
             : state === "current"
-              ? "bg-primary-400 shadow-[0_0_10px_rgba(124,91,255,0.45)]"
+              ? "bg-ink"
               : "bg-edge";
         return (
           <li
@@ -142,7 +144,7 @@ function TradePlan({ item }: { item: IpoCalendarItem }) {
     );
   }
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary-400/30 bg-primary-500/10 px-3 py-2.5 text-sm text-ink">
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-edge-strong bg-raised/40 px-3 py-2.5 text-sm text-ink">
       <span>
         신호 계산 <strong className="num font-semibold">{fmtShortDay(item.decision_night)}</strong> 밤
       </span>
@@ -163,9 +165,9 @@ function DecisionLine({ item }: { item: IpoCalendarItem }) {
   if (!item.decided) return null;
   if (item.buy) {
     return (
-      <div className="mt-3 rounded-xl border border-primary-400/40 bg-primary-500/10 px-3 py-2.5 text-sm text-ink">
+      <div className="mt-3 rounded-xl border border-edge-strong bg-raised/40 px-3 py-2.5 text-sm text-ink">
         <span className="inline-flex flex-wrap items-center gap-2">
-          <Pill className="bg-primary-500 text-white">매수</Pill>
+          <Pill className="bg-ink text-canvas">매수</Pill>
           {orderKind(item) && <span className="text-xs text-ink-secondary">{orderKind(item)}</span>}
           <span className="num font-semibold">{fmtWon(item.limit_price)}</span>
         </span>
@@ -192,7 +194,7 @@ function ScheduleCard({ item }: { item: IpoCalendarItem }) {
         <h3 className="truncate text-[15px] font-semibold text-ink">{item.corp_name ?? item.event_id}</h3>
         <span className="badge-neutral">{marketLabel(item.market)}</span>
         <StageBadge item={item} />
-        {item.decision_missing && <Pill className="bg-warning/15 text-warning">결정 없음 · 확인 필요</Pill>}
+        {item.decision_missing && <Pill className="gap-1 border border-status-warn/50 bg-status-warn/10 text-ink"><StatusIcon level="warn" size={11} />결정 없음 · 확인 필요</Pill>}
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary">
         <span>
@@ -274,14 +276,14 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
             return (
               <div
                 key={day}
-                className={`min-h-[92px] min-w-0 p-1.5 ${isToday ? "bg-primary-500/10 ring-2 ring-inset ring-primary-400" : "bg-surface"}`}
+                className={`min-h-[92px] min-w-0 p-1.5 ${isToday ? "bg-raised ring-2 ring-inset ring-edge-strong" : "bg-surface"}`}
                 aria-label={`${month}월 ${date}일${isToday ? " 오늘" : ""} 일정 ${dayEvents.length}건`}
               >
                 <div className="mb-1 flex items-center justify-between gap-1">
                   <span className={`num text-[11px] ${isToday ? "font-semibold text-ink" : past ? "text-ink-muted/60" : "text-ink-secondary"}`}>
                     {index === 0 || date === 1 ? `${month}/${date}` : date}
                   </span>
-                  {isToday && <span className="text-[10px] font-semibold text-primary-300">오늘</span>}
+                  {isToday && <span className="text-[10px] font-semibold text-ink">오늘</span>}
                 </div>
                 <div className={`space-y-1 ${past ? "opacity-55" : ""}`}>
                   {dayEvents.map((event, i) => (
@@ -312,10 +314,10 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
                 <li key={day} className="flex gap-3 py-3">
                   <div className="w-12 shrink-0 text-center">
                     <p className="num text-[11px] text-ink-muted">{month}월</p>
-                    <p className={`num text-lg font-semibold leading-6 ${isToday ? "text-primary-300" : "text-ink"}`}>
+                    <p className="num text-lg font-semibold leading-6 text-ink">
                       {date}
                     </p>
-                    <p className={`text-[10px] ${isToday ? "font-semibold text-primary-300" : "text-ink-muted"}`}>
+                    <p className={`text-[10px] ${isToday ? "font-semibold text-ink" : "text-ink-muted"}`}>
                       {isToday ? "오늘" : weekday}
                     </p>
                   </div>
@@ -369,7 +371,6 @@ export default function IpoSchedule({
     <Section
       icon={CalendarDays}
       title="상장 일정"
-      className="border-primary-400/30"
       meta={
         <div className="segmented-control" role="group" aria-label="상장 일정 보기 방식">
           {([
