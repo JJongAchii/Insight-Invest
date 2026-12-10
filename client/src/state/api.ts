@@ -3048,6 +3048,28 @@ export type InstitutionAnalysisStatus =
  * Key points, views and forecasts extracted from one revision (ADR-0040), as the reading aid uses
  * them. The response also carries the quoted evidence, which the screen does not show.
  */
+/** A cited passage: its page (a PDF page or a part of a web text) and the quoted sentence, which the screens never
+ * show; they link the page only (institutions spec 2026-12-10 §3). */
+export interface InstitutionEvidence {
+  page: number;
+  text: string;
+}
+
+/** Where our own data stands against one forecast (institutions spec 2026-12-10 §2.2). The server judges; an API
+ * from before the checks sends none. */
+export interface ForecastCheck {
+  state: "open" | "ended" | "awaiting" | "basis_differs" | "observed_only" | "no_data";
+  position: "within" | "above" | "below" | null;
+  /** open: change still needed to the nearer end; ended: the miss from it. % for levels, %p for rates. */
+  distance: number | null;
+  distance_unit: "pct" | "pp" | null;
+  period_end: string | null;
+  /** Weekdays (holidays counted) to the period's end while it runs. */
+  weekdays_left: number | null;
+  /** Our latest value, or the value at the period's end once it has ended. */
+  actual: { value: number; date: string } | null;
+}
+
 export interface InstitutionAnalysis {
   status: InstitutionAnalysisStatus;
   /** The prompt version passed the quality acceptance; until then the screen says '검증 중'. */
@@ -3059,7 +3081,7 @@ export interface InstitutionAnalysis {
   pages: number[];
   analyzed_at: string | null;
   /** The first point is the document's main conclusion (v2). */
-  summary: { text: string }[];
+  summary: { text: string; evidence?: InstitutionEvidence[] }[];
   /** In the topic order of the design (§7.2). */
   views: {
     topic: string;
@@ -3073,6 +3095,7 @@ export interface InstitutionAnalysis {
     speaker: "house" | "author" | "guest";
     kind: "house" | "individual";
     reason: string;
+    evidence?: InstitutionEvidence[];
   }[];
   mentions: { topic: string; topic_name: string }[];
   forecasts: {
@@ -3084,9 +3107,11 @@ export interface InstitutionAnalysis {
     value: number;
     value_high: number | null;
     unit: string;
+    evidence?: InstitutionEvidence[];
+    check?: ForecastCheck;
   }[];
   /** A Korean line per mention (v2); v1 results have none and are not shown. */
-  korea_mentions: { text?: string }[];
+  korea_mentions: { text?: string; evidence?: InstitutionEvidence[] }[];
 }
 
 /** Institutional research alerts (ADR-0039): off until switched on. */

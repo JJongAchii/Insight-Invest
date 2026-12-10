@@ -147,13 +147,18 @@ function PaperNotes({ paper }: { paper: LibraryPaper }) {
   </article>;
 }
 
+// Question, then answer (spec 2026-12-10 §5): what the paper asks, what its authors report, then how, its limits and
+// where to read on.
 const analysisSections = [
-  ["question", "연구 질문"],
+  ["question", "Q. 연구 질문"],
+  ["finding", "A. 저자가 보고한 결과"],
   ["method_data", "자료와 방법"],
-  ["finding", "저자가 보고한 결과"],
   ["limitation", "자료에 명시된 한계"],
   ["why_read", "읽어볼 대목"],
 ] as const;
+
+/** The note's reported result as the one-line conclusion; none while review holds it back (spec §4). */
+const findingOf = (row: LibraryArrival) => row.analysis?.points.finding?.text.trim() || null;
 
 function analysisLabel(row: LibraryArrival) {
   if (row.analysis) {
@@ -199,10 +204,13 @@ function ArrivalAnalysis({ row }: { row: LibraryArrival }) {
 }
 
 function ArrivalInfo({ row, source }: { row: LibraryArrival; source?: LibrarySource }) {
+  const finding = findingOf(row);
   return <article className={s.detail}>
     <Link className={s.back} href={base + "?section=" + shelves[row.shelf].section}><ArrowLeft size={14} aria-hidden /> {shelves[row.shelf].title}</Link>
     <div className={s.heading}><p className={s.meta}>{source?.name} <span>·</span> {row.issued || "발행일 미제공"}</p>
-      <h2>{row.title}</h2>{row.authors && <p className={s.byline}>{row.authors}</p>}
+      <h2>{row.title}</h2>
+      {finding && <p className={s.finding} data-testid="library-finding">{finding}</p>}
+      {row.authors && <p className={s.byline}>{row.authors}</p>}
       {row.venue && <p className={s.byline}>{row.venue}</p>}
       <div className={s.actions}><External href={row.url}>발행 원문 열기</External>
         {row.pdf && row.pdf !== row.url && <External href={row.pdf}>PDF</External>}
@@ -226,7 +234,9 @@ function Arrivals({ rows, sources, shelf }: { rows: LibraryArrival[]; sources: L
     {rows.length ? <ul className={s.arrivals}>{rows.map((r) => <li key={r.id}>
       <Link href={paperLink(r.id)}><div className={s.meta}>{sources.find((src) => src.id === r.source)?.name}
         <span>·</span> {r.issued || "발행일 미제공"}{r.backfilled && <><span>·</span><span>최근 원문 보강</span></>}</div>
-        <h3>{r.title}</h3>{r.authors && <p>{r.authors}</p>}
+        <h3>{r.title}</h3>
+        {findingOf(r) && <p className={s.findingLine} data-testid="library-finding-line">{findingOf(r)}</p>}
+        {r.authors && <p>{r.authors}</p>}
         <span className={s.publisher}>{analysisLabel(r)}</span>
       </Link></li>)}</ul> : <div className={s.empty}><BookOpen size={25} aria-hidden /><h3>새로 도착한 원문이 없습니다</h3>
       <p>{meta.empty}</p>

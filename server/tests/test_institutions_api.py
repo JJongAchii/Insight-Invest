@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import date
 from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
@@ -8,9 +9,10 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.routers import institutions as router_module
-from module import institutions_analyst, institutions_extraction
+from module import institutions_actuals, institutions_analyst, institutions_extraction
 
 client = TestClient(app)
+READ_SERIES = institutions_actuals.series
 
 GS = "1" * 64
 WMR_OLD = "2" * 64
@@ -710,6 +712,8 @@ def _views_file(item, **overrides):
 def views(store, monkeypatch):
     files: dict[str, dict] = {}
     monkeypatch.setattr(router_module.store, "load_views", lambda sha: files.get(sha))
+    # Forecasts carry our own value beside them; these tests never read the lake.
+    monkeypatch.setattr(institutions_actuals, "series", lambda variable: None)
     house = {**DOCUMENTS[0], "house_view": True, "parser_version": "pypdf-6.18.0+1"}
     store["payload"]["documents"]["documents"] = [house, *DOCUMENTS[1:]]
     return {"files": files, "doc": house, "store": store}
@@ -799,6 +803,53 @@ def test_guest_views_are_not_served(views):
     body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
 
     assert [v["speaker"] for v in body["views"]] == ["house"]
+
+
+def test_each_forecast_says_where_our_data_stands(views, monkeypatch):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+    index = pd.Series([7300.0, 7257.08], index=pd.to_datetime(["2026-12-04", "2026-12-08"]))
+    monkeypatch.setattr(
+        institutions_actuals,
+        "series",
+        lambda variable: index if variable == "sp500_level" else None,
+    )
+    monkeypatch.setattr(institutions_actuals, "kst_today", lambda: date(2026, 12, 8))
+
+    body = client.get(f"/institutions/docs/{doc['doc_id']}/analysis").json()
+
+    (forecast,) = body["forecasts"]
+    assert forecast["check"] == {
+        "state": "open",
+        "position": "below",
+        "distance": round((7400 / 7257.08 - 1) * 100, 4),
+        "distance_unit": "pct",
+        "period_end": "2027-12-31",
+        "weekdays_left": 278,
+        "actual": {"value": 7257.08, "date": "2026-12-08"},
+    }
+    assert forecast["evidence"] == EVIDENCE
+
+
+def test_a_forecast_whose_source_fails_still_serves_the_analysis(views, monkeypatch):
+    doc = views["doc"]
+    views["files"][doc["latest_sha"]] = _views_file(doc)
+
+    def unavailable(*args, **kwargs):
+        raise OSError("mirror unavailable")
+
+    # The real reader again, over a lake that does not answer.
+    monkeypatch.setattr(institutions_actuals, "series", READ_SERIES)
+    monkeypatch.setattr(institutions_actuals.qdata_api, "load_prices", unavailable)
+    institutions_actuals._series_for_bucket.cache_clear()
+    try:
+        response = client.get(f"/institutions/docs/{doc['doc_id']}/analysis")
+    finally:
+        institutions_actuals._series_for_bucket.cache_clear()
+
+    assert response.status_code == 200
+    (forecast,) = response.json()["forecasts"]
+    assert (forecast["check"]["state"], forecast["check"]["actual"]) == ("no_data", None)
 
 
 def test_guest_forecasts_are_not_served(views):

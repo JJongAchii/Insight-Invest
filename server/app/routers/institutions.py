@@ -22,6 +22,7 @@ from app.routers import institutions_briefing
 from datastore import institutions as store
 from datastore import notifications as notification_store
 from module import action_push
+from module import institutions_actuals as actuals
 from module import institutions_alerts as alerts
 from module import institutions_extraction as extraction
 from module import institutions_search as search
@@ -546,11 +547,15 @@ def get_analysis(doc_id: str, sha: Annotated[str | None, Query(pattern=SHA256)] 
             }
             for mention in result.get("mentions") or []
         ],
-        "forecasts": [
-            {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
-            for forecast in result.get("forecasts") or []
-            if forecast.get("speaker") != "guest"  # not the institution's number, like guest views
-        ],
+        # Each with where our own data stands against it now (spec 2026-12-10 §2.3).
+        "forecasts": actuals.attach(
+            [
+                {**forecast, "variable_name": _VARIABLE_NAMES.get(forecast["variable"], "")}
+                for forecast in result.get("forecasts") or []
+                # not the institution's number, like guest views
+                if forecast.get("speaker") != "guest"
+            ]
+        ),
         # v2 adds a Korean line; v1 results carry only the sentences, which the screen skips.
         "korea_mentions": result.get("korea_mentions") or [],
     }

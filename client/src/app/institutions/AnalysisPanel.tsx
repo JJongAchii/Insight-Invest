@@ -1,9 +1,28 @@
 "use client";
 
-import { useFetchInstitutionAnalysisQuery, type InstitutionAnalysis } from "@/state/api";
+import Link from "next/link";
 
-import { coveragePercent, forecastValue, forecastWhen } from "./format";
+import { pageHref, pageLabel, pageRefs } from "@/lib/institutionsNotes.mjs";
+import {
+  useFetchInstitutionAnalysisQuery,
+  type InstitutionAnalysis,
+  type InstitutionEvidence,
+} from "@/state/api";
+
+import ForecastCheckLine from "./ForecastCheckLine";
+import { coveragePercent, forecastValue, forecastWhen, isWebFormat } from "./format";
 import StanceRail from "./StanceRail";
+
+/** The document the reading aid belongs to: where its page notes go and the date its forecasts are from. */
+export interface AnalysisSource {
+  docId: string;
+  format: string;
+  url: string | null;
+  /** The text can be read in the app (docs/{id}/read); otherwise notes go to the original. */
+  reader: boolean;
+  /** The document's date, as the briefing dates it (the earlier of first seen and published). */
+  date: string;
+}
 
 const STATUS_COPY: Partial<Record<InstitutionAnalysis["status"], string>> = {
   pending: "요점·시각은 다음 정리(최대 10분) 뒤에 만듭니다.",
@@ -15,6 +34,34 @@ const STATUS_COPY: Partial<Record<InstitutionAnalysis["status"], string>> = {
 };
 
 type View = InstitutionAnalysis["views"][number];
+
+/**
+ * Page notes at the end of a sentence (spec 2026-12-10 §3): up to three small grey links, "p.4" or "부분 4", to the
+ * reader at that page, or to the original when the reader cannot open it. The quoted sentences are never shown.
+ */
+function PageNotes({ evidence, source }: { evidence?: InstitutionEvidence[]; source?: AnalysisSource }) {
+  const pages = source ? pageRefs(evidence) : [];
+  if (!source || !pages.length) return null;
+  return (
+    <span data-testid="page-notes" className="ml-1.5 inline-flex flex-wrap gap-x-1.5 align-baseline">
+      {pages.map((page) => {
+        const label = pageLabel(source.format, page);
+        const name = `원문 ${isWebFormat(source.format) ? `부분 ${page}` : `${page}쪽`} 보기`;
+        const href = pageHref(page, source);
+        const look =
+          "num font-mono text-[11px] font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
+        if (!href) return <span key={page} className={look}>{label}</span>;
+        return source.reader ? (
+          <Link key={page} href={href} aria-label={name} className={look}>{label}</Link>
+        ) : (
+          <a key={page} href={href} target="_blank" rel="noopener noreferrer" aria-label={name} className={look}>
+            {label}
+          </a>
+        );
+      })}
+    </span>
+  );
+}
 
 function Dot() {
   return <span aria-hidden className="mt-[0.7rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink-muted" />;
@@ -53,7 +100,17 @@ function Section({
 }
 
 /** One row per view: the topic, where its stance sits among the three, and why. */
-function Views({ title, testId, views }: { title: string; testId: string; views: View[] }) {
+function Views({
+  title,
+  testId,
+  views,
+  source,
+}: {
+  title: string;
+  testId: string;
+  views: View[];
+  source?: AnalysisSource;
+}) {
   if (!views.length) return null;
   return (
     <Section title={title} count={views.length} testId={testId}>
@@ -77,6 +134,7 @@ function Views({ title, testId, views }: { title: string; testId: string; views:
             {/* Beside the rail only on wide screens; below it, full width, under the sidebar. */}
             <p className="text-sm leading-6 text-ink-secondary sm:col-span-3 xl:col-span-1">
               {view.reason}
+              <PageNotes evidence={view.evidence} source={source} />
             </p>
           </li>
         ))}
@@ -90,7 +148,7 @@ function Views({ title, testId, views }: { title: string; testId: string; views:
  * on each topic and the numbers it forecasts. Quoted evidence is not shown; until the prompt
  * version passes the quality acceptance the card says so.
  */
-export default function AnalysisPanel({ docId }: { docId: string }) {
+export default function AnalysisPanel({ docId, source }: { docId: string; source?: AnalysisSource }) {
   const { data, isError } = useFetchInstitutionAnalysisQuery(docId);
 
   if (isError) {
@@ -175,18 +233,19 @@ export default function AnalysisPanel({ docId }: { docId: string }) {
 
       {lead && (
         <div className="max-w-3xl space-y-3" data-testid="analysis-summary">
-          <p
-            data-testid="analysis-lead"
-            className="text-base font-semibold leading-7 text-ink md:text-lg md:leading-8"
-          >
-            {lead.text}
+          <p className="text-base font-semibold leading-7 text-ink md:text-lg md:leading-8">
+            <span data-testid="analysis-lead">{lead.text}</span>
+            <PageNotes evidence={lead.evidence} source={source} />
           </p>
           {points.length > 0 && (
             <ul className="space-y-2">
               {points.map((point, index) => (
                 <li key={index} className="flex gap-2.5 text-[15px] leading-7 text-ink">
                   <Dot />
-                  <span>{point.text}</span>
+                  <span>
+                    {point.text}
+                    <PageNotes evidence={point.evidence} source={source} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -194,8 +253,8 @@ export default function AnalysisPanel({ docId }: { docId: string }) {
         </div>
       )}
 
-      <Views title="하우스뷰" testId="analysis-house-views" views={house} />
-      <Views title="개별 의견" testId="analysis-individual-views" views={individual} />
+      <Views title="하우스뷰" testId="analysis-house-views" views={house} source={source} />
+      <Views title="개별 의견" testId="analysis-individual-views" views={individual} source={source} />
 
       {data.forecasts.length > 0 && (
         <Section title="전망 숫자" testId="analysis-forecasts">
@@ -203,7 +262,7 @@ export default function AnalysisPanel({ docId }: { docId: string }) {
             {data.forecasts.map((forecast, index) => (
               <li
                 key={`${forecast.variable}-${index}`}
-                className="flex items-center justify-between gap-4 py-2.5 first:pt-1"
+                className="flex items-start justify-between gap-4 py-2.5 first:pt-1"
               >
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-ink">
@@ -215,7 +274,14 @@ export default function AnalysisPanel({ docId }: { docId: string }) {
                     }`}
                   >
                     {forecastWhen(forecast.period, forecast.basis)}
+                    <PageNotes evidence={forecast.evidence} source={source} />
                   </span>
+                  <ForecastCheckLine
+                    check={forecast.check}
+                    unit={forecast.unit}
+                    variable={forecast.variable}
+                    docDate={source?.date}
+                  />
                 </span>
                 <span className="num shrink-0 font-mono text-base font-semibold text-ink">
                   {forecastValue(forecast.value, forecast.value_high, forecast.unit)}
@@ -223,6 +289,11 @@ export default function AnalysisPanel({ docId }: { docId: string }) {
               </li>
             ))}
           </ul>
+          {data.forecasts.some((forecast) => forecast.check?.state === "no_data") && (
+            <p className="mt-2 max-w-lg break-keep text-xs leading-5 text-ink-muted" data-testid="forecast-unchecked-note">
+              판정 표시가 없는 숫자는 우리 자료에 없는 변수라 지금 값과 비교하지 않았습니다.
+            </p>
+          )}
         </Section>
       )}
 
@@ -232,7 +303,10 @@ export default function AnalysisPanel({ docId }: { docId: string }) {
             {korea.map((mention, index) => (
               <li key={index} className="flex gap-2.5 text-sm leading-6 text-ink">
                 <span aria-hidden className="mt-[0.6rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink-muted" />
-                <span>{mention.text}</span>
+                <span>
+                  {mention.text}
+                  <PageNotes evidence={mention.evidence} source={source} />
+                </span>
               </li>
             ))}
           </ul>

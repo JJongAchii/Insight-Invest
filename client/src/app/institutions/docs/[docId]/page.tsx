@@ -15,6 +15,7 @@ import { use } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import { documentDate } from "@/lib/institutionsNotes.mjs";
 import {
   useFetchInstitutionAlertsQuery,
   useFetchInstitutionArchiveLinkQuery,
@@ -289,7 +290,19 @@ export default function InstitutionDocumentPage({
         )}
       </article>
 
-      {readable && <AnalysisPanel docId={docId} />}
+      {readable && (
+        <AnalysisPanel
+          docId={docId}
+          source={{
+            docId,
+            format: doc.format,
+            url: doc.url || null,
+            // The reader shows extracted text only; without it a page note opens the original.
+            reader: doc.text_status === "ok",
+            date: documentDate(doc),
+          }}
+        />
+      )}
 
       <section className="card space-y-3" aria-labelledby="institution-revisions">
         <h2 id="institution-revisions" className="text-sm font-semibold text-ink">

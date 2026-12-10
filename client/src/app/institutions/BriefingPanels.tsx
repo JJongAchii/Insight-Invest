@@ -6,6 +6,7 @@ import type {
   BriefingChange, BriefingDoc, BriefingForecast, BriefingTopic, BriefingView, Evidence,
 } from "@/state/institutionsBriefing";
 
+import ForecastCheckLine from "./ForecastCheckLine";
 import { forecastValue, forecastWhen, formatKst, partLabel } from "./format";
 
 const MARKS = ["●", "◐", "○"];
@@ -279,6 +280,12 @@ export function ForecastRows({ forecasts }: { forecasts: BriefingForecast[] }) {
           <div className="mt-0.5 text-xs text-ink-secondary">
             {[forecast.variable_name, forecastWhen(forecast.period, forecast.basis), forecast.doc.division !== forecast.doc.firm && forecast.doc.division, !forecast.house && "개별 의견"].filter(Boolean).join(" · ")}
           </div>
+          <ForecastCheckLine
+            check={forecast.check}
+            unit={forecast.unit}
+            variable={forecast.variable}
+            docDate={forecast.doc.date}
+          />
           <EvidenceBlock doc={forecast.doc} evidence={forecast.evidence} />
         </li>
       ))}

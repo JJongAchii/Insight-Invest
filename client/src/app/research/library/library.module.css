@@ -43,6 +43,9 @@
 .heading { padding: 26px 0; border-bottom: 1px solid var(--rule); }
 .heading h2 { font-size: clamp(32px, 4vw, 53px); line-height: 1.08; letter-spacing: -.025em; overflow-wrap: anywhere; max-width: 28ch; }
 .byline { margin: 12px 0 0; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+/* The note's reported result, read first (spec 2026-12-10 §4): bold under the title, one line in the list. */
+.finding { margin: 14px 0 0; max-width: 62ch; color: var(--text-primary); font-size: 1.08rem; font-weight: 650; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.arrivals p.findingLine { margin: 8px 0 4px; color: var(--text-primary); font-weight: 600; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .standing { margin: 6px 0 0; color: var(--text-muted); font-size: .88rem; overflow-wrap: anywhere; }
 .standing span { margin: 0 .35em; }
 .shelfScope { margin-top: 6px; color: var(--text-muted); font-size: .9rem; line-height: 1.6; word-break: keep-all; }

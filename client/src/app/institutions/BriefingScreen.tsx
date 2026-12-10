@@ -5,11 +5,15 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
+import ClaimTag from "@/components/info/ClaimTag";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import { forecastChart, headSentences, verdictLines } from "@/lib/forecastChecks.mjs";
+import { changesTitle, overviewSentences } from "@/lib/institutionsNotes.mjs";
 import {
   type BriefingFilters,
   type BriefingForecast,
+  type BriefingForecasts,
   type BriefingStatus,
   useFetchInstitutionsFirmQuery,
   useFetchInstitutionsFirmsQuery,
@@ -22,6 +26,7 @@ import {
 import {
   ChangeRows, DocList, EvidenceBlock, ForecastRows, Panel, Quiet, TopicDistribution, TopicRows, ViewRows,
 } from "./BriefingPanels";
+import ForecastChart from "./ForecastChart";
 import { forecastValue, forecastWhen, formatKst, isNotFound } from "./format";
 import InstitutionsHeader, { type InstitutionScreen } from "./InstitutionsHeader";
 import TopicAlertButton from "./TopicAlertButton";
@@ -71,6 +76,16 @@ function Load<T extends BriefingStatus>({
   );
 }
 
+/** Conclusion sentences, marked as facts computed from the data (device ⑤). */
+function Facts({ lines, testId }: { lines: string[]; testId: string }) {
+  return (
+    <p data-testid={testId} className="flex items-start gap-2 text-sm leading-6 text-ink">
+      <ClaimTag kind="사실" />
+      <span className="break-keep">{lines.join(" ")}</span>
+    </p>
+  );
+}
+
 function Back({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link href={href} className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink">
@@ -83,16 +98,30 @@ function Overview({ filters, href }: { filters: BriefingFilters; href: Href }) {
   const query = useFetchInstitutionsOverviewQuery(filters, POLL);
   return (
     <Load query={query}>
-      {(data) => (
+      {(data) => {
+        // Where the firms agree or split, in numbers only (spec 2026-12-10 §4).
+        const summary = overviewSentences(data.topics);
+        const viewCount = data.view_change_count ?? data.view_changes.length;
+        const forecastCount = data.forecast_change_count ?? data.forecast_changes.length;
+        const cut = viewCount > data.view_changes.length || forecastCount > data.forecast_changes.length;
+        return (
           <div className={STACKS} data-testid="institutions-overview">
             <Panel
               title="기관별 최신 입장"
               note={`점 하나는 기관 한 곳입니다. 점을 누르면 기관과 날짜를 볼 수 있습니다. 최근 ${filters.horizon === "tactical" ? "90" : "400"}일의 하우스뷰를 집계합니다.`}
             >
+              {summary.length > 0 && (
+                <div className="border-b border-edge px-4 py-3 sm:px-5">
+                  <Facts lines={summary} testId="overview-summary" />
+                </div>
+              )}
               <TopicRows topics={data.topics} topicHref={(topic) => href("topics", { topic })} />
             </Panel>
             <div className="grid min-w-0 gap-5">
-              <Panel title="이번 주 바뀐 것" note="최근 7일에 확인한 입장과 전망 개정">
+              <Panel
+                title={changesTitle(viewCount, forecastCount)}
+                note={`최근 7일에 확인한 입장과 전망 개정${cut ? ` · 종류마다 최근 ${Math.max(data.view_changes.length, data.forecast_changes.length)}건까지 보입니다` : ""}`}
+              >
                 <ChangeRows
                   events={data.view_changes}
                   label={(view) => view.topic_name}
@@ -122,7 +151,8 @@ function Overview({ filters, href }: { filters: BriefingFilters; href: Href }) {
               </Panel>
             </div>
           </div>
-      )}
+        );
+      }}
     </Load>
   );
 }
@@ -255,6 +285,38 @@ function Firms({ filters, href, firm }: { filters: BriefingFilters; href: Href; 
   );
 }
 
+/**
+ * The forecast screen's head (spec 2026-12-10 §2.4): the verdicts of ended periods first, then the conclusion
+ * sentences, with our own line and the period-end forecasts when the variable is a level we have.
+ */
+function ForecastHead({ data }: { data: BriefingForecasts }) {
+  const { actual, variable } = data;
+  // A variable without forecasts reads nothing (the server skips its source), and an older API sends no actual.
+  if (!actual || !variable || !(data.groups.length || data.other.length)) return null;
+  const name = data.variables.find((option) => option.id === variable)?.name ?? variable;
+  const verdicts = verdictLines(data.groups);
+  const head = headSentences({ name, variable, groups: data.groups, actual });
+  const chart = forecastChart({ actual, groups: data.groups });
+  return (
+    <>
+      {verdicts.length > 0 && (
+        <section className="card" aria-label="지난 기간 판정">
+          <Facts lines={verdicts} testId="forecast-verdicts" />
+        </section>
+      )}
+      {chart && actual.unit ? (
+        <ForecastChart chart={chart} unit={actual.unit} head={head} source={actual.source ?? ""} />
+      ) : (
+        head.length > 0 && (
+          <section className="card">
+            <Facts lines={head} testId="forecast-head" />
+          </section>
+        )
+      )}
+    </>
+  );
+}
+
 function Forecasts({
   variable, korea, choose,
 }: { variable: string; korea: boolean; choose: (value: string) => void }) {
@@ -277,6 +339,8 @@ function Forecasts({
         missing={<Panel title="전망"><Quiet>이 전망 변수를 찾지 못했습니다. <button type="button" className="underline" onClick={() => choose("")}>전망 목록 열기</button></Quiet></Panel>}
       >
         {(data) => (
+          <>
+          <ForecastHead data={data} />
           <div className={STACKS} data-testid="institutions-forecasts">
             <div className="grid min-w-0 gap-5">
               {data.groups.length ? data.groups.map((group) => (
@@ -304,6 +368,7 @@ function Forecasts({
               )}
             </div>
           </div>
+          </>
         )}
       </Load>
     </>
