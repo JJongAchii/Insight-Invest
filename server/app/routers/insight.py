@@ -327,8 +327,10 @@ async def get_spotlight():
     """오늘의 신호 종목 — 전시장 스캔 (spotlight.parquet의 얇은 리더).
 
     그룹 순서는 서빙 시점 signal_study의 20일 기준선 대비 중앙값 내림차순 —
-    우위가 있는 신호가 먼저 보인다. parquet 부재 시 빈 그룹 (500 금지,
-    attention과 같은 계약). 보유·관심 마킹 실패는 마킹 없이 진행한다.
+    우위가 있는 신호가 먼저 보인다. edge는 그 중앙값이 0보다 큰가(실측 없으면
+    null)이고, false인 그룹은 클라이언트가 후보에서 빼 관찰로 내린다. parquet
+    부재 시 빈 그룹 (500 금지, attention과 같은 계약). 보유·관심 마킹 실패는
+    마킹 없이 진행한다.
     """
     df = _read("spotlight.parquet")
     if df is None or df.empty:
@@ -348,12 +350,6 @@ async def get_spotlight():
     md = meta_store.meta_df()
     kr = md[md["iso_code"] == "KR"]
     tk2meta = {r.ticker: int(r.meta_id) for r in kr.itertuples()}
-
-    def _delta20(sig: str):
-        if study is None:
-            return None
-        stats = signal_stats.excess_vs_baseline(study, sig, 20)
-        return stats[1] if stats else None
 
     groups = []
     for sig in df["signal_type"].unique():
@@ -380,12 +376,15 @@ async def get_spotlight():
                     "mine": mine,
                 }
             )
+        stats = signal_stats.edge_stats(study, sig)
         groups.append(
             {
                 "signal_type": sig,
                 "title": spotlight_mod.GROUP_TITLES.get(sig, sig),
                 "evidence": signal_stats.evidence_phrase(sig, 20, df=study),
-                "_delta": _delta20(sig),
+                "edge": signal_stats.has_edge(stats),
+                "stats": stats,
+                "_delta": stats["median_delta_pp"] if stats else None,
                 "items": items,
             }
         )

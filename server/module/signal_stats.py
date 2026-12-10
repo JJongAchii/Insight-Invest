@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 _PARTS = ("insight", "signal_study.parquet")
 BASELINE = "baseline"
+EDGE_HORIZON = 20  # 후보 판정 지평선(거래일)
 REQUIRED_CALCULATION_VERSION = "kr_price_return_v2"
 _UNSET = object()  # "인자 미지정"과 "데이터 없음(None)"을 구분하기 위한 센티널
 
@@ -67,6 +68,28 @@ def excess_vs_baseline(
     if pd.isna(med) or pd.isna(hit):  # 표본이 빈 신호 — 문장을 만들지 않는다
         return None
     return int(sig["n_events"]), med, hit
+
+
+def edge_stats(
+    df: pd.DataFrame | None, signal_type: str, horizon: int = EDGE_HORIZON
+) -> dict | None:
+    """후보 판정 근거 {horizon, n_events, median_delta_pp, hit_delta_pp}. 실측이 없으면 None.
+
+    초과수익은 비용 차감 전이고, 같은 날 겹친 사건이 많아 n_events만큼 독립 표본이 아니다.
+    """
+    stats = excess_vs_baseline(df, signal_type, horizon) if df is not None else None
+    if stats is None:
+        return None
+    n, med, hit = stats
+    return {"horizon": horizon, "n_events": n, "median_delta_pp": med, "hit_delta_pp": hit}
+
+
+def has_edge(stats: dict | None) -> bool | None:
+    """기준선 대비 중앙값이 0보다 커야 후보다. 실측이 없으면 판정하지 않는다(None).
+
+    0 이하 신호는 '오늘의 신호 후보'로 내보내지 않는다 — 홈 레인·텔레그램 공용 규칙.
+    """
+    return None if stats is None else stats["median_delta_pp"] > 0
 
 
 def format_evidence(n_events: int, median_delta: float, hit_delta: float, horizon: int) -> str:
