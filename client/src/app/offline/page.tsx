@@ -19,7 +19,7 @@ export default function OfflinePage() {
               className="rounded-xl"
             />
             <div>
-              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-primary-300">Connection state</p>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-primary-300">Connection state</p>
               <p className="mt-0.5 text-sm font-semibold text-ink">INSIGHT / INVEST</p>
             </div>
           </div>
@@ -50,7 +50,7 @@ export default function OfflinePage() {
           <RefreshCw size={16} aria-hidden />
           연결 다시 확인
         </a>
-        <p className="mt-4 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">No stale investment data shown</p>
+        <p className="mt-4 text-center text-[9px] uppercase tracking-[0.14em] text-ink-muted">No stale investment data shown</p>
       </section>
     </main>
   );

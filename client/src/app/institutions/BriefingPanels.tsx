@@ -46,7 +46,7 @@ function FirmLine({ doc }: { doc: BriefingDoc }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-ink-secondary">
       <span>{doc.firm}{doc.division && doc.division !== doc.firm ? ` · ${doc.division}` : ""}</span>
-      <time dateTime={doc.date} className="font-data tabular-nums text-ink-muted">{formatKst(doc.date, "date")}</time>
+      <time dateTime={doc.date} className="num text-ink-muted">{formatKst(doc.date, "date")}</time>
     </div>
   );
 }
@@ -78,7 +78,7 @@ export function EvidenceBlock({ doc, evidence }: { doc: BriefingDoc; evidence: E
       <div className="space-y-2.5 border-t border-edge px-3 py-2.5 text-xs leading-5">
         {evidence.map((line, index) => (
           <blockquote key={index} lang="en" className="break-words border-l border-edge-strong pl-2.5 text-ink-secondary">
-            <span className="mr-1.5 font-data text-ink-muted">{partLabel(doc.format)} {line.page}</span>
+            <span className="mr-1.5 num text-ink-muted">{partLabel(doc.format)} {line.page}</span>
             {line.text}
           </blockquote>
         ))}
@@ -95,7 +95,7 @@ function PointLabel({ view }: { view: BriefingView }) {
       <p className="break-words text-sm font-semibold text-ink">{view.doc.firm}</p>
       <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-secondary">
         <span>{view.stance}</span>
-        <time dateTime={view.doc.date} className="font-data tabular-nums">{formatKst(view.doc.date, "date")}</time>
+        <time dateTime={view.doc.date} className="num">{formatKst(view.doc.date, "date")}</time>
       </p>
     </div>
   );
@@ -148,7 +148,7 @@ export function TopicDistribution({ topic }: { topic: BriefingTopic }) {
             <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-4 text-ink-secondary">
               <span aria-hidden className="text-ink">{MARKS[index]}</span>
               <span>{stance}</span>
-              <span className="font-data font-semibold text-ink">{topic.counts[index]}</span>
+              <span className="num font-semibold text-ink">{topic.counts[index]}</span>
             </div>
             {topic.points.length > 0 && (
               <div className="mt-1 flex min-h-6 flex-wrap content-start gap-0.5">
@@ -273,7 +273,7 @@ export function ForecastRows({ forecasts }: { forecasts: BriefingForecast[] }) {
         <li key={`${forecast.doc.doc_id}:${forecast.variable}:${forecast.period}:${forecast.basis}:${index}`} className="px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span className="text-sm font-medium text-ink">{forecast.doc.firm}</span>
-            <span className="font-data text-sm font-semibold tabular-nums text-ink">
+            <span className="num text-sm font-semibold text-ink">
               {forecastValue(forecast.value, forecast.value_high, forecast.unit)}
             </span>
           </div>
@@ -307,7 +307,7 @@ export function ChangeRows<T extends BriefingView | BriefingForecast>({
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm font-medium">
             {before ? <><span className="text-ink-secondary">{value(before)}</span><ArrowRight size={13} aria-label="에서" /></> : <span className="text-xs text-ink-muted">새 입장</span>}
             <span className="text-primary-300">{value(after)}</span>
-            <time dateTime={after.doc.first_seen_at} className="ml-auto font-data text-xs tabular-nums text-ink-muted">
+            <time dateTime={after.doc.first_seen_at} className="ml-auto num text-xs text-ink-muted">
               {formatKst(after.doc.first_seen_at, "monthday")}
             </time>
           </div>

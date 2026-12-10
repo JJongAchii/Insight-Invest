@@ -107,7 +107,7 @@ export default function PwaManager() {
               {showIosGuide ? <Share size={20} aria-hidden /> : <Download size={20} aria-hidden />}
             </div>
             <div>
-              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">App access</p>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">App access</p>
               <h2 className="mt-0.5 font-semibold text-ink">Insight Invest 설치</h2>
               {showIosGuide ? (
                 <p className="mt-1 text-sm leading-5 text-ink-secondary">

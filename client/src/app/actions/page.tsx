@@ -106,10 +106,10 @@ function ActionCard({ item }: { item: ActionItem }) {
             )}
             {(item.ticker || item.name) && <span>{item.ticker ?? item.name}</span>}
             {item.scheduled_for && <span>{dateLabel(item.scheduled_for)}</span>}
-            <span className="font-mono text-[10px] uppercase tracking-wider">
+            <span className="text-[10px] uppercase tracking-wider">
               우선순위 {SEVERITY_LABEL[item.severity]}
             </span>
-            {item.data_as_of && <span className="ml-auto font-mono text-[10px]">기준 {item.data_as_of.slice(0, 10)}</span>}
+            {item.data_as_of && <span className="ml-auto num text-[10px]">기준 {item.data_as_of.slice(0, 10)}</span>}
           </div>
           <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{item.title}</h2>
           <p className="mt-1 text-sm leading-6 text-ink-secondary">{item.detail}</p>
@@ -281,7 +281,7 @@ export default function ActionCenterPage() {
         <div className="space-y-4">
           <NotificationSettings />
           <section className="card">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary-300">Watchlist rules</p>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-primary-300">Watchlist rules</p>
             <h2 className="mt-2 font-semibold text-ink">관심종목 알림 조건</h2>
             <p className="mt-1 text-sm text-ink-secondary">
               종목별 상단·하단 가격과 일간 변동 기준은 관심종목의 투자 논거 편집에서 설정합니다.
@@ -373,7 +373,7 @@ export default function ActionCenterPage() {
             <div className="space-y-3">{items.map((item) => <ActionCard key={item.event_id} item={item} />)}</div>
           )}
 
-          <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+          <p className="text-[10px] uppercase tracking-wider text-ink-muted">
             생성 {data?.generated_at ? new Date(data.generated_at).toLocaleString("ko-KR") : "-"}
             {data?.data_as_of ? ` · 시장 데이터 ${data.data_as_of}` : ""}
           </p>

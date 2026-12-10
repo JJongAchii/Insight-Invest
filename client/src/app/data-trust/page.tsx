@@ -47,7 +47,7 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-ink">{item.label}</p>
           {item.core && <span className="rounded-full border border-edge px-1.5 py-px text-[10px] text-ink-secondary">핵심 · 홈 표시</span>}
-          <span className={`inline-flex items-center gap-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] ${status.color}`}>
+          <span className={`inline-flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.1em] ${status.color}`}>
             <Icon size={13} aria-hidden /> {status.label}
           </span>
         </div>
@@ -55,7 +55,7 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
       </div>
       <dl className="contents text-xs">
         <div>
-          <dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Observation</dt>
+          <dt className="text-[9px] uppercase tracking-wider text-ink-muted">Observation</dt>
           <dd className="num mt-1 text-ink">{formatDate(item.as_of)}</dd>
           <dd className="mt-1 text-[10px] text-ink-muted">
             {item.lag_unit === "days"
@@ -64,12 +64,12 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
           </dd>
         </div>
         <div>
-          <dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Last build</dt>
+          <dt className="text-[9px] uppercase tracking-wider text-ink-muted">Last build</dt>
           <dd className="num mt-1 text-ink">{item.built_at ? new Date(item.built_at).toLocaleString("ko-KR") : "—"}</dd>
           {item.build_version && <dd className="mt-1 text-[10px] text-ink-muted">{item.build_version}</dd>}
         </div>
         <div>
-          <dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Rows</dt>
+          <dt className="text-[9px] uppercase tracking-wider text-ink-muted">Rows</dt>
           <dd className="num mt-1 text-ink">{item.row_count?.toLocaleString() ?? "—"}</dd>
         </div>
       </dl>
@@ -133,7 +133,7 @@ export default function DataTrustPage() {
             <span aria-hidden className={`absolute inset-y-0 left-0 w-px ${levelRail(overallLevel)}`} />
             <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:p-6">
               <div>
-                <p className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${overall.color}`}>
+                <p className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] ${overall.color}`}>
                   <OverallIcon size={14} aria-hidden /> 앱 빌드 {overall.label}
                 </p>
                 <h2 id="health-summary-title" className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-ink">
@@ -150,7 +150,7 @@ export default function DataTrustPage() {
               <dl className="grid grid-cols-4 overflow-hidden rounded-xl border border-edge bg-raised/45">
                 {(["ok", "warn", "error", "unknown"] as DataHealthLevel[]).map((level) => (
                   <div key={level} className="min-w-[62px] border-r border-edge px-3 py-3 text-center last:border-r-0">
-                    <dt className={`font-mono text-[9px] uppercase tracking-wider ${STATUS[level].color}`}>{STATUS[level].label}</dt>
+                    <dt className={`text-[9px] uppercase tracking-wider ${STATUS[level].color}`}>{STATUS[level].label}</dt>
                     <dd className="num mt-1 text-lg font-semibold text-ink">{statusCounts[level]}</dd>
                   </div>
                 ))}
@@ -165,20 +165,20 @@ export default function DataTrustPage() {
                   <Clock3 size={16} aria-hidden />
                 </span>
                 <div>
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Evaluation protocol</p>
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Evaluation protocol</p>
                   <h2 id="evaluation-rules-title" className="mt-1 font-semibold text-ink">신선도 판정 규칙</h2>
                 </div>
               </div>
               <p className="mt-5 text-sm leading-6 text-ink-secondary">달력 일수가 아니라 평일 시장 세션 경과를 봅니다. 미국 가격은 1세션, 한국 인사이트는 2세션을 기본 허용 지연으로 두며 거래소 휴일은 배치 완결 검증을 따릅니다. 월말 기준 월간 자료는 62일까지 허용합니다.</p>
               <p className="mt-3 text-sm leading-6 text-ink-secondary">앱이 읽는 산출물을 모두 판정합니다. 핵심 6개는 홈에도 표시하고, 나머지는 이 표에서만 확인합니다.</p>
-              <p className="mt-4 border-t border-edge pt-4 font-mono text-[10px] leading-5 text-ink-muted">REQUEST EVALUATED<br />{new Date(data.generated_at).toLocaleString("ko-KR")}</p>
+              <p className="mt-4 border-t border-edge pt-4 num text-[10px] leading-5 text-ink-muted">REQUEST EVALUATED<br />{new Date(data.generated_at).toLocaleString("ko-KR")}</p>
             </section>
 
             <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="contracts-title">
               <header className="flex items-start gap-3 border-b border-edge px-5 py-5 md:px-6">
                 <FileCheck2 size={18} className="mt-0.5 text-primary-300" aria-hidden />
                 <div>
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Calculation registry</p>
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Calculation registry</p>
                   <h2 id="contracts-title" className="mt-1 font-semibold text-ink">계산 계약</h2>
                   <p className="mt-1 text-xs text-ink-muted">가격·수익률·밸류에이션 숫자가 포함하는 범위와 실행 시점</p>
                 </div>
@@ -192,9 +192,9 @@ export default function DataTrustPage() {
                     </div>
                     <div>
                       <dl className="grid gap-2 text-xs sm:grid-cols-2">
-                        <div><dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Basis</dt><dd className="mt-1 text-ink">{item.basis}</dd></div>
-                        <div><dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Coverage</dt><dd className="mt-1 text-ink">{item.coverage}</dd></div>
-                        {item.execution && <div className="sm:col-span-2"><dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Execution</dt><dd className="mt-1 text-ink">{item.execution}</dd></div>}
+                        <div><dt className="text-[9px] uppercase tracking-wider text-ink-muted">Basis</dt><dd className="mt-1 text-ink">{item.basis}</dd></div>
+                        <div><dt className="text-[9px] uppercase tracking-wider text-ink-muted">Coverage</dt><dd className="mt-1 text-ink">{item.coverage}</dd></div>
+                        {item.execution && <div className="sm:col-span-2"><dt className="text-[9px] uppercase tracking-wider text-ink-muted">Execution</dt><dd className="mt-1 text-ink">{item.execution}</dd></div>}
                       </dl>
                       <p className="mt-3 text-xs leading-5 text-ink-secondary">{item.detail}</p>
                     </div>
@@ -219,12 +219,12 @@ export default function DataTrustPage() {
             <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="source-ledger-title">
               <header className="flex flex-col gap-2 border-b border-edge px-5 py-5 md:flex-row md:items-end md:justify-between md:px-6">
                 <div>
-                  <p className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300"><Database size={13} aria-hidden /> Source ledger</p>
+                  <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300"><Database size={13} aria-hidden /> Source ledger</p>
                   <h2 id="source-ledger-title" className="mt-1 text-lg font-semibold text-ink">데이터 경로별 신선도</h2>
                 </div>
                 <p className="flex items-center gap-1.5 text-xs text-ink-muted"><Activity size={13} aria-hidden /> 관측일 → 빌드 → 행 수 → 상세 메시지</p>
               </header>
-              <div className="hidden grid-cols-[minmax(210px,1.2fr)_130px_190px_110px_minmax(240px,1.4fr)] gap-4 border-b border-edge bg-raised/50 px-6 py-3 font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
+              <div className="hidden grid-cols-[minmax(210px,1.2fr)_130px_190px_110px_minmax(240px,1.4fr)] gap-4 border-b border-edge bg-raised/50 px-6 py-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
                 <span>Dataset</span><span>Observation</span><span>Last build</span><span>Volume</span><span>Evaluation detail</span>
               </div>
               {rows.map((item) => <DatasetRow key={item.dataset} item={item} />)}

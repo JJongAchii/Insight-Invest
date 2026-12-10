@@ -333,11 +333,11 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
       <div aria-hidden className="h-px bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Experiment protocol</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Experiment protocol</p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 가정표</h2>
           <p className="mt-1 text-sm text-ink-muted">결과를 보기 전에 가설·대상·체결 조건을 먼저 고정합니다.</p>
         </div>
-        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-[10px] uppercase tracking-[0.08em] text-ink-muted">
           Research only · 01—04
         </span>
       </header>
@@ -345,7 +345,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
       <div className="divide-y divide-edge">
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-hypothesis">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">01</p>
+            <p className="num text-xs font-semibold text-primary-300">01</p>
             <h3 id="backtest-hypothesis" className="mt-1 text-sm font-semibold text-ink">가설과 규칙</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">백테스트를 식별하고 매매 규칙을 선택합니다.</p>
           </div>
@@ -425,7 +425,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-universe">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">02</p>
+            <p className="num text-xs font-semibold text-primary-300">02</p>
             <h3 id="backtest-universe" className="mt-1 text-sm font-semibold text-ink">투자 유니버스</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">필터는 검색을 돕고, 선택 자산이 실제 입력입니다.</p>
           </div>
@@ -473,7 +473,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
             </div>
 
             <div className="flex min-h-11 flex-wrap items-center gap-2 border-t border-edge pt-3 text-xs">
-              <span className="font-mono text-ink-muted">UNIVERSE / {selectedTickers.length}</span>
+              <span className="num text-ink-muted">UNIVERSE / {selectedTickers.length}</span>
               {selectedTickers.length > 0 ? (
                 selectedTickers.map((ticker) => (
                   <span key={ticker.value} className="rounded-full border border-edge bg-raised px-2.5 py-1 font-mono text-ink-secondary">
@@ -502,7 +502,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-execution">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">03</p>
+            <p className="num text-xs font-semibold text-primary-300">03</p>
             <h3 id="backtest-execution" className="mt-1 text-sm font-semibold text-ink">체결 조건</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">비용·기준·검증 구간을 명시합니다.</p>
           </div>
@@ -631,7 +631,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-review">
           <div>
-            <p className="font-mono text-xs font-semibold text-primary-300">04</p>
+            <p className="num text-xs font-semibold text-primary-300">04</p>
             <h3 id="backtest-review" className="mt-1 text-sm font-semibold text-ink">실행 확인</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">연구 한계를 확인한 뒤 실행합니다.</p>
           </div>
@@ -639,15 +639,15 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
             <dl className="grid grid-cols-3 divide-x divide-edge border-y border-edge">
               <div className="px-3 py-3">
                 <dt className="text-[10px] uppercase tracking-wide text-ink-muted">자산</dt>
-                <dd className="mt-1 font-mono text-sm font-semibold text-ink">{selectedTickers.length}개</dd>
+                <dd className="mt-1 num text-sm font-semibold text-ink">{selectedTickers.length}개</dd>
               </div>
               <div className="px-3 py-3">
                 <dt className="text-[10px] uppercase tracking-wide text-ink-muted">리밸런싱</dt>
-                <dd className="mt-1 font-mono text-sm font-semibold text-ink">{REBAL_OPTIONS.find((option) => option.value === rebalFreq)?.label}</dd>
+                <dd className="mt-1 num text-sm font-semibold text-ink">{REBAL_OPTIONS.find((option) => option.value === rebalFreq)?.label}</dd>
               </div>
               <div className="px-3 py-3">
                 <dt className="text-[10px] uppercase tracking-wide text-ink-muted">거래비용</dt>
-                <dd className="mt-1 font-mono text-sm font-semibold text-ink">{costBps} bp</dd>
+                <dd className="mt-1 num text-sm font-semibold text-ink">{costBps} bp</dd>
               </div>
             </dl>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">

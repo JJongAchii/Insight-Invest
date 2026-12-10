@@ -384,7 +384,7 @@ const StockDetailPage = () => {
 
         <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
           <div className="border-b border-edge px-5 py-4">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Instrument index</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Instrument index</p>
             <h2 className="mt-1 text-base font-semibold text-ink">종목 기준값</h2>
           </div>
           <dl className="divide-y divide-edge px-5">

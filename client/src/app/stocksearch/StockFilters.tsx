@@ -52,7 +52,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
   return (
     <div className="grid gap-4 xl:grid-cols-[auto_auto_minmax(180px,1fr)_minmax(150px,auto)] xl:items-end">
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Market</legend>
+        <legend className="mb-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Market</legend>
         <div className="segmented-control bg-canvas/25">
         {MARKET_OPTIONS.map((option) => (
           <button
@@ -68,7 +68,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </fieldset>
 
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Instrument</legend>
+        <legend className="mb-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Instrument</legend>
         <div className="segmented-control bg-canvas/25">
         {TYPE_OPTIONS.map((option) => (
           <button
@@ -84,7 +84,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </fieldset>
 
       <label className="block min-w-0">
-        <span className="mb-2 block font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Sector</span>
+        <span className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Sector</span>
         <select
           value={filters.sector}
           onChange={handleSectorChange}
@@ -100,7 +100,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </label>
 
       <label className="block min-w-0">
-        <span className="mb-2 block font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Size</span>
+        <span className="mb-2 block text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Size</span>
         <select
           value={filters.cap}
           onChange={handleCapChange}

@@ -618,7 +618,7 @@ export default function ResearchPage() {
 
       <div className="grid gap-5 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
         <aside className="rounded-2xl border border-edge bg-surface p-4 xl:sticky xl:top-28">
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary-300">Library view</p>
+          <p className="text-[10px] uppercase tracking-[0.18em] text-primary-300">Library view</p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-1" aria-label="리서치 보기 방식">
             {VIEW_OPTIONS.map((option) => {
               const Icon = option.icon;
@@ -698,7 +698,7 @@ export default function ResearchPage() {
 
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">Reading queue</p>
+              <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Reading queue</p>
               <h2 id="research-results-title" className="mt-1 text-base font-semibold text-ink">
                 {VIEW_OPTIONS.find((option) => option.value === view)?.label ?? "전체"} 자료
               </h2>

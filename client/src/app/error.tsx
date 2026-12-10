@@ -17,7 +17,7 @@ export default function ErrorBoundary({
         <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-losses/25 bg-losses/5 text-losses">
           <TriangleAlert size={20} aria-hidden />
         </span>
-        <p className="mt-7 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-losses">
+        <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-losses">
           Rendering interrupted
         </p>
         <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink sm:text-3xl">

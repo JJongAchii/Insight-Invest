@@ -219,7 +219,7 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
           <p className="num text-4xl font-semibold leading-none" style={{ color }}>
             {Math.round(data.score)}
           </p>
-          <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
+          <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
         </div>
       </div>
       {data.label && (

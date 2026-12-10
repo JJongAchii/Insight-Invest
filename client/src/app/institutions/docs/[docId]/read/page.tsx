@@ -148,7 +148,7 @@ export default function InstitutionReaderPage({
         </div>
       ) : (
         <>
-          <p className="num font-mono text-xs text-ink-muted">
+          <p className="num text-xs text-ink-muted">
             {unit} {start}–{end} / {total}
           </p>
           {text.source_pages > total && (
@@ -165,7 +165,7 @@ export default function InstitutionReaderPage({
                 data-testid="reader-page"
                 data-marked={marked === page.n ? "true" : undefined}
               >
-                <p className="num font-mono text-xs text-ink-muted">
+                <p className="num text-xs text-ink-muted">
                   {unit} {page.n}
                 </p>
                 <div className="whitespace-pre-wrap break-words text-[15px] leading-7 text-ink">

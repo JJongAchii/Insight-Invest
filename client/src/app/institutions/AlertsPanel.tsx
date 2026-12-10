@@ -45,11 +45,11 @@ export default function AlertsPanel() {
         새 연간 전망이 나오면 알림
       </button>
       <p className="text-xs leading-5 text-ink-muted">
-        새 호 알림 <span className="num font-mono">{alerts?.series.length ?? 0}</span>개 시리즈
+        새 호 알림 <span className="num">{alerts?.series.length ?? 0}</span>개 시리즈
         <span className="block">문서 화면에서 시리즈마다 켭니다.</span>
       </p>
       <p className="text-xs leading-5 text-ink-muted">
-        입장 변화 알림 <span className="num font-mono">{alerts?.topics?.length ?? 0}</span>개 주제
+        입장 변화 알림 <span className="num">{alerts?.topics?.length ?? 0}</span>개 주제
         <span className="block">주제 화면에서 주제마다 켭니다.</span>
       </p>
       {alerts && !alerts.push_ready && (

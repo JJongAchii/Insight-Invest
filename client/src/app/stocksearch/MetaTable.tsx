@@ -296,7 +296,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-5 md:px-6">
         <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Registry result</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Registry result</p>
           <p className="mt-1 text-sm text-ink-secondary">
             {totalRows.toLocaleString()}개 종목
             {totalRows !== data.length &&

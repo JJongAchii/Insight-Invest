@@ -94,7 +94,7 @@ const StrategyList = () => {
       <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.12)]" aria-labelledby="strategy-index-title">
         <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5 md:px-6 md:pt-6">
           <div>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Result index</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Result index</p>
             <h2 id="strategy-index-title" className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 결과</h2>
           </div>
           <p className="text-xs text-ink-muted">선택하면 실행 조건 → 백테스트 결과 → 운영 추적 순서로 열립니다</p>

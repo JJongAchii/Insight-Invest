@@ -146,14 +146,14 @@ export default function InstitutionDocumentPage({
           <p className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
             <span>
               처음 본 시각{" "}
-              <time className="num font-mono" dateTime={doc.first_seen_at}>
+              <time className="num" dateTime={doc.first_seen_at}>
                 {formatKst(doc.first_seen_at, "full")}
               </time>
             </span>
             {doc.issue_date && (
               <span>
                 · 호 날짜{" "}
-                <time className="num font-mono" dateTime={doc.issue_date}>
+                <time className="num" dateTime={doc.issue_date}>
                   {formatKst(doc.issue_date, "date")}
                 </time>
               </span>
@@ -161,7 +161,7 @@ export default function InstitutionDocumentPage({
             {doc.published_at && (
               <span data-testid="institution-doc-published">
                 · 발행{" "}
-                <time className="num font-mono" dateTime={doc.published_at}>
+                <time className="num" dateTime={doc.published_at}>
                   {formatKst(doc.published_at, "full")}
                 </time>
               </span>
@@ -311,10 +311,10 @@ export default function InstitutionDocumentPage({
         <ul className="space-y-1.5 text-sm text-ink-secondary">
           {doc.revisions.map((revision) => (
             <li key={revision.sha256} className="flex flex-wrap justify-between gap-2">
-              <time className="num font-mono" dateTime={revision.seen_at}>
+              <time className="num" dateTime={revision.seen_at}>
                 {formatKst(revision.seen_at, "full")}
               </time>
-              <span className="num font-mono text-xs text-ink-muted">
+              <span className="num text-xs text-ink-muted">
                 {formatBytes(revision.bytes)}
               </span>
             </li>

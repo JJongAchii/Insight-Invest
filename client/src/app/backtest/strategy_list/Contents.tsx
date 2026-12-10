@@ -50,7 +50,7 @@ const Contents = ({
 
   return (
     <div>
-      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
+      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
         <span>Strategy record</span>
         <span>Research evidence</span>
         <span>Track</span>
@@ -79,18 +79,18 @@ const Contents = ({
                   {strategy.port_name}
                 </span>
                 {strategy.status === "active" && (
-                  <span className="badge-success font-mono text-[9px] tracking-[0.1em]">
+                  <span className="badge-success text-[9px] tracking-[0.1em]">
                     TRACKING
                   </span>
                 )}
-                <span className="badge-neutral font-mono text-[9px] tracking-[0.08em] text-warning">
+                <span className="badge-neutral text-[9px] tracking-[0.08em] text-warning">
                   UNVERIFIED
                 </span>
               </div>
               <p className="truncate text-xs text-ink-muted">
                 {strategy.strategy_name}
               </p>
-              <p className="mt-3 flex items-center gap-1.5 font-mono text-[10px] text-ink-muted">
+              <p className="mt-3 flex items-center gap-1.5 num text-[10px] text-ink-muted">
                 <CalendarRange size={12} aria-hidden />
                 저장 {formatDate(strategy.created_at)}
               </p>

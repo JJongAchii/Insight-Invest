@@ -37,7 +37,7 @@ const PhaseTimeline: React.FC = () => {
   return (
     <Card
       title="성장·물가 관측 이력"
-      action={<span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">Latest vintage</span>}
+      action={<span className="text-[10px] uppercase tracking-[0.12em] text-ink-muted">Latest vintage</span>}
       className="min-h-[42rem]"
     >
       {error ? (
@@ -54,7 +54,7 @@ const PhaseTimeline: React.FC = () => {
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
               <p className="text-sm font-medium text-ink-secondary">미국 OECD 경기선행지수 (CLI)</p>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Growth direction</span>
+              <span className="text-[9px] uppercase tracking-wider text-ink-muted">Growth direction</span>
             </div>
             <TimeSeriesChart
               data={chartData}
@@ -66,7 +66,7 @@ const PhaseTimeline: React.FC = () => {
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
               <p className="text-sm font-medium text-ink-secondary">미국 CPI 전년동월비 (%)</p>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Inflation direction</span>
+              <span className="text-[9px] uppercase tracking-wider text-ink-muted">Inflation direction</span>
             </div>
             <TimeSeriesChart
               data={chartData}

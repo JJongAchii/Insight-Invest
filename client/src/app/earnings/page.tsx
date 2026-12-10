@@ -229,7 +229,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         <span aria-hidden className={`absolute bottom-0 left-0 top-0 w-px bg-gradient-to-b md:left-auto md:right-0 ${railStyle}`} />
         <span aria-hidden className={`absolute left-[-3px] top-1 h-[7px] w-[7px] rounded-full border bg-surface md:left-auto md:right-[-3px] ${dotStyle}`} />
         <div className="flex items-baseline gap-2 md:block">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-300">{releaseDate.month}</p>
+          <p className="num text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-300">{releaseDate.month}</p>
           <p className="num text-2xl font-semibold tracking-[-0.04em] text-ink md:mt-1 md:text-3xl">{releaseDate.day}</p>
           <p className="text-xs text-ink-muted md:mt-1">{releaseDate.weekday} · US</p>
         </div>

@@ -108,11 +108,11 @@ export default function PortfolioCard() {
         ) : (
           <div className="grid lg:grid-cols-[0.82fr_1.35fr_0.78fr]">
             <div className="p-5 lg:p-6">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
                 {summary.valuation_complete ? "확인된 평가액" : "가격 확인분"}
               </p>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <strong className="font-mono text-2xl font-medium tracking-[-0.035em] text-ink">
+                <strong className="num text-2xl font-medium tracking-[-0.035em] text-ink">
                   {summary.priced_positions > 0
                     ? fmtJo(summary.total_value_krw)
                     : "—"}
@@ -145,7 +145,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
                 상위 노출
               </p>
               <div className="mt-4 space-y-3">
@@ -174,7 +174,7 @@ export default function PortfolioCard() {
                           style={{ width: `${Math.min(Math.max(weight, 0), 100)}%` }}
                         />
                       </span>
-                      <strong className="font-mono text-[10px] font-medium text-ink-secondary">
+                      <strong className="num text-[10px] font-medium text-ink-secondary">
                         {weight.toFixed(1)}%
                       </strong>
                     </Link>
@@ -184,7 +184,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
                 다음 점검
               </p>
               {nextReview && reviewDate ? (
@@ -192,7 +192,7 @@ export default function PortfolioCard() {
                   href={`/stock/${nextReview.meta_id}`}
                   className="mt-4 flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
                 >
-                  <span className="min-w-12 border-r border-edge pr-3 text-center font-mono">
+                  <span className="min-w-12 border-r border-edge pr-3 text-center num">
                     <strong className="block text-xl font-medium text-ink">
                       {reviewDate[2]}
                     </strong>

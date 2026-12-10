@@ -390,7 +390,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
           <div className="flex flex-wrap items-center gap-3">
             <span>{strategyName}</span>
             {isActive && (
-              <span className="badge-success font-mono text-[9px] tracking-[0.1em]">
+              <span className="badge-success text-[9px] tracking-[0.1em]">
                 LIVE TRACKING
               </span>
             )}
@@ -477,7 +477,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
             href={href}
             className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
-            <span className="font-mono text-[10px] text-primary-300">{index}</span>
+            <span className="num text-[10px] text-primary-300">{index}</span>
             {label}
           </a>
         ))}
