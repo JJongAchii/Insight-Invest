@@ -92,6 +92,36 @@ def test_valuation_uses_expensive_side_percentile_wording(monkeypatch):
     assert neg == 1
 
 
+def test_breadth_measures_are_named_by_their_definition(monkeypatch):
+    """장중 상승 종목 비율과 20일선 위 종목 비중은 다른 계산이다 — 둘 다 '시장폭'이 아니다."""
+    import app.routers.intraday as intraday
+
+    monkeypatch.setattr(
+        intraday,
+        "_build",
+        lambda: {
+            "active": True,
+            "as_of": "2026-12-09T10:00:00+09:00",
+            "breadth": {"advancers": 500, "decliners": 500},
+        },
+    )
+    breadth = pd.DataFrame(
+        {
+            "date": list(pd.bdate_range("2026-12-02", periods=6)) * 2,
+            "market": ["KOSPI"] * 6 + ["KOSDAQ"] * 6,
+            "pct_above_ma20": [70, 71, 72, 73, 74, 74] * 2,
+        }
+    )
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **k: breadth.copy())
+
+    intraday_item, _, _ = overview._intraday_evidence()
+    breadth_item, _, _, _ = overview._breadth_evidence()
+
+    assert intraday_item["title"] == "장중 상승 종목 비율 50% · 상승·하락 균형"
+    assert breadth_item["title"] == "KR 20일선 위 종목 비중 74% · 참여 확산"
+    assert "시장폭" not in intraday_item["title"] + breadth_item["title"]
+
+
 def test_data_status_marks_failed_required_build(monkeypatch):
     sidecar = pd.DataFrame(
         {
