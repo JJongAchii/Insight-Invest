@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:regime-scale": "node --test tests/regimeScale.test.mjs",
+    "test:home-devices": "node --test tests/homeDevices.test.mjs",
     "test:regime-lab": "node tests/regimeLab.smoke.mjs",
     "test:pull-refresh": "node --test tests/pullToRefresh.test.mjs",
     "test:market-experience": "node tests/marketExperience.smoke.mjs",
