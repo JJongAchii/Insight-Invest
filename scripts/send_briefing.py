@@ -276,6 +276,8 @@ def _section_signals() -> str | None:
 
     선정·정렬·조건식은 전부 빌더(module/spotlight.py) 몫이다 — 여기서는 읽고
     포맷만 한다. 웹 홈 레인과 같은 파일을 읽으므로 둘이 어긋나지 않는다.
+    과거 20일 성적이 기준선 이하인 신호는 웹과 같은 규칙(signal_stats.has_edge)으로
+    후보 목록에서 빼 '관찰만' 아래에 둔다.
     """
     df = storage.read_parquet("insight", "spotlight.parquet")
     if df.empty:
@@ -289,18 +291,22 @@ def _section_signals() -> str | None:
             return f"{int(r['streak'])}일"
         return f"강도 {r['intensity_20d']:.1f}%"
 
-    lines = []
+    lines, watch_only = [], []
     for sig in spotlight.GROUP_ORDER:
         sub = df[df["signal_type"] == sig].sort_values("rank").head(3)
         if sub.empty:
             continue
         items = " · ".join(f"{_esc(r['name'])}({_metric(sig, r)})" for _, r in sub.iterrows())
-        lines.append(f"{_esc(spotlight.GROUP_TITLES[sig])}: {items}")
+        block = [f"{_esc(spotlight.GROUP_TITLES[sig])}: {items}"]
         # 신호마다 "과거에 통했는가"를 한 줄로 붙인다 — 이름만 나열하면 우위가
         # 없는 신호와 있는 신호가 같은 무게로 읽힌다.
         ev = signal_stats.evidence_phrase(sig, 20, df=study)
         if ev:
-            lines.append(f"  └ {_esc(ev)}")
+            block.append(f"  └ {_esc(ev)}")
+        edge = signal_stats.has_edge(signal_stats.edge_stats(study, sig))
+        (watch_only if edge is False else lines).extend(block)
+    if watch_only:
+        lines += ["<i>관찰만 · 과거 성적이 기준선보다 낮은 신호</i>", *watch_only]
 
     if not lines:
         return None

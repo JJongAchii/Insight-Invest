@@ -11,6 +11,8 @@ import json
 import numpy as np
 import pandas as pd
 
+from module.kr_universe import is_spac
+
 # 그룹 순서 = 20일 기준선 대비 중앙값 내림차순 (2026-07-27 측정).
 # 라우터는 서빙 시점의 signal_study로 다시 정렬한다 — 이 상수는 그 폴백이자
 # 텔레그램의 표시 순서다.
@@ -83,7 +85,7 @@ def _membership(flows_frgn: pd.DataFrame, near_high: pd.DataFrame) -> dict:
     # 스팩 제외는 build_signal_study의 유니버스와 동일 기준이라 선정과 통계의
     # 모집단이 일치한다 (시점별 이름 기준은 스터디 쪽, 여기는 최신 스냅샷 이름
     # 기준 — 현재 시점 선정이므로 동치).
-    f = flows_frgn[~flows_frgn["name"].astype(str).str.contains("스팩", na=False)]
+    f = flows_frgn[~is_spac(flows_frgn["name"])]
     near = f.join(near_high, on="ticker", how="inner").sort_values(
         ["hold_days", "mktcap"], ascending=False
     )

@@ -110,3 +110,25 @@ def test_evidence_phrase_omitted_df_still_loads_exactly_once(monkeypatch):
     result = evidence_phrase("spike_1d_5", 20)
     assert result == "과거 27.6만건 · 20일 뒤 기준선 대비 -2.4%p (승률 -3.1%p)"
     assert len(calls) == 1
+
+
+def test_edge_needs_a_median_above_the_baseline():
+    """기준선과 같거나 낮으면 후보가 아니고, 실측이 없으면 판정하지 않는다."""
+    df = pd.concat(
+        [
+            _study(),
+            pd.DataFrame(
+                [("flat", 20, 500, -1.80, 41.2)],
+                columns=["signal_type", "horizon", "n_events", "median_excess", "hit_rate"],
+            ),
+        ],
+        ignore_index=True,
+    )
+    worse = signal_stats.edge_stats(df, "spike_1d_5")
+    assert worse["horizon"] == 20 and worse["n_events"] == 276018
+    assert worse["median_delta_pp"] == pytest.approx(-2.39)
+    assert signal_stats.has_edge(worse) is False
+    assert signal_stats.has_edge(signal_stats.edge_stats(df, "flat")) is False  # 정확히 0
+    assert signal_stats.edge_stats(df, "broken") is None
+    assert signal_stats.edge_stats(None, "spike_1d_5") is None
+    assert signal_stats.has_edge(None) is None
