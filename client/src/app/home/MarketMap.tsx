@@ -71,8 +71,8 @@ function Rules({ sentences, mentions, at, reports }: { sentences: MapSentence[];
       <ClaimTag kind={PLACE_CLAIMS.mapSentence} />
       <span>
         {sentence.parts.map((part, i) => typeof part === "string" ? <React.Fragment key={i}>{part}</React.Fragment>
-          : <React.Fragment key={i}>{part.stock}<Mention name={part.stock} mentions={mentions} /></React.Fragment>)}
-        <span className={styles.ruleSource}>KRX {at}</span>
+          : <React.Fragment key={i}>{part.stock}{mentions.has(part.stock) && " "}<Mention name={part.stock} mentions={mentions} /></React.Fragment>)}
+        {" "}<span className={styles.ruleSource}>KRX {at}</span>
       </span>
     </li>)}</ul>
     {reports > 0 && <a className={styles.toReports} href="#market-reports">이 흐름을 다룬 시황 기사 {reports}건 <span aria-hidden>↓</span></a>}

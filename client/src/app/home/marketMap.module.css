@@ -14,8 +14,8 @@
 .rules ul { list-style: none; display: grid; gap: 8px; }
 .rules li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; font-size: 14px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
 .rules li > :first-child { margin-top: 3px; }
-.rules .mention { margin: 0 2px 0 4px; }
-.ruleSource { margin-left: 6px; color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rules .mention { margin-right: 2px; white-space: nowrap; }
+.ruleSource { margin-left: 2px; color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .toReports { display: inline-block; margin-top: 10px; color: var(--primary-soft); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .reports { scroll-margin-top: 96px; }
 
