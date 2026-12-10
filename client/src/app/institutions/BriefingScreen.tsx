@@ -8,10 +8,12 @@ import type { ReactNode } from "react";
 import ClaimTag from "@/components/info/ClaimTag";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import { forecastChart, headSentences, verdictLines } from "@/lib/forecastChecks.mjs";
 import { changesTitle, overviewSentences } from "@/lib/institutionsNotes.mjs";
 import {
   type BriefingFilters,
   type BriefingForecast,
+  type BriefingForecasts,
   type BriefingStatus,
   useFetchInstitutionsFirmQuery,
   useFetchInstitutionsFirmsQuery,
@@ -24,6 +26,7 @@ import {
 import {
   ChangeRows, DocList, EvidenceBlock, ForecastRows, Panel, Quiet, TopicDistribution, TopicRows, ViewRows,
 } from "./BriefingPanels";
+import ForecastChart from "./ForecastChart";
 import { forecastValue, forecastWhen, formatKst, isNotFound } from "./format";
 import InstitutionsHeader, { type InstitutionScreen } from "./InstitutionsHeader";
 import TopicAlertButton from "./TopicAlertButton";
@@ -282,6 +285,38 @@ function Firms({ filters, href, firm }: { filters: BriefingFilters; href: Href; 
   );
 }
 
+/**
+ * The forecast screen's head (spec 2026-12-10 §2.4): the verdicts of ended periods first, then the conclusion
+ * sentences, with our own line and the period-end forecasts when the variable is a level we have.
+ */
+function ForecastHead({ data }: { data: BriefingForecasts }) {
+  const { actual, variable } = data;
+  // A variable without forecasts reads nothing (the server skips its source), and an older API sends no actual.
+  if (!actual || !variable || !(data.groups.length || data.other.length)) return null;
+  const name = data.variables.find((option) => option.id === variable)?.name ?? variable;
+  const verdicts = verdictLines(data.groups);
+  const head = headSentences({ name, variable, groups: data.groups, actual });
+  const chart = forecastChart({ actual, groups: data.groups });
+  return (
+    <>
+      {verdicts.length > 0 && (
+        <section className="card" aria-label="지난 기간 판정">
+          <Facts lines={verdicts} testId="forecast-verdicts" />
+        </section>
+      )}
+      {chart && actual.unit ? (
+        <ForecastChart chart={chart} unit={actual.unit} head={head} source={actual.source ?? ""} />
+      ) : (
+        head.length > 0 && (
+          <section className="card">
+            <Facts lines={head} testId="forecast-head" />
+          </section>
+        )
+      )}
+    </>
+  );
+}
+
 function Forecasts({
   variable, korea, choose,
 }: { variable: string; korea: boolean; choose: (value: string) => void }) {
@@ -304,6 +339,8 @@ function Forecasts({
         missing={<Panel title="전망"><Quiet>이 전망 변수를 찾지 못했습니다. <button type="button" className="underline" onClick={() => choose("")}>전망 목록 열기</button></Quiet></Panel>}
       >
         {(data) => (
+          <>
+          <ForecastHead data={data} />
           <div className={STACKS} data-testid="institutions-forecasts">
             <div className="grid min-w-0 gap-5">
               {data.groups.length ? data.groups.map((group) => (
@@ -331,6 +368,7 @@ function Forecasts({
               )}
             </div>
           </div>
+          </>
         )}
       </Load>
     </>
