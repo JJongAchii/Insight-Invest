@@ -185,17 +185,28 @@ def test_normalized_sums_rank_the_ratio_not_the_won_amount():
 
 
 def test_windows_run_over_recorded_flow_sessions_without_zero_fill():
-    price_days = pd.bdate_range("2025-11-03", periods=262)
-    as_of = price_days[-2]  # 마지막 가격일은 수급 기준일 뒤다 — 기대 거래일에서 빠진다
-    holes = [price_days[-60], price_days[-30], price_days[-4], price_days[5]]
-    sessions = price_days[:-1].difference(pd.DatetimeIndex(holes))
+    price_days = pd.bdate_range("2025-06-02", "2026-12-10")
+    as_of = pd.Timestamp("2026-12-09")  # 마지막 가격일(12-10)은 수급 기준일 뒤다 — 기대 거래일에서 빠진다
+    inside = ["2026-10-13", "2026-10-14", "2026-11-19"]
+    holes = pd.DatetimeIndex([*inside, "2025-12-01"])  # 마지막 것은 1년 창 앞이다
+    sessions = price_days[price_days <= as_of].difference(holes)
 
     state = fb.sessions_1y(price_days, sessions, as_of)
-    assert state == {
-        "expected": 250,
-        "collected": 247,
-        "missing": [day.strftime("%Y-%m-%d") for day in sorted(holes[:3])],
-    }
+    window = price_days[(price_days >= "2025-12-09") & (price_days <= as_of)]
+    assert state == {"expected": len(window), "collected": len(window) - 3, "missing": inside}
+
+    # 누적 차트는 같은 창이다 — 점 수가 collected와 같고, 시작일(값 0)은 1년 전 그날이다
+    columns = pd.MultiIndex.from_product([fb.MARKETS, fb.INVESTORS], names=["market", "investor"])
+    daily = pd.DataFrame(1e9, index=sessions, columns=columns)
+    points = fb.cumulative_1y(daily, "frgn", as_of)
+    assert len(points) == state["collected"]
+    assert points[0]["date"] == "2025-12-09" and points[0]["KOSPI"] == 0
+
+    # 1년 전 그날 수급이 없으면 그 전 마지막 세션부터 센다 — 차트와 수집 상태가 함께 움직인다
+    shifted = sessions.difference(pd.DatetimeIndex(["2025-12-09"]))
+    state = fb.sessions_1y(price_days, shifted, as_of)
+    assert state["missing"] == ["2025-12-09", *inside]
+    assert len(fb.cumulative_1y(daily.reindex(shifted), "frgn", as_of)) == state["collected"]
 
     # 5일 창은 관측 세션 5개다 — 빠진 날을 0으로 넣은 가격일 5개가 아니다
     net = pd.Series(np.arange(1, len(sessions) + 1) * 1e9, index=sessions)

@@ -60,7 +60,6 @@ STREAK_SESSIONS = 260  # 연속 일수 탐색 창 — build_flows_signals와 같
 STOCK_UNIVERSE = 300
 STOCK_HISTORY_MIN = 250  # 20년 위치를 내는 최소 이력(다 찬 20세션 창 수)
 SPARK_SESSIONS = 20
-SESSIONS_1Y = 250
 SOURCE = "KRX 투자자별 거래실적"
 CADENCE = "매일 21시"
 SPAC_MARK = "스팩"
@@ -311,6 +310,15 @@ def window_sums(net: pd.Series, denom: pd.Series) -> dict:
     return out
 
 
+def one_year_start(sessions: pd.Index, as_of: pd.Timestamp) -> pd.Timestamp:
+    """1년 창의 시작 세션 — as_of 1년 전 그날, 그날 수급이 없으면 그 전 마지막 세션(그것도 없으면 첫 세션).
+
+    누적 차트(cumulative_1y)와 수집 상태(sessions_1y)가 같은 창을 쓴다. 그래서 차트의 점 수가 collected와 같다.
+    """
+    before = sessions[sessions <= as_of - pd.DateOffset(years=1)]
+    return before[-1] if len(before) else sessions[0]
+
+
 def cumulative_1y(net: pd.DataFrame, investor: str, as_of: pd.Timestamp) -> list:
     """그 투자자의 코스피·코스닥 1년 누적 순매수(원). 시장 선택과 무관하게 두 선을 함께 낸다.
 
@@ -318,8 +326,7 @@ def cumulative_1y(net: pd.DataFrame, investor: str, as_of: pd.Timestamp) -> list
     수급이 없는 날은 점이 없다.
     """
     series = pd.DataFrame({market: net[(market, investor)] for market in MARKETS})
-    before = series.index[series.index <= as_of - pd.DateOffset(years=1)]
-    start = before[-1] if len(before) else series.index[0]
+    start = one_year_start(series.index, as_of)
     window = series.loc[start:as_of]
     cumulative = window.cumsum() - window.iloc[0]
     return [
@@ -329,11 +336,13 @@ def cumulative_1y(net: pd.DataFrame, investor: str, as_of: pd.Timestamp) -> list
 
 
 def sessions_1y(price_dates, sessions, as_of: pd.Timestamp) -> dict:
-    """최근 1년 수집 상태. 기대 거래일은 as_of까지의 KRX 가격 거래일 중 마지막 250일이고, missing은 그중
-    수급이 없는 날이다(정규장 스냅샷이 없는 날은 quant-data가 수급을 저장하지 않는다)."""
+    """최근 1년 수집 상태. 기대 거래일은 누적 차트와 같은 창(one_year_start부터 as_of까지)의 KRX 가격 거래일이고,
+    missing은 그중 수급이 없는 날이다(정규장 스냅샷이 없는 날은 quant-data가 수급을 저장하지 않는다).
+    collected는 누적 차트의 점 수와 같다."""
+    sessions = _ns(pd.Index(sessions)).unique().sort_values()
     prices = _ns(pd.Index(price_dates).unique()).sort_values()
-    expected = prices[prices <= as_of][-SESSIONS_1Y:]
-    missing = expected.difference(_ns(sessions))
+    expected = prices[(prices >= one_year_start(sessions, as_of)) & (prices <= as_of)]
+    missing = expected.difference(sessions)
     return {
         "expected": int(len(expected)),
         "collected": int(len(expected) - len(missing)),
@@ -436,11 +445,13 @@ def stock_rows(
 ) -> list:
     """종목 표 행. 입력은 같은 축(관측 세션 × 종목)의 순매수·그날 시총·그날 스팩 여부다.
 
-    - d5·d20: 최근 5·20세션 순매수 합(원). 관측이 하나도 없으면 null
+    - d5·d20: 최근 5·20세션 순매수 합(원). 그 창에 값이 하나도 없으면(상장 전) null
     - streak: 연속 일수(부호 = 방향)
     - pctile20: 그 종목의 (20세션 순매수 합 ÷ 그날 시총) 이력에서 오늘 값 이하인 비율(0~100). 20세션이 다 찬
       창만 세고, 스팩이던 날(그 시점 이름)은 이력에서 뺀다. 이력이 250개 미만이거나 오늘 창이 덜 찼으면 null
-    - spark: 최근 20세션 일별 순매수(원). 행이 없는 날은 null
+    - spark: 최근 20세션 일별 순매수(원). 시총이 없는 날(상장 전)은 null
+
+    net은 fill_untraded()를 거친 값이다 — 수급이 기록된 날 행이 없으면 이미 0이다.
 
     5일 순매수 오름차순(가장 많이 판 종목부터)으로 낸다.
     """
