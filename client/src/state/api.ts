@@ -2160,6 +2160,80 @@ export interface InsightFlowsTickerResponse {
   rows: InsightTickerFlowRow[];
 }
 
+// GET /insight/flows/brief (design spec 2026-12-10 §5.2). Amounts are KRW, percentiles 0–100 with one
+// decimal, ratios fractions (−0.0123 = −1.23%). Everything is computed in the batch; the screen only formats.
+// A value the batch could not compute (short history, a day without data) is null, never 0.
+export type InsightFlowsBriefInvestor = "frgn" | "inst" | "indiv";
+export type InsightFlowsDirection = "buy" | "sell";
+
+export interface InsightFlowsBriefSum {
+  value: number | null;
+  /** Net value over the same days' buy value of the three investor groups. */
+  ratio: number | null;
+  /** Position of the normalized sum in its distribution since 2006, sign included. */
+  pctile: number | null;
+  /** |normalized sum| over the median |normalized sum| of the prior 250 sessions. */
+  vs_typical: number | null;
+}
+
+export interface InsightFlowsBriefStock {
+  ticker: string;
+  name: string;
+  /** Null when the stock has no flow row in the window. */
+  d5: number | null;
+  d20: number | null;
+  /** Consecutive sessions; the sign is the direction. */
+  streak: number;
+  /** Percentile of 20-day net value / market cap in the stock's own history; null under 250 sessions. */
+  pctile20: number | null;
+  /** The last 20 sessions' daily net value, oldest first; null on a day without a row. */
+  spark: (number | null)[];
+}
+
+export interface InsightFlowsBrief {
+  as_of: string;
+  investor: InsightFlowsBriefInvestor;
+  market: InsightMarket;
+  regime: {
+    /** Null only while no regime has been confirmed in the history. */
+    direction: InsightFlowsDirection | null;
+    start: string | null;
+    sessions: number | null;
+    /** Opposite 5-day sums for 1–2 sessions; null when none. */
+    pending_flip: { direction: InsightFlowsDirection; days: number; needed: number } | null;
+    /** Durations of ended regimes since 2006 (both directions); pctile = share lasting no longer than today. */
+    history: {
+      n: number;
+      median: number | null;
+      p75: number | null;
+      p90: number | null;
+      max: number | null;
+      pctile: number | null;
+    };
+    /** p is null when fewer than 20 ended regimes qualify (n < 20). */
+    survival: { extra: number; p: number | null; n: number };
+  };
+  sums: { d5: InsightFlowsBriefSum; d20: InsightFlowsBriefSum };
+  sectors: {
+    lead: { sector: string; d5: number | null }[];
+    counter: { sector: string; d5: number | null } | null;
+  };
+  streaks: { buy_3plus: number; sell_3plus: number; universe: number };
+  data_state: {
+    status: "confirmed";
+    source: string;
+    cadence: string;
+    sessions_1y: { expected: number; collected: number; missing: string[] };
+  };
+  /** The investor's cumulative net value in both markets, whatever market is selected; starts at 0. */
+  cumulative_1y: { date: string; KOSPI: number | null; KOSDAQ: number | null }[];
+  stocks: { universe: number; cap_share: number | null; rows: InsightFlowsBriefStock[] };
+  sentences: string[];
+}
+
+/** Before the first build the API answers 200 with only a null date. */
+export type InsightFlowsBriefResponse = InsightFlowsBrief | { as_of: null };
+
 export interface InsightBreadthRow {
   date: string;
   advances: number;
@@ -3346,6 +3420,13 @@ export const api = createApi({
       query: ({ ticker, months = 6 }) =>
         `/insight/flows/ticker/${ticker}?months=${months}`,
     }),
+    fetchInsightFlowsBrief: builder.query<
+      InsightFlowsBriefResponse,
+      { investor: InsightFlowsBriefInvestor; market: InsightMarket }
+    >({
+      query: ({ investor, market }) =>
+        `/insight/flows/brief?${new URLSearchParams({ investor, market })}`,
+    }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
       { days?: number; market: InsightMarket }
@@ -3580,6 +3661,7 @@ export const {
   useFetchInsightFlowsTopQuery,
   useFetchInsightFlowsMarketQuery,
   useFetchInsightFlowsTickerQuery,
+  useFetchInsightFlowsBriefQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,
