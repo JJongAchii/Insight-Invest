@@ -79,3 +79,19 @@ def test_long_window_keeps_true_one_year_and_ytd(compare):
     assert m["return_1y"] == pytest.approx(_ret(series, "2025-12-09"))
     assert m["return_1y"] < m["period_return"]
     assert m["ytd_return"] == pytest.approx(_ret(series, "2026-01-01"))
+
+
+def test_sharpe_uses_the_app_wide_definition_on_any_window():
+    """샤프는 백테스트와 같은 정의다: 일평균 ÷ 일 표준편차 × √252, 무위험 0.
+
+    예전에는 짧은 창에서 창 길이 수익률에 4%를 빼 연 변동성으로 나눴다.
+    """
+    from module import metrics
+
+    rng = np.random.default_rng(7)
+    idx = pd.bdate_range("2026-09-01", periods=64)
+    prices = pd.Series(100 * np.cumprod(1 + rng.normal(0.001, 0.02, len(idx))), index=idx)
+    out = price._calculate_metrics(prices)
+    daily = prices.pct_change().dropna()
+    assert out["sharpe"] == pytest.approx(daily.mean() / daily.std() * np.sqrt(252))
+    assert out["sharpe"] == pytest.approx(metrics.sharpe_ratios(prices.to_frame("v"))["v"])

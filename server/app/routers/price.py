@@ -121,10 +121,12 @@ def _calculate_metrics(prices: pd.Series) -> Dict[str, Optional[float]]:
     # Annualized volatility (252 trading days)
     volatility = returns.std() * np.sqrt(252) if len(returns) > 1 else None
 
-    # Sharpe ratio (assuming risk-free rate of 4%)
-    risk_free_rate = 0.04
-    if return_1y is not None and volatility is not None and volatility > 0:
-        sharpe = (return_1y - risk_free_rate) / volatility
+    # 샤프 — 백테스트(module/metrics.sharpe_ratios)와 같은 정의: 일평균 ÷ 일 표준편차 × √252, 무위험 0.
+    # 예전에는 '1년 수익률'(짧은 창에서는 창 길이 수익률)에서 4%를 빼 연 변동성으로 나눠, 같은 이름이
+    # 화면마다 다른 값이었다.
+    std = returns.std() if len(returns) > 1 else None
+    if std is not None and np.isfinite(std) and std > 0:
+        sharpe = returns.mean() / std * np.sqrt(252)
     else:
         sharpe = None
 
