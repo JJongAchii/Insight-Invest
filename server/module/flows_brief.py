@@ -38,6 +38,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from module import kr_universe
+
 CALCULATION_VERSION = "kr_flows_brief_v1"
 
 INVESTORS = ("frgn", "inst", "indiv")
@@ -62,7 +64,6 @@ STOCK_HISTORY_MIN = 250  # 20년 위치를 내는 최소 이력(다 찬 20세션
 SPARK_SESSIONS = 20
 SOURCE = "KRX 투자자별 거래실적"
 CADENCE = "매일 21시"
-SPAC_MARK = "스팩"
 _LEFT_DAYS = {1: "하루", 2: "이틀"}
 
 
@@ -112,33 +113,14 @@ def _clean(value):
     return value
 
 
-def _is_spac(names: pd.Series) -> pd.Series:
-    """종목명에 '스팩'이 들어가면 True. 결측·문자열이 아닌 값은 False이고 index는 그대로다.
-
-    TODO(signal-hygiene): module/kr_universe.is_spac가 main에 들어오면 그것으로 바꾼다.
-    """
-    return names.astype(str).str.contains(SPAC_MARK, regex=False, na=False).astype(bool)
-
-
 def _spac_history(sectors: pd.DataFrame, index: pd.Index, columns: pd.Index) -> pd.DataFrame:
-    """일자×종목 '그날 스팩이었나' 패널 — 과거 날짜는 그 시점 이름으로 판정한다.
+    """일자×종목 '그날 스팩이었나' 패널 — kr_universe.spac_panel과 같은 규칙(그 시점 이름)이다.
 
-    스팩은 합병하면 같은 티커로 사명만 바뀐다. 업종표([date, ticker, name] 스냅샷)를 피벗해 index·columns에
-    맞추고 앞값으로 채운다. 첫 스냅샷 전 날짜와 스냅샷에 없는 종목은 False다.
-    TODO(signal-hygiene): module/kr_universe.spac_panel이 main에 들어오면 그것으로 바꾼다(같은 규칙).
+    레이크 날짜(ms)를 세션 축(ns)에 맞춰 넘기고, 업종표가 비어 있으면 모두 False다.
     """
     if sectors.empty:
         return pd.DataFrame(False, index=index, columns=columns)
-    flags = sectors[["date", "ticker"]].assign(
-        date=_ns(sectors["date"]), is_spac=_is_spac(sectors["name"]).astype("float64")
-    )
-    return (
-        flags.pivot_table(index="date", columns="ticker", values="is_spac", aggfunc="last")
-        .reindex(index=index, columns=columns)
-        .ffill()
-        .fillna(0.0)
-        .astype(bool)
-    )
+    return kr_universe.spac_panel(sectors.assign(date=_ns(sectors["date"])), index, columns)
 
 
 def _names_for(tickers, names: dict) -> pd.Series:
@@ -402,7 +384,7 @@ def streak_counts(
     연속 0일로 센다.
     """
     snap = snapshot[(snapshot["market"] == market) & (snapshot["mktcap"] >= floor)]
-    snap = snap[~_is_spac(_names_for(snap.index, names)).to_numpy()]
+    snap = snap[~kr_universe.is_spac(_names_for(snap.index, names)).to_numpy()]
     days = streak.reindex(snap.index).fillna(0)
     return {
         "buy_3plus": int((days >= STREAK_MIN).sum()),
@@ -420,7 +402,7 @@ def stock_universes(snapshot: pd.DataFrame, names: dict, size: int = STOCK_UNIVE
     snap = snapshot.loc[snapshot["mktcap"].gt(0), ["market", "mktcap"]].copy()
     snap["name"] = _names_for(snap.index, names)
     common = np.asarray(snap.index.astype(str).str.endswith("0"), dtype=bool)
-    snap = snap[common & ~_is_spac(snap["name"]).to_numpy()]
+    snap = snap[common & ~kr_universe.is_spac(snap["name"]).to_numpy()]
     out = {}
     for market in MARKETS:
         mine = snap[snap["market"] == market]
