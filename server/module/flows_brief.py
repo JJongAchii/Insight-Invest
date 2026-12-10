@@ -420,6 +420,17 @@ def stock_universes(snapshot: pd.DataFrame, names: dict, size: int = STOCK_UNIVE
     return out
 
 
+def fill_untraded(panel: pd.DataFrame, cap: pd.DataFrame) -> pd.DataFrame:
+    """수급이 기록된 세션 안에서 행이 없는 종목-일을 0으로 채운다 — 그 주체가 그 종목을 거래하지 않은 날이다.
+
+    2026-09-14부터 정규장 스냅샷은 매수·매도가 모두 0인 종목·투자자 행을 싣지 않는다(기관은 하루 약 400행).
+    quant-data quality/krx.py `_flow_coverage`의 규약(미등장 = 그 주체가 거래하지 않음 = 순매수 0)과 같다.
+    그 종목에 시총이 없는 날(상장 전·폐지 뒤)은 비워 둔다. 수급 자체가 빠진 거래일(2026-10-13 등)은 세션 축에
+    없으므로 여기서 채워지지 않는다. panel·cap은 같은 축(세션 × 종목)이다.
+    """
+    return panel.where(panel.notna() | cap.isna(), 0.0)
+
+
 def stock_rows(
     net: pd.DataFrame, mktcap: pd.DataFrame, spac: pd.DataFrame, streak: pd.Series, names: dict
 ) -> list:
@@ -618,6 +629,7 @@ def build_briefs(
             .pivot(index="date", columns="ticker", values="net_value")
             .reindex(index=sessions, columns=scope)
         )
+        panel = fill_untraded(panel, cap)
         cumulative = cumulative_1y(net_daily, investor, as_of)
         last5 = mine[mine["date"].isin(sessions[-SECTOR_SESSIONS:])]
         for market in MARKETS:

@@ -326,6 +326,17 @@ def test_stock_universe_drops_preferred_and_spac_then_takes_top_n():
     ]
 
 
+def test_untraded_days_fill_zero_only_while_the_stock_has_a_price():
+    """수급이 기록된 날 행이 없으면 거래하지 않은 것(0)이고, 시총이 없는 날(상장 전)은 비워 둔다."""
+    idx = pd.to_datetime(["2026-12-01", "2026-12-02", "2026-12-03"])
+    panel = pd.DataFrame({"A": [np.nan, 5.0, np.nan], "B": [np.nan, np.nan, 1.0]}, index=idx)
+    cap = pd.DataFrame({"A": [100.0, 100.0, 100.0], "B": [np.nan, np.nan, 50.0]}, index=idx)
+    out = fb.fill_untraded(panel, cap)
+    assert out["A"].tolist() == [0.0, 5.0, 0.0]
+    assert out["B"].isna().tolist() == [True, True, False]
+    assert out.loc["2026-12-03", "B"] == 1.0
+
+
 def test_stock_rows_rank_against_own_history_and_leave_gaps_empty():
     n = 400
     days = pd.bdate_range("2025-01-02", periods=n)
