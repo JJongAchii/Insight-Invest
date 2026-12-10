@@ -359,7 +359,7 @@ try {
       await page
         .getByRole("button", { name: "국면 종합", exact: true })
         .click();
-      await visible(page, "성장·물가와 위험 압력");
+      await visible(page, "경기는 어디쯤이고, 시장은 위험을 얼마나 경계하나?");
       await noOverflow(page);
     },
   );

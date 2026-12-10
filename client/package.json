@@ -14,6 +14,7 @@
     "test:risk-gauge": "node --test tests/riskGauge.test.mjs",
     "test:base-rates": "node --test tests/baseRates.test.mjs",
     "test:regime-lab": "node tests/regimeLab.smoke.mjs",
+    "test:regime-base-rates": "node tests/regimeBaseRates.smoke.mjs",
     "test:pull-refresh": "node --test tests/pullToRefresh.test.mjs",
     "test:market-experience": "node tests/marketExperience.smoke.mjs",
     "test:institutions": "node tests/institutions.smoke.mjs"
