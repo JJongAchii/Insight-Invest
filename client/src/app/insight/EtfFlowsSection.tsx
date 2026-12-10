@@ -295,7 +295,7 @@ function EtfName({ row, bucket }: { row: InsightEtfFlowsTopRow; bucket: string }
       <Link
         prefetch={false}
         href={stockHref(row.ticker)}
-        className="break-keep break-words font-medium text-ink underline-offset-4 hover:text-ink hover:underline"
+        className="break-keep break-words font-medium text-ink underline-offset-4 hover:underline"
       >
         {row.name}
       </Link>{" "}
@@ -543,7 +543,7 @@ function Maturing({ report }: { report: InsightEtfFlows }) {
                   <Link
                     prefetch={false}
                     href={stockHref(row.ticker)}
-                    className="min-w-0 flex-1 break-keep font-medium text-ink underline-offset-4 hover:text-ink hover:underline"
+                    className="min-w-0 flex-1 break-keep font-medium text-ink underline-offset-4 hover:underline"
                   >
                     {row.name}
                   </Link>

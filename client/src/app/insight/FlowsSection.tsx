@@ -235,7 +235,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
   };
   const name = (row: InsightFlowsBriefStock) => (
     <span className="min-w-0">
-      <Link prefetch={false} href={hrefFor(row)} className="break-keep break-words font-medium text-ink underline-offset-4 hover:text-ink hover:underline">
+      <Link prefetch={false} href={hrefFor(row)} className="break-keep break-words font-medium text-ink underline-offset-4 hover:underline">
         {row.name}
       </Link>
       <span className="num ml-1.5 text-[10px] text-ink-muted">{row.ticker}</span>

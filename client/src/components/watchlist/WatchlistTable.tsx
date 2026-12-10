@@ -73,7 +73,7 @@ const WatchlistTable: React.FC<WatchlistTableProps> = ({
                   <Link
                     href={`/stock/${item.meta_id}`}
                     onClick={(event) => event.stopPropagation()}
-                    className="font-medium text-ink underline-offset-4 hover:text-ink hover:underline"
+                    className="font-medium text-ink underline-offset-4 hover:underline"
                   >
                     {item.name ?? item.ticker}
                   </Link>
