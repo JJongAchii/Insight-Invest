@@ -1,14 +1,26 @@
-"""국내 ETF 주간 자금흐름 — module/etf_flows (합성 데이터).
+"""국내 ETF 주간 자금흐름 — module/etf_flows, build_etf_flows, GET /insight/etf-flows (합성 데이터).
 
-스펙: docs/superpowers/specs/2026-12-10-kr-etf-weekly-flows-design.md §4·§5·§9.
+스펙: docs/superpowers/specs/2026-12-10-kr-etf-weekly-flows-design.md §4·§5·§7·§9.
 """
 
 import json
+import os
+import sys
 
 import pandas as pd
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from app.routers import insight
+from datastore import storage
 from module import etf_flows as ef
+
+_SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import build_insights as bi  # noqa: E402
 
 CONTRACT_KEYS = {
     "as_of",
@@ -710,3 +722,60 @@ def test_friday_as_of_reports_this_week_without_a_partial(lake):
     assert report["week"]["word"] == "이번 주" and report["partial"] is None
     assert report["sentences"]["headline"].startswith("이번 주(11월 30일~12월 4일)")
     assert not any(bar["provisional"] for bar in report["weekly"])
+
+
+# ---------------------------------------------------------------- 빌더·상태표·API (§7)
+
+
+def _loaders(monkeypatch, lake):
+    meta, prices = lake
+    seen = {}
+
+    def load_krx_etf_meta(start=None, end=None, tickers=None):
+        seen["meta"] = start
+        return meta[meta["date"] >= pd.Timestamp(start)].reset_index(drop=True)
+
+    def load_krx_etf_prices(start=None, end=None, tickers=None):
+        seen["prices"] = start
+        return prices[prices["date"] >= pd.Timestamp(start)].reset_index(drop=True)
+
+    monkeypatch.setattr(bi.qdata_api, "load_krx_etf_meta", load_krx_etf_meta)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_etf_prices", load_krx_etf_prices)
+    return seen
+
+
+def test_builder_writes_one_row_from_2012(monkeypatch, capsys, lake):
+    seen = _loaders(monkeypatch, lake)
+
+    df = bi.build_etf_flows()
+
+    assert seen == {"meta": "2012-01-02", "prices": "2012-01-02"}
+    assert list(df.columns) == ["as_of", "calculation_version", "report_json"]
+    assert len(df) == 1 and df["as_of"].iloc[0] == AS_OF
+    assert df["calculation_version"].iloc[0] == "kr_etf_flows_v1"
+    assert set(json.loads(df["report_json"].iloc[0])) == CONTRACT_KEYS
+    log = capsys.readouterr().out
+    assert "[etf_flows] 보고 주 2026-11-30~2026-12-04(5거래일): 합계 +490억, 자산군 12개" in log
+    assert "상장 7개(미분류 0)" in log
+
+
+def _api(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    app = FastAPI()
+    app.include_router(insight.router)
+    return TestClient(app)
+
+
+def test_api_answers_empty_without_a_file(monkeypatch, tmp_path):
+    assert _api(monkeypatch, tmp_path).get("/insight/etf-flows").json() == {"as_of": None}
+
+
+def test_api_passes_the_report_through(monkeypatch, tmp_path, lake):
+    _loaders(monkeypatch, lake)
+    df = bi.build_etf_flows()
+    client = _api(monkeypatch, tmp_path)
+    storage.write_parquet(df, "insight", "etf_flows.parquet")
+
+    body = client.get("/insight/etf-flows").json()
+
+    assert body == json.loads(df["report_json"].iloc[0])

@@ -17,6 +17,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   수급-가격 다이버전스 (스팩 제외).
 - flows_brief: 투자자(외국인·기관·개인) × 시장 6행 수급 브리프 — 국면·지속 분포·정규화
   백분위·업종·연속 종목 수·종목 표·규칙 문장 (계산: module/flows_brief.py).
+- etf_flows: 국내 ETF 주간 자금흐름 한 행 — 좌수 × NAV로 잰 설정·환매를 자산군·레버리지 묶음별로
+  합하고, 백분위·연속·청산 진행도·만기 목록·규칙 문장을 낸다 (계산: module/etf_flows.py).
 - spotlight: 오늘의 신호 종목 — 전시장 스캔 그룹 3종(신고가 유지·외인 연속매수
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
@@ -78,6 +80,7 @@ from datastore import (  # noqa: E402
 from module import (  # noqa: E402
     asset_master,
     earnings,
+    etf_flows,
     external_events,
     flows_brief,
     kr_universe,
@@ -722,6 +725,35 @@ def build_flows_brief() -> pd.DataFrame:
         )
     print(f"[flows_brief] 최근 1년 수집 상태: {brief['data_state']['sessions_1y']}")
     return df
+
+
+def build_etf_flows() -> pd.DataFrame:
+    """국내 ETF 주간 자금흐름 — 한 행 [as_of, calculation_version, report_json] (계산: module/etf_flows.py).
+
+    2012-01-02부터 krx_etf_meta(좌수·이름·기초지수)와 krx_etf_prices(NAV)를 읽기만 한다. 순자산은 좌수 × NAV다
+    (레이크 aum 열은 2026-07-29부터 0이다). 계산에 쓰지 않는 열은 읽은 즉시 버려 메모리를 줄인다.
+    """
+    meta = qdata_api.load_krx_etf_meta(start=etf_flows.START)[list(etf_flows.META_COLUMNS)]
+    prices = qdata_api.load_krx_etf_prices(start=etf_flows.START)[list(etf_flows.PRICE_COLUMNS)]
+    report = etf_flows.build_report(meta, prices)
+    week, total, coverage = report["week"], report["total"], report["coverage"]
+    print(
+        f"[etf_flows] 보고 주 {week['start']}~{week['end']}({week['sessions']}거래일): "
+        f"합계 {flows_brief.format_amount(total['w1'] or 0)}, 자산군 {len(report['buckets'])}개, "
+        f"상장 {coverage['listed']:,}개(미분류 {coverage['unclassified']}), "
+        f"신규 상장 {coverage['listings']:,}건·상장폐지 {coverage['delistings']:,}건, "
+        f"분할 방어 {coverage['split_guard']}건, NAV 없는 날 {coverage['nav_missing']}건, "
+        f"메타 없는 시세 {coverage['prices_without_meta']}건"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": etf_flows.CALCULATION_VERSION,
+                "report_json": etf_flows.report_json(report),
+            }
+        ]
+    )
 
 
 MIN_SECTOR_STOCKS = 5  # 구성 종목 5개 미만 업종은 지수 제외 (노이즈 컷)
@@ -2684,6 +2716,7 @@ BUILDERS = [
     ("insight/breadth_daily.parquet", build_breadth_daily, {}),
     ("insight/flows_signals.parquet", build_flows_signals, {}),
     ("insight/flows_brief.parquet", build_flows_brief, {"row_group_size": 1}),  # 투자자 수급 브리프
+    ("insight/etf_flows.parquet", build_etf_flows, {}),  # 국내 ETF 주간 자금흐름
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),
