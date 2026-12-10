@@ -44,6 +44,7 @@ const REFERENCE_SOURCE_LABELS: Record<string, string> = {
   krx_stock_master: "KRX Stock Master",
   krx_etf_meta: "KRX ETF Meta",
   krx_reported_aum: "KRX Reported AUM",
+  krx_shares_x_nav: "KRX 상장좌수 × NAV",
   massive_ticker_details: "Massive Ticker Details",
   massive_close_x_weighted_shares: "Massive Close × Weighted Shares",
   estimate_close_x_share_class_shares:
