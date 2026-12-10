@@ -1287,13 +1287,20 @@ export interface SpotlightResponse {
   groups: SpotlightGroup[];
 }
 
+/** 종목 비교 지표 — 모두 선택 기간 창 안의 가격으로 계산한다. 창이 덮지 못하는 기간
+ *  수익률(1년·3개월·연초 이후)은 null이다. */
+export interface CompareMetrics extends StockMetrics {
+  /** 선택 기간 첫 가격 → 마지막 가격 수익률. */
+  period_return: number | null;
+}
+
 export interface CompareStock {
   meta_id: number;
   ticker: string;
   name: string | null;
   sector: string | null;
   iso_code: string;
-  metrics: StockMetrics;
+  metrics: CompareMetrics;
 }
 
 export interface NormalizedPricePoint {
