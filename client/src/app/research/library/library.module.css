@@ -29,7 +29,7 @@
 .read { margin-top: 20px; color: var(--primary-soft); font-weight: 650; }
 .margin { padding: 8px 0 8px 23px; border-left: 2px solid var(--primary); }
 .margin h3, .note h4 { font-size: 1.12rem; line-height: 1.55; font-weight: 650; margin: 8px 0 5px; }
-.folio { font-family: var(--font-data); color: var(--primary-soft); font-size: .83rem; font-weight: 600; }
+.folio { font-family: var(--font-data); font-variant-numeric: tabular-nums; color: var(--primary-soft); font-size: .83rem; font-weight: 600; }
 .shelf, .collection { margin-top: 30px; }
 .shelf > h2, .sectionHead h2, .empty h2, .empty h3 { font-size: 1.22rem; font-weight: 650; letter-spacing: -.025em; }
 .index { padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(24px, 4vw, 56px); margin-top: 12px; }

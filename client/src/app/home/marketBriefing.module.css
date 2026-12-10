@@ -12,7 +12,6 @@
   padding: 12px 0 0;
 }
 .masthead h1 {
-  font-family: "Apple SD Gothic Neo", Inter, sans-serif;
   font-size: clamp(27px, 3vw, 36px);
   font-weight: 700;
   letter-spacing: -0.04em;

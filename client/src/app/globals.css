@@ -58,7 +58,10 @@ body,
     --secondary: #38bdf8;
     --secondary-rgb: 56 189 248;
     --focus: #c4b5fd;
-    --font-data: "SF Mono", ui-monospace, "Fira Code", monospace;
+    /* 숫자도 본문 서체로 쓴다(.num이 tabular-nums를 더한다). 표의 자리는 그대로 맞고, 숫자 속 한글('2026년 12월')이
+       다른 서체로 바뀌지 않는다. */
+    --font-data: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+      "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
     --market-ticker-height: max(79px, calc(var(--ticker-content-height, 0px) + 1px));
     --mobile-nav-height: 63px;
     --app-bottom-inset: calc(var(--market-ticker-height) + var(--mobile-nav-height) + env(safe-area-inset-bottom));
@@ -308,13 +311,23 @@ body,
     @apply mt-1 text-sm leading-6 text-ink-secondary;
   }
 
-  /* 수치는 전부 tabular 모노 — 퀀트 터미널 시그니처 */
+  /* 수치는 본문 서체(Pretendard)의 고정폭 숫자(tabular-nums)로 — 표의 자리는 그대로 맞는다. */
   .num {
-    @apply font-mono tabular-nums;
+    font-family: var(--font-data);
+    @apply tabular-nums;
   }
 
   .metric-value {
     @apply num text-2xl font-semibold text-ink;
+  }
+
+  /* 한 절의 결론을 맡는 숫자 하나에만(화면 전체 다섯 곳 이하). 나란한 타일 줄에는 쓰지 않는다. 색은 부모나 부호가 정한다. */
+  .metric-hero {
+    @apply num;
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   .metric-label {

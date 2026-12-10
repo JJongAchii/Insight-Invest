@@ -81,7 +81,19 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        // Pretendard Variable (layout.tsx loads it) carries Hangul and Latin with one set of metrics.
+        sans: [
+          "Pretendard Variable",
+          "Pretendard",
+          "-apple-system",
+          "BlinkMacSystemFont",
+          "Apple SD Gothic Neo",
+          "Noto Sans KR",
+          "Malgun Gothic",
+          "system-ui",
+          "sans-serif",
+        ],
+        // Code, IDs, hashes and keys only: numbers use the sans font with tabular figures (.num).
         mono: ["SF Mono", "ui-monospace", "Fira Code", "monospace"],
       },
       borderRadius: {
