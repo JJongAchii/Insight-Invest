@@ -43,6 +43,10 @@ export interface TimeSeriesChartProps {
   series: TimeSeriesSeries[];
   height?: number;
   yFormatter?: (value: number) => string;
+  /** Formats the date category on the x-axis ticks (and the tooltip title unless xLabelFormatter is given). */
+  xFormatter?: (date: string) => string;
+  /** Formats the date in the tooltip title, e.g. with the year the ticks leave out. */
+  xLabelFormatter?: (date: string) => string;
   showBrush?: boolean;
   referenceAreas?: TimeSeriesReferenceArea[];
   /** Vertical dashed markers (e.g. strategy save date). */
@@ -72,6 +76,8 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
   series,
   height = 320,
   yFormatter,
+  xFormatter,
+  xLabelFormatter = xFormatter,
   showBrush = false,
   referenceAreas,
   referenceLinesX,
@@ -87,6 +93,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           minTickGap={40}
+          tickFormatter={xFormatter ? (value) => xFormatter(String(value)) : undefined}
         />
         <YAxis
           tick={{ fill: "var(--text-muted)", fontSize: 11 }}
@@ -99,6 +106,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
         <Tooltip
           contentStyle={tooltipContentStyle}
           labelStyle={{ color: "var(--text-secondary)" }}
+          labelFormatter={xLabelFormatter ? (label) => xLabelFormatter(String(label)) : undefined}
           formatter={(value) =>
             typeof value === "number"
               ? yFormatter
