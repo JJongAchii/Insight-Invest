@@ -170,7 +170,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
               </div>
               <div>
                 <label className="input-label" htmlFor="optimization-assets">
-                  자산 <span className="text-danger">*</span>
+                  자산 <span className="text-status-bad">*</span>
                 </label>
                 <Select<SelectOption, true>
                   inputId="optimization-assets"
@@ -185,7 +185,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
                   }}
                   styles={selectStyles}
                 />
-                {errors.tickers && <p className="mt-1 text-xs text-danger">{errors.tickers}</p>}
+                {errors.tickers && <p className="mt-1 text-xs text-status-bad">{errors.tickers}</p>}
               </div>
             </div>
 
@@ -223,7 +223,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
                   min={60}
                   max={1260}
                 />
-                {errors.lookback && <p className="mt-1 text-xs text-danger">{errors.lookback}</p>}
+                {errors.lookback && <p className="mt-1 text-xs text-status-bad">{errors.lookback}</p>}
               </div>
               {optimizationType !== "correlation" && (
                 <div>
@@ -271,7 +271,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
                 </>
               )}
             </div>
-            {errors.weights && <p className="mt-2 text-xs text-danger">{errors.weights}</p>}
+            {errors.weights && <p className="mt-2 text-xs text-status-bad">{errors.weights}</p>}
           </div>
         </section>
 

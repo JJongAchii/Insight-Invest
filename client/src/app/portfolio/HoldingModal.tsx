@@ -297,7 +297,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
             </p>
           </div>
 
-          {error && <p className="text-danger text-xs">{error}</p>}
+          {error && <p className="text-status-bad text-xs">{error}</p>}
           {!canSubmit && (
             <p className="text-warning text-xs">
               종목과 0보다 큰 수량·평단을 입력하고 목표 비중 범위를 확인하세요.

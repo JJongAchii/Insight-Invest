@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarRange, FlaskConical } from "lucide-react";
+import { ArrowUpRight, CalendarRange, CircleCheck, FlaskConical, TriangleAlert } from "lucide-react";
 import SparklineChart from "@/components/charts/SparklineChart";
 import EmptyState from "@/components/ui/EmptyState";
 import LiveBadge from "@/components/LiveBadge";
@@ -79,11 +79,13 @@ const Contents = ({
                   {strategy.port_name}
                 </span>
                 {strategy.status === "active" && (
-                  <span className="badge-success text-[9px] tracking-[0.1em]">
+                  <span className="badge-good text-[9px] tracking-[0.1em]">
+                    <CircleCheck size={11} aria-hidden />
                     TRACKING
                   </span>
                 )}
-                <span className="badge-neutral text-[9px] tracking-[0.08em] text-warning">
+                <span className="badge-warn text-[9px] tracking-[0.08em]">
+                  <TriangleAlert size={11} aria-hidden />
                   UNVERIFIED
                 </span>
               </div>

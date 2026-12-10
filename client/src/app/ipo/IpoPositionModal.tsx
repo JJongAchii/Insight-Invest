@@ -251,7 +251,7 @@ function PositionForm({ row, onClose }: { row: IpoRow; onClose: () => void }) {
           </p>
 
           {error && (
-            <p role="alert" className="text-danger text-xs">
+            <p role="alert" className="text-status-bad text-xs">
               {error}
             </p>
           )}

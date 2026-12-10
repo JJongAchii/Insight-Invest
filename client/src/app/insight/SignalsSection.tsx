@@ -375,9 +375,9 @@ const SignalsSection: React.FC = () => {
                       </td>
                       <td className="table-cell">
                         {row.divergence === "bull" ? (
-                          <span className="badge-success">매집형</span>
+                          <span className="badge-neutral">매집형</span>
                         ) : (
-                          <span className="badge-danger">이탈형</span>
+                          <span className="badge-neutral">이탈형</span>
                         )}
                       </td>
                       <td className="table-cell text-right">

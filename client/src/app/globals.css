@@ -93,9 +93,6 @@ body,
     --ambient: radial-gradient(1200px 600px at 15% -10%, rgba(124, 91, 255, 0.09), transparent 60%),
       radial-gradient(900px 500px at 90% 0%, rgba(56, 189, 248, 0.06), transparent 55%);
 
-    /* Legacy aliases */
-    --success: var(--gains);
-    --danger: var(--losses);
   }
 
   .light {
@@ -274,22 +271,6 @@ body,
     @apply transition-all duration-200;
   }
 
-  .btn-success {
-    @apply px-4 py-2 rounded-xl font-medium text-white;
-    @apply bg-gradient-to-r from-emerald-500 to-emerald-600;
-    @apply shadow-lg shadow-emerald-500/25;
-    @apply hover:from-emerald-400 hover:to-emerald-500;
-    @apply transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .btn-danger {
-    @apply px-4 py-2 rounded-xl font-medium text-white;
-    @apply bg-gradient-to-r from-rose-500 to-rose-600;
-    @apply shadow-lg shadow-rose-500/25;
-    @apply hover:from-rose-400 hover:to-rose-500;
-    @apply transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
   /* ============================================
      INPUTS
      ============================================ */
@@ -424,18 +405,28 @@ body,
     @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium;
   }
 
-  .badge-success {
-    @apply badge text-gains;
-    background-color: color-mix(in srgb, var(--gains) 10%, transparent);
-  }
-
-  .badge-danger {
-    @apply badge text-losses;
-    background-color: color-mix(in srgb, var(--losses) 10%, transparent);
-  }
-
   .badge-neutral {
     @apply badge bg-raised text-ink-secondary;
+  }
+
+  /* 상태 배지: 아이콘(✓ ! ✕)과 말을 함께 넣는다. 정상은 조용히, 주의·문제만 색을 띤다. 등락색은 쓰지 않는다. */
+  .badge-good {
+    @apply badge gap-1 border border-edge text-ink-secondary;
+  }
+  .badge-warn {
+    @apply badge gap-1 border border-status-warn/50 bg-status-warn/10 text-ink;
+  }
+  .badge-bad {
+    @apply badge gap-1 border border-status-bad/50 bg-status-bad/10 text-ink;
+  }
+  .badge-good > svg {
+    @apply shrink-0 text-status-good;
+  }
+  .badge-warn > svg {
+    @apply shrink-0 text-status-warn;
+  }
+  .badge-bad > svg {
+    @apply shrink-0 text-status-bad;
   }
 
   /* Legacy aliases */
@@ -455,17 +446,6 @@ body,
 }
 
 .text-losses {
-  color: var(--losses) !important;
-  font-weight: 500;
-}
-
-/* Legacy support */
-.text-success {
-  color: var(--gains) !important;
-  font-weight: 500;
-}
-
-.text-danger {
   color: var(--losses) !important;
   font-weight: 500;
 }

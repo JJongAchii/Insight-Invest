@@ -176,7 +176,7 @@ const Simulation = () => {
               <button onClick={cancelClear} className="btn-secondary">
                 취소
               </button>
-              <button onClick={confirmClear} className="btn-danger">
+              <button onClick={confirmClear} className="btn-secondary text-status-bad">
                 모두 지우기
               </button>
             </div>
@@ -196,7 +196,7 @@ const Simulation = () => {
             >
               저장된 결과
             </Link>
-            <button onClick={handleClearClick} disabled={isLoading} className="btn-danger">
+            <button onClick={handleClearClick} disabled={isLoading} className="btn-secondary text-status-bad">
               현재 결과 지우기
             </button>
           </div>

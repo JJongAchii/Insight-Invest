@@ -43,9 +43,6 @@ const config: Config = {
           warn: "rgb(var(--status-warn-rgb) / <alpha-value>)",
           bad: "rgb(var(--status-bad-rgb) / <alpha-value>)",
         },
-        // Legacy aliases
-        success: "rgb(var(--gains-rgb) / <alpha-value>)",
-        danger: "rgb(var(--losses-rgb) / <alpha-value>)",
 
         // Semantic surface/text tokens — :root(다크 기본)/.light 가 정의 (globals.css)
         canvas: "rgb(var(--canvas-rgb) / <alpha-value>)",

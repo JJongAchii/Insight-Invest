@@ -352,7 +352,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
           <div className="min-w-0 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div>
-                <label className="input-label" htmlFor="strategy-name">백테스트 이름 <span className="text-danger">*</span></label>
+                <label className="input-label" htmlFor="strategy-name">백테스트 이름 <span className="text-status-bad">*</span></label>
                 <input
                   id="strategy-name"
                   type="text"
@@ -364,10 +364,10 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                     if (errors.strategyName) setErrors((previous) => ({ ...previous, strategyName: undefined }));
                   }}
                 />
-                {errors.strategyName && <p className="mt-1 text-xs text-danger">{errors.strategyName}</p>}
+                {errors.strategyName && <p className="mt-1 text-xs text-status-bad">{errors.strategyName}</p>}
               </div>
               <div>
-                <label className="input-label" htmlFor="strategy-algorithm">전략 규칙 <span className="text-danger">*</span></label>
+                <label className="input-label" htmlFor="strategy-algorithm">전략 규칙 <span className="text-status-bad">*</span></label>
                 <Select<SelectOption>
                   inputId="strategy-algorithm"
                   placeholder="규칙 선택"
@@ -381,8 +381,8 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                   }}
                   styles={errors.algorithm ? selectErrorStyles : selectStyles}
                 />
-                {errors.algorithm && <p className="mt-1 text-xs text-danger">{errors.algorithm}</p>}
-                {errors.weights && <p className="mt-1 text-xs text-danger">{errors.weights}</p>}
+                {errors.algorithm && <p className="mt-1 text-xs text-status-bad">{errors.algorithm}</p>}
+                {errors.weights && <p className="mt-1 text-xs text-status-bad">{errors.weights}</p>}
               </div>
             </div>
 
@@ -454,7 +454,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 />
               </div>
               <div>
-                <label className="input-label" htmlFor="strategy-tickers">자산 <span className="text-danger">*</span></label>
+                <label className="input-label" htmlFor="strategy-tickers">자산 <span className="text-status-bad">*</span></label>
                 <Select<SelectOption, true>
                   inputId="strategy-tickers"
                   closeMenuOnSelect={false}
@@ -468,7 +468,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                   }}
                   styles={errors.tickers ? selectErrorStyles : selectStyles}
                 />
-                {errors.tickers && <p className="mt-1 text-xs text-danger">{errors.tickers}</p>}
+                {errors.tickers && <p className="mt-1 text-xs text-status-bad">{errors.tickers}</p>}
               </div>
             </div>
 
@@ -598,7 +598,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 />
               </div>
             </div>
-            {errors.dates && <p className="text-xs text-danger">{errors.dates}</p>}
+            {errors.dates && <p className="text-xs text-status-bad">{errors.dates}</p>}
 
             {selectedTickers.length > 0 && (
               <div className="rounded-xl border border-edge bg-raised/60 p-4">
@@ -610,10 +610,10 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                     ) : coverage?.complete ? (
                       <p className="mt-1 text-xs text-ink-secondary">{coverage.effective_start} ~ {coverage.effective_end} · 조정주가</p>
                     ) : (
-                      <p className="mt-1 text-xs text-danger">가격이 없는 자산이 있어 공통 구간을 만들 수 없습니다.</p>
+                      <p className="mt-1 text-xs text-status-bad">가격이 없는 자산이 있어 공통 구간을 만들 수 없습니다.</p>
                     )}
                     {coverage?.assets.some((asset) => asset.rows === 0) && (
-                      <p className="mt-1 text-xs text-danger">
+                      <p className="mt-1 text-xs text-status-bad">
                         누락: {coverage.assets.filter((asset) => asset.rows === 0).map((asset) => asset.ticker ?? asset.meta_id).join(", ")}
                       </p>
                     )}
@@ -623,7 +623,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                     공통 구간 적용
                   </button>
                 </div>
-                {errors.coverage && <p className="mt-2 text-xs text-danger">{errors.coverage}</p>}
+                {errors.coverage && <p className="mt-2 text-xs text-status-bad">{errors.coverage}</p>}
               </div>
             )}
           </div>

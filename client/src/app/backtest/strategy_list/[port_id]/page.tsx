@@ -25,7 +25,7 @@ import PhaseCrisisCard from "./analysis/PhaseCrisisCard";
 import MonthlyStatsCard from "./analysis/MonthlyStatsCard";
 import TradingRealityCard from "./analysis/TradingRealityCard";
 import Link from "next/link";
-import { Activity, ArrowLeft, Radio, ShieldAlert } from "lucide-react";
+import { Activity, ArrowLeft, CircleCheck, Radio, ShieldAlert } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -390,7 +390,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
           <div className="flex flex-wrap items-center gap-3">
             <span>{strategyName}</span>
             {isActive && (
-              <span className="badge-success text-[9px] tracking-[0.1em]">
+              <span className="badge-good text-[9px] tracking-[0.1em]">
+                <CircleCheck size={11} aria-hidden />
                 LIVE TRACKING
               </span>
             )}

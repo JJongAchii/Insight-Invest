@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { CircleCheck, CircleX } from "lucide-react";
 import {
   useFetchMacroDataQuery,
   useFetchMacroInfoQuery,
@@ -138,7 +139,8 @@ const USIndicators: React.FC = () => {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="section-header mb-0">미국 경제 지표 요약</h2>
           {/* NBER는 침체를 사후에 발표한다 — 최근 달의 0을 '침체 아님 확정'으로 읽지 않게 판정 주체와 시차를 적는다 */}
-          <span className={!latestRecession ? "badge-neutral" : isRecession ? "badge-danger" : "badge-success"}>
+          <span className={!latestRecession ? "badge-neutral" : isRecession ? "badge-bad" : "badge-good"}>
+            {latestRecession && (isRecession ? <CircleX size={12} aria-hidden /> : <CircleCheck size={12} aria-hidden />)}
             {!latestRecession ? "경기 관측값 없음" : isRecession ? "NBER 판정: 침체" : "NBER 판정: 침체 아님(사후 발표)"}
           </span>
         </div>
