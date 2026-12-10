@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import {
   CreateJournalPayload,
@@ -75,7 +76,7 @@ function ReviewForm({ entry }: { entry: JournalEntry }) {
 }
 
 export default function JournalPage() {
-  const { data, isLoading } = useFetchJournalQuery();
+  const { data, isLoading, error, refetch } = useFetchJournalQuery();
   const [create, { isLoading: isCreating, error: createError }] = useCreateJournalMutation();
   const [form, setForm] = useState<CreateJournalPayload>(initialForm);
   const [showForm, setShowForm] = useState(false);
@@ -120,9 +121,9 @@ export default function JournalPage() {
         description="판단 당시의 관찰과 해석을 분리하고, 반증·무효화 조건과 사후 검토일까지 함께 남깁니다."
         meta={
           <>
-            <span>기록 {data?.items.length ?? 0}건</span>
+            <span>기록 {data ? `${data.items.length}건` : "—"}</span>
             <span>·</span>
-            <span>검토 기한 경과 {dueCount}건</span>
+            <span>검토 기한 경과 {data ? `${dueCount}건` : "—"}</span>
           </>
         }
         actions={<button className="btn-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "편집기 닫기" : "새 판단 기록"}</button>}
@@ -224,7 +225,9 @@ export default function JournalPage() {
         </form>
       )}
 
-      {isLoading ? (
+      {error ? (
+        <div className="card"><ErrorState message="판단 기록을 불러오지 못했습니다" onRetry={refetch} /></div>
+      ) : isLoading ? (
         <div className="card"><LoadingState label="판단 기록을 불러오는 중..." /></div>
       ) : !data?.items.length ? (
         <div className="card"><EmptyState icon={<BookOpenCheck size={28} aria-hidden />} title="아직 기록한 판단이 없습니다" hint="시장 전망보다 검증 가능한 무효화 조건을 먼저 적어 보세요." /></div>

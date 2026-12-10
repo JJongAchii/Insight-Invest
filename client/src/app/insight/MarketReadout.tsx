@@ -3,11 +3,19 @@
 import Link from "next/link";
 import React from "react";
 
+import ErrorState from "@/components/ui/ErrorState";
 import { useFetchOverviewQuery } from "@/state/api";
 
 /** KR insight page's compact interpretation layer; raw sections remain the evidence drill-down. */
 const MarketReadout: React.FC = () => {
-  const { data } = useFetchOverviewQuery();
+  const { data, error, refetch } = useFetchOverviewQuery();
+  if (error) {
+    return (
+      <section className="rounded-2xl border border-edge bg-surface" aria-label="시장 참여 요약">
+        <ErrorState message="시장폭·수급 요약을 불러오지 못했습니다" onRetry={refetch} />
+      </section>
+    );
+  }
   if (!data) return null;
 
   const kr = data.evidence.filter((item) => item.key === "breadth" || item.key === "flow");

@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Star } from "lucide-react";
 
 import { useFetchWatchlistQuery } from "@/state/api";
 import EmptyState from "@/components/ui/EmptyState";
+import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import WatchlistTable from "@/components/watchlist/WatchlistTable";
 
@@ -12,7 +13,7 @@ import WatchlistTable from "@/components/watchlist/WatchlistTable";
 const WatchlistSection: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
 
-  const { data, isLoading } = useFetchWatchlistQuery();
+  const { data, isLoading, error, refetch } = useFetchWatchlistQuery();
   const items = data?.items ?? [];
 
   return (
@@ -23,7 +24,7 @@ const WatchlistSection: React.FC = () => {
             <Star size={15} fill="currentColor" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register · {items.length}</p>
+            <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register{data ? ` · ${items.length}` : ""}</p>
             <h2 id="watchlist-title" className="mt-0.5 truncate text-base font-semibold text-ink">관심 논거가 있는 종목</h2>
           </div>
         </div>
@@ -40,7 +41,9 @@ const WatchlistSection: React.FC = () => {
         </button>
       </header>
       <div id="watchlist-content" className={collapsed ? "hidden" : "border-t border-edge px-5 py-4 md:px-6"}>
-        {collapsed ? null : isLoading ? (
+        {collapsed ? null : error ? (
+          <ErrorState message="관심종목을 불러오지 못했습니다" onRetry={refetch} />
+        ) : isLoading ? (
           <LoadingState label="관심종목을 불러오는 중..." />
         ) : items.length === 0 ? (
           <EmptyState

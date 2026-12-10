@@ -93,15 +93,19 @@ const StockDetailPage = () => {
     };
   }, [periodOption.days]);
 
-  const { data: priceData, isLoading: priceLoading } =
-    useFetchPriceHistoryQuery(
-      {
-        metaId,
-        startDate: dateRange.startDate,
-        endDate: dateRange.endDate,
-      },
-      { skip: !Number.isFinite(metaId) || metaId <= 0 }
-    );
+  const {
+    data: priceData,
+    isLoading: priceLoading,
+    error: priceError,
+    refetch: refetchPrice,
+  } = useFetchPriceHistoryQuery(
+    {
+      metaId,
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+    },
+    { skip: !Number.isFinite(metaId) || metaId <= 0 }
+  );
 
   const meta = detail?.meta;
   const summary = detail?.summary;
@@ -120,14 +124,22 @@ const StockDetailPage = () => {
 
   // Factor percentiles for this KR name (server skips US/ETF via `note`).
   const factorArg = useMemo(() => [metaId], [metaId]);
-  const { data: factorData } = useFetchInsightFactorExposureQuery(factorArg, {
+  const {
+    data: factorData,
+    error: factorError,
+    refetch: refetchFactor,
+  } = useFetchInsightFactorExposureQuery(factorArg, {
     skip: !isKr || isEtf || !Number.isFinite(metaId) || metaId <= 0,
   });
 
-  const { data: fundamentalData, isLoading: fundamentalLoading } =
-    useFetchStockFundamentalsQuery(metaId, {
-      skip: isKr || isEtf || !Number.isFinite(metaId) || metaId <= 0,
-    });
+  const {
+    data: fundamentalData,
+    isLoading: fundamentalLoading,
+    error: fundamentalError,
+    refetch: refetchFundamentals,
+  } = useFetchStockFundamentalsQuery(metaId, {
+    skip: isKr || isEtf || !Number.isFinite(metaId) || metaId <= 0,
+  });
 
   if (!Number.isFinite(metaId) || metaId <= 0) {
     return (
@@ -343,7 +355,9 @@ const StockDetailPage = () => {
             </div>
           }
         >
-          {priceLoading ? (
+          {priceError ? (
+            <ErrorState message="가격 데이터를 불러오지 못했습니다" onRetry={refetchPrice} />
+          ) : priceLoading ? (
             <LoadingState label="가격 데이터를 불러오는 중..." />
           ) : priceData?.prices && priceData.prices.length > 0 ? (
             <div className="flex flex-col gap-3">
@@ -419,6 +433,8 @@ const StockDetailPage = () => {
           asOf={fundamentalData?.as_of}
           note={fundamentalData?.note}
           isLoading={fundamentalLoading}
+          error={!!fundamentalError}
+          onRetry={refetchFundamentals}
         />
       )}
 
@@ -449,12 +465,14 @@ const StockDetailPage = () => {
           </Card>
         )}
 
-        {/* Factor scores (KR only; hidden for US/ETF or when server skips) */}
+        {/* Factor scores (KR only; hidden for US/ETF or when server skips;
+            a failed request keeps the card and shows the error) */}
         {isKr &&
           !isEtf &&
-          factorData &&
-          !factorData.note &&
-          factorData.exposures.length > 0 && (
+          (factorError ||
+            (factorData &&
+              !factorData.note &&
+              factorData.exposures.length > 0)) && (
             <Card
               className="only:lg:col-span-2"
               title={
@@ -464,9 +482,15 @@ const StockDetailPage = () => {
                 </span>
               }
             >
-              <div className="max-w-md">
-                <FactorBars exposures={factorData.exposures} compact />
-              </div>
+              {factorError ? (
+                <ErrorState message="팩터 노출을 불러오지 못했습니다" onRetry={refetchFactor} />
+              ) : (
+                factorData && (
+                  <div className="max-w-md">
+                    <FactorBars exposures={factorData.exposures} compact />
+                  </div>
+                )
+              )}
             </Card>
           )}
       </div>
