@@ -27,6 +27,8 @@ export interface KpiTileProps {
   chart?: React.ReactNode;
   /** Shown muted in place of the value while there is none to show: loading, a failure with its retry, no observation. */
   placeholder?: React.ReactNode;
+  /** The one number that concludes its section, set in `.metric-hero`; never for a tile that sits in a row of tiles. */
+  hero?: boolean;
 }
 
 const TONE_COLOR = { gain: "var(--gains)", loss: "var(--losses)", neutral: "var(--text-primary)" } as const;
@@ -46,6 +48,7 @@ export default function KpiTile({
   changeLabel,
   chart,
   placeholder,
+  hero = false,
 }: KpiTileProps) {
   let body: React.ReactNode;
   if (placeholder !== undefined && placeholder !== null) {
@@ -54,7 +57,7 @@ export default function KpiTile({
     body = <p className="mt-2 text-lg font-semibold leading-7 text-ink-muted sm:text-xl sm:leading-8">{insufficientLabel}</p>;
   } else {
     const number = (
-      <p className="num mt-2 break-keep text-xl font-semibold leading-7 sm:text-2xl sm:leading-8" style={{ color: TONE_COLOR[tone] }}>
+      <p className={hero ? "metric-hero mt-2 break-keep" : "num mt-2 break-keep text-xl font-semibold leading-7 sm:text-2xl sm:leading-8"} style={{ color: TONE_COLOR[tone] }}>
         {value}
       </p>
     );

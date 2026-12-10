@@ -109,17 +109,22 @@ const rankLine = (report: InsightEtfFlows, key: "w1" | "w4" | "w13") =>
 function Kpis({ report }: { report: InsightEtfFlows }) {
   const { total } = report;
   return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
-      <KpiTile label={`${report.week.word} 순유입`} value={fmtKrw(total.w1)} tone={toneOf(total.w1)} baselines={[rankLine(report, "w1")]} />
+    // The week's net flow concludes the section, so it stands above the row of supporting tiles.
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
+      <div className="col-span-2 grid xl:col-span-3">
+        <KpiTile hero label={`${report.week.word} 순유입`} value={fmtKrw(total.w1)} tone={toneOf(total.w1)} baselines={[rankLine(report, "w1")]} />
+      </div>
       <KpiTile label="4주 누적" value={fmtKrw(total.w4)} tone={toneOf(total.w4)} baselines={[rankLine(report, "w4")]} />
       <KpiTile label="13주 누적" value={fmtKrw(total.w13)} tone={toneOf(total.w13)} baselines={[rankLine(report, "w13")]} />
-      <KpiTile
-        label="순자산"
-        value={fmtKrwSize(total.aum)}
-        baselines={[
-          `1년 전 ${fmtKrwSize(total.aum_1y)} · 순유입 ${fmtKrw(total.w52)} · 가격 효과 ${fmtKrw(total.price_effect)}`,
-        ]}
-      />
+      <div className="col-span-2 grid xl:col-span-1">
+        <KpiTile
+          label="순자산"
+          value={fmtKrwSize(total.aum)}
+          baselines={[
+            `1년 전 ${fmtKrwSize(total.aum_1y)} · 순유입 ${fmtKrw(total.w52)} · 가격 효과 ${fmtKrw(total.price_effect)}`,
+          ]}
+        />
+      </div>
     </div>
   );
 }
