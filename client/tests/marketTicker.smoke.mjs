@@ -78,7 +78,7 @@ try {
     await page.goto("/home"); await ready(page);
     const frame = await bar(page).locator("iframe").elementHandle(), before = scriptRequests;
     assert.equal(await page.locator(".tradingview-widget-container").count(), 1);
-    for (const path of ["/ipo", "/news", "/insight", "/regime", "/research", "/stocksearch", "/earnings", "/data-trust", "/home"]) {
+    for (const path of ["/ipo", "/news", "/insight", "/regime", "/research/library", "/stocksearch", "/earnings", "/data-trust", "/home"]) {
       await page.locator(`a[href="${path}"]:visible`).first().click();
       await page.waitForURL((url) => url.pathname === path);
       assert.equal(await frame.evaluate((el) => el.isConnected), true);
