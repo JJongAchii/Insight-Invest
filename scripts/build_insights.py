@@ -77,6 +77,7 @@ from module import (  # noqa: E402
     asset_master,
     earnings,
     external_events,
+    kr_universe,
     macro_event_results,
     regime,
     spotlight,
@@ -1338,17 +1339,9 @@ def build_signal_study():
         # 공모가 부근 고정이라 신고가류 신호 모집단을 오염시킨다(2026-07-31 실측:
         # 당일 근접 유지 후보의 절반 가까이가 스팩). 선정(module/spotlight)과
         # 통계가 같은 유니버스를 재야 실측치가 거짓말을 하지 않는다.
-        sec = qdata_api.load_krx_sector()[["date", "ticker", "name"]]
-        # float로 피벗해야 NaN 섞인 bool이 object dtype이 되며 내는 FutureWarning이 없다
-        sec["is_spac"] = sec["name"].astype(str).str.contains("스팩", na=False).astype("float64")
-        S = (
-            sec.pivot_table(index="date", columns="ticker", values="is_spac", aggfunc="last")
-            .reindex(index=P.index, columns=P.columns)
-            .ffill()
-            .fillna(0.0)
-            .astype(bool)
+        S = kr_universe.spac_panel(
+            qdata_api.load_krx_sector()[["date", "ticker", "name"]], P.index, P.columns
         )
-        del sec
         # 거래정지·무거래일 제외 — 그날 거래할 수 없었던 종목의 신호는 실행
         # 불가능하고, 정지 종목의 동결 가격은 신고가류 신호와 전방수익률을 함께
         # 오염시킨다 (2026-07-31 실측: 8거래일 거래량 0 종목이 유지 그룹 1위).
@@ -1660,7 +1653,7 @@ def build_spotlight():
         if n_halted:
             print(f"[spotlight] 거래정지·무거래 {n_halted}종목 제외 (당일 거래량 0)")
         frgn = frgn[frgn["ticker"].isin(active)]
-        n_spac = int(frgn["name"].astype(str).str.contains("스팩", na=False).sum())
+        n_spac = int(kr_universe.is_spac(frgn["name"]).sum())
         print(f"[spotlight] 스팩 {n_spac}종목 유니버스 제외")
         df, dropped = spotlight.select_spotlight(frgn, near)
         for g, n in dropped.items():  # 조용한 절삭 금지
