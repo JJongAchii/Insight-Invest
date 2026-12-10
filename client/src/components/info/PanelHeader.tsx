@@ -1,5 +1,6 @@
 import React from "react";
 import { TriangleAlert } from "lucide-react";
+import ClaimTag, { type ClaimKind } from "./ClaimTag";
 
 export interface PanelChip {
   label: string;
@@ -20,17 +21,28 @@ export interface PanelHeaderProps {
   id?: string;
   /** New data is loading: the headline and chips still describe the previous view, so they are dimmed. */
   busy?: boolean;
+  /** The headline is itself a claim (a computed sentence): its kind is tagged beside it. */
+  claim?: ClaimKind;
 }
 
 /** Device ①: a conclusion headline, the panel's scope and meta chips. */
-export default function PanelHeader({ title, subtitle, chips, actions, level = 2, id, busy = false }: PanelHeaderProps) {
+export default function PanelHeader({ title, subtitle, chips, actions, level = 2, id, busy = false, claim }: PanelHeaderProps) {
   const Heading = `h${level}` as "h2" | "h3";
   return (
     <header className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className={`min-w-0 space-y-2 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy || undefined}>
-        <Heading id={id} className="break-keep text-xl font-semibold leading-snug tracking-tight text-ink md:text-2xl">
-          {title}
-        </Heading>
+        {claim ? (
+          <div className="flex items-start gap-2.5">
+            <span className="shrink-0 pt-1 md:pt-1.5"><ClaimTag kind={claim} /></span>
+            <Heading id={id} className="min-w-0 break-keep text-xl font-semibold leading-snug tracking-tight text-ink md:text-2xl">
+              {title}
+            </Heading>
+          </div>
+        ) : (
+          <Heading id={id} className="break-keep text-xl font-semibold leading-snug tracking-tight text-ink md:text-2xl">
+            {title}
+          </Heading>
+        )}
         {subtitle && <p className="break-keep text-sm leading-6 text-ink-secondary">{subtitle}</p>}
         {chips && chips.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="기준">
