@@ -7,7 +7,7 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 
 빌더:
 - asset_master: qdata KRX·ETF·Massive 참조축 → 앱 단일 종목 마스터.
-- regime_asset_perf: 매크로 4국면 × 자산 월간수익 기술통계 (P3).
+- regime_asset_perf: 매크로 4국면 × 자산 월간수익 기술통계 (P3) + 자산마다 '아무 달' 기준선(phase="ALL").
 - flows_summary: 시장(KOSPI/KOSDAQ/ALL) × 투자자별 일별 수급 합계 (전 기간).
 - flows_top: 1d/5d/21d 창 × frgn/inst 순매수·순매도 상위 30.
 - flows_by_ticker: 최근 3년 종목별 수급 피벗 — ticker 정렬 + row_group_size
@@ -406,7 +406,25 @@ def _monthly_returns() -> pd.DataFrame:
     return rets[rets.index <= complete]
 
 
+REGIME_BASELINE = "ALL"  # 국면과 무관한 '아무 달' 기준선 행의 phase 값 — API는 phases가 아니라 baseline으로 낸다
+
+
+def _phase_perf_row(phase: str, ticker: str, ret: pd.Series) -> dict:
+    mean_pct = ret.mean()
+    return {
+        "phase": phase,
+        "ticker": ticker,
+        "mean_monthly_ret": mean_pct,
+        "ann_ret": ((1 + mean_pct / 100) ** 12 - 1) * 100,
+        "hit_rate": (ret > 0).mean() * 100,
+        "n_months": int(len(ret)),
+    }
+
+
 def build_regime_asset_perf() -> pd.DataFrame:
+    """국면 × 자산 월수익 통계와 자산마다 phase="ALL" 기준선 행(국면 라벨이 붙은 같은 달 전체).
+
+    기준선은 같은 long 프레임에서 센다 — 국면 행과 비교 대상 달이 같다(라벨 없는 달은 양쪽에서 모두 빠진다)."""
     phases = regime.phase_history()["phase"]
     rets = _monthly_returns()
 
@@ -417,19 +435,11 @@ def build_regime_asset_perf() -> pd.DataFrame:
     long["phase"] = long["month"].map(known_next_month)
     long = long.dropna(subset=["phase", "ret"])
 
-    rows = []
-    for (phase, ticker), g in long.groupby(["phase", "ticker"]):
-        mean_pct = g["ret"].mean()
-        rows.append(
-            {
-                "phase": phase,
-                "ticker": ticker,
-                "mean_monthly_ret": mean_pct,
-                "ann_ret": ((1 + mean_pct / 100) ** 12 - 1) * 100,
-                "hit_rate": (g["ret"] > 0).mean() * 100,
-                "n_months": int(len(g)),
-            }
-        )
+    rows = [
+        _phase_perf_row(phase, ticker, g["ret"])
+        for (phase, ticker), g in long.groupby(["phase", "ticker"])
+    ]
+    rows += [_phase_perf_row(REGIME_BASELINE, ticker, g["ret"]) for ticker, g in long.groupby("ticker")]
     df = pd.DataFrame(rows).sort_values(["phase", "ticker"]).reset_index(drop=True)
     # 관측시점 = 귀속된 마지막 수익 달의 말일 (빌드일이 아니다).
     df["as_of"] = long["month"].max().to_timestamp(how="end").strftime("%Y-%m-%d")

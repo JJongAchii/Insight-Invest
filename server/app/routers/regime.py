@@ -129,24 +129,34 @@ async def get_kr_macro():
     return _round2(regime_mod.kr_macro())
 
 
+PHASE_BASELINE = "ALL"  # build_insights.REGIME_BASELINE — 국면이 아니라 '아무 달' 기준선 행
+
+
 @router.get("/phase/performance")
 async def get_phase_performance():
-    """국면별 자산 성과 — scripts/build_insights.py가 만든 사전계산 parquet."""
+    """국면별 자산 성과 — scripts/build_insights.py가 만든 사전계산 parquet.
+
+    phase="ALL" 행은 국면이 아니라 '아무 달' 기준선이라 phases에 넣지 않고 baseline {ticker: {...}}으로 따로 낸다
+    (국면 탭이 ALL을 국면으로 읽지 않게). 기준선 행이 없는 옛 파일이면 baseline은 {}다.
+    """
     try:
         df = storage.read_parquet("insight", "regime_asset_perf.parquet")
     except FileNotFoundError:
-        return {"phases": {}, "as_of": None}
+        return {"phases": {}, "baseline": {}, "as_of": None}
 
     as_of = str(df["as_of"].iloc[0]) if "as_of" in df.columns and not df.empty else None
     phases: dict = {}
+    baseline: dict = {}
     for row in df.itertuples():
-        phases.setdefault(row.phase, []).append(
-            {
-                "ticker": row.ticker,
-                "mean_monthly_ret": _finite(row.mean_monthly_ret),
-                "ann_ret": _finite(row.ann_ret),
-                "hit_rate": _finite(row.hit_rate),
-                "n_months": int(row.n_months),
-            }
-        )
-    return _round2({"phases": phases, "as_of": as_of})
+        stats = {
+            "ticker": row.ticker,
+            "mean_monthly_ret": _finite(row.mean_monthly_ret),
+            "ann_ret": _finite(row.ann_ret),
+            "hit_rate": _finite(row.hit_rate),
+            "n_months": int(row.n_months),
+        }
+        if row.phase == PHASE_BASELINE:
+            baseline[row.ticker] = {key: value for key, value in stats.items() if key != "ticker"}
+        else:
+            phases.setdefault(row.phase, []).append(stats)
+    return _round2({"phases": phases, "baseline": baseline, "as_of": as_of})
