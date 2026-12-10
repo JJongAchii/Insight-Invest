@@ -14,7 +14,7 @@ import {
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
-import { DataHealthItem, DataHealthLevel, useFetchOverviewQuery } from "@/state/api";
+import { DataHealthItem, DataHealthLevel, useFetchDataStatusQuery, useFetchOverviewQuery } from "@/state/api";
 import { formatDate } from "@/lib/market";
 import QuantDataStatus from "./QuantDataStatus";
 
@@ -46,6 +46,7 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-ink">{item.label}</p>
+          {item.core && <span className="rounded-full border border-edge px-1.5 py-px text-[10px] text-ink-secondary">핵심 · 홈 표시</span>}
           <span className={`inline-flex items-center gap-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] ${status.color}`}>
             <Icon size={13} aria-hidden /> {status.label}
           </span>
@@ -57,7 +58,9 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
           <dt className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Observation</dt>
           <dd className="num mt-1 text-ink">{formatDate(item.as_of)}</dd>
           <dd className="mt-1 text-[10px] text-ink-muted">
-            {item.market_sessions_old == null ? "경과 미확인" : `${item.market_sessions_old}세션 경과`} · 허용 {item.expected_lag_sessions}
+            {item.lag_unit === "days"
+              ? `${item.age_days == null ? "경과 미확인" : `${item.age_days}일 경과`} · 허용 ${item.expected_lag_sessions}일`
+              : `${item.market_sessions_old == null ? "경과 미확인" : `${item.market_sessions_old}세션 경과`} · 허용 ${item.expected_lag_sessions}`}
           </dd>
         </div>
         <div>
@@ -80,7 +83,16 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
 
 export default function DataTrustPage() {
   const { data, isLoading, error, refetch } = useFetchOverviewQuery();
-  const statusCounts = (data?.data_status ?? []).reduce(
+  // 핵심 6개 밖의 산출물까지 판정한다. 전체 표를 못 받으면 핵심 6개로 판정하고 그 사실을 알린다.
+  const {
+    data: full,
+    error: fullError,
+    isFetching: fullFetching,
+    refetch: refetchFull,
+  } = useFetchDataStatusQuery();
+  const rows = full?.rows ?? data?.data_status ?? [];
+  const orphans = full?.orphans ?? [];
+  const statusCounts = rows.reduce(
     (counts, item) => ({ ...counts, [item.level]: counts[item.level] + 1 }),
     { ok: 0, warn: 0, error: 0, unknown: 0 } as Record<DataHealthLevel, number>
   );
@@ -88,7 +100,7 @@ export default function DataTrustPage() {
     ? "error"
     : statusCounts.warn
       ? "warn"
-      : statusCounts.unknown || !data?.data_status.length
+      : statusCounts.unknown || !rows.length
         ? "unknown"
         : "ok";
   const overall = STATUS[overallLevel];
@@ -102,7 +114,7 @@ export default function DataTrustPage() {
         description="수집 데이터의 기준일과 게시 시각, 앱 빌드 상태를 확인합니다."
         meta={
           <>
-            <span>앱 빌드 {data?.data_status.length ?? 0}개</span>
+            <span>앱 빌드 {rows.length}개</span>
             <span>·</span>
             <span>{data ? `evaluated ${new Date(data.generated_at).toLocaleString("ko-KR")}` : "evaluation pending"}</span>
           </>
@@ -157,7 +169,8 @@ export default function DataTrustPage() {
                   <h2 id="evaluation-rules-title" className="mt-1 font-semibold text-ink">신선도 판정 규칙</h2>
                 </div>
               </div>
-              <p className="mt-5 text-sm leading-6 text-ink-secondary">달력 일수가 아니라 평일 시장 세션 경과를 봅니다. 미국 가격은 1세션, 한국 인사이트는 2세션을 기본 허용 지연으로 두며 거래소 휴일은 배치 완결 검증을 따릅니다.</p>
+              <p className="mt-5 text-sm leading-6 text-ink-secondary">달력 일수가 아니라 평일 시장 세션 경과를 봅니다. 미국 가격은 1세션, 한국 인사이트는 2세션을 기본 허용 지연으로 두며 거래소 휴일은 배치 완결 검증을 따릅니다. 월말 기준 월간 자료는 62일까지 허용합니다.</p>
+              <p className="mt-3 text-sm leading-6 text-ink-secondary">앱이 읽는 산출물을 모두 판정합니다. 핵심 6개는 홈에도 표시하고, 나머지는 이 표에서만 확인합니다.</p>
               <p className="mt-4 border-t border-edge pt-4 font-mono text-[10px] leading-5 text-ink-muted">REQUEST EVALUATED<br />{new Date(data.generated_at).toLocaleString("ko-KR")}</p>
             </section>
 
@@ -191,7 +204,16 @@ export default function DataTrustPage() {
             </section>
           </div>
 
-          {data.data_status.length === 0 ? (
+          {fullError && (
+            <div className="card">
+              <ErrorState
+                message="전체 산출물 상태를 불러오지 못해 핵심 6개만 판정했습니다"
+                onRetry={() => void refetchFull()}
+              />
+              {fullFetching && <p className="mt-2 text-xs text-ink-muted">다시 불러오는 중…</p>}
+            </div>
+          )}
+          {rows.length === 0 ? (
             <div className="card text-sm text-ink-muted">배치 상태표가 아직 발행되지 않았습니다.</div>
           ) : (
             <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="source-ledger-title">
@@ -205,7 +227,21 @@ export default function DataTrustPage() {
               <div className="hidden grid-cols-[minmax(210px,1.2fr)_130px_190px_110px_minmax(240px,1.4fr)] gap-4 border-b border-edge bg-raised/50 px-6 py-3 font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
                 <span>Dataset</span><span>Observation</span><span>Last build</span><span>Volume</span><span>Evaluation detail</span>
               </div>
-              {data.data_status.map((item) => <DatasetRow key={item.dataset} item={item} />)}
+              {rows.map((item) => <DatasetRow key={item.dataset} item={item} />)}
+            </section>
+          )}
+          {orphans.length > 0 && (
+            <section className="rounded-2xl border border-edge bg-surface px-5 py-5 md:px-6" aria-labelledby="orphan-title">
+              <h2 id="orphan-title" className="text-sm font-semibold text-ink">상태표에만 남은 항목 {orphans.length}개</h2>
+              <p className="mt-1 text-xs leading-5 text-ink-muted">지금은 어떤 빌드도 이 항목을 만들지 않습니다. 마지막 판이 &apos;정상&apos;으로 남아 있어도 다시 갱신되지 않습니다.</p>
+              <ul className="mt-3 divide-y divide-edge text-xs">
+                {orphans.map((item) => (
+                  <li key={item.dataset} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                    <span className="font-mono text-ink">{item.dataset}</span>
+                    <span className="text-ink-muted">마지막 기준일 {formatDate(item.as_of)} · {item.detail}</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </>
