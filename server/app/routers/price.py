@@ -121,10 +121,12 @@ def _calculate_metrics(prices: pd.Series) -> Dict[str, Optional[float]]:
     # Annualized volatility (252 trading days)
     volatility = returns.std() * np.sqrt(252) if len(returns) > 1 else None
 
-    # Sharpe ratio (assuming risk-free rate of 4%)
-    risk_free_rate = 0.04
-    if return_1y is not None and volatility is not None and volatility > 0:
-        sharpe = (return_1y - risk_free_rate) / volatility
+    # 샤프 — 백테스트(module/metrics.sharpe_ratios)와 같은 정의: 일평균 ÷ 일 표준편차 × √252, 무위험 0.
+    # 예전에는 '1년 수익률'(짧은 창에서는 창 길이 수익률)에서 4%를 빼 연 변동성으로 나눠, 같은 이름이
+    # 화면마다 다른 값이었다.
+    std = returns.std() if len(returns) > 1 else None
+    if std is not None and np.isfinite(std) and std > 0:
+        sharpe = returns.mean() / std * np.sqrt(252)
     else:
         sharpe = None
 
@@ -611,6 +613,29 @@ def get_price_coverage(
     }
 
 
+def _compare_metrics(prices: pd.Series, start_date: date, end_date: date) -> Dict:
+    """비교 화면 지표 — 선택 기간 창(start_date~end_date) 안의 가격만으로 계산한다.
+
+    period_return은 창의 첫 가격 → 마지막 가격 수익률(선택 기간 수익률)이다. 창이 덮지 못하는
+    1년·3개월·연초 이후 수익률은 None으로 둔다 — 창 길이의 수익률을 그 이름으로 내보내지 않는다.
+    """
+    metrics = _calculate_metrics(prices)
+    if len(prices) < 2:
+        metrics["period_return"] = None
+        return metrics
+    ordered = prices.sort_index()
+    period_return = float(ordered.iloc[-1] / ordered.iloc[0] - 1)
+    metrics["period_return"] = period_return if math.isfinite(period_return) else None
+    window_days = (end_date - start_date).days
+    if window_days < 365:
+        metrics["return_1y"] = None
+    if window_days < 90:
+        metrics["return_3m"] = None
+    if start_date > date(pd.Timestamp(ordered.index[-1]).year, 1, 1):
+        metrics["ytd_return"] = None
+    return metrics
+
+
 @router.get("/compare")
 def get_compare_data(
     meta_ids: str = Query(..., description="Comma-separated meta_ids (max 5)"),
@@ -693,10 +718,10 @@ def get_compare_data(
 
         if meta_id in all_prices:
             prices = all_prices[meta_id].set_index("trade_date")["adj_close"]
-            metrics = _calculate_metrics(prices)
-            stock_data["metrics"] = metrics
+            stock_data["metrics"] = _compare_metrics(prices, start_date, end_date)
         else:
             stock_data["metrics"] = {
+                "period_return": None,
                 "ytd_return": None,
                 "return_1y": None,
                 "return_3m": None,

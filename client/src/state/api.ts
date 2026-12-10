@@ -1306,13 +1306,20 @@ export interface SpotlightResponse {
   groups: SpotlightGroup[];
 }
 
+/** 종목 비교 지표 — 모두 선택 기간 창 안의 가격으로 계산한다. 창이 덮지 못하는 기간
+ *  수익률(1년·3개월·연초 이후)은 null이다. */
+export interface CompareMetrics extends StockMetrics {
+  /** 선택 기간 첫 가격 → 마지막 가격 수익률. */
+  period_return: number | null;
+}
+
 export interface CompareStock {
   meta_id: number;
   ticker: string;
   name: string | null;
   sector: string | null;
   iso_code: string;
-  metrics: StockMetrics;
+  metrics: CompareMetrics;
 }
 
 export interface NormalizedPricePoint {
@@ -1466,6 +1473,17 @@ export interface SaveStrategyResponse {
   message: string;
 }
 
+/** 저장 전략의 벤치마크. nav·metrics는 JSON 문자열(pandas to_json).
+ *  name은 저장 당시 기록한 벤치마크이고, 기록이 없으면 저장 흐름의 기본값 SPY다(recorded=false).
+ *  name이 null이면 비교하지 않는다. name이 없으면 이전 서버 응답이다. */
+export interface StrategyBenchmarkResponse {
+  name?: string | null;
+  /** false면 저장 당시 기록이 없어 기본값(SPY)과 비교한다. 없으면 이전 서버 응답. */
+  recorded?: boolean;
+  nav: string;
+  metrics: string;
+}
+
 /** 실전 추적(라이브) 응답 — 저장일 이후 out-of-sample NAV와 지표. */
 export interface StrategyLiveResponse {
   port_id: number;
@@ -1479,8 +1497,14 @@ export interface StrategyLiveResponse {
   metrics_backtest: Partial<MetricSet>;
   weights?: LiveWeightRow[] | null;
   expectation?: LiveExpectation | null;
-  /** 저장 후 구간 벤치마크(SPY) — 라이브 nav 와 같은 규약(첫 관측=1000). 실패 시 null. */
-  bm_live?: { name: string; nav: NavPoint[]; metrics?: Partial<MetricSet> } | null;
+  /** 저장 후 구간 벤치마크(기록한 것, 기록이 없으면 SPY·recorded=false) — 라이브 nav 와 같은
+   *  규약(첫 관측=1000). 실패하면 null. */
+  bm_live?: {
+    name: string;
+    recorded?: boolean;
+    nav: NavPoint[];
+    metrics?: Partial<MetricSet>;
+  } | null;
 }
 
 // Types for analytics operations (Phase 1)
@@ -2770,7 +2794,7 @@ export const api = createApi({
       query: (port_id) => `backtest/strategy/rebal/${port_id}`,
       providesTags: ["Portfolio"],
     }),
-    fetchBmById: builder.query({
+    fetchBmById: builder.query<StrategyBenchmarkResponse, number>({
       query: (port_id) => `backtest/strategy/bm/${port_id}`,
     }),
     fetchStrategyLiveById: builder.query<StrategyLiveResponse, number>({

@@ -26,16 +26,24 @@ const MetricSummary = ({
   strategyInfo,
   rebalWeight,
   bmMetrics,
+  bmName,
+  bmRecorded = true,
 }: {
   strategyInfo: InfoData;
   rebalWeight: RebalData[];
   bmMetrics: string;
+  /** 비교할 벤치마크 이름. null이면 비교하지 않는다. */
+  bmName: string | null;
+  /** false면 저장 당시 기록이 없어 기본값과 비교한다 — 타일 아래에 출처를 적는다. */
+  bmRecorded?: boolean;
 }) => {
   const bmData: BmData[] = bmMetrics ? JSON.parse(bmMetrics) : [];
-  const benchmarkData = bmData.find((d) => d.strategy === "BM(SPY)");
-  const excessReturn = benchmarkData
-    ? parseFloat((strategyInfo.ann_ret - benchmarkData.ann_returns).toFixed(2))
-    : 0;
+  // 서버는 기록된 벤치마크 한 행만 준다 — 이름("BM(SPY)")으로 고르지 않는다.
+  const benchmarkData = bmName ? bmData[0] : undefined;
+  const excessReturn =
+    typeof benchmarkData?.ann_returns === "number"
+      ? parseFloat((strategyInfo.ann_ret - benchmarkData.ann_returns).toFixed(2))
+      : null;
 
   const lastDate =
     rebalWeight && rebalWeight.length > 0
@@ -74,8 +82,21 @@ const MetricSummary = ({
         />
         <StatTile
           label="vs Benchmark"
-          value={`${excessReturn >= 0 ? "+" : ""}${excessReturn}%`}
-          deltaType={excessReturn >= 0 ? "gain" : "loss"}
+          value={
+            !bmName
+              ? "벤치마크 없음"
+              : excessReturn === null
+                ? "—"
+                : `${excessReturn >= 0 ? "+" : ""}${excessReturn}%`
+          }
+          deltaType={
+            excessReturn === null ? "neutral" : excessReturn >= 0 ? "gain" : "loss"
+          }
+          sub={
+            bmName && !bmRecorded
+              ? `기본값 ${bmName} · 저장 당시 기록 없음`
+              : undefined
+          }
         />
         <StatTile label="Volatility" value={`${strategyInfo.ann_vol}%`} />
         <StatTile

@@ -157,14 +157,21 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
     [bmDetails]
   );
 
-  // 벤치마크 실체 표시명 — bm nav 행의 bm_name("BM(SPY)")에서 추출해
-  // 차트 범례가 "Benchmark (SPY)"처럼 무엇과 비교 중인지 보이게 한다.
-  const bmLabel = useMemo(() => {
+  // 비교할 벤치마크 이름 — 저장 당시 기록한 것, 기록이 없으면 서버가 기본값 SPY를 준다(recorded=false).
+  // null이면 비교하지 않는다. name 필드가 없는 이전 서버 응답은 bm nav 행의 bm_name("BM(SPY)")에서 읽는다.
+  const bmName = useMemo((): string | null => {
+    if (bmDetails && bmDetails.name !== undefined) return bmDetails.name;
     const raw = (bmNavData[0] as { bm_name?: string } | undefined)?.bm_name;
-    if (!raw) return undefined;
+    if (!raw) return null;
     const m = raw.match(/^BM\((.+)\)$/);
-    return `Benchmark (${m ? m[1] : raw})`;
-  }, [bmNavData]);
+    return m ? m[1] : raw;
+  }, [bmDetails, bmNavData]);
+  // 기록이 없어 기본값과 비교하는 전략은 범례·지표에 '기본값'을 붙여 출처를 밝힌다.
+  const bmRecorded = bmDetails?.recorded !== false;
+  // 차트 범례가 "Benchmark (SPY)"처럼 무엇과 비교 중인지 보이게 한다.
+  const bmLabel = bmName
+    ? `Benchmark (${bmName}${bmRecorded ? "" : " · 기본값"})`
+    : undefined;
 
   const monthlyData = useMemo(
     () => buildReturnData(strategyNav ?? [], bmNavData, "month", liveData?.nav),
@@ -213,7 +220,9 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
   const hasLiveNav = (liveData?.nav?.length ?? 0) > 0;
   const barSeries = [
     { key: "strategy", name: strategyName, color: "var(--chart-1)" },
-    { key: "benchmark", name: "Benchmark", color: "var(--chart-2)" },
+    ...(bmNavData.length > 0
+      ? [{ key: "benchmark", name: "Benchmark", color: "var(--chart-2)" }]
+      : []),
     ...(hasLiveNav
       ? [{ key: "live", name: "실전(저장 후)", color: "var(--chart-3)" }]
       : []),
@@ -334,6 +343,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         strategyInfo={strategyInfo[0]}
         rebalWeight={strategyRebal}
         bmMetrics={bmDetails.metrics}
+        bmName={bmName}
+        bmRecorded={bmRecorded}
       />
     );
 

@@ -76,8 +76,14 @@ def ann_volatilities(price_df: pd.DataFrame) -> pd.Series:
 
 
 def ann_semi_variances(price_df: pd.DataFrame) -> pd.Series:
+    """연환산 하방 분산 — 기준 0(sharpe_ratios와 같은 무위험 0) 아래로 벗어난 몫만 제곱해 평균한다.
+
+    0 이상인 날은 버리지 않고 0으로 넣어 전체 관측 수로 나눈다(하방 편차의 정의).
+    연환산은 ann_variances와 같은 ann_factor를 쓴다.
+    """
     pri_return_df = to_pri_return(price_df=price_df)
-    return pri_return_df[pri_return_df >= 0].var() * ann_factor(price_df=price_df)
+    shortfall = pri_return_df.clip(upper=0.0)
+    return (shortfall**2).mean() * ann_factor(price_df=price_df)
 
 
 def ann_semi_volatilies(price_df: pd.DataFrame) -> pd.Series:
@@ -123,8 +129,14 @@ def sharpe_ratios(price_df: pd.DataFrame, risk_free: float = 0.0) -> pd.Series:
 
 
 def sortino_ratios(price_df: pd.DataFrame) -> pd.Series:
+    """sharpe_ratios와 같은 분자(일평균 수익, 무위험 0)·같은 연환산(√252)에 분모만 하방 편차(기준 0).
 
-    return ann_returns(price_df=price_df) / ann_semi_volatilies(price_df=price_df)
+    두 비율의 차이가 분모(전체 변동 대 하방 변동)에서만 나오게 한다 — 분자를 연복리(CAGR)로 두면
+    같은 전략의 샤프와 소르티노 차이에 수익 정의 차이가 섞인다.
+    """
+    pri_return_df = to_pri_return(price_df=price_df)
+    downside = (pri_return_df.clip(upper=0.0) ** 2).mean() ** 0.5
+    return pri_return_df.mean() / downside * (252**0.5)
 
 
 def omega_ratios(price_df: pd.DataFrame, required_retrun: float = 0.0) -> pd.Series:
