@@ -12,6 +12,7 @@ import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
+import { fmtAsOf } from "@/components/info";
 import { fmtEok, fmtPct, signClass } from "@/app/insight/format";
 
 export default function FlowsTopCard() {
@@ -98,7 +99,7 @@ export default function FlowsTopCard() {
         </div>
         {data?.as_of && (
           <span className="text-xs text-ink-muted sm:ml-auto">
-            {data.as_of} 기준 · 상위 5종목
+            {fmtAsOf(data.as_of)} 기준 · 상위 5종목
           </span>
         )}
       </div>
@@ -121,7 +122,9 @@ export default function FlowsTopCard() {
             <thead>
               <tr className="table-header">
                 <th className="px-2 py-3 text-left">종목</th>
-                <th className="px-2 py-3 text-right">순매수액</th>
+                <th className="px-2 py-3 text-right">
+                  {side === "buys" ? "순매수액" : "순매도액"}
+                </th>
                 <th className="px-2 py-3 text-right">등락률</th>
               </tr>
             </thead>

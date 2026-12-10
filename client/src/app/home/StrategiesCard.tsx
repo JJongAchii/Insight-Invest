@@ -71,10 +71,10 @@ const StrategiesCard: React.FC = () => {
           <table className="w-full text-sm">
             <thead>
               <tr className="table-header">
-                <th className="py-2.5 px-3 text-left rounded-l-lg">Name</th>
-                <th className="py-2.5 px-3 text-right">Ann. Ret</th>
-                <th className="py-2.5 px-3 text-right">Sharpe</th>
-                <th className="py-2.5 px-3 text-right rounded-r-lg">NAV</th>
+                <th className="py-2.5 px-3 text-left rounded-l-lg">전략</th>
+                <th className="py-2.5 px-3 text-right">연환산 수익률</th>
+                <th className="py-2.5 px-3 text-right">샤프</th>
+                <th className="py-2.5 px-3 text-right rounded-r-lg">기준가 추이</th>
               </tr>
             </thead>
             <tbody>

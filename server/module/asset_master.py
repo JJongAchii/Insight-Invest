@@ -91,12 +91,23 @@ def kr_stock_rows(master: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def kr_etf_rows(meta: pd.DataFrame) -> pd.DataFrame:
-    """qdata 최신 KRX ETF 일별 메타를 앱 공통 스키마로 정규화한다."""
+def kr_etf_rows(meta: pd.DataFrame, prices: pd.DataFrame | None = None) -> pd.DataFrame:
+    """qdata 최신 KRX ETF 일별 메타를 앱 공통 스키마로 정규화한다.
+
+    순자산(fund_size)은 같은 날의 상장좌수 × NAV다. KRX 순자산총액(meta.aum)은 2026-07-29부터
+    수집분 대부분이 0이라(quant-data 수집 결함) 화면에 0원으로 나갔다. 순자산총액의 정의가 곧
+    NAV × 상장좌수이므로 두 원천 값으로 다시 잰다. 그날 NAV가 없는 종목은 0이 아니라 빈 값이다.
+    """
     if meta.empty:
         raise ValueError("KRX ETF 메타가 비어 있다")
     latest = pd.Timestamp(meta["date"].max())
     rows = meta[meta["date"] == latest].drop_duplicates("ticker", keep="last").copy()
+    nav = pd.Series(float("nan"), index=rows.index)
+    if prices is not None and not prices.empty:
+        same_day = prices[pd.to_datetime(prices["date"]) == latest].drop_duplicates("ticker", keep="last")
+        nav = rows["ticker"].astype(str).map(same_day.set_index(same_day["ticker"].astype(str))["nav"])
+        nav = pd.to_numeric(nav, errors="coerce")
+    shares = pd.to_numeric(rows["shares"], errors="coerce") if "shares" in rows else nav * float("nan")
     return pd.DataFrame(
         {
             "ticker": _text(rows["ticker"]),
@@ -114,8 +125,8 @@ def kr_etf_rows(meta: pd.DataFrame) -> pd.DataFrame:
                 _integer(rows["shares"]) if "shares" in rows else _empty_integer(rows.index)
             ),
             "weighted_shares_outstanding": _empty_integer(rows.index),
-            "fund_size": _integer(rows["aum"]) if "aum" in rows else _empty_integer(rows.index),
-            "fund_size_source": "krx_reported_aum",
+            "fund_size": _integer(shares * nav.where(nav > 0)),
+            "fund_size_source": "krx_shares_x_nav",
             "fund_size_as_of": latest.strftime("%Y-%m-%d"),
             "reference_as_of": latest.strftime("%Y-%m-%d"),
             "fee": None,
