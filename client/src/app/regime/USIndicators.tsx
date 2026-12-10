@@ -11,10 +11,12 @@ import {
   FRED_NAMES,
   newestDate,
   observedText,
+  policyTarget,
   policyTile,
   yearMonthText,
 } from "@/lib/usIndicators.mjs";
 import MacroChart from "./MacroChart";
+import PolicyRateChart from "./PolicyRateChart";
 import StatTile from "@/components/ui/StatTile";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -48,8 +50,8 @@ const RangeValue: React.FC<{ text: string }> = ({ text }) => {
 /**
  * US macro tab: recession snapshot tiles + the five FRED indicator charts. Names come from FRED_NAMES (Korean, keyed by
  * FRED id), not the catalog's English descriptions; dates read "12월 8일" (daily) or "11월분" (monthly). The policy-rate
- * tile shows the Fed's target range when /regime/policy-rate has it, and otherwise the FEDFUNDS monthly average under its
- * own name.
+ * tile and chart show the Fed's target range when /regime/policy-rate has it, and otherwise the FEDFUNDS monthly average
+ * under its own name.
  */
 const USIndicators: React.FC = () => {
   const {
@@ -126,6 +128,7 @@ const USIndicators: React.FC = () => {
     policy?.effective?.date,
   ]);
   const policyCard = policyTile(policy, latestFedFund, relativeTo);
+  const hasTarget = policyTarget(policy) !== null && (policy?.history?.length ?? 0) > 1;
   const recessionName = FRED_NAMES.USRECD;
 
   return (
@@ -214,17 +217,21 @@ const USIndicators: React.FC = () => {
           baseline={150000}
         />
 
-        <MacroChart
-          primaryData={fedFundData}
-          recessionData={recessionData}
-          primaryLabel={FRED_NAMES.FEDFUNDS}
-          recessionLabel={recessionName}
-          cadence={FRED_CADENCE.FEDFUNDS}
-          relativeTo={relativeTo}
-          title="실효 연방기금금리 월평균 (%)"
-          helpKey="macro.fedfunds"
-          caption={INDICATOR_CAPTIONS.fedfunds}
-        />
+        {hasTarget && policy ? (
+          <PolicyRateChart policy={policy} relativeTo={relativeTo} />
+        ) : (
+          <MacroChart
+            primaryData={fedFundData}
+            recessionData={recessionData}
+            primaryLabel={FRED_NAMES.FEDFUNDS}
+            recessionLabel={recessionName}
+            cadence={FRED_CADENCE.FEDFUNDS}
+            relativeTo={relativeTo}
+            title="실효 연방기금금리 월평균 (%)"
+            helpKey="macro.fedfunds"
+            caption={INDICATOR_CAPTIONS.fedfunds}
+          />
+        )}
 
         <MacroChart
           primaryData={cpiData.map((point: MacroData) => ({ ...point, value: point.value * 100 }))}
