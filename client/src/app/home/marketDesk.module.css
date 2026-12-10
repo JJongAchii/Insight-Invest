@@ -16,6 +16,7 @@
 .argument p + p { margin-top: 10px; }
 .lead > details { grid-area: sources; margin-top: 0; }
 .lead sup { font-size: 10px; margin-inline: 1px; white-space: nowrap; }
+.claim { display: inline-flex; vertical-align: 2px; }
 .comparison { grid-area: metric; display: flex; align-items: center; gap: 14px; }
 .comparison strong { color: var(--primary-soft); font-variant-numeric: tabular-nums; font-size: clamp(24px, 3vw, 34px); line-height: 1.1; }
 .comparison span { font-size: 14px; font-weight: 600; }

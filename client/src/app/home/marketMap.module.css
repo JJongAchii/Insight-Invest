@@ -54,10 +54,10 @@
 .stockList li { padding: 5px 0; font-size: 15px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
 .stockList b { font-weight: 600; }
 .stockList .figure { margin: 0 6px; font-variant-numeric: tabular-nums; }
-.label { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text-secondary); font-size: 11px; line-height: 1.6; vertical-align: 1px; white-space: nowrap; }
-.label[data-label="보도"] { border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary-soft); }
-.label[data-label="해석"] { border-style: dashed; }
-.cite { margin-left: 4px; font-size: 12px; color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+/* 주장 꼬리표와 출처 — 꼬리표는 주장의 종류(사실·추정·전망·해석), 출처는 옆에 글자로(KRX, 언론사 링크). */
+.evidence { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-left: 6px; vertical-align: 1px; }
+.origin { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.cite { font-size: 12px; line-height: 1.5; color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .since { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: var(--surface-raised); font-size: 14px; line-height: 1.7; }
 .since b { margin-right: 6px; font-weight: 600; }
 .watch { list-style: none; }
