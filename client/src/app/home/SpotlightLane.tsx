@@ -8,6 +8,7 @@ import {
   SpotlightItem,
   useFetchSpotlightQuery,
 } from "@/state/api";
+import ErrorState from "@/components/ui/ErrorState";
 
 const MINE_LABEL: Record<string, string> = {
   holding: "보유",
@@ -104,12 +105,23 @@ const HOW_TO_READ =
 /** "오늘의 신호 종목" — 전시장 신호 스캔 (attention의 내 종목 트리아지와 별개).
  *  그룹 순서는 서버가 기준선 대비 우위 내림차순으로 준다. 과거 성적이 기준선
  *  이하인 그룹(edge false)은 후보에 두지 않고 접힌 관찰 블록으로 내린다. 실측이
- *  없는 그룹(null)은 판정하지 않고 후보에 남긴다. 에러·로딩·빈 데이터면
+ *  없는 그룹(null)은 판정하지 않고 후보에 남긴다. 로딩·빈 데이터면
  *  레인을 렌더하지 않는다 — 선택적 레인이라 스피너를 띄웠다 사라지는 것보다
- *  조용한 등장이 낫다 (스펙 §7의 미렌더 규칙; AttentionLane은 반대로 스피너를 쓴다). */
+ *  조용한 등장이 낫다 (스펙 §7의 미렌더 규칙; AttentionLane은 반대로 스피너를 쓴다).
+ *  오류는 조용히 사라지지 않고 다시 시도를 둔다 (홈 스펙 2026-12-10 §7). */
 const SpotlightLane: React.FC = () => {
-  const { data, isLoading, error } = useFetchSpotlightQuery();
-  if (error || isLoading) return null;
+  const { data, isLoading, error, refetch } = useFetchSpotlightQuery();
+  if (isLoading) return null;
+  if (error) {
+    return (
+      <div>
+        <h2 className="text-sm font-semibold text-ink-secondary">오늘의 신호 후보</h2>
+        <div className="mt-3 rounded-xl border border-edge bg-surface">
+          <ErrorState message="신호 후보를 불러오지 못했습니다" onRetry={refetch} />
+        </div>
+      </div>
+    );
+  }
   const groups = (data?.groups ?? []).filter((g) => g.items.length > 0);
   if (groups.length === 0) return null;
   const candidates = groups.filter((g) => g.edge !== false);
