@@ -12,15 +12,17 @@ export interface ChartFrameProps {
   /** Sample size, e.g. "247거래일". */
   n?: React.ReactNode;
   level?: 2 | 3 | 4;
+  /** "plain" drops the card surface, for a chart that sits inside a card already. */
+  surface?: "card" | "plain";
   children: React.ReactNode;
 }
 
 /** Devices ② and ③ around a chart: conclusion title, reading caption, source line and n. */
-export default function ChartFrame({ title, reading, source, n, level = 3, children }: ChartFrameProps) {
+export default function ChartFrame({ title, reading, source, n, level = 3, surface = "card", children }: ChartFrameProps) {
   const titleId = useId();
   const Heading = `h${level}` as "h2" | "h3" | "h4";
   return (
-    <figure aria-labelledby={titleId} className="card m-0 min-w-0">
+    <figure aria-labelledby={titleId} className={`${surface === "card" ? "card " : ""}m-0 min-w-0`}>
       <figcaption className="mb-4 space-y-2">
         <Heading id={titleId} className="break-keep text-base font-semibold leading-snug text-ink">
           {title}

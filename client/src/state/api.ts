@@ -1724,9 +1724,119 @@ export interface PhasePerformanceRow {
   n_months: number;
 }
 
+export interface PhaseBaselineRow {
+  mean_monthly_ret: number | null;
+  ann_ret: number | null;
+  hit_rate: number | null;
+  n_months: number;
+}
+
 export interface RegimePhasePerformanceResponse {
   phases: Record<string, PhasePerformanceRow[]>;
+  /** '아무 달' 기준선(국면 라벨이 붙은 같은 달들 전체), 자산별. 기준선이 없는 옛 파일이면 {}. */
+  baseline?: Record<string, PhaseBaselineRow>;
+  as_of: string | null;
+}
+
+// Conditional base rates (GET /regime/base-rates, spec 2026-12-10 §4) — fractions: 0.346 = 34.6%.
+export type BaseRateVerdict = "higher" | "lower" | "indistinct" | "insufficient";
+export type BaseRateStateKey = "drawdown" | "trend" | "volatility" | "return20";
+
+export interface BaseRateLine {
+  median: number | null;
+  /** Share of days with a positive forward return. */
+  up: number | null;
+  p10: number | null;
+  p90: number | null;
+  n: number;
+}
+
+export interface BaseRateHorizon {
+  /** Trading days ahead: 20 · 60 · 120 · 250. */
+  h: number;
+  label: string;
+  /** Days in today's state with a forward return. */
+  n: number;
+  /** Runs of state days, split where two are more than 60 trading days apart. */
+  episodes: number;
+  /** n over every day with a forward return. */
+  share: number | null;
+  cond: BaseRateLine;
+  all: BaseRateLine;
+  /** median(cond) − median(all). */
+  diff: number | null;
+  /** 90% block-bootstrap interval of diff. */
+  ci: [number | null, number | null];
+  insufficient_share: number | null;
+  verdict: BaseRateVerdict;
+}
+
+export interface BaseRateEpisode {
+  start: string;
+  end: string;
+  days: number;
+  median_12m: number | null;
+  n_12m: number;
+  ongoing: boolean;
+}
+
+export interface BaseRateState {
+  key: BaseRateStateKey;
+  name: string;
+  value_key: string;
+  /** Today's value; the 200-day state uses the distance close ÷ average − 1. */
+  value: number | null;
+  /** Today's 0–100 percentile in the history since `since`. */
+  pctile: number | null;
+  since: string | null;
+  bin: string | null;
+  label: string | null;
+  title: string | null;
+  bins: { bin: string; label: string; days: number; share: number | null }[];
+  available: boolean;
+  days: number;
+  share: number | null;
+  horizons: BaseRateHorizon[];
+  episode_count: number;
+  /** Listed when there are 15 runs or fewer and the state covers under 30% of days; null otherwise. */
+  episode_list: BaseRateEpisode[] | null;
+}
+
+export interface BaseRateMarket {
+  market: "kr" | "us";
+  name: string;
+  source: string;
   as_of: string;
+  start: string;
+  n_days: number;
+  /** Trading days the lake lacks for this index (skipped in the calculation). */
+  missing_days: string[];
+  /** false when there is no same-source index to check missing days against. */
+  missing_checked: boolean;
+  today: Record<string, number | null>;
+  states: BaseRateState[];
+  sentences: string[];
+  tail: string;
+}
+
+export interface RegimeBaseRatesResponse {
+  /** null until the first build. */
+  as_of: string | null;
+  calculation_version?: string;
+  horizons?: { h: number; label: string }[];
+  method?: {
+    bootstrap_n: number;
+    seed: number;
+    level: number;
+    block_min: number;
+    min_resampled_days: number;
+    insufficient_share: number;
+    episode_gap: number;
+    episode_list_max: number;
+    share_cutoff: number;
+    min_history: number;
+  };
+  markets?: Partial<Record<"kr" | "us", BaseRateMarket>>;
 }
 
 // Types for the regime model lab (GET /regimes/*) — 백엔드 계획 "API 계약"에 실제 응답의 추가 필드를 더한 모양.
@@ -2935,6 +3045,9 @@ export const api = createApi({
     >({
       query: () => "/regime/phase/performance",
     }),
+    fetchRegimeBaseRates: builder.query<RegimeBaseRatesResponse, void>({
+      query: () => "/regime/base-rates",
+    }),
 
     // Regime model lab endpoints (/regimes) — 산출물이 없으면 200 + RegimeUnavailable
     fetchRegimesBoard: builder.query<
@@ -3645,6 +3758,7 @@ export const {
   useFetchRegimeGaugeQuery,
   useFetchRegimeKrQuery,
   useFetchRegimePhasePerformanceQuery,
+  useFetchRegimeBaseRatesQuery,
   // Regime model lab hooks (/regimes)
   useFetchRegimesBoardQuery,
   useFetchRegimesCatalogQuery,

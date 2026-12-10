@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test:regime-scale": "node --test tests/regimeScale.test.mjs",
     "test:risk-gauge": "node --test tests/riskGauge.test.mjs",
+    "test:base-rates": "node --test tests/baseRates.test.mjs",
     "test:regime-lab": "node tests/regimeLab.smoke.mjs",
     "test:pull-refresh": "node --test tests/pullToRefresh.test.mjs",
     "test:market-experience": "node tests/marketExperience.smoke.mjs",
