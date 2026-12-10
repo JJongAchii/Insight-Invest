@@ -11,6 +11,8 @@ import {
 } from "@/state/api";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import { ClaimTag, fmtAsOf } from "@/components/info";
+import { PLACE_CLAIMS, asOfText, newestAsOf } from "@/lib/homeDevices.mjs";
 import styles from "./marketBriefing.module.css";
 
 const tones: Record<EvidenceTone, { label: string; color: string }> = {
@@ -19,7 +21,11 @@ const tones: Record<EvidenceTone, { label: string; color: string }> = {
   neutral: { label: "중립", color: "var(--text-muted)" },
 };
 
-function Evidence({ item }: { item: OverviewEvidence }) {
+/**
+ * One observation under a card: a computed fact (spec §5). Its as-of shows only where it differs from the card's
+ * (spec §8).
+ */
+function Evidence({ item, cardAsOf, relativeTo }: { item: OverviewEvidence; cardAsOf: string | null; relativeTo: string }) {
   return (
     <li className={styles.evidence}>
       <Link
@@ -39,21 +45,24 @@ function Evidence({ item }: { item: OverviewEvidence }) {
       </Link>
       <p>{item.detail}</p>
       <div className={styles.evidenceMeta}>
-        <span>기준 {item.as_of || "미확인"}</span>
+        <ClaimTag kind={PLACE_CLAIMS.horizonEvidence} />
+        {(item.as_of || null) !== cardAsOf && <span>기준 {asOfText(item.as_of, { relativeTo })}</span>}
         {item.changed && <span className={styles.changed}>변화 감지</span>}
       </div>
     </li>
   );
 }
 
-function Horizon({ horizon }: { horizon: OverviewHorizon }) {
+function Horizon({ horizon, relativeTo }: { horizon: OverviewHorizon; relativeTo: string }) {
   const [expanded, setExpanded] = useState(false);
+  // The card states its as-of once: the newest among its evidence, '11월 월간' for a monthly one (spec §8).
+  const asOf = newestAsOf(horizon.evidence.map((item) => item.as_of));
   return (
     <article className={styles.horizon}>
       <header className={styles.horizonHeader}>
         <div>
           <h3>{horizon.label}</h3>
-          <span>{horizon.window}</span>
+          <span>{horizon.window} · 기준 {asOfText(asOf, { relativeTo })}</span>
         </div>
         <span
           className={styles.tone}
@@ -62,7 +71,10 @@ function Horizon({ horizon }: { horizon: OverviewHorizon }) {
           {tones[horizon.tone].label}
         </span>
       </header>
-      <p className={styles.horizonSummary}>{horizon.summary}</p>
+      <p className={styles.horizonSummary}>
+        <span className={styles.claim}><ClaimTag kind={PLACE_CLAIMS.horizonSummary} /></span>
+        {horizon.summary}
+      </p>
       <button
         type="button"
         className={styles.mobileEvidenceToggle}
@@ -80,7 +92,7 @@ function Horizon({ horizon }: { horizon: OverviewHorizon }) {
       >
         <ul>
           {horizon.evidence.slice(0, 2).map((item) => (
-            <Evidence item={item} key={item.key} />
+            <Evidence item={item} key={item.key} cardAsOf={asOf} relativeTo={relativeTo} />
           ))}
         </ul>
         {horizon.evidence.length === 0 && (
@@ -94,7 +106,7 @@ function Horizon({ horizon }: { horizon: OverviewHorizon }) {
             </summary>
             <ul>
               {horizon.evidence.slice(2).map((item) => (
-                <Evidence item={item} key={item.key} />
+                <Evidence item={item} key={item.key} cardAsOf={asOf} relativeTo={relativeTo} />
               ))}
             </ul>
           </details>
@@ -140,7 +152,7 @@ export default function MarketOverview() {
           ) : (
             <div className={styles.horizons}>
               {data.horizons.map((horizon) => (
-                <Horizon key={horizon.key} horizon={horizon} />
+                <Horizon key={horizon.key} horizon={horizon} relativeTo={data.generated_at} />
               ))}
             </div>
           )}
@@ -168,8 +180,8 @@ export default function MarketOverview() {
               <summary>요약 기준</summary>
               <p>{data.method}</p>
               <p>
-                요약 생성 {data.generated_at.slice(0, 16).replace("T", " ")} ·
-                관측 기준일은 각 근거에 표시합니다.
+                요약 생성 {fmtAsOf(data.generated_at)} · 관측 기준일은 카드 머리에 한 번 쓰고, 그와 다른 근거에만
+                따로 씁니다.
               </p>
             </details>
           </footer>

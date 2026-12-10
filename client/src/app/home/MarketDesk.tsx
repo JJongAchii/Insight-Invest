@@ -2,6 +2,8 @@
 
 import { ChevronDown } from "lucide-react";
 import { useFetchMarketDeskQuery, type DeskBrief, type DeskLead } from "@/state/api";
+import { ClaimTag } from "@/components/info";
+import { PLACE_CLAIMS } from "@/lib/homeDevices.mjs";
 import { NewsPreview } from "../news/NewsFeed";
 import MarketMap from "./MarketMap";
 import NoteCard from "./NoteCard";
@@ -55,11 +57,14 @@ function SessionLead({ lead }: { lead: DeskLead }) {
           {" · "}오늘 {Math.abs(comparison.current_points).toLocaleString("ko-KR")}포인트 {comparison.current_points > 0 ? "상승" : "하락"}</small>
         </span>
       </div>}
+      {/* Both passages read press reports into the session (claim 해석); what to watch next is a 전망 (spec §5). */}
       <div className={styles.argument}>{[lead.reading, lead.qualification].map((passage, i) => <p key={i}>{passage.text}{" "}
+        <span className={styles.claim}><ClaimTag kind={PLACE_CLAIMS.leadPassage} /></span>{" "}
         {passage.sources.map(src => <sup key={src.url}><a href={src.url} target="_blank" rel="noopener noreferrer"
           aria-label={`${src.publisher} 원문 · ${src.title}`}>[{originals.findIndex(ref => ref.url === src.url) + 1}]</a></sup>)}
       </p>)}</div>
-      <div className={styles.nextCheck}><h4>{closed ? "다음 거래일에 볼 것" : "남은 장에서 볼 것"}</h4><p>{lead.watch}</p></div>
+      <div className={styles.nextCheck}><h4>{closed ? "다음 거래일에 볼 것" : "남은 장에서 볼 것"}</h4>
+        <p><span>{lead.watch}</span> <span className={styles.claim}><ClaimTag kind={PLACE_CLAIMS.watch} /></span></p></div>
       <details className={styles.more}>
         <summary>근거 원문 {originals.length}건</summary>
         <Sources items={originals} label="시장 해설의 근거 원문" timeLabel="보도" />
