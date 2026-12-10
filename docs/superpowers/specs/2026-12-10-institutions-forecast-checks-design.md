@@ -16,7 +16,7 @@
 **넣지 않는 것:**
 
 - 추출 프롬프트, 수집, 검수 절차. 기관 리서치 추출은 ADR-0040과 승인된 프롬프트 판(v4)을 따릅니다. 프롬프트를 바꾸면 인수 시험을 다시 해야 합니다.
-- 우리 레이크에 없는 변수의 대조: 연방기금 상단, WTI, 브렌트, 금, 달러지수(DXY), 근원 PCE, S&P 500 EPS, 중국·유로존 GDP, 침체 확률. 이들은 '우리 자료에 없음'으로 표시합니다. FRED 계열 추가 수집은 quant-data 후속입니다(§6).
+- 우리 레이크에 없는 변수의 대조: WTI, 브렌트, 금, 달러지수(DXY), 근원 PCE, S&P 500 EPS, 중국·유로존 GDP, 침체 확률. 이들은 '우리 자료에 없음'으로 표시합니다. FRED 계열 추가 수집은 quant-data 후속입니다(§6).
 - '발언 확인/미확인' 배지. 기관 문서는 화자(하우스·저자·외부)를 이미 구분해 씁니다.
 
 ## 2. A — 전망 대 실제
@@ -33,8 +33,10 @@
 | `usdkrw` | ECOS 원/달러(`module.regime._ecos()["usdkrw"]`와 같은 원천) | krw | 수준 |
 | `us_cpi` | FRED CPIAUCSL 전년비 | % | 거시 |
 | `us_real_gdp` | FRED GDPC1 | % | 거시 |
+| `fed_funds_upper` | FRED DFEDTARU(목표 범위 상단) — quant-data #85 병합 뒤 | % | 수준 |
 
 - 나머지 변수는 '우리 자료에 없음'입니다.
+- `fed_funds_upper`는 레이크에 DFEDTARU가 아직 없으면(quant-data #85 병합·첫 회차 전) '우리 자료에 없음'으로 내려갑니다. 연말 기준 전망은 그해 마지막 관측의 상단과 비교하고, 거리는 %p로 씁니다.
 - 읽기는 5분 버킷 캐시로 합니다. `module/regime.py`의 `_fred_for_bucket`과 같은 방식입니다.
 
 ### 2.2 판정 규칙 (`check`, 전망 한 건마다)
@@ -163,8 +165,8 @@
 
 ## 6. 후속 (이번에 하지 않음)
 
-- **quant-data FRED 수집 목록에 추가:** DFEDTARU(연방기금 목표 상단), DCOILWTICO, DCOILBRENTEU, PCEPILFE(근원 PCE), DEXKOUS. 그리고 금 현물 가격 계열을 고릅니다(GLD는 ETF라 온스당 가격과 다릅니다).
-  - 넣으면 A의 대조 변수가 8개에서 13개로 늘어납니다.
+- **quant-data FRED 수집 목록에 추가:** DCOILWTICO, DCOILBRENTEU, PCEPILFE(근원 PCE), DEXKOUS. 그리고 금 현물 가격 계열을 고릅니다(GLD는 ETF라 온스당 가격과 다릅니다).
+  - 넣으면 A의 대조 변수가 9개에서 13개로 늘어납니다. DFEDTARU는 quant-data #85(2026-12-10)로 따로 넣습니다.
   - FRED 목록은 국면 모델 랩(P0b)과 겹치므로 랩 작업과 순서를 맞춥니다.
 - **연평균 기준(`annual_average`) 전망의 판정:** 연중 평균을 계산하면 가능합니다.
 
