@@ -14,7 +14,7 @@ section + section > .day { border-top: 1px solid var(--border); }
 .list { list-style: none; }
 .list > li { scroll-margin-top: 96px; }
 .list > li + li { border-top: 1px solid var(--border); }
-.list > li[data-urgent] { box-shadow: inset 2px 0 0 var(--losses); }
+.list > li[data-urgent] { box-shadow: inset 2px 0 0 var(--text-primary); }
 /* 홈 미리보기는 날짜까지 적는다. 위아래 브리핑·해설 목록과 제목 시작선을 맞춘다. */
 .dated { --time: 112px; }
 .dated .row > summary > time { font-size: 12px; padding-top: 2px; }
@@ -31,7 +31,7 @@ section + section > .day { border-top: 1px solid var(--border); }
 .row > summary > svg { grid-column: 3; grid-row: 1 / span 3; align-self: center; color: var(--text-muted); }
 .row[open] > summary > svg { transform: rotate(180deg); }
 .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
-.tags em { padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--losses) 14%, transparent); color: var(--losses); font-style: normal; font-weight: 700; }
+.tags em { padding: 0 6px; border-radius: 4px; background: var(--text-primary); color: var(--canvas); font-style: normal; font-weight: 700; }
 .update { color: var(--text-muted); }
 .publisher { color: var(--text-muted); }
 .publisher::before { content: "· "; }

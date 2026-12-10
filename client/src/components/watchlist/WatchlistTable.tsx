@@ -134,7 +134,7 @@ const WatchlistTable: React.FC<WatchlistTableProps> = ({
                       type="button"
                       onClick={(e) => handleRemove(e, item)}
                       aria-label={`${item.name ?? item.ticker} 관심종목에서 제거`}
-                      className="p-1.5 rounded-lg text-ink-muted hover:text-losses hover:bg-raised transition-colors"
+                      className="p-1.5 rounded-lg text-ink-muted hover:text-status-bad hover:bg-raised transition-colors"
                     >
                       <X size={14} aria-hidden />
                     </button>

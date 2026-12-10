@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IoBarChart } from "react-icons/io5";
+import { CircleCheck } from "lucide-react";
 
 import {
   useFetchStrategiesQuery,
@@ -94,7 +95,8 @@ const StrategiesCard: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-ink">{s.port_name}</span>
                         {s.status === "active" && (
-                          <span className="badge-neutral" style={{ color: "var(--gains)" }}>
+                          <span className="badge-good">
+                            <CircleCheck size={11} aria-hidden />
                             ACTIVE
                           </span>
                         )}

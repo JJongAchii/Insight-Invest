@@ -16,6 +16,7 @@ import OptimalPortfolioDisplay from "./OptimalPortfolioDisplay";
 import RiskContributionChart from "./RiskContributionChart";
 import CorrelationSection, { CorrelationAsset } from "./CorrelationSection";
 import PageHeader from "@/components/ui/PageHeader";
+import StatusIcon from "@/components/info/StatusIcon";
 
 type OptimizationType = "mvo" | "risk_parity" | "correlation";
 
@@ -165,16 +166,8 @@ const OptimizationPage = () => {
 
       {/* Error Display */}
       {error && (
-        <div
-          className="rounded-lg p-4"
-          style={{
-            backgroundColor:
-              "color-mix(in srgb, var(--losses) 10%, transparent)",
-            border:
-              "1px solid color-mix(in srgb, var(--losses) 30%, transparent)",
-          }}
-        >
-          <p className="text-losses text-sm">{error}</p>
+        <div className="rounded-lg border border-status-bad/40 bg-status-bad/10 p-4">
+          <p className="text-sm text-ink"><StatusIcon level="bad" inline />{error}</p>
         </div>
       )}
 

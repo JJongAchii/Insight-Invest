@@ -36,7 +36,7 @@ export default function MobileBottomNav({ newsUnseenCount }: { newsUnseenCount: 
               <span
                 aria-label={`새 뉴스 ${unseen}건`}
                 title={`새 뉴스 ${unseen}건`}
-                className="absolute left-1/2 top-1.5 ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-losses px-1 text-[9px] font-bold leading-none text-white ring-2 ring-surface"
+                className="absolute left-1/2 top-1.5 ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 text-[9px] font-bold leading-none text-canvas ring-2 ring-surface"
               >
                 <span aria-hidden>{unseen > 99 ? "99+" : unseen}</span>
               </span>

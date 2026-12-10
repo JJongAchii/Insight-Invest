@@ -239,7 +239,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
                     onRemove(p.meta_id);
                   }}
                   aria-label={`${p.name ?? p.ticker} 보유 제거`}
-                  className="p-1.5 rounded-lg text-ink-muted hover:text-losses hover:bg-overlay transition-colors"
+                  className="p-1.5 rounded-lg text-ink-muted hover:text-status-bad hover:bg-overlay transition-colors"
                 >
                   <Trash2 size={14} aria-hidden />
                 </button>

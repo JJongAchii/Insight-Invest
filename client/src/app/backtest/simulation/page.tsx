@@ -11,6 +11,7 @@ import PeriodBarChart from "@/components/charts/PeriodBarChart";
 import EmptyState from "@/components/ui/EmptyState";
 import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
+import StatusIcon from "@/components/info/StatusIcon";
 import {
   useRunBacktestMutation,
   BacktestPayload,
@@ -206,7 +207,8 @@ const Simulation = () => {
       <SetStrategy onRunBacktest={handleRunBacktest} isLoading={isLoading} />
 
       {runError && (
-        <div className="rounded-xl border border-losses/30 bg-losses/5 px-4 py-3 text-sm text-losses">
+        <div className="rounded-xl border border-status-bad/40 bg-status-bad/10 px-4 py-3 text-sm text-ink">
+          <StatusIcon level="bad" inline />
           {runError}
         </div>
       )}
@@ -266,7 +268,8 @@ const Simulation = () => {
             수익률 기준 · {backtestResult.calculation_contract.return_basis} · 체결 · 리밸런스 거래일 종가
           </p>
           {backtestResult.calculation_contract.cash_distributions !== "included" && (
-            <p className="mt-1 text-warning">
+            <p className="mt-1 text-status-warn">
+              <StatusIcon level="warn" size={12} inline />
               정확한 현금분배 이벤트를 합성한 Total Return이 아닙니다. 서로 다른 수익률 기준의 자산은 한 실행에서 혼합하지 않습니다.
             </p>
           )}
@@ -374,7 +377,7 @@ const Simulation = () => {
                   {
                     key: "strategy",
                     name: backtestResult?.strategy_name ?? "Strategy",
-                    color: "var(--gains)",
+                    color: "var(--chart-1)",
                   },
                   {
                     key: "benchmark",
@@ -401,7 +404,7 @@ const Simulation = () => {
                   {
                     key: "strategy",
                     name: backtestResult?.strategy_name ?? "Strategy",
-                    color: "var(--gains)",
+                    color: "var(--chart-1)",
                   },
                   {
                     key: "benchmark",

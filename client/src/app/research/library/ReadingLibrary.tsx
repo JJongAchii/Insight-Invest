@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen } from "lucide-reac
 import { useEffect, useState, useSyncExternalStore } from "react";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import StatusIcon from "@/components/info/StatusIcon";
 import type { LibraryArrival, LibraryPaper, LibraryShelf, LibrarySource } from "@/lib/readingLibrary";
 import { markLibrarySeen } from "@/lib/readingLibrarySeen";
 import { useFetchReadingLibraryQuery } from "@/state/api";
@@ -247,7 +248,7 @@ function Arrivals({ rows, sources, shelf }: { rows: LibraryArrival[]; sources: L
 function SourceList({ sources }: { sources: LibrarySource[] }) {
   return <ul className={s.sources}>{sources.map((src) => <li key={src.id}>
     <div><h3><External href={src.url}>{src.name}</External></h3><p>{src.scope}</p></div>
-    <div className={s.status}>{src.error && <strong>재확인 중</strong>}
+    <div className={s.status}>{src.error && <strong><StatusIcon level="warn" size={12} inline />재확인 중</strong>}
       {src.last_success ? <time dateTime={src.last_success}>최근 확인 {kst.format(new Date(src.last_success))}</time> : "첫 확인 대기"}
       {src.listed_count != null && <small>확인 대상 {src.listed_count}편 · 서재 등록 {src.registered_count ?? 0}편</small>}
       {src.latest_issue && <small>목록에서 확인된 최신 발행 {src.latest_issue}</small>}</div>

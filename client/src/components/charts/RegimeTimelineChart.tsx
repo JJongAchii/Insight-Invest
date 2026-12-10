@@ -581,7 +581,7 @@ function TooltipLane({ name, cell }: { name: string; cell: LaneCell | null }) {
         {cell?.hatched && <span className="text-[10px] font-normal text-ink-muted">최신 수정값 재현</span>}
       </dd>
       {/* 두 열에 걸친 줄 — 값 열을 넓히지 않아 좁은 화면에서도 툴팁이 차트 안에 든다. */}
-      {cell?.unconfirmed && <dd className="col-span-2 -mt-0.5 text-right text-[10px] text-warning">{UNCONFIRMED_NOTE}</dd>}
+      {cell?.unconfirmed && <dd className="col-span-2 -mt-0.5 text-right text-[10px] text-status-warn">{UNCONFIRMED_NOTE}</dd>}
     </>
   );
 }

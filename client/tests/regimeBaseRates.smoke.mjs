@@ -157,6 +157,20 @@ try {
     const meter = card.getByRole("meter", { name: "시장 위험 압력" });
     assert.equal(await meter.getAttribute("aria-valuetext"), "중립, 56점");
     assert.equal(await card.locator(".badge").first().innerText(), "중립");
+    // The score is the card's one hero number, in ink, and the needle never covers it (design layer 1 §1.2, §4).
+    const score = card.getByTestId("gauge-score");
+    assert.equal(await score.innerText(), "56");
+    assert.match(await score.getAttribute("class"), /\bmetric-hero\b/);
+    const covered = await meter.evaluate((root) => {
+      const a = root.querySelector("[data-testid=gauge-needle]").getBoundingClientRect();
+      const b = root.querySelector("[data-testid=gauge-score]").getBoundingClientRect();
+      return !(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top);
+    });
+    assert.equal(covered, false, "The needle stays clear of the score");
+    // Sub-score bars are a magnitude in one hue, never the up/down colours (design layer 1 §3.4).
+    const fills = await card.getByTestId("gauge-input").evaluateAll((rows) =>
+      rows.map((row) => row.querySelector(".rounded-full > .rounded-full")?.style.backgroundColor ?? ""));
+    assert.ok(fills.length === 4 && fills.every((fill) => /^var\(--regime-level-[012]\)$/.test(fill)), `Bar fills: ${fills}`);
     const bands = card.getByTestId("gauge-bands");
     assert.match(await bands.locator("figcaption").innerText(), /낮음 0~35, 중립 35~65, 높음 65~100\. 지금 56점은 중립 구간입니다\./);
     assert.match(await bands.innerText(), /0\s*35\s*65\s*100/);
@@ -332,6 +346,9 @@ try {
     assert.match(await captions.first().innerText(), /최근 달의 0은 '침체 아님 확정'이 아닙니다\./);
     const badge = page.getByText("NBER 판정: 침체 아님(사후 발표)", { exact: true });
     await badge.waitFor();
+    // A status badge with its ✓ (design layer 1 §3.2), not the up colour.
+    assert.match(await badge.getAttribute("class"), /\bbadge-good\b/);
+    assert.equal(await badge.locator("svg").count(), 1);
     const t10 = page.locator(".card").filter({ has: page.getByRole("heading", { name: "미 국채 장단기 금리차 (%p)" }) });
     assert.match(await t10.getByTestId("indicator-caption").innerText(), /장기 금리에서 단기 금리를 뺀 값입니다\.\s*0 아래면 역전입니다\./);
     // The caption adds no number cell: the CPI card still has a single value (the market-experience smoke reads it).
@@ -343,6 +360,7 @@ try {
     modes.recession = 1;
     await page.reload();
     await page.getByText("NBER 판정: 침체", { exact: true }).waitFor();
+    assert.match(await page.getByText("NBER 판정: 침체", { exact: true }).getAttribute("class"), /\bbadge-bad\b/);
     modes.recession = null;
     await page.reload();
     await page.getByText("경기 관측값 없음", { exact: true }).waitFor();

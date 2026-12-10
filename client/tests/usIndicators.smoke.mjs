@@ -143,6 +143,11 @@ try {
     // Neutral ink, never the gain/loss colours.
     assert.equal(await card.locator(".text-gains, .text-losses, .metric-positive, .metric-negative").count(), 0);
     assert.equal(await summary(page).getByText("유효 연방기금금리").count(), 0, "The old label is gone");
+    // The 10y−2y spread's sign is not good or bad (design layer 1 §3.5): ink, and below 0 the word for it.
+    const spread = tile(page, "장단기 금리차");
+    assert.equal(await spread.locator(".text-gains, .text-losses, .metric-positive, .metric-negative").count(), 0);
+    assert.equal(await spread.locator(".metric-value").innerText(), "-0.34%p");
+    assert.match(await spread.innerText(), /역전/);
   });
 
   await check("Daily dates read '12월 8일', monthly ones '11월분', the recession month '2026년 12월'", async () => {

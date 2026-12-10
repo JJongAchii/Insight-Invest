@@ -17,6 +17,7 @@ import {
 import { InsightTickerFlowRow, PricePoint } from "@/state/api";
 import { fmtEokAxis } from "../../insight/format";
 import { formatChartDate, formatDate } from "@/lib/market";
+import StatusIcon from "@/components/info/StatusIcon";
 
 interface StockPriceFlowsChartProps {
   prices: PricePoint[];
@@ -129,7 +130,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
       {isKr && <section aria-label="투자자 수급 정보" aria-live="polite" className="space-y-2 text-xs">
         {flowError ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-raised px-3 py-2">
-            <span className="text-warning">수급 데이터를 불러오지 못했습니다.</span>
+            <span className="text-status-warn"><StatusIcon level="warn" size={12} inline />수급 데이터를 불러오지 못했습니다.</span>
             <button type="button" className="btn-secondary" onClick={onRetryFlows}>수급 다시 시도</button>
           </div>
         ) : flowLoading && !flows ? (

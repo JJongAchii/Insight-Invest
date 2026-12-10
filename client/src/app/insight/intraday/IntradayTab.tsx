@@ -39,13 +39,13 @@ const IntradayTab = ({ data, selectedSector, onSelectSector, isFetching, onRetry
   return (
   <div className="flex flex-col gap-6">
     <div className="flex items-center gap-2 text-xs text-ink-muted">
+      {/* 장중 라이브 표시는 강조색이 사는 자리다(디자인 층 1 §2). 마감 스냅샷은 무채. */}
       <span
-        className="px-2 py-0.5 rounded-md font-semibold"
-        style={{
-          color: "var(--losses)",
-          backgroundColor: "color-mix(in srgb, var(--losses) 10%, transparent)",
-        }}
+        className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold ${
+          data.is_open ? "bg-primary-500/10 text-primary-300" : "border border-edge text-ink-secondary"
+        }`}
       >
+        {data.is_open && <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />}
         {data.is_open ? "장중" : "마감 스냅샷"}
       </span>
       <span>지연 시세 · {data.as_of ?? "시각 미확인"} 기준 (~20분 지연)</span>

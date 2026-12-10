@@ -21,7 +21,7 @@ const CountBadge = ({ count, label }: { count: number; label: string }) => {
     <span
       aria-label={`${label} ${count}개`}
       title={`${label} ${count}개`}
-      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-losses px-1.5 text-[10px] font-bold leading-none text-white shadow-sm shadow-rose-500/30 md:group-data-[collapsed=true]:absolute md:group-data-[collapsed=true]:right-1 md:group-data-[collapsed=true]:top-1 md:group-data-[collapsed=true]:h-2.5 md:group-data-[collapsed=true]:min-w-2.5 md:group-data-[collapsed=true]:w-2.5 md:group-data-[collapsed=true]:p-0 md:group-data-[collapsed=true]:text-transparent md:group-data-[collapsed=true]:ring-2 md:group-data-[collapsed=true]:ring-surface"
+      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[10px] font-bold leading-none text-canvas md:group-data-[collapsed=true]:absolute md:group-data-[collapsed=true]:right-1 md:group-data-[collapsed=true]:top-1 md:group-data-[collapsed=true]:h-2.5 md:group-data-[collapsed=true]:min-w-2.5 md:group-data-[collapsed=true]:w-2.5 md:group-data-[collapsed=true]:p-0 md:group-data-[collapsed=true]:text-transparent md:group-data-[collapsed=true]:ring-2 md:group-data-[collapsed=true]:ring-surface"
     >
       <span aria-hidden>{display}</span>
     </span>

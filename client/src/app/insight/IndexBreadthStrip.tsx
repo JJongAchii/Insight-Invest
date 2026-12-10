@@ -165,7 +165,6 @@ const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
               label="20일선 상회 비율"
               helpKey="breadth.ma20"
               value={`${latest.pct_above_ma20.toFixed(1)}%`}
-              deltaType={latest.pct_above_ma20 >= 50 ? "gain" : "loss"}
             />
           </div>
         )}

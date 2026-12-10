@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadingState from "@/components/ui/LoadingState";
 import PageHeader from "@/components/ui/PageHeader";
+import StatusIcon, { type StatusLevel } from "@/components/info/StatusIcon";
 import {
   ActionItem,
   AttentionSeverity,
@@ -30,11 +31,13 @@ import ActionResults from "./ActionResults";
 type Tab = "inbox" | "calendar" | "alerts";
 type Filter = "all" | "results" | "high" | "portfolio" | "research" | "events";
 
+// 우선순위는 상태다: 높음은 문제 상태(✕), 보통은 주의(!), 참고는 조용히. 등락색은 쓰지 않는다.
 const SEVERITY_STYLE: Record<AttentionSeverity, string> = {
-  high: "bg-losses",
-  medium: "bg-warning",
-  low: "bg-primary-400",
+  high: "bg-status-bad",
+  medium: "bg-status-warn",
+  low: "bg-edge-strong",
 };
+const SEVERITY_LEVEL: Record<AttentionSeverity, StatusLevel | null> = { high: "bad", medium: "warn", low: null };
 
 const SEVERITY_LABEL: Record<AttentionSeverity, string> = {
   high: "높음",
@@ -51,13 +54,14 @@ const dateLabel = (value: string | null) => {
   }).format(new Date(`${value.slice(0, 10)}T00:00:00`));
 };
 
-const SOURCE_STATUS = {
-  ok: { label: "정상", style: "bg-gains/15 text-gains" },
-  preserved: { label: "최근 정상값", style: "bg-warning/15 text-warning" },
-  configuration_required: { label: "설정 필요", style: "bg-warning/15 text-warning" },
-  upgrade_required: { label: "업그레이드 필요", style: "bg-warning/15 text-warning" },
-  unavailable: { label: "사용 불가", style: "bg-losses/15 text-losses" },
-} as const;
+const WARN_CHIP = "border border-status-warn/50 bg-status-warn/10 text-ink";
+const SOURCE_STATUS: Record<string, { label: string; style: string; level: StatusLevel }> = {
+  ok: { label: "정상", style: "border border-edge text-ink-secondary", level: "good" },
+  preserved: { label: "최근 정상값", style: WARN_CHIP, level: "warn" },
+  configuration_required: { label: "설정 필요", style: WARN_CHIP, level: "warn" },
+  upgrade_required: { label: "업그레이드 필요", style: WARN_CHIP, level: "warn" },
+  unavailable: { label: "사용 불가", style: "border border-status-bad/50 bg-status-bad/10 text-ink", level: "bad" },
+};
 
 const TABS: Tab[] = ["inbox", "calendar", "alerts"];
 const FILTERS: Filter[] = ["all", "results", "high", "portfolio", "research", "events"];
@@ -73,6 +77,7 @@ function ActionCard({ item }: { item: ActionItem }) {
   const router = useRouter();
   const [updateState, { isLoading }] = useUpdateActionStateMutation();
   const externalLink = /^https?:\/\//i.test(item.link);
+  const severityLevel = SEVERITY_LEVEL[item.severity];
 
   const saveToJournal = () => {
     sessionStorage.setItem("ii-journal-prefill", JSON.stringify(item));
@@ -93,10 +98,11 @@ function ActionCard({ item }: { item: ActionItem }) {
         className={`absolute bottom-0 left-0 top-0 w-0.5 ${SEVERITY_STYLE[item.severity]}`}
       />
       <div className="flex items-start gap-3 p-4 pl-5 sm:p-5 sm:pl-6">
-        <span
-          aria-hidden
-          className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${SEVERITY_STYLE[item.severity]}`}
-        />
+        {severityLevel ? (
+          <StatusIcon level={severityLevel} size={14} className="mt-1" />
+        ) : (
+          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${SEVERITY_STYLE[item.severity]}`} />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             <span className="badge-neutral">{item.category}</span>
@@ -316,7 +322,8 @@ export default function ActionCenterPage() {
                     <div key={source.provider} className="min-w-64 rounded-xl border border-edge bg-raised/50 p-3 sm:min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium text-ink">{source.label}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${status.style}`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${status.style}`}>
+                          <StatusIcon level={status.level} size={11} />
                           {status.label}
                         </span>
                       </div>

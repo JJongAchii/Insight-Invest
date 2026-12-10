@@ -153,9 +153,8 @@ const USIndicators: React.FC = () => {
             helpKey="macro.t10y2y"
             value={latestT10Y2Y ? `${latestT10Y2Y.value.toFixed(2)}%p` : "—"}
             sub={`${latestT10Y2Y ? observedText(latestT10Y2Y.base_date, FRED_CADENCE.T10Y2Y, relativeTo) : "기준일 미확인"} · FRED`}
-            deltaType={
-              !latestT10Y2Y ? "neutral" : latestT10Y2Y.value >= 0 ? "gain" : "loss"
-            }
+            // 금리차의 부호는 좋고 나쁨이 아니다(디자인 층 1 §3.5): 잉크로 쓰고, 0 아래면 '역전'을 말로 단다.
+            delta={latestT10Y2Y && latestT10Y2Y.value < 0 ? "역전" : undefined}
           />
           <StatTile
             label="실업률"

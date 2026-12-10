@@ -6,11 +6,12 @@ import { useFetchRebalSignalsQuery } from "@/state/api";
 import Card from "@/components/ui/Card";
 import ErrorState from "@/components/ui/ErrorState";
 
-const ACTION_LABEL: Record<string, string> = { enter: "진입", exit: "이탈", keep: "유지" };
-const ACTION_COLOR: Record<string, string> = {
-  enter: "var(--gains)",
-  exit: "var(--losses)",
-  keep: "var(--chart-2)",
+// 진입·이탈·유지는 범주다(디자인 층 1 §3.3): 등락색 대신 기호와 말로 가른다.
+const ACTION_LABEL: Record<string, string> = { enter: "＋ 진입", exit: "− 이탈", keep: "＝ 유지" };
+const ACTION_CLASS: Record<string, string> = {
+  enter: "border border-edge-strong text-ink",
+  exit: "border border-edge-strong text-ink",
+  keep: "text-ink-muted",
 };
 
 /** 다음 리밸런싱 신호 — 배치가 리밸 전일 저녁 엔진과 동일 계산으로 생성.
@@ -37,10 +38,7 @@ const NextRebalCard: React.FC<{ portId: number; isActive: boolean }> = ({ portId
           <div className="flex flex-col gap-1.5">
             {sig.items.map((it) => (
               <div key={it.ticker} className="flex items-baseline gap-2 text-sm">
-                <span
-                  className="badge-neutral shrink-0"
-                  style={{ color: ACTION_COLOR[it.action] }}
-                >
+                <span className={`badge-neutral shrink-0 ${ACTION_CLASS[it.action] ?? ""}`}>
                   {ACTION_LABEL[it.action]}
                 </span>
                 <span className="text-ink w-40 truncate">{it.name}</span>

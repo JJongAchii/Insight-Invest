@@ -20,6 +20,7 @@ import {
   tokenSelectErrorStyles,
 } from "@/components/ui/selectStyles";
 import InfoTip from "@/components/ui/InfoTip";
+import StatusIcon from "@/components/info/StatusIcon";
 
 interface TickerData {
   iso_code: string;
@@ -651,8 +652,8 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
               </div>
             </dl>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-              <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 text-xs leading-5 text-ink-secondary">
-                <p className="font-semibold text-ink">Research Lab · 연구용 미검증 결과</p>
+              <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-4 text-xs leading-5 text-ink-secondary">
+                <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />Research Lab · 연구용 미검증 결과</p>
                 <p className="mt-1">
                   종목 선정 시점·상장폐지 포함 여부와 데이터 누출 감사를 통과한 결과가 아닙니다.
                   체결 비용을 입력했더라도 실전 배분 근거로 바로 사용하지 마세요.

@@ -1,6 +1,7 @@
 import React from "react";
 import InfoTip from "@/components/ui/InfoTip";
 import EmptyState from "@/components/ui/EmptyState";
+import StatusIcon from "@/components/info/StatusIcon";
 import { MetricSet, StrategyLiveResponse } from "@/state/api";
 
 interface MetricRowDef {
@@ -120,7 +121,8 @@ const LiveMetricsTable = ({
                   !Number.isNaN(bt) &&
                   !Number.isNaN(lv);
                 const delta = hasDelta ? lv - bt : null;
-                // Live worse than backtest → losses tint on the delta.
+                // Live worse than backtest is a judgement, not a sign: the bad status with ✕ and words (better stays
+                // quiet in ink). The sign of the delta alone would read a rise in volatility as good.
                 const worse =
                   delta !== null &&
                   (row.higherIsBetter ? delta < 0 : delta > 0);
@@ -128,8 +130,8 @@ const LiveMetricsTable = ({
                   delta === null || delta === 0
                     ? "num text-ink-muted"
                     : worse
-                      ? "num text-losses"
-                      : "num text-gains";
+                      ? "num inline-flex items-center gap-1 text-status-bad"
+                      : "num text-ink";
                 return (
                   <tr key={row.key} className="table-row">
                     <td className="table-cell font-medium">{row.label}</td>
@@ -159,12 +161,14 @@ const LiveMetricsTable = ({
                     )}
                     <td className="table-cell text-right">
                       <span className={deltaClass}>
+                        {worse && <StatusIcon level="bad" size={11} />}
                         {delta === null
                           ? "—"
                           : `${delta >= 0 ? "+" : ""}${formatValue(
                               delta,
                               row.format
                             )}`}
+                        {worse && <span className="sr-only"> 백테스트보다 나쁨</span>}
                       </span>
                     </td>
                   </tr>
@@ -172,6 +176,9 @@ const LiveMetricsTable = ({
               })}
             </tbody>
           </table>
+          <p className="mt-2 text-[11px] text-ink-muted">
+            <StatusIcon level="bad" size={11} inline />는 저장 후 값이 백테스트보다 나쁜 지표입니다.
+          </p>
         </div>
       )}
     </div>

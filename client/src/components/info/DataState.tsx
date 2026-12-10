@@ -1,5 +1,5 @@
 import React from "react";
-import { CircleCheck, CircleX, Clock, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
 
 export type DataStatus = "confirmed" | "provisional" | "delayed" | "failed";
 
@@ -41,7 +41,7 @@ export interface DataStateProps {
 const STATUS: Record<DataStatus, { label: string; className: string; iconClassName: string; Icon: typeof CircleCheck }> = {
   confirmed: { label: "확정", className: "border-edge-strong text-ink", iconClassName: "text-status-good", Icon: CircleCheck },
   provisional: {
-    label: "잠정", className: "border-status-warn/50 bg-status-warn/10 text-ink", iconClassName: "text-status-warn", Icon: Clock,
+    label: "잠정", className: "border-status-warn/50 bg-status-warn/10 text-ink", iconClassName: "text-status-warn", Icon: TriangleAlert,
   },
   delayed: {
     label: "지연", className: "border-status-warn/50 bg-status-warn/10 text-ink", iconClassName: "text-status-warn", Icon: TriangleAlert,

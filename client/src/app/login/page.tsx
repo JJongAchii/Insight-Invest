@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { FormEvent, useState } from "react";
 import { Database, LockKeyhole, ShieldCheck } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 
 const safeDestination = () => {
   if (typeof window === "undefined") return "/home";
@@ -153,7 +154,8 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <p id="access-error" role="alert" className="rounded-xl border border-losses/25 bg-losses/5 px-3 py-2.5 text-sm text-losses">
+              <p id="access-error" role="alert" className="rounded-xl border border-status-bad/40 bg-status-bad/10 px-3 py-2.5 text-sm text-ink">
+                <StatusIcon level="bad" inline />
                 {error}
               </p>
             )}

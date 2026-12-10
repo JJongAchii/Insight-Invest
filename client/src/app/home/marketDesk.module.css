@@ -48,7 +48,7 @@
 .article .prose, .article .section { word-break: keep-all; }
 .prose { white-space: pre-line; }
 .section h4 { color: var(--text-secondary); font-size: 13px; font-weight: 650; margin-bottom: 2px; }
-.caution { color: var(--warning); font-size: 13px; margin-top: 10px; }
+.caution { color: var(--status-warn); font-size: 13px; margin-top: 10px; }
 .sources { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 16px; }
 .sources li { display: flex; flex-direction: column; gap: 2px; padding: 5px 0; font-size: 13px; }
 .sources svg { display: inline; }

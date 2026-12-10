@@ -78,10 +78,10 @@ const StrategyList = () => {
         }
       />
 
-      <aside className="relative overflow-hidden rounded-2xl border border-warning/25 bg-warning/5 px-5 py-4">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-warning" />
+      <aside className="relative overflow-hidden rounded-2xl border border-status-warn/40 bg-status-warn/10 px-5 py-4">
+        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-status-warn" />
         <div className="flex items-start gap-3">
-          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-status-warn" aria-hidden />
           <div>
             <p className="text-sm font-semibold text-ink">현재 저장된 결과는 전부 연구 단계입니다</p>
             <p className="mt-1 max-w-4xl text-xs leading-5 text-ink-secondary">

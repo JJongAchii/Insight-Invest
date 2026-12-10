@@ -27,6 +27,7 @@ import {
   fmtMonthDay,
   fmtSignedRatio,
   percentileText,
+  StatusIcon,
   toneOf,
 } from "@/components/info";
 import LoadingState from "@/components/ui/LoadingState";
@@ -151,7 +152,8 @@ function Summary({ report }: { report: InsightEtfFlows }) {
       </ChartFrame>
       {partial && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-edge bg-surface px-4 py-2.5 text-xs text-ink-secondary sm:px-5">
-          <span className="inline-flex items-center rounded-md border border-warning/50 bg-warning/10 px-1.5 py-px font-medium text-ink">
+          <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/50 bg-status-warn/10 px-1.5 py-px font-medium text-ink">
+            <StatusIcon level="warn" size={12} />
             잠정
           </span>
           <span>

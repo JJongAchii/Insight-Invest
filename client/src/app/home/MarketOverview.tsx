@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight, ChevronDown, CircleCheck, CircleX } from "lucide-react";
 import {
   EvidenceTone,
   OverviewEvidence,
@@ -11,14 +11,16 @@ import {
 } from "@/state/api";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
-import { ClaimTag, fmtAsOf } from "@/components/info";
+import { ClaimTag, StatusIcon, fmtAsOf } from "@/components/info";
 import { PLACE_CLAIMS, asOfText, newestAsOf } from "@/lib/homeDevices.mjs";
 import styles from "./marketBriefing.module.css";
 
-const tones: Record<EvidenceTone, { label: string; color: string }> = {
-  positive: { label: "우호", color: "var(--gains)" },
-  negative: { label: "경계", color: "var(--losses)" },
-  neutral: { label: "중립", color: "var(--text-muted)" },
+// A horizon's reading is a status, not a price move (design layer 1 §3.2): 우호 stays quiet with ✓, 경계 takes the bad
+// status with ✕, 중립 has neither.
+const tones: Record<EvidenceTone, { label: string; color: string; Icon: typeof CircleCheck | null }> = {
+  positive: { label: "우호", color: "var(--status-good)", Icon: CircleCheck },
+  negative: { label: "경계", color: "var(--status-bad)", Icon: CircleX },
+  neutral: { label: "중립", color: "var(--text-muted)", Icon: null },
 };
 
 /**
@@ -57,6 +59,7 @@ function Horizon({ horizon, relativeTo }: { horizon: OverviewHorizon; relativeTo
   const [expanded, setExpanded] = useState(false);
   // The card states its as-of once: the newest among its evidence, '11월 월간' for a monthly one (spec §8).
   const asOf = newestAsOf(horizon.evidence.map((item) => item.as_of));
+  const ToneIcon = tones[horizon.tone].Icon;
   return (
     <article className={styles.horizon}>
       <header className={styles.horizonHeader}>
@@ -64,10 +67,8 @@ function Horizon({ horizon, relativeTo }: { horizon: OverviewHorizon; relativeTo
           <h3>{horizon.label}</h3>
           <span>{horizon.window} · 기준 {asOfText(asOf, { relativeTo })}</span>
         </div>
-        <span
-          className={styles.tone}
-          style={{ color: tones[horizon.tone].color }}
-        >
+        <span className={styles.tone} style={{ color: tones[horizon.tone].color }}>
+          {ToneIcon && <ToneIcon size={12} aria-hidden />}
           {tones[horizon.tone].label}
         </span>
       </header>
@@ -158,7 +159,7 @@ export default function MarketOverview() {
           )}
           {data.conflicts.length > 0 && (
             <div className={styles.conflicts}>
-              <strong>함께 봐야 할 엇갈림</strong>
+              <strong><StatusIcon level="warn" size={12} inline />함께 봐야 할 엇갈림</strong>
               <ul>
                 {data.conflicts.map((conflict) => (
                   <li key={conflict}>{conflict}</li>

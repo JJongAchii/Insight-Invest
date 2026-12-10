@@ -25,6 +25,7 @@ import { isAvailable, useFetchRegimeModelEvaluationQuery } from "@/state/api";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import StatusIcon from "@/components/info/StatusIcon";
 import { ResultBadge, StateChip } from "../../synthesis/parts";
 
 const TABS = [
@@ -53,7 +54,7 @@ const QUALITY_KO: Record<string, string> = {
 const DURATION_KO: Record<string, string> = { days: "일", months: "개월" };
 const E6_STATUS: Record<RegimeE6Result["status"], { label: string; tone: string }> = {
   pass: { label: "통과", tone: "border border-edge bg-raised text-ink" },
-  mismatch: { label: "불일치", tone: "border border-warning/40 bg-warning/10 text-warning" },
+  mismatch: { label: "불일치", tone: "gap-1 border border-status-warn/50 bg-status-warn/10 text-ink" },
   qualitative: { label: "정성 비교", tone: "border border-edge text-ink-secondary" },
   no_target: { label: "목표 없음", tone: "border border-edge text-ink-muted" },
   unmeasured: { label: "미측정", tone: "border border-dashed border-edge-strong text-ink-muted" },
@@ -600,7 +601,10 @@ function E6Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
         return (
           <article key={`${result.target_id ?? "none"}-${i}`} className="rounded-xl border border-edge p-4" data-status={result.status}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`badge ${status.tone}`}>{status.label}</span>
+              <span className={`badge ${status.tone}`}>
+                {result.status === "mismatch" && <StatusIcon level="warn" size={12} />}
+                {status.label}
+              </span>
               {result.target_id && <span className="font-mono text-[11px] text-ink-muted">{result.target_id}</span>}
             </div>
             {target?.description_ko && <p className="mt-2 text-sm leading-6 text-ink">{target.description_ko}</p>}

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { use } from "react";
+import StatusIcon from "@/components/info/StatusIcon";
 
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -204,7 +205,8 @@ export default function InstitutionDocumentPage({
             ))}
         </div>
         {archiveAllowed && archiveError && (
-          <p data-testid="archive-error" className="text-sm text-warning">
+          <p data-testid="archive-error" className="text-sm text-status-warn">
+            <StatusIcon level="warn" inline />
             {archiveErrorMessage(archiveError)}
           </p>
         )}

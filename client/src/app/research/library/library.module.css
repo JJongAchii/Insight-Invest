@@ -69,7 +69,7 @@
 .sources h3 { font-weight: 650; font-size: 1.12rem; }
 .sources p { margin-top: 4px; }
 .status { text-align: right; }
-.status strong { display: block; color: var(--warning); }
+.status strong { display: block; color: var(--status-warn); }
 .status small { display: block; margin-top: .2rem; font-size: .82rem; }
 .record { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; margin-top: 25px; }
 .record dd { min-width: 0; }

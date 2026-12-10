@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import React, { useMemo, useState } from "react";
 
 import type {
@@ -35,9 +36,10 @@ const STAGE_LABEL: Record<IpoStage, string> = {
   listing_scheduled: "상장일 확정",
 };
 
+// 단계는 범주다: 무채에 말. 사용자가 움직일 두 단계(청약·상장일 확정)만 진한 테두리로 띄운다.
 const STAGE_STYLE: Partial<Record<IpoStage, string>> = {
-  subscription: "bg-warning/15 text-warning",
-  listing_scheduled: "bg-primary-500/15 text-primary-300",
+  subscription: "border border-edge-strong bg-raised text-ink",
+  listing_scheduled: "border border-edge-strong bg-raised text-ink",
 };
 
 /** 타임라인에서 그 단계까지 진행된 마지막 칸(-1: 아직 수요예측 전). */
@@ -53,11 +55,11 @@ const STAGE_REACHED: Record<IpoStage, number> = {
 const KIND_META: Record<IpoCalendarEventKind, { label: string; style: string }> = {
   bookbuild: { label: "수요예측", style: "bg-secondary-400/15 text-secondary-400" },
   price: { label: "공모가", style: "bg-secondary-400/25 text-ink" },
-  subscription: { label: "청약", style: "bg-warning/15 text-warning" },
+  subscription: { label: "청약", style: "border border-edge-strong bg-raised text-ink" },
   payment: { label: "납입", style: "border border-edge bg-raised text-ink-secondary" },
-  listing: { label: "상장", style: "bg-primary-500/15 text-primary-300" },
-  decision: { label: "신호 계산", style: "border border-primary-400/60 text-primary-300" },
-  buy: { label: "매수", style: "bg-primary-500 text-white" },
+  listing: { label: "상장", style: "border border-edge-strong bg-raised text-ink" },
+  decision: { label: "신호 계산", style: "border border-dashed border-edge-strong text-ink-secondary" },
+  buy: { label: "매수", style: "bg-ink text-canvas" },
   sell: { label: "매도", style: "bg-secondary-500 text-white" },
 };
 
@@ -192,7 +194,7 @@ function ScheduleCard({ item }: { item: IpoCalendarItem }) {
         <h3 className="truncate text-[15px] font-semibold text-ink">{item.corp_name ?? item.event_id}</h3>
         <span className="badge-neutral">{marketLabel(item.market)}</span>
         <StageBadge item={item} />
-        {item.decision_missing && <Pill className="bg-warning/15 text-warning">결정 없음 · 확인 필요</Pill>}
+        {item.decision_missing && <Pill className="gap-1 border border-status-warn/50 bg-status-warn/10 text-ink"><StatusIcon level="warn" size={11} />결정 없음 · 확인 필요</Pill>}
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary">
         <span>

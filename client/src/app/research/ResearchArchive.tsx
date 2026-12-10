@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import StatusIcon from "@/components/info/StatusIcon";
 import ResearchBrief, { hasReviewedBrief } from "./ResearchBrief";
 
 import EmptyState from "@/components/ui/EmptyState";
@@ -233,9 +234,9 @@ function ResearchCard({
               title={relevance || undefined}
               className={`rounded-full px-2 py-0.5 font-medium ${
                 item.research_lane === "core"
-                  ? "bg-gains/10 text-gains"
+                  ? "border border-edge-strong text-ink"
                   : item.research_lane === "discovery"
-                    ? "bg-secondary-400/10 text-secondary-400"
+                    ? "border border-edge text-ink-secondary"
                     : "bg-surface-raised text-ink-muted"
               }`}
             >
@@ -244,7 +245,7 @@ function ResearchCard({
             </span>
             {schemaThreeEvidence && (
               <>
-                <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 font-medium text-warning">
+                <span className="rounded-full border border-edge px-2 py-0.5 font-medium text-ink-secondary">
                   근거 업데이트
                 </span>
                 {item.content_provenance && (
@@ -547,11 +548,14 @@ export default function ResearchPage() {
           role={notice.kind === "error" ? "alert" : "status"}
           className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
             notice.kind === "error"
-              ? "border-red-500/30 bg-red-500/10 text-red-300"
-              : "border-primary-500/30 bg-primary-500/10 text-primary-300"
+              ? "border-status-bad/40 bg-status-bad/10 text-ink"
+              : "border-edge bg-raised text-ink-secondary"
           }`}
         >
-          <span>{notice.message}</span>
+          <span>
+            {notice.kind === "error" ? <StatusIcon level="bad" inline /> : <StatusIcon level="good" inline />}
+            {notice.message}
+          </span>
           <button type="button" onClick={() => setNotice(null)} aria-label="알림 닫기">
             <X size={16} />
           </button>

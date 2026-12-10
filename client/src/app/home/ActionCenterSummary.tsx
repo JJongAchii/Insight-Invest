@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 
 import { useFetchActionsQuery } from "@/state/api";
+import StatusIcon from "@/components/info/StatusIcon";
 
 export default function ActionCenterSummary() {
   const { data, isLoading, error } = useFetchActionsQuery({ horizonDays: 30 });
@@ -49,8 +50,8 @@ export default function ActionCenterSummary() {
           {items.map((item) => (
             <Link key={item.event_id} href={item.link} className="rounded-xl border border-edge p-3 hover:bg-raised">
               <div className="flex items-center gap-2 text-xs text-ink-muted">
-                <span className={`h-2 w-2 rounded-full ${item.severity === "high" ? "bg-losses" : "bg-warning"}`} />
-                <span>{item.category}</span>
+                <StatusIcon level={item.severity === "high" ? "bad" : "warn"} size={12} />
+                <span>{item.severity === "high" ? "높음" : "보통"} · {item.category}</span>
                 {item.ticker && <span className="ml-auto num">{item.ticker}</span>}
               </div>
               <p className="mt-2 text-sm font-semibold text-ink line-clamp-2">{item.title}</p>

@@ -9,6 +9,8 @@ interface StatTileProps {
   sub?: React.ReactNode;
   /** INDICATOR_HELP key; renders an InfoTip next to the label. */
   helpKey?: string;
+  /** Background for a position tile: one hue deepening with the position, e.g. percentileTint(value) (design layer 1 §3.4). */
+  tint?: string;
   className?: string;
 }
 
@@ -20,6 +22,7 @@ const StatTile: React.FC<StatTileProps> = ({
   deltaType = "neutral",
   sub,
   helpKey,
+  tint,
   className = "",
 }) => {
   const deltaClass =
@@ -38,7 +41,10 @@ const StatTile: React.FC<StatTileProps> = ({
         : "metric-value";
 
   return (
-    <div className={`metric-tile rounded-xl border border-edge bg-raised p-4 ${className}`.trim()}>
+    <div
+      className={`metric-tile rounded-xl border border-edge bg-raised p-4 ${className}`.trim()}
+      style={tint ? { backgroundColor: tint } : undefined}
+    >
       <p className="metric-label mb-1 flex items-center gap-1">
         <span>{label}</span>
         {helpKey && <InfoTip helpKey={helpKey} />}

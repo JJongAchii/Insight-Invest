@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, CalendarClock } from "lucide-react";
+import { BookOpenCheck } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import Link from "next/link";
 
 import PageHeader from "@/components/ui/PageHeader";
@@ -68,7 +69,7 @@ function ReviewForm({ entry }: { entry: JournalEntry }) {
       >
         <textarea required className="input min-h-16" value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder="실제로 무엇이 일어났는가?" />
         <textarea className="input min-h-16" value={lesson} onChange={(e) => setLesson(e.target.value)} placeholder="다음 판단에 반영할 점" />
-        {error && <p className="text-sm text-losses">검토를 저장하지 못했습니다.</p>}
+        {error && <p className="text-sm text-status-bad"><StatusIcon level="bad" inline />검토를 저장하지 못했습니다.</p>}
         <button className="btn-secondary" disabled={isLoading}>{isLoading ? "저장 중..." : "사후 검토 저장"}</button>
       </form>
     </details>
@@ -130,8 +131,8 @@ export default function JournalPage() {
       />
 
       {dueCount > 0 && (
-        <div className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-ink">
-          <CalendarClock size={18} aria-hidden /> 사후 검토일이 지난 판단이 {dueCount}개 있습니다.
+        <div className="flex items-center gap-2 rounded-xl border border-status-warn/40 bg-status-warn/10 p-3 text-sm text-ink">
+          <StatusIcon level="warn" size={18} /> 사후 검토일이 지난 판단이 {dueCount}개 있습니다.
         </div>
       )}
 
@@ -218,7 +219,7 @@ export default function JournalPage() {
           <div className="flex flex-col gap-3 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs leading-5 text-ink-muted">저장 시점의 시간축별 근거·충돌·데이터 상태가 자동으로 함께 고정됩니다.</p>
             <div className="shrink-0">
-              {createError && <p className="mb-2 text-sm text-losses">판단을 저장하지 못했습니다.</p>}
+              {createError && <p className="mb-2 text-sm text-status-bad"><StatusIcon level="bad" inline />판단을 저장하지 못했습니다.</p>}
               <button className="btn-primary w-full sm:w-auto" disabled={isCreating}>{isCreating ? "근거 스냅샷 저장 중..." : "판단과 근거 저장"}</button>
             </div>
           </div>

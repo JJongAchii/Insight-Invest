@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { DatabaseZap, RotateCcw, TriangleAlert } from "lucide-react";
+import { CircleX, DatabaseZap, RotateCcw } from "lucide-react";
 
 export default function ErrorBoundary({
   error,
@@ -12,12 +12,12 @@ export default function ErrorBoundary({
 }) {
   return (
     <section className="relative my-2 overflow-hidden rounded-2xl border border-edge bg-surface px-6 py-10 sm:px-10 sm:py-14">
-      <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-losses" />
+      <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-status-bad" />
       <div className="max-w-2xl">
-        <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-losses/25 bg-losses/5 text-losses">
-          <TriangleAlert size={20} aria-hidden />
+        <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-status-bad/25 bg-status-bad/5 text-status-bad">
+          <CircleX size={20} aria-hidden />
         </span>
-        <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-losses">
+        <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-status-bad">
           Rendering interrupted
         </p>
         <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink sm:text-3xl">

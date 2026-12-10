@@ -12,6 +12,7 @@ import TimeSeriesChart, {
 } from "@/components/charts/TimeSeriesChart";
 import { FACTOR_COLORS, FACTOR_NAMES_KR, FACTOR_ORDER } from "@/content/factors";
 import { fmtPct, signClass } from "./format";
+import StatusIcon from "@/components/info/StatusIcon";
 
 /** Long-short factor spread lens: current returns table + rebased rotation chart. */
 const FactorSection: React.FC = () => {
@@ -157,7 +158,8 @@ const FactorSection: React.FC = () => {
           </div>
 
           {unavailable.length > 0 && (
-            <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-ink-secondary">
+            <p className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-3 text-sm text-ink-secondary">
+              <StatusIcon level="warn" inline />
               부분 데이터: {unavailable.map((factor) => FACTOR_NAMES_KR[factor]).join(", ")} 팩터는 현재값이 유효하지 않아 숨겼습니다.
             </p>
           )}

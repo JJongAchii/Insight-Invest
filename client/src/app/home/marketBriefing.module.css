@@ -143,6 +143,9 @@
   color: var(--text-muted);
 }
 .tone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   padding: 3px 8px;
   border: 1px solid currentColor;
@@ -215,13 +218,13 @@
   grid-template-columns: 150px 1fr;
   gap: 10px;
   padding: 15px 20px;
-  background: color-mix(in srgb, var(--warning) 5%, transparent);
+  background: color-mix(in srgb, var(--status-warn) 5%, transparent);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   line-height: 1.8;
 }
 .conflicts strong {
-  color: var(--warning);
+  color: var(--status-warn);
   font-weight: 500;
 }
 .conflicts ul {

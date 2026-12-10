@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw, TriangleAlert } from "lucide-react";
+import { CircleX, RotateCcw } from "lucide-react";
 
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
@@ -17,11 +17,11 @@ export default function GlobalError({
       <body>
         <main className="flex min-h-dvh items-center justify-center bg-canvas px-5 py-10 text-ink">
           <section className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-surface p-7 shadow-2xl shadow-black/30 sm:p-10">
-            <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-losses" />
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-losses/25 bg-losses/5 text-losses">
-              <TriangleAlert size={20} aria-hidden />
+            <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-status-bad" />
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-status-bad/25 bg-status-bad/5 text-status-bad">
+              <CircleX size={20} aria-hidden />
             </span>
-            <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-losses">
+            <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-status-bad">
               System boundary
             </p>
             <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink sm:text-3xl">

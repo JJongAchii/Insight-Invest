@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useFetchTickersQuery, OptimizationPayload } from "@/state/api";
 import Select, { SingleValue, MultiValue } from "react-select";
 import { tokenSelectStyles } from "@/components/ui/selectStyles";
+import StatusIcon from "@/components/info/StatusIcon";
 
 interface TickerData {
   iso_code: string;
@@ -282,8 +283,8 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
             <p className="mt-1 text-xs leading-5 text-ink-muted">계산 전에 결과의 한계를 확인합니다.</p>
           </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-            <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 text-xs leading-5 text-ink-secondary">
-              <p className="font-semibold text-ink">Research Lab · 추정 오차 주의</p>
+            <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-4 text-xs leading-5 text-ink-secondary">
+              <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />Research Lab · 추정 오차 주의</p>
               <p className="mt-1">
                 과거 표본 안에서만 추정하며 표본 외 검증·회전율·세금·거래비용은 포함하지 않습니다.
                 계산 결과를 그대로 실전 비중으로 사용하지 마세요.

@@ -3,6 +3,7 @@
 import { useFetchInstitutionsStatusQuery, type InstitutionStatusResponse } from "@/state/api";
 
 import { formatKst } from "./format";
+import StatusIcon from "@/components/info/StatusIcon";
 
 // The poller writes its heartbeat every 10 minutes; every enabled series is asked at least once a
 // day, so a collector record older than a day and a bit means the collector itself stopped.
@@ -69,8 +70,9 @@ export default function InstitutionsStatusLine() {
     <span
       data-testid="institutions-status"
       role={line.warning ? "status" : undefined}
-      className={line.warning ? "normal-case tracking-normal text-warning" : undefined}
+      className={line.warning ? "normal-case tracking-normal text-status-warn" : undefined}
     >
+      {line.warning && <StatusIcon level="warn" size={12} inline />}
       {line.text}
     </span>
   );

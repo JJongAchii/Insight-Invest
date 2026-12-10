@@ -22,19 +22,20 @@ const STATUS: Record<
   DataHealthLevel,
   { label: string; color: string; icon: typeof CheckCircle2 }
 > = {
-  ok: { label: "정상", color: "text-gains", icon: CheckCircle2 },
-  warn: { label: "확인 필요", color: "text-warning", icon: AlertTriangle },
-  error: { label: "실패", color: "text-losses", icon: XCircle },
+  ok: { label: "정상", color: "text-status-good", icon: CheckCircle2 },
+  warn: { label: "확인 필요", color: "text-status-warn", icon: AlertTriangle },
+  error: { label: "실패", color: "text-status-bad", icon: XCircle },
   unknown: { label: "미확인", color: "text-ink-muted", icon: CircleHelp },
 };
 
+// 정상은 조용히(무채), 확인 필요·실패만 상태 색을 띤다.
 const levelRail = (level: DataHealthLevel) =>
   level === "ok"
-    ? "bg-gains"
+    ? "bg-status-good/50"
     : level === "warn"
-      ? "bg-warning"
+      ? "bg-status-warn"
       : level === "error"
-        ? "bg-losses"
+        ? "bg-status-bad"
         : "bg-edge-strong";
 
 const DatasetRow = ({ item }: { item: DataHealthItem }) => {

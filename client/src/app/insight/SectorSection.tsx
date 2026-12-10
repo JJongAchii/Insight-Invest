@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDownUp, ExternalLink, Grid2X2, Layers3, RefreshCw } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import {
   InsightSectorPeriod, MarketGroupKind, MarketGroupMarket, MarketGroupSummary,
   useFetchMarketGroupDetailQuery, useFetchMarketGroupsQuery,
@@ -129,7 +130,8 @@ export default function SectorSection() {
         <button className="btn-ghost p-2" aria-label="섹터·테마 새로고침" disabled={isFetching} onClick={() => { void refetch(); if (selected) void refetchDetail(); }}><RefreshCw size={14} /></button>
       </div>
     </div>
-    {data?.stale && <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-6 text-ink">
+    {data?.stale && <p role="status" className="rounded-xl border border-status-warn/40 bg-status-warn/10 px-4 py-3 text-sm leading-6 text-ink">
+      <StatusIcon level="warn" inline />
       이 지도는 {data.as_of} 정산 가격 기준입니다. 최신 거래일 {data.market_as_of}의 가격·수급은 아직 반영되지 않았습니다.
     </p>}
     <div className="flex flex-wrap gap-3 rounded-xl border border-edge bg-surface px-4 py-3">

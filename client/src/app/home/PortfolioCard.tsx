@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight, CalendarClock } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import Link from "next/link";
 import { useMemo } from "react";
 
@@ -138,7 +139,8 @@ export default function PortfolioCard() {
                 </div>
               </div>
               {!summary.valuation_complete && (
-                <p className="mt-3 text-[10px] leading-relaxed text-warning">
+                <p className="mt-3 text-[10px] leading-relaxed text-status-warn">
+                  <StatusIcon level="warn" size={11} inline />
                   가격 미확인 {summary.unpriced_positions}개는 합계에서 제외했습니다.
                 </p>
               )}

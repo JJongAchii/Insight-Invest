@@ -23,7 +23,7 @@ export default function OfflinePage() {
               <p className="mt-0.5 text-sm font-semibold text-ink">INSIGHT / INVEST</p>
             </div>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-warning/25 bg-warning/10 text-warning">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-status-warn/25 bg-status-warn/10 text-status-warn">
             <WifiOff size={18} aria-hidden />
           </span>
         </div>

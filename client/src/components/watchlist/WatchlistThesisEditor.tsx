@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 
 import { useUpdateWatchlistMutation, WatchlistItem } from "@/state/api";
 
@@ -116,7 +117,7 @@ export default function WatchlistThesisEditor({
             </div>
             {item.price_as_of && <p className="mt-3 text-xs text-ink-muted">Latest price data {item.price_as_of}</p>}
           </section>
-          {error && <p className="text-sm text-losses">저장하지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
+          {error && <p className="text-sm text-status-bad"><StatusIcon level="bad" inline />저장하지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
             <button type="submit" className="btn-primary" disabled={isLoading}>{isLoading ? "저장 중..." : "논거 저장"}</button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { BellRing } from "lucide-react";
+import StatusIcon from "@/components/info/StatusIcon";
 import Link from "next/link";
 
 import {
@@ -62,7 +63,8 @@ export default function AlertsPanel() {
         </p>
       )}
       {isError && (
-        <p className="text-xs leading-5 text-warning">
+        <p className="text-xs leading-5 text-status-warn">
+          <StatusIcon level="warn" size={12} inline />
           알림 설정을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.
         </p>
       )}

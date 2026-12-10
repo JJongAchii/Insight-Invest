@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  AlertTriangle,
-  CheckCircle2,
   ClipboardList,
   History,
   Info,
@@ -13,6 +11,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import LoadingState from "@/components/ui/LoadingState";
 import PageHeader from "@/components/ui/PageHeader";
+import StatusIcon from "@/components/info/StatusIcon";
 import { IpoRow, IpoStatus, useFetchIpoQuery } from "@/state/api";
 import IpoPositionModal from "./IpoPositionModal";
 import IpoSchedule from "./IpoSchedule";
@@ -189,7 +188,7 @@ function ResultCell({ row }: { row: IpoRow }) {
   const userFilled = row.user?.filled;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {meta ? <Pill className={meta.style}>{meta.label}</Pill> : <span className="text-ink-muted">—</span>}
+      {meta ? <Pill className={meta.style}>{meta.warn && <StatusIcon level="warn" size={11} />}{meta.label}</Pill> : <span className="text-ink-muted">—</span>}
       {userFilled != null && (
         <span className="text-[11px] text-ink-muted">입력: {userFilled ? "체결" : "미체결"}</span>
       )}
@@ -397,10 +396,10 @@ export default function IpoPage() {
             <section
               role="alert"
               aria-label="데이터 상태"
-              className="rounded-2xl border border-warning/40 bg-warning/10 p-4 sm:p-5"
+              className="rounded-2xl border border-status-warn/40 bg-status-warn/10 p-4 sm:p-5"
             >
-              <h2 className="flex items-center gap-2 font-semibold text-warning">
-                <AlertTriangle size={18} aria-hidden /> 데이터 상태 · 확인 필요
+              <h2 className="flex items-center gap-2 font-semibold text-ink">
+                <StatusIcon level="warn" size={18} /> 데이터 상태 · 확인 필요
               </h2>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-ink">
                 {problems.map((problem, index) => (
@@ -416,9 +415,9 @@ export default function IpoPage() {
               aria-label="데이터 상태"
               className="flex items-center gap-2 self-start rounded-xl border border-edge bg-surface px-4 py-2.5 text-sm text-ink-secondary"
             >
-              <CheckCircle2 size={16} className="text-gains" aria-hidden />
+              <StatusIcon level="good" size={16} />
               데이터 상태
-              <Pill className="bg-gains/15 text-gains">정상</Pill>
+              <Pill className="border border-edge text-ink-secondary">정상</Pill>
             </div>
           )}
 
