@@ -61,6 +61,8 @@ function IndexTile({ label, market, quote, state }: { label: string; market: Ins
   // With the snapshot the baselines stand on the settled closes before today's session (spec §4).
   const basis = quote.live ? "정산 기준 " : "";
   const position = stats?.position == null ? DASH : `${Math.round(stats.position)}%`;
+  // The snapshot can stand without the settled history; a failed or pending history must not read as a short one ('—').
+  const history = state.failed ? [<Retry key="retry" onRetry={state.retry} />] : state.loading ? ["기준값 불러오는 중…"] : null;
   return (
     <KpiTile
       label={label}
@@ -71,17 +73,14 @@ function IndexTile({ label, market, quote, state }: { label: string; market: Ins
       changeTone={toneOf(quote.changePct)}
       changeLabel="전일 대비"
       chart={
-        <Sparkline
-          values={stats?.spark ?? []}
-          label={`${label} 최근 ${stats?.spark.length ?? 0}거래일 종가 추이`}
-          baseline={null}
-          {...SPARK}
-        />
+        stats && (
+          <Sparkline values={stats.spark} label={`${label} 최근 ${stats.spark.length}거래일 종가 추이`} baseline={null} {...SPARK} />
+        )
       }
       baselines={
         quote.value == null
           ? []
-          : [
+          : history ?? [
               `${basis}52주 범위의 ${position} 지점 · 고점 대비 ${fmtSignedRatio(stats?.fromHigh, 1)}`,
               `${basis}1년 전보다 ${fmtSignedRatio(stats?.yearAgo?.change, 1)}`,
             ]
