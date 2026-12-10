@@ -85,6 +85,11 @@ def with_freshness(status: dict, now: datetime) -> dict:
     out = dict(status)
     session = _day(status.get("next_session"))
     out["stale"] = passed(session)
+    # 신호가 겨냥한 거래일이 오늘이고 장전 동시호가(09:00)가 끝났으면, 그 주문은 이미 지난 일이다. 저녁 배치가
+    # 다음 거래일 신호를 내기 전까지 화면이 오늘을 '다음 거래일'로 부르지 않게 한다.
+    out["session_passed"] = bool(
+        session is not None and session == today and local.time() >= PRE_OPEN_END and not late
+    )
     problems = list(status.get("problems") or [])
     if out["stale"]:
         problems.insert(

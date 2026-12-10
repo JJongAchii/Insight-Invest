@@ -165,6 +165,22 @@ def test_freshness_flags_a_missed_evening_batch(now, stale):
         assert out["problems"] == ["기존 문제"]
 
 
+@pytest.mark.parametrize(
+    ("now", "passed"),
+    [
+        (datetime(2026, 11, 3, 8, 59), False),  # 11/3 장전 동시호가 전: 아직 낼 수 있는 주문
+        (datetime(2026, 11, 3, 9, 0), True),  # 동시호가가 끝났다: 오늘 주문은 지난 일
+        (datetime(2026, 11, 3, 17, 30), True),  # 장 마감 뒤, 저녁 배치 전 — '다음 거래일 11/3'이라 부르면 틀린다
+        (datetime(2026, 11, 3, 22, 45), False),  # 배치 마감이 지나면 stale이 대신 알린다
+        (datetime(2026, 11, 2, 23, 0), False),  # 전날 밤: 11/3은 정말 다음 거래일
+    ],
+)
+def test_freshness_marks_todays_order_window_as_passed(now, passed):
+    out = ipo.with_freshness(_status(), now.replace(tzinfo=ipo.KST))
+    assert out["session_passed"] is passed
+    assert not (out["session_passed"] and out["stale"])
+
+
 def test_freshness_marks_listings_whose_decision_night_passed_without_a_decision():
     """2026-11-02 실제 형태: 10/30 배치 상태로 11/2 밤을 넘기면 11/3 상장 래블업은 '결정 없음'이다."""
     status = {
