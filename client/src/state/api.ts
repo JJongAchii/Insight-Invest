@@ -1716,6 +1716,45 @@ export interface KrMacroSeries {
 
 export type RegimeKrResponse = Record<string, KrMacroSeries | undefined>
 
+// US policy rate (GET /regime/policy-rate): the Fed's target range is the decision; FEDFUNDS is the monthly average of
+// the effective rate, published early the next month. A part whose FRED series is absent is null (history []), and
+// `missing` lists those series ids. Dates are "YYYY-MM-DD"; `month` is "YYYY-MM", the month the average covers.
+export interface PolicyRateChange {
+  /** First day the new range applied (the day after the FOMC decision). */
+  date: string;
+  /** Change of the upper limit, percentage points: +0.25 for a hike, −0.25 for a cut. */
+  delta: number;
+  lower_before: number;
+  upper_before: number;
+}
+
+export interface PolicyRateTarget {
+  lower: number;
+  upper: number;
+  as_of: string;
+  last_change: PolicyRateChange | null;
+}
+
+export interface PolicyRatePoint {
+  /** A Friday, or the last observation of the target range. */
+  date: string;
+  lower: number;
+  upper: number;
+  /**
+   * Daily effective rate (DFF) as of that date; null after its last observation, across a gap of over 7 days, or
+   * when DFF is absent.
+   */
+  effective: number | null;
+}
+
+export interface RegimePolicyRateResponse {
+  target: PolicyRateTarget | null;
+  effective: { value: number; date: string } | null;
+  monthly: { value: number; month: string } | null;
+  history: PolicyRatePoint[];
+  missing: string[];
+}
+
 export interface PhasePerformanceRow {
   ticker: string;
   mean_monthly_ret: number;
@@ -3039,6 +3078,9 @@ export const api = createApi({
     fetchRegimeKr: builder.query<RegimeKrResponse, void>({
       query: () => "/regime/kr",
     }),
+    fetchRegimePolicyRate: builder.query<RegimePolicyRateResponse, void>({
+      query: () => "/regime/policy-rate",
+    }),
     fetchRegimePhasePerformance: builder.query<
       RegimePhasePerformanceResponse,
       void
@@ -3757,6 +3799,7 @@ export const {
   useFetchRegimePhaseQuery,
   useFetchRegimeGaugeQuery,
   useFetchRegimeKrQuery,
+  useFetchRegimePolicyRateQuery,
   useFetchRegimePhasePerformanceQuery,
   useFetchRegimeBaseRatesQuery,
   // Regime model lab hooks (/regimes)

@@ -1,7 +1,19 @@
 "use client";
 
 import React from "react";
-import { useFetchMacroDataQuery, useFetchMacroInfoQuery } from "@/state/api";
+import {
+  useFetchMacroDataQuery,
+  useFetchMacroInfoQuery,
+  useFetchRegimePolicyRateQuery,
+} from "@/state/api";
+import {
+  FRED_CADENCE,
+  FRED_NAMES,
+  newestDate,
+  observedText,
+  policyTile,
+  yearMonthText,
+} from "@/lib/usIndicators.mjs";
 import MacroChart from "./MacroChart";
 import StatTile from "@/components/ui/StatTile";
 import LoadingState from "@/components/ui/LoadingState";
@@ -12,7 +24,6 @@ import IndicatorCaption from "./IndicatorCaption";
 interface MacroInfo {
   macro_id: string;
   fred: string;
-  description: string;
 }
 
 interface MacroData {
@@ -21,7 +32,25 @@ interface MacroData {
   value: number;
 }
 
-/** US macro tab: recession snapshot tiles + the five FRED indicator charts. */
+/** "4.00~4.25%" — 좁은 타일(320~390폭)에서는 물결표 뒤에서만 줄을 바꾼다. */
+const RangeValue: React.FC<{ text: string }> = ({ text }) => {
+  const at = text.indexOf("~");
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{text.slice(0, at + 1)}</span>
+      <wbr />
+      <span className="whitespace-nowrap">{text.slice(at + 1)}</span>
+    </>
+  );
+};
+
+/**
+ * US macro tab: recession snapshot tiles + the five FRED indicator charts. Names come from FRED_NAMES (Korean, keyed by
+ * FRED id), not the catalog's English descriptions; dates read "12월 8일" (daily) or "11월분" (monthly). The policy-rate
+ * tile shows the Fed's target range when /regime/policy-rate has it, and otherwise the FEDFUNDS monthly average under its
+ * own name.
+ */
 const USIndicators: React.FC = () => {
   const {
     data: macroInfo,
@@ -33,23 +62,24 @@ const USIndicators: React.FC = () => {
     error: dataError,
     refetch: refetchData,
   } = useFetchMacroDataQuery({});
+  // 실패하거나 아직이면 undefined — 타일과 차트는 /regime/data의 FEDFUNDS 월평균으로 물러난다(오류 표시 없음).
+  const { data: policy } = useFetchRegimePolicyRateQuery();
 
-  const findIndicator = (fred: string) => {
-    const info =
-      macroInfo?.find((macro: MacroInfo) => macro.fred === fred) ||
-      ({} as Partial<MacroInfo>);
-    const data =
-      macroData?.filter((d: MacroData) => d.macro_id === info.macro_id).sort((a: MacroData, b: MacroData) => a.base_date.localeCompare(b.base_date)) || [];
-    return { info, data };
+  const seriesOf = (fred: string): MacroData[] => {
+    const macroId = macroInfo?.find((macro: MacroInfo) => macro.fred === fred)?.macro_id;
+    return (
+      macroData
+        ?.filter((d: MacroData) => d.macro_id === macroId)
+        .sort((a: MacroData, b: MacroData) => a.base_date.localeCompare(b.base_date)) || []
+    );
   };
 
-  const { info: recessionInfo, data: recessionData } = findIndicator("USRECD");
-  const { info: t10y2yInfo, data: t10y2yData } = findIndicator("T10Y2Y");
-  const { info: unemploymentInfo, data: unemploymentData } =
-    findIndicator("UNRATE");
-  const { info: employeesInfo, data: employeesData } = findIndicator("PAYEMS");
-  const { info: fedFundInfo, data: fedFundData } = findIndicator("FEDFUNDS");
-  const { data: cpiData } = findIndicator("CPIAUCSL");
+  const recessionData = seriesOf("USRECD");
+  const t10y2yData = seriesOf("T10Y2Y");
+  const unemploymentData = seriesOf("UNRATE");
+  const employeesData = seriesOf("PAYEMS");
+  const fedFundData = seriesOf("FEDFUNDS");
+  const cpiData = seriesOf("CPIAUCSL");
 
   if (infoError || dataError) {
     return (
@@ -81,6 +111,22 @@ const USIndicators: React.FC = () => {
   const latestT10Y2Y = t10y2yData?.[t10y2yData.length - 1];
   const latestUnemployment = unemploymentData?.[unemploymentData.length - 1];
   const latestFedFund = fedFundData?.[fedFundData.length - 1];
+  const latestCpi = cpiData?.[cpiData.length - 1];
+  const latestEmployees = employeesData?.[employeesData.length - 1];
+
+  // 해를 뺄지 정하는 기준 — 이 탭에서 가장 최근 관측일(다른 해의 날짜에는 해를 붙인다).
+  const relativeTo = newestDate([
+    latestRecession?.base_date,
+    latestT10Y2Y?.base_date,
+    latestUnemployment?.base_date,
+    latestEmployees?.base_date,
+    latestFedFund?.base_date,
+    latestCpi?.base_date,
+    policy?.target?.as_of,
+    policy?.effective?.date,
+  ]);
+  const policyCard = policyTile(policy, latestFedFund, relativeTo);
+  const recessionName = FRED_NAMES.USRECD;
 
   return (
     <div className="flex flex-col gap-6">
@@ -101,7 +147,7 @@ const USIndicators: React.FC = () => {
             label="장단기 금리차 (10년−2년)"
             helpKey="macro.t10y2y"
             value={latestT10Y2Y ? `${latestT10Y2Y.value.toFixed(2)}%p` : "—"}
-            sub={`${latestT10Y2Y?.base_date ?? "기준일 미확인"} · FRED`}
+            sub={`${latestT10Y2Y ? observedText(latestT10Y2Y.base_date, FRED_CADENCE.T10Y2Y, relativeTo) : "기준일 미확인"} · FRED`}
             deltaType={
               !latestT10Y2Y ? "neutral" : latestT10Y2Y.value >= 0 ? "gain" : "loss"
             }
@@ -110,18 +156,20 @@ const USIndicators: React.FC = () => {
             label="실업률"
             helpKey="macro.unrate"
             value={latestUnemployment ? `${latestUnemployment.value.toFixed(1)}%` : "—"}
-            sub={`${latestUnemployment?.base_date ?? "기준일 미확인"} · FRED`}
+            sub={`${latestUnemployment ? observedText(latestUnemployment.base_date, FRED_CADENCE.UNRATE, relativeTo) : "기준월 미확인"} · FRED`}
           />
+          {/* 정책 결정은 목표 범위다. 범위가 없을 때 보이는 FEDFUNDS는 다음 달 초에 나오는 월평균이라 이름을 그대로 쓴다 */}
           <StatTile
-            label="유효 연방기금금리"
+            label={policyCard.label}
             helpKey="macro.fedfunds"
-            value={latestFedFund ? `${latestFedFund.value.toFixed(2)}%` : "—"}
-            sub={`${latestFedFund?.base_date ?? "기준일 미확인"} · FRED`}
+            value={<RangeValue text={policyCard.value} />}
+            sub={policyCard.lines.map((line) => (
+              <span key={line} className="block break-keep">
+                {line}
+              </span>
+            ))}
           />
-          <StatTile
-            label="침체 지표 기준월"
-            value={latestRecession?.base_date?.slice(0, 7) ?? "—"}
-          />
+          <StatTile label="침체 지표 기준월" value={yearMonthText(latestRecession?.base_date)} />
         </div>
       </div>
 
@@ -130,8 +178,10 @@ const USIndicators: React.FC = () => {
         <MacroChart
           primaryData={t10y2yData}
           recessionData={recessionData}
-          primaryLabel={t10y2yInfo.description ?? "T10Y2Y"}
-          recessionLabel={recessionInfo.description ?? "US Recession"}
+          primaryLabel={FRED_NAMES.T10Y2Y}
+          recessionLabel={recessionName}
+          cadence={FRED_CADENCE.T10Y2Y}
+          relativeTo={relativeTo}
           title="미 국채 장단기 금리차 (%p)"
           helpKey="macro.t10y2y"
           caption={INDICATOR_CAPTIONS.t10y2y}
@@ -141,8 +191,10 @@ const USIndicators: React.FC = () => {
         <MacroChart
           primaryData={unemploymentData}
           recessionData={recessionData}
-          primaryLabel={unemploymentInfo.description ?? "Unemployment Rate"}
-          recessionLabel={recessionInfo.description ?? "US Recession"}
+          primaryLabel={FRED_NAMES.UNRATE}
+          recessionLabel={recessionName}
+          cadence={FRED_CADENCE.UNRATE}
+          relativeTo={relativeTo}
           title="실업률 (%)"
           helpKey="macro.unrate"
           caption={INDICATOR_CAPTIONS.unrate}
@@ -152,8 +204,10 @@ const USIndicators: React.FC = () => {
         <MacroChart
           primaryData={employeesData}
           recessionData={recessionData}
-          primaryLabel={employeesInfo.description ?? "Nonfarm Payrolls"}
-          recessionLabel={recessionInfo.description ?? "US Recession"}
+          primaryLabel={FRED_NAMES.PAYEMS}
+          recessionLabel={recessionName}
+          cadence={FRED_CADENCE.PAYEMS}
+          relativeTo={relativeTo}
           title="비농업 고용 (천 명)"
           helpKey="macro.payems"
           caption={INDICATOR_CAPTIONS.payems}
@@ -163,9 +217,11 @@ const USIndicators: React.FC = () => {
         <MacroChart
           primaryData={fedFundData}
           recessionData={recessionData}
-          primaryLabel={fedFundInfo.description ?? "Federal Funds Rate"}
-          recessionLabel={recessionInfo.description ?? "US Recession"}
-          title="유효 연방기금금리 (%)"
+          primaryLabel={FRED_NAMES.FEDFUNDS}
+          recessionLabel={recessionName}
+          cadence={FRED_CADENCE.FEDFUNDS}
+          relativeTo={relativeTo}
+          title="실효 연방기금금리 월평균 (%)"
           helpKey="macro.fedfunds"
           caption={INDICATOR_CAPTIONS.fedfunds}
         />
@@ -173,8 +229,10 @@ const USIndicators: React.FC = () => {
         <MacroChart
           primaryData={cpiData.map((point: MacroData) => ({ ...point, value: point.value * 100 }))}
           recessionData={recessionData}
-          primaryLabel="CPI 전년동월 대비 (%)"
-          recessionLabel={recessionInfo.description ?? "US Recession"}
+          primaryLabel={FRED_NAMES.CPIAUCSL}
+          recessionLabel={recessionName}
+          cadence={FRED_CADENCE.CPIAUCSL}
+          relativeTo={relativeTo}
           title="소비자물가 상승률 (전년동월 대비, %)"
           helpKey="macro.cpi"
           caption={INDICATOR_CAPTIONS.cpi}
