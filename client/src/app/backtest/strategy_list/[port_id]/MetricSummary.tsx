@@ -27,12 +27,15 @@ const MetricSummary = ({
   rebalWeight,
   bmMetrics,
   bmName,
+  bmRecorded = true,
 }: {
   strategyInfo: InfoData;
   rebalWeight: RebalData[];
   bmMetrics: string;
-  /** 저장 당시 기록한 벤치마크 이름. null이면 기록이 없어 비교하지 않는다. */
+  /** 비교할 벤치마크 이름. null이면 비교하지 않는다. */
   bmName: string | null;
+  /** false면 저장 당시 기록이 없어 기본값과 비교한다 — 타일 아래에 출처를 적는다. */
+  bmRecorded?: boolean;
 }) => {
   const bmData: BmData[] = bmMetrics ? JSON.parse(bmMetrics) : [];
   // 서버는 기록된 벤치마크 한 행만 준다 — 이름("BM(SPY)")으로 고르지 않는다.
@@ -88,6 +91,11 @@ const MetricSummary = ({
           }
           deltaType={
             excessReturn === null ? "neutral" : excessReturn >= 0 ? "gain" : "loss"
+          }
+          sub={
+            bmName && !bmRecorded
+              ? `기본값 ${bmName} · 저장 당시 기록 없음`
+              : undefined
           }
         />
         <StatTile label="Volatility" value={`${strategyInfo.ann_vol}%`} />

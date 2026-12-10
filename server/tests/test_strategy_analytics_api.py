@@ -610,10 +610,11 @@ def test_live_bm_extension_follows_recorded_benchmark(tmp_path, monkeypatch):
     r = asyncio.run(bt.get_strategy_live(1))
     assert requested == ["KOSPI"]
     assert r["bm_live"]["name"] == "KOSPI"
+    assert r["bm_live"]["recorded"] is True
 
 
-def test_live_bm_extension_null_when_no_benchmark_recorded(tmp_path, monkeypatch):
-    """벤치마크를 기록하지 않은 저장본(config 없음)은 bm_live=None — SPY를 암시하지 않는다."""
+def test_live_bm_extension_defaults_to_spy_when_no_benchmark_recorded(tmp_path, monkeypatch):
+    """벤치마크를 기록하지 않은 저장본(config 없음)은 저장 흐름이 쓴 SPY로 잇고 recorded=False로 표시한다."""
     _seed_portfolio(tmp_path, monkeypatch, port_id=1, config=None)
     idx = pd.bdate_range("2024-01-02", periods=5)
     _seed_nav(tmp_path, 1, idx)
@@ -625,17 +626,18 @@ def test_live_bm_extension_null_when_no_benchmark_recorded(tmp_path, monkeypatch
     requested = []
 
     def fake_benchmark_nav(name, start, end):
-        requested.append(name)  # 예외로 막으면 라우터의 except가 삼켜 버린다 — 호출 자체를 본다
+        requested.append(name)
         return pd.Series([500.0 + i for i in range(15)], index=live_idx, name=name)
 
     monkeypatch.setattr(bt.index_prices, "benchmark_nav", fake_benchmark_nav)
     r = asyncio.run(bt.get_strategy_live(1))
-    assert requested == []
-    assert r["bm_live"] is None
+    assert requested == ["SPY"]
+    assert r["bm_live"]["name"] == "SPY"
+    assert r["bm_live"]["recorded"] is False
     assert len(r["nav"]) == 15
 
 
-# ---------- 벤치마크 — 저장 당시 기록한 것만 ----------
+# ---------- 벤치마크 — 기록한 것, 기록이 없으면 SPY(기본값 표시) ----------
 
 
 def _seed_bm_metrics(tmp_path, port_id):
@@ -656,8 +658,8 @@ def test_bm_endpoint_unknown_port_is_404(tmp_path, monkeypatch):
     assert exc.value.status_code == 404
 
 
-def test_bm_endpoint_null_when_no_benchmark_recorded(tmp_path, monkeypatch):
-    """config에 벤치마크가 없으면 저장된 BM 시계열이 있어도 name=None·빈 목록 — 'BM(SPY)' 금지."""
+def test_bm_endpoint_marks_saved_series_as_default_spy_when_not_recorded(tmp_path, monkeypatch):
+    """config에 벤치마크가 없는 저장본의 BM 시계열은 저장 흐름이 만든 SPY다 — 이름 SPY, recorded=False."""
     _seed_portfolio(tmp_path, monkeypatch, port_id=1, config=None)
     idx = pd.bdate_range("2024-01-02", periods=30)
     _seed_nav(tmp_path, 1, idx)
@@ -667,11 +669,36 @@ def test_bm_endpoint_null_when_no_benchmark_recorded(tmp_path, monkeypatch):
     import app.routers.backtest as bt
 
     def must_not_load(name, start, end):
-        raise AssertionError(f"기록 없는 벤치마크를 계산했습니다: {name}")
+        raise AssertionError(f"저장본이 있는데 다시 계산했습니다: {name}")
 
     monkeypatch.setattr(bt.index_prices, "benchmark_nav", must_not_load)
     r = asyncio.run(bt.set_benchmark(1))
-    assert r == {"name": None, "nav": "[]", "metrics": "[]"}
+    assert r["name"] == "SPY"
+    assert r["recorded"] is False
+    assert {row["bm_name"] for row in json.loads(r["nav"])} == {"BM(SPY)"}
+    assert json.loads(r["metrics"])[0]["strategy"] == "BM(SPY)"
+
+
+def test_bm_endpoint_computes_default_spy_when_nothing_recorded_or_saved(tmp_path, monkeypatch):
+    """기록도 저장본도 없는 옛 전략(2025-12-14 이전 저장)은 예전처럼 SPY를 계산하고 recorded=False."""
+    _seed_portfolio(tmp_path, monkeypatch, port_id=1, config=None)
+    idx = pd.bdate_range("2024-01-02", periods=30)
+    _seed_nav(tmp_path, 1, idx)
+
+    import app.routers.backtest as bt
+
+    requested = []
+
+    def fake_benchmark_nav(name, start, end):
+        requested.append(name)
+        return pd.Series(np.linspace(400.0, 420.0, len(idx)), index=idx, name=name)
+
+    monkeypatch.setattr(bt.index_prices, "benchmark_nav", fake_benchmark_nav)
+    r = asyncio.run(bt.set_benchmark(1))
+    assert requested == ["SPY"]
+    assert r["name"] == "SPY"
+    assert r["recorded"] is False
+    assert json.loads(r["nav"])[0]["value"] == pytest.approx(1000.0)
 
 
 def test_bm_endpoint_labels_saved_series_with_recorded_name(tmp_path, monkeypatch):
@@ -686,6 +713,7 @@ def test_bm_endpoint_labels_saved_series_with_recorded_name(tmp_path, monkeypatc
 
     r = asyncio.run(bt.set_benchmark(1))
     assert r["name"] == "KOSPI"
+    assert r["recorded"] is True
     nav = json.loads(r["nav"])
     assert len(nav) == len(idx)
     assert {row["bm_name"] for row in nav} == {"BM(KOSPI)"}
@@ -716,6 +744,7 @@ def test_bm_endpoint_computes_recorded_benchmark_when_not_saved(tmp_path, monkey
 
     assert requested == ["60_40"]
     assert r["name"] == "60_40"
+    assert r["recorded"] is True
     nav = json.loads(r["nav"])
     assert len(nav) == len(idx)  # 전략 구간으로 잘린다
     assert {row["bm_name"] for row in nav} == {"BM(60_40)"}
@@ -727,8 +756,8 @@ def test_bm_endpoint_computes_recorded_benchmark_when_not_saved(tmp_path, monkey
     assert metrics["ann_returns"] is not None
 
 
-def test_analytics_skips_bm_when_no_benchmark_recorded(tmp_path, monkeypatch):
-    """벤치마크를 기록하지 않은 전략은 저장된 BM 시계열이 있어도 BM 비교를 비우고 사유를 남긴다."""
+def test_analytics_compares_saved_bm_when_benchmark_name_not_recorded(tmp_path, monkeypatch):
+    """벤치마크 이름을 기록하지 않은 전략도 저장된 BM 시계열(SPY)과 비교한다 — 비교를 지우지 않는다."""
     idx = pd.bdate_range("2019-06-03", periods=300)
     config = {"algorithm": "eq", "rebal_freq": "M", "cost_bps": 10.0, "currency": "USD"}
     _seed_portfolio(tmp_path, monkeypatch, port_id=1, config=config)
@@ -741,9 +770,7 @@ def test_analytics_skips_bm_when_no_benchmark_recorded(tmp_path, monkeypatch):
     _patch_regime(monkeypatch, bt, _phase_series(idx))
     r = asyncio.run(bt.get_strategy_analytics(1))
 
-    assert r["notes"]["bm"] == "벤치마크 없음 — BM 비교 생략"
+    assert "bm" not in r["notes"]
     assert r["rolling"] is not None and len(r["rolling"]["rows"]) > 0
-    assert r["rolling"]["bm_rows"] is None
-    assert all(row["bm_mean_ret_pct"] is None for row in r["phases"]["rows"])
-    assert r["monthly"]["win_rate"] is not None
-    assert r["monthly"]["win_rate_vs_bm"] is None
+    assert r["rolling"]["bm_rows"] is not None
+    assert r["monthly"]["win_rate_vs_bm"] is not None

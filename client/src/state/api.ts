@@ -1454,10 +1454,13 @@ export interface SaveStrategyResponse {
   message: string;
 }
 
-/** 저장 전략의 벤치마크 — 저장 당시 기록한 것만. nav·metrics는 JSON 문자열(pandas to_json).
- *  name이 null이면 기록이 없다는 뜻이고 nav·metrics는 "[]"다. name이 없으면 이전 서버 응답이다. */
+/** 저장 전략의 벤치마크. nav·metrics는 JSON 문자열(pandas to_json).
+ *  name은 저장 당시 기록한 벤치마크이고, 기록이 없으면 저장 흐름의 기본값 SPY다(recorded=false).
+ *  name이 null이면 비교하지 않는다. name이 없으면 이전 서버 응답이다. */
 export interface StrategyBenchmarkResponse {
   name?: string | null;
+  /** false면 저장 당시 기록이 없어 기본값(SPY)과 비교한다. 없으면 이전 서버 응답. */
+  recorded?: boolean;
   nav: string;
   metrics: string;
 }
@@ -1475,9 +1478,14 @@ export interface StrategyLiveResponse {
   metrics_backtest: Partial<MetricSet>;
   weights?: LiveWeightRow[] | null;
   expectation?: LiveExpectation | null;
-  /** 저장 후 구간 벤치마크(저장 당시 기록한 것) — 라이브 nav 와 같은 규약(첫 관측=1000).
-   *  기록이 없거나 실패하면 null. */
-  bm_live?: { name: string; nav: NavPoint[]; metrics?: Partial<MetricSet> } | null;
+  /** 저장 후 구간 벤치마크(기록한 것, 기록이 없으면 SPY·recorded=false) — 라이브 nav 와 같은
+   *  규약(첫 관측=1000). 실패하면 null. */
+  bm_live?: {
+    name: string;
+    recorded?: boolean;
+    nav: NavPoint[];
+    metrics?: Partial<MetricSet>;
+  } | null;
 }
 
 // Types for analytics operations (Phase 1)

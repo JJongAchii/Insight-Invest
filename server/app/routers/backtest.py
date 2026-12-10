@@ -180,8 +180,7 @@ def _merged_period_returns(nav: pd.Series, bm: Optional[pd.Series], freq: str) -
 def _recorded_benchmark(row: pd.DataFrame) -> Optional[str]:
     """저장 당시 config에 기록된 벤치마크 이름 — 기록이 없으면 None.
 
-    config가 없거나 benchmark 키가 없는 저장본(P2 이전 등)을 SPY로 메우지 않는다.
-    메우면 기록에 없는 비교 대상을 화면이 암시하게 된다.
+    기록 여부만 가린다. 기록이 없을 때 무엇과 비교하는지는 _benchmark_of가 정한다.
     """
     if row.empty:
         return None
@@ -192,6 +191,19 @@ def _recorded_benchmark(row: pd.DataFrame) -> Optional[str]:
         return None
     name = cfg.get("benchmark") if isinstance(cfg, dict) else None
     return name if isinstance(name, str) and name else None
+
+
+# 기록이 없을 때의 비교 대상. 2025-12-14(98fe72a)부터 P2 전까지 저장 흐름은 SPY만 미리 계산해 저장했고,
+# 그 전 저장본은 화면이 SPY를 실시간 계산했으며, 지금 저장 흐름도 config가 없으면 SPY를 저장한다.
+# 그래서 기록 없는 전략이 실제로 비교해 온 대상은 SPY다. 이름은 SPY로 두고 recorded=False를 함께 내려
+# 화면이 '기본값'이라고 출처를 밝히게 한다 (비교를 지우면 실전 추적 중인 옛 전략의 비교가 사라진다).
+DEFAULT_BENCHMARK = "SPY"
+
+
+def _benchmark_of(row: pd.DataFrame) -> tuple[str, bool]:
+    """(비교할 벤치마크 이름, 저장 당시 기록 여부). 기록이 없으면 (SPY, False)."""
+    name = _recorded_benchmark(row)
+    return (name, True) if name is not None else (DEFAULT_BENCHMARK, False)
 
 
 def _resolve_benchmark(bm_name: str, nav: pd.Series) -> pd.Series:
@@ -453,19 +465,22 @@ async def get_strategy_live(port_id: int):
     except Exception as e:
         logger.warning(f"live_percentile 계산 실패: port_id={port_id}, error={e}")
 
-    # 저장 후 구간의 벤치마크(저장 당시 기록한 것) — 라이브 nav 와 같은 규약(첫 관측 = 1000)으로
-    # 리베이스해 내려준다. 클라이언트가 라이브 라인과 동일하게 이어 그리고, 같은
-    # 구간 지표를 나란히 비교할 수 있게 한다 (스펙 §8 ④ BM 라이브 연장).
-    # 기록이 없으면 None — SPY로 대신하지 않는다.
+    # 저장 후 구간의 벤치마크 — 라이브 nav 와 같은 규약(첫 관측 = 1000)으로 리베이스해 내려준다.
+    # 클라이언트가 라이브 라인과 동일하게 이어 그리고, 같은 구간 지표를 나란히 비교할 수 있게 한다
+    # (스펙 §8 ④ BM 라이브 연장). 기록한 벤치마크를 따르고, 기록이 없으면 SPY(recorded=False).
     bm_live: Optional[dict] = None
-    bm_name = _recorded_benchmark(row)
+    bm_name, bm_recorded = _benchmark_of(row)
     try:
-        if not live.empty and bm_name is not None:
+        if not live.empty:
             bmn = index_prices.benchmark_nav(bm_name, s.index.min().date(), None)
             bmn = bmn[bmn.index >= s.index.min()].dropna()
             if len(bmn) >= 2:
                 rebased = bmn / float(bmn.iloc[0]) * 1000.0
-                bm_live = {"name": bm_name, "nav": _serialize_series(rebased)}
+                bm_live = {
+                    "name": bm_name,
+                    "recorded": bm_recorded,
+                    "nav": _serialize_series(rebased),
+                }
                 if len(rebased) >= 10:
                     bm_live["metrics"] = _short_metrics(result_metrics(rebased))
     except Exception as e:
@@ -498,8 +513,7 @@ async def get_strategy_analytics(port_id: int):
     싣는다: rolling은 이력 부족("이력 {n}일 — 252일 창 미달") vs 예외("계산 실패"),
     phases는 레짐 데이터 없음("레짐 데이터 없음") vs 예외("계산 실패"), trading은
     리밸 이력 로드 실패("리밸 이력 로드 실패") vs 계산 예외("계산 실패"), bm은 로드
-    실패("벤치마크 로드 실패 — BM 비교 생략") vs 저장 당시 벤치마크 미기록("벤치마크
-    없음 — BM 비교 생략") — bm 항목은 rolling/phases 자체가
+    실패("벤치마크 로드 실패 — BM 비교 생략") — bm 항목은 rolling/phases 자체가
     null이 아니어도(둘 다 살아있고) bm_rows/bm_mean_ret_pct만 null로 남을 때 붙는다.
     """
     reg = portfolio.records()
@@ -519,22 +533,18 @@ async def get_strategy_analytics(port_id: int):
     # bm_nav·rebal은 여러 섹션이 공유하는 로드라 try 밖에 있으면 I/O 실패(부재가
     # 아니라 S3 타임아웃·손상 parquet 등)가 응답 전체를 500으로 끌고 간다 — 각각
     # 독립 try/except로 격리해 의존 섹션만 null로 떨어지게 한다.
-    # 저장 당시 벤치마크를 기록하지 않은 전략은 저장된 BM 시계열(기록이 없어 SPY로
-    # 채운 것)이 있어도 비교하지 않는다.
+    # 비교 시계열은 저장 때 만든 BM 그대로다 (기록이 없던 저장본은 SPY — _benchmark_of).
     bm_nav: Optional[pd.Series] = None
-    if _recorded_benchmark(row) is None:
-        notes["bm"] = "벤치마크 없음 — BM 비교 생략"
-    else:
-        try:
-            bm_df = portfolio.benchmark_nav(port_id=port_id)
-            if not bm_df.empty:
-                bm_nav = pd.Series(
-                    bm_df["value"].astype(float).to_numpy(),
-                    index=pd.to_datetime(bm_df["trade_date"]),
-                ).sort_index()
-        except Exception as e:
-            logger.warning(f"analytics benchmark_nav 조회 실패: port_id={port_id}, error={e}")
-            notes["bm"] = "벤치마크 로드 실패 — BM 비교 생략"
+    try:
+        bm_df = portfolio.benchmark_nav(port_id=port_id)
+        if not bm_df.empty:
+            bm_nav = pd.Series(
+                bm_df["value"].astype(float).to_numpy(),
+                index=pd.to_datetime(bm_df["trade_date"]),
+            ).sort_index()
+    except Exception as e:
+        logger.warning(f"analytics benchmark_nav 조회 실패: port_id={port_id}, error={e}")
+        notes["bm"] = "벤치마크 로드 실패 — BM 비교 생략"
 
     rebal = pd.DataFrame()
     rebal_failed = False
@@ -760,18 +770,16 @@ async def get_strategy_id_rebal(port_id: int):
 
 @router.get("/strategy/bm/{port_id}")
 async def set_benchmark(port_id: int):
-    """벤치마크 조회 — 저장 당시 기록한 벤치마크만. 저장된 데이터 우선, 없으면 실시간 계산.
+    """벤치마크 조회 — 저장된 데이터 우선, 없으면 실시간 계산.
 
-    기록이 없으면 name=None과 빈 nav·metrics("[]")를 돌려준다 — SPY로 메우지 않는다.
+    이름은 저장 당시 기록한 벤치마크다. 기록이 없으면 SPY이고 recorded=False로 출처를 밝힌다
+    (_benchmark_of).
     """
     reg = portfolio.records()
     row = reg[reg["port_id"] == port_id]
     if row.empty:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    bm_name = _recorded_benchmark(row)
-    if bm_name is None:
-        logger.info(f"Benchmark 미기록: port_id={port_id}")
-        return {"name": None, "nav": "[]", "metrics": "[]"}
+    bm_name, recorded = _benchmark_of(row)
     label = f"BM({bm_name})"
 
     bm_nav_df = portfolio.benchmark_nav(port_id=port_id)
@@ -789,6 +797,7 @@ async def set_benchmark(port_id: int):
         logger.info(f"Benchmark 조회 완료 (저장본): port_id={port_id}")
         return {
             "name": bm_name,
+            "recorded": recorded,
             "nav": nav_stack.to_json(orient="records"),
             "metrics": bm_metrics_df[
                 ["strategy", "ann_returns", "ann_vol", "sharpe", "mdd"]
@@ -806,7 +815,7 @@ async def set_benchmark(port_id: int):
     bm = bm.loc[start:end].dropna()
     if len(bm) < 2:
         logger.info(f"Benchmark({bm_name}) 시계열 없음: port_id={port_id}")
-        return {"name": bm_name, "nav": "[]", "metrics": "[]"}
+        return {"name": bm_name, "recorded": recorded, "nav": "[]", "metrics": "[]"}
     bm = (bm / bm.iloc[0] * 1000.0).rename("value").rename_axis("trade_date")
     nav_stack = bm.reset_index()
     nav_stack.insert(1, "bm_name", label)
@@ -816,6 +825,7 @@ async def set_benchmark(port_id: int):
     logger.info(f"Benchmark 계산 완료 (실시간): port_id={port_id}")
     return {
         "name": bm_name,
+        "recorded": recorded,
         "nav": nav_stack.to_json(orient="records"),
         "metrics": metrics.to_json(orient="records"),
     }
