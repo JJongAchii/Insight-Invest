@@ -29,6 +29,7 @@ export default function ClaimTag({ kind, verified }: ClaimTagProps) {
     <span
       className={`inline-flex shrink-0 items-center whitespace-nowrap rounded border border-edge-strong bg-raised px-1.5 text-[10px] font-medium leading-[18px] text-ink-secondary ${BORDER[kind]}`}
       title={MEANING[kind]}
+      data-claim={kind}
     >
       <span className="sr-only">주장 유형 </span>
       {kind}
