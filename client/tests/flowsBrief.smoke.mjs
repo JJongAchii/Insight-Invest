@@ -135,7 +135,8 @@ try {
     const state = section(page).getByRole("region", { name: "데이터 상태" });
     const text = await state.innerText();
     assert.match(text, /확정\s+12월 9일 장 마감\s+·\s+KRX 투자자별 거래실적\s+·\s+매일 21시 갱신/);
-    assert.match(text, /수집 최근 1년 250거래일 중 247거래일/);
+    const { expected, collected } = briefFor("frgn", "KOSPI").data_state.sessions_1y;
+    assert.match(text, new RegExp(`수집 최근 1년 ${expected}거래일 중 ${collected}거래일`));
     const gap = state.locator("summary");
     assert.equal((await gap.innerText()).replace(/\s*사유 보기$/, ""), "수급 미수집 3일 (10월 13일, 10월 14일, 11월 19일)");
     const reason = state.getByText("2026년 9월 14일 애프터마켓 도입 뒤로", { exact: false });
@@ -213,15 +214,20 @@ try {
     await section(page).getByRole("button", { name: `더 보기 · ${brief.stocks.rows.length - 15}종목`, exact: true }).click();
     await rows.nth(brief.stocks.rows.length - 1).waitFor();
     assert.equal(await rows.count(), brief.stocks.rows.length);
-    // A stock without flow rows in the window sits last in either order and shows '—', never 0.
+    // A stock with no value in the window (listed only now) sits last in either order and shows '—', never 0.
+    // Real payloads may have none: untraded days inside recorded sessions are already 0.
     const halted = brief.stocks.rows.find((row) => row.d5 === null);
-    const lastRow = rows.last();
-    assert.match(await lastRow.innerText(), new RegExp(`^${halted.name}`));
-    const cells = (await lastRow.locator("td").allInnerTexts()).map((cell) => cell.trim());
-    assert.deepEqual(cells.slice(1, 3), ["—", "—"], "5일 and 20일");
-    assert.ok(cells[3].startsWith("—") && cells[3].includes("연속 없음"), `연속: ${cells[3]}`);
-    assert.ok(cells[4].startsWith("—") && cells[4].includes("이력 250거래일 미만"), `20년 위치: ${cells[4]}`);
-    assert.equal(await lastRow.locator("svg").count(), 0, "No line without data");
+    if (halted) {
+      const lastRow = rows.last();
+      assert.match(await lastRow.innerText(), new RegExp(`^${halted.name}`));
+      const cells = (await lastRow.locator("td").allInnerTexts()).map((cell) => cell.trim());
+      assert.deepEqual(cells.slice(1, 3), ["—", "—"], "5일 and 20일");
+      assert.ok(cells[3].startsWith("—") && cells[3].includes("연속 없음"), `연속: ${cells[3]}`);
+      assert.ok(cells[4].startsWith("—") && cells[4].includes("이력 250거래일 미만"), `20년 위치: ${cells[4]}`);
+      assert.equal(await lastRow.locator("svg").count(), 0, "No line without data");
+    } else {
+      assert.ok(real, "The synthetic brief keeps one stock without values");
+    }
     await section(page).getByRole("button", { name: "접기", exact: true }).click();
     await rows.nth(15).waitFor({ state: "detached" });
     assert.equal(await rows.count(), 15);
