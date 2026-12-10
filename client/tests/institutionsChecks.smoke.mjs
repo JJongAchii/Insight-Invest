@@ -258,7 +258,7 @@ await check("A macro variable and a variable we do not have are described, not c
   assert.deepEqual(await parts(page.getByTestId("forecast-check")), ["직접 비교 아님 최근 관측 9월 전년비 3.7% · 12월 8일 자료"]);
   await openForecasts("wti");
   assert.deepEqual(await fact(page.getByTestId("forecast-head")), { claim: "사실", text: "WTI는 우리 자료에 없는 변수라 지금 값과 비교하지 않습니다." });
-  assert.deepEqual(await parts(page.getByTestId("forecast-check")), ["우리 자료에 없음"]);
+  assert.equal(await page.getByTestId("forecast-check").count(), 0, "the head sentence says it once; no chip per row");
   assert.equal(await page.getByTestId("forecast-chart").count(), 0);
   await openForecasts("kospi");
   assert.equal(await page.getByTestId("forecast-head").count(), 0);
@@ -283,7 +283,10 @@ await check("A reading aid ends its points with page notes, never the quoted sen
   assert.equal(await notesOf(lead).first().getAttribute("aria-label"), "원문 1쪽 보기");
   assert.equal(await page.getByText(QUOTE).count(), 0);
   const chips = await plain(panel.getByTestId("check-chip"));
-  assert.deepEqual(chips, ["▼범위 아래 · 하단까지 +19.9%", "기준이 달라 판정 안 함", "직접 비교 아님", "우리 자료에 없음"]);
+  assert.deepEqual(chips, ["▼범위 아래 · 하단까지 +19.9%", "기준이 달라 판정 안 함", "직접 비교 아님"]);
+  assert.equal(await panel.getByTestId("forecast-check").count(), 3, "a variable we do not hold gets no chip");
+  assert.equal((await panel.getByTestId("forecast-unchecked-note").innerText()).trim(),
+    "판정 표시가 없는 숫자는 우리 자료에 없는 변수라 지금 값과 비교하지 않았습니다.");
   assert.equal((await parts(panel.getByTestId("forecast-check")))[0], "▼범위 아래 · 하단까지 +19.9% 지금 7,257(12월 8일) · 12월 2일 자료");
   const ink = await inkColor();
   const colors = await panel.getByTestId("check-chip").evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color));

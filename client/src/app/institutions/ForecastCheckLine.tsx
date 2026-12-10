@@ -4,7 +4,9 @@ import type { ForecastCheck } from "@/state/api";
 /**
  * Where our own data stands against one forecast (institutions spec 2026-12-10 §2.4): a chip in a symbol and words
  * (▲ 범위 위, ▼ 범위 아래, ● 범위 안) in the neutral ink, never an up/down or good/bad colour, then our value with
- * its date and the date of the document the forecast came from. Nothing for an API from before the checks.
+ * its date and the date of the document the forecast came from. Nothing for an API from before the checks, and
+ * nothing for a variable we do not hold: repeating "우리 자료에 없음" on every such row buried the rows that are
+ * compared, so the reading aid says it once under its list and the forecast screen says it in its head sentence.
  */
 export default function ForecastCheckLine({
   check,
@@ -17,8 +19,9 @@ export default function ForecastCheckLine({
   variable?: string | null;
   docDate?: string | null;
 }) {
+  if (!check || check.state === "no_data") return null;
   const chip = checkChip(check, unit);
-  if (!check || !chip) return null;
+  if (!chip) return null;
   const note = checkNote(check, { unit, variable, docDate, relativeTo: check.actual?.date ?? null });
   return (
     <span

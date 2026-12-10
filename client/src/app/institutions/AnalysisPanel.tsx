@@ -289,6 +289,11 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
               </li>
             ))}
           </ul>
+          {data.forecasts.some((forecast) => forecast.check?.state === "no_data") && (
+            <p className="mt-2 max-w-lg break-keep text-xs leading-5 text-ink-muted" data-testid="forecast-unchecked-note">
+              판정 표시가 없는 숫자는 우리 자료에 없는 변수라 지금 값과 비교하지 않았습니다.
+            </p>
+          )}
         </Section>
       )}
 
