@@ -1275,10 +1275,21 @@ export interface SpotlightItem {
   mine: "holding" | "watchlist" | null;
 }
 
+// 20거래일 뒤 초과수익의 기준선 대비 차이 (비용 차감 전, 겹친 사건 포함)
+export interface SpotlightStats {
+  horizon: number;
+  n_events: number;
+  median_delta_pp: number;
+  hit_delta_pp: number;
+}
+
 export interface SpotlightGroup {
   signal_type: string;
   title: string;
   evidence: string | null;
+  // 기준선 대비 중앙값 > 0이면 true. false면 후보가 아니라 관찰, 실측이 없으면 null
+  edge: boolean | null;
+  stats: SpotlightStats | null;
   items: SpotlightItem[];
 }
 
