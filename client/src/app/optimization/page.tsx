@@ -131,7 +131,7 @@ const OptimizationPage = () => {
       {isLoading && (
         <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center">
           <div className="bg-surface rounded-2xl shadow-xl p-8 flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
+            <div className="w-12 h-12 border-4 border-ink-secondary border-t-transparent rounded-full animate-spin"></div>
             <p className="text-ink-secondary font-medium">
               {selectedTab === "correlation"
                 ? "상관관계를 계산하는 중..."
@@ -180,10 +180,9 @@ const OptimizationPage = () => {
 
       {hasResult && (
         <section className="relative border-t border-edge pt-8" aria-labelledby="optimization-output">
-          <span aria-hidden className="absolute -top-px left-0 h-px w-40 bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
           <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
                 Computed output
               </p>
               <h2 id="optimization-output" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">
@@ -237,7 +236,7 @@ const OptimizationPage = () => {
           <ol className="grid grid-cols-3 border-t border-edge bg-raised/40 md:border-l md:border-t-0">
             {["자산 선택", "가정 명시", "결과 검토"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
-                <span className="num text-[10px] text-primary-300">0{index + 1}</span>
+                <span className="num text-[10px] text-ink-muted">0{index + 1}</span>
                 <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
               </li>
             ))}

@@ -44,12 +44,11 @@ const MarketReadout: React.FC = () => {
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-edge bg-surface">
-      <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" aria-hidden />
       <div className="grid lg:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.18em] text-primary-300">Market participation</p>
+              <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Market participation</p>
               <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-ink">{reading}</h2>
             </div>
             <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${conflict ? "border-status-warn/50 bg-status-warn/10 text-ink" : "border-edge text-ink-secondary"}`}>
@@ -90,7 +89,7 @@ const MarketReadout: React.FC = () => {
           {conflict && (
             <p className="mt-3 text-xs leading-5 text-status-warn"><StatusIcon level="warn" size={12} inline />현재 관측이 엇갈립니다. 각 데이터의 기준일을 함께 확인하세요.</p>
           )}
-          <Link href="/regime?section=phase" className="mt-5 inline-flex text-xs font-medium text-primary-300 hover:text-primary-200">
+          <Link href="/regime?section=phase" className="mt-5 inline-flex text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline">
             글로벌 국면과 비교하기 →
           </Link>
         </aside>

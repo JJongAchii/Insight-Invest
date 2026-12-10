@@ -162,11 +162,11 @@ export default function DataTrustPage() {
           <div className="grid gap-6 xl:grid-cols-[minmax(280px,0.75fr)_minmax(0,1.6fr)]">
             <section className="card" aria-labelledby="evaluation-rules-title">
               <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary-400/25 bg-primary-500/10 text-primary-300">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-edge bg-raised text-ink-secondary">
                   <Clock3 size={16} aria-hidden />
                 </span>
                 <div>
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Evaluation protocol</p>
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Evaluation protocol</p>
                   <h2 id="evaluation-rules-title" className="mt-1 font-semibold text-ink">신선도 판정 규칙</h2>
                 </div>
               </div>
@@ -177,9 +177,9 @@ export default function DataTrustPage() {
 
             <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="contracts-title">
               <header className="flex items-start gap-3 border-b border-edge px-5 py-5 md:px-6">
-                <FileCheck2 size={18} className="mt-0.5 text-primary-300" aria-hidden />
+                <FileCheck2 size={18} className="mt-0.5 text-ink-secondary" aria-hidden />
                 <div>
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Calculation registry</p>
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Calculation registry</p>
                   <h2 id="contracts-title" className="mt-1 font-semibold text-ink">계산 계약</h2>
                   <p className="mt-1 text-xs text-ink-muted">가격·수익률·밸류에이션 숫자가 포함하는 범위와 실행 시점</p>
                 </div>
@@ -220,7 +220,7 @@ export default function DataTrustPage() {
             <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="source-ledger-title">
               <header className="flex flex-col gap-2 border-b border-edge px-5 py-5 md:flex-row md:items-end md:justify-between md:px-6">
                 <div>
-                  <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300"><Database size={13} aria-hidden /> Source ledger</p>
+                  <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted"><Database size={13} aria-hidden /> Source ledger</p>
                   <h2 id="source-ledger-title" className="mt-1 text-lg font-semibold text-ink">데이터 경로별 신선도</h2>
                 </div>
                 <p className="flex items-center gap-1.5 text-xs text-ink-muted"><Activity size={13} aria-hidden /> 관측일 → 빌드 → 행 수 → 상세 메시지</p>

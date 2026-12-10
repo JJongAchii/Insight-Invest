@@ -73,7 +73,7 @@ const WatchlistTable: React.FC<WatchlistTableProps> = ({
                   <Link
                     href={`/stock/${item.meta_id}`}
                     onClick={(event) => event.stopPropagation()}
-                    className="font-medium text-ink underline-offset-4 hover:text-primary-300 hover:underline"
+                    className="font-medium text-ink underline-offset-4 hover:text-ink hover:underline"
                   >
                     {item.name ?? item.ticker}
                   </Link>
@@ -126,7 +126,7 @@ const WatchlistTable: React.FC<WatchlistTableProps> = ({
                       type="button"
                       onClick={(event) => { event.stopPropagation(); setEditing(item); }}
                       aria-label={`${item.name ?? item.ticker} 관심 논거 편집`}
-                      className="p-1.5 rounded-lg text-ink-muted hover:text-primary-400 hover:bg-raised"
+                      className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-raised"
                     >
                       <Pencil size={14} aria-hidden />
                     </button>

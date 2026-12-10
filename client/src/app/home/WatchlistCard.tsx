@@ -55,7 +55,7 @@ const WatchlistCard: React.FC = () => {
           icon={<Star size={28} aria-hidden />}
           title="관심종목이 없습니다"
           hint={
-            <Link href="/stocksearch" className="text-primary-400 hover:underline">
+            <Link href="/stocksearch" className="text-ink underline underline-offset-4">
               종목 검색에서 별표로 추가하세요 →
             </Link>
           }

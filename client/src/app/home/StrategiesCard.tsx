@@ -61,7 +61,7 @@ const StrategiesCard: React.FC = () => {
           hint={
             <Link
               href="/backtest/simulation"
-              className="text-primary-400 hover:underline"
+              className="text-ink underline underline-offset-4"
             >
               백테스트를 실행하고 저장하세요 →
             </Link>

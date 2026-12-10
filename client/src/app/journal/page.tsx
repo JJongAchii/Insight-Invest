@@ -127,7 +127,7 @@ export default function JournalPage() {
             <span>검토 기한 경과 {data ? `${dueCount}건` : "—"}</span>
           </>
         }
-        actions={<button className="btn-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "편집기 닫기" : "새 판단 기록"}</button>}
+        actions={<button className={showForm ? "btn-secondary" : "btn-primary"} onClick={() => setShowForm((value) => !value)}>{showForm ? "편집기 닫기" : "새 판단 기록"}</button>}
       />
 
       {dueCount > 0 && (
@@ -138,16 +138,15 @@ export default function JournalPage() {
 
       {showForm && (
         <form onSubmit={submit} className="card relative space-y-0 overflow-hidden pt-6">
-          <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" aria-hidden />
           <div className="pb-5">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-primary-300">Decision protocol</p>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Decision protocol</p>
             <h2 className="mt-2 text-lg font-semibold text-ink">사실에서 검증 조건까지 순서대로 기록합니다</h2>
           </div>
 
           <section className="border-t border-edge py-5" aria-labelledby="journal-step-observation">
             <div className="grid gap-4 lg:grid-cols-[9rem_minmax(0,1fr)]">
               <div>
-                <p className="num text-[10px] text-primary-300">01</p>
+                <p className="num text-[10px] text-ink-muted">01</p>
                 <h3 id="journal-step-observation" className="mt-1 font-semibold text-ink">사실과 범위</h3>
                 <p className="mt-1 text-xs leading-5 text-ink-muted">해석 전에 관찰과 시간축을 고정합니다.</p>
               </div>
@@ -175,7 +174,7 @@ export default function JournalPage() {
           <section className="border-t border-edge py-5" aria-labelledby="journal-step-decision">
             <div className="grid gap-4 lg:grid-cols-[9rem_minmax(0,1fr)]">
               <div>
-                <p className="num text-[10px] text-primary-300">02</p>
+                <p className="num text-[10px] text-ink-muted">02</p>
                 <h3 id="journal-step-decision" className="mt-1 font-semibold text-ink">해석과 결정</h3>
                 <p className="mt-1 text-xs leading-5 text-ink-muted">의미와 실제 행동을 분리해 적습니다.</p>
               </div>
@@ -195,7 +194,7 @@ export default function JournalPage() {
           <section className="border-y border-edge py-5" aria-labelledby="journal-step-review">
             <div className="grid gap-4 lg:grid-cols-[9rem_minmax(0,1fr)]">
               <div>
-                <p className="num text-[10px] text-primary-300">03</p>
+                <p className="num text-[10px] text-ink-muted">03</p>
                 <h3 id="journal-step-review" className="mt-1 font-semibold text-ink">반증 계획</h3>
                 <p className="mt-1 text-xs leading-5 text-ink-muted">틀렸음을 인정할 조건과 날짜를 정합니다.</p>
               </div>
@@ -258,7 +257,7 @@ export default function JournalPage() {
                   {entry.evidence_snapshot.source_event?.title && (
                     <p className="mb-2 text-ink-secondary">
                       Source: {entry.evidence_snapshot.source_event.link ? (
-                        <Link href={entry.evidence_snapshot.source_event.link} className="text-primary-400 hover:underline">
+                        <Link href={entry.evidence_snapshot.source_event.link} className="text-ink underline underline-offset-4">
                           {entry.evidence_snapshot.source_event.title}
                         </Link>
                       ) : entry.evidence_snapshot.source_event.title}

@@ -23,7 +23,7 @@ const ErrorState: React.FC<ErrorStateProps> = ({ message, onRetry }) => {
         데이터 연결 상태를 확인한 뒤 다시 시도해 주세요.
       </p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="btn-primary">
+        <button type="button" onClick={onRetry} className="btn-secondary">
           다시 시도
         </button>
       )}

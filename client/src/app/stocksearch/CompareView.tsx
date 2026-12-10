@@ -104,7 +104,7 @@ const CompareView: React.FC<CompareViewProps> = ({
         <EmptyState
           icon={<GitCompareArrows size={28} aria-hidden />}
           title="비교할 종목이 없습니다"
-          hint={<button type="button" onClick={onBack} className="mt-3 text-primary-300 underline-offset-4 hover:underline">유니버스로 돌아가기</button>}
+          hint={<button type="button" onClick={onBack} className="mt-3 text-ink underline underline-offset-4">유니버스로 돌아가기</button>}
         />
       </div>
     );
@@ -122,7 +122,7 @@ const CompareView: React.FC<CompareViewProps> = ({
             <ArrowLeft size={14} aria-hidden />
             유니버스로 돌아가기
           </button>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Comparison bench</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Comparison bench</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-ink">같은 기준으로 비교</h2>
           <p className="mt-1 text-sm text-ink-muted">가격은 100으로 정규화하고 위험·수익 지표의 산출 기간을 통일합니다.</p>
         </div>
@@ -380,7 +380,7 @@ const MetricRow: React.FC<MetricRowProps> = ({
           key={index}
           className={`py-3 px-4 text-right font-medium ${
             index === bestIndex
-              ? "text-primary-400 bg-primary-500/10"
+              ? "font-semibold text-ink bg-raised"
               : "text-ink"
           }`}
         >

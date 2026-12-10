@@ -20,13 +20,13 @@ export default function TopicAlertButton({ topic }: { topic: string }) {
       disabled={!alerts || saving}
       onClick={() => void update({ topic, enabled: !following })}
     >
-      <BellRing size={15} aria-hidden className={following ? "text-primary-300" : undefined} />
+      <BellRing size={15} aria-hidden className={following ? "text-ink" : undefined} />
       이 주제 입장 변화 알림
       {/* The state in words; aria-pressed already tells it to screen readers. */}
       {following && (
         <span
           aria-hidden
-          className="rounded-md bg-primary-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary-300"
+          className="rounded-md border border-edge-strong px-1.5 py-0.5 text-[11px] font-semibold text-ink"
         >
           켜짐
         </span>

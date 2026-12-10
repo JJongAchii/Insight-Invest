@@ -101,7 +101,7 @@ export default function InstitutionReaderPage({
               icon={<SearchX size={28} />}
               title="이 자료를 찾지 못했습니다. 목록에서 다시 골라 주세요."
               hint={
-                <Link href="/institutions" className="text-primary-300 hover:underline">
+                <Link href="/institutions" className="text-ink underline underline-offset-4">
                   자료 목록으로
                 </Link>
               }
@@ -141,7 +141,7 @@ export default function InstitutionReaderPage({
           </p>
           <Link
             href={`/institutions/docs/${docId}`}
-            className="mt-3 inline-block text-sm text-primary-300 hover:underline"
+            className="mt-3 inline-block text-sm text-ink underline underline-offset-4"
           >
             {web ? "문서 화면에서 원문 열기" : "문서 화면에서 수집본 열기"}
           </Link>

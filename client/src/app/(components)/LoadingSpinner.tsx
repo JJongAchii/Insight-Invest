@@ -12,7 +12,7 @@ const LoadingSpinner = () => {
             <style jsx>{`
                 .loader {
                     border: 8px solid var(--border);
-                    border-top: 8px solid var(--primary);
+                    border-top: 8px solid var(--text-secondary);
                     border-radius: 50%;
                     width: 50px;
                     height: 50px;

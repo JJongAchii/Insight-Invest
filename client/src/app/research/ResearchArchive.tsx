@@ -223,7 +223,7 @@ function ResearchCard({
       <div className="flex items-start gap-3">
         <span
           className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${
-            item.is_read ? "bg-ink-muted/40" : "bg-primary-400"
+            item.is_read ? "bg-ink-muted/40" : "bg-ink"
           }`}
           aria-label={item.is_read ? "읽음" : "읽지 않음"}
         />
@@ -249,7 +249,7 @@ function ResearchCard({
                   근거 업데이트
                 </span>
                 {item.content_provenance && (
-                  <span className="rounded-full border border-violet-400/25 bg-violet-400/10 px-2 py-0.5 font-medium text-primary-300">
+                  <span className="rounded-full border border-edge px-2 py-0.5 font-medium text-ink-secondary">
                     {PROVENANCE_LABELS[item.content_provenance]}
                   </span>
                 )}
@@ -278,12 +278,12 @@ function ResearchCard({
               </span>
             )}
             {!item.is_read && (
-              <span className="rounded-full bg-primary-500/15 px-2 py-0.5 font-medium text-primary-400">
+              <span className="rounded-full border border-edge-strong px-2 py-0.5 font-medium text-ink">
                 새 자료
               </span>
             )}
             {item.is_saved && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary-500/15 px-2 py-0.5 font-medium text-primary-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 font-medium text-ink-secondary">
                 <Bookmark size={11} fill="currentColor" aria-hidden /> 보관됨
               </span>
             )}
@@ -303,13 +303,13 @@ function ResearchCard({
 
           {schemaThreeEvidence && !!item.evidence_dimensions?.length && (
             <details className="mt-4 rounded-lg border border-edge bg-raised/40 p-3">
-              <summary className="cursor-pointer text-sm font-medium text-primary-300">연구 근거 펼쳐보기 · 방법 / 데이터 / 검증 / 결과</summary>
+              <summary className="cursor-pointer text-sm font-medium text-ink underline underline-offset-4">연구 근거 펼쳐보기 · 방법 / 데이터 / 검증 / 결과</summary>
               <div className="mt-3 space-y-4">
                 {item.evidence_dimensions.map((dimension) => (
                   <section key={dimension} aria-label={`${EVIDENCE_LABELS[dimension]} 근거`}>
                     <h3 className="text-xs font-semibold text-ink">{EVIDENCE_LABELS[dimension]}</h3>
                     {item.evidence_excerpts?.[dimension]?.length ? item.evidence_excerpts[dimension]!.map((excerpt, index) => (
-                      <blockquote key={index} className="mt-2 whitespace-pre-wrap break-words border-l-2 border-primary-400/30 pl-3 text-sm leading-6 text-ink-secondary">{excerpt}</blockquote>
+                      <blockquote key={index} className="mt-2 whitespace-pre-wrap break-words border-l-2 border-edge-strong pl-3 text-sm leading-6 text-ink-secondary">{excerpt}</blockquote>
                     )) : <p className="mt-1 text-xs text-ink-muted">등록된 발췌가 없습니다. 원문에서 확인하세요.</p>}
                   </section>
                 ))}
@@ -322,7 +322,7 @@ function ResearchCard({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary-500/15 px-3 py-2 text-xs font-semibold text-primary-300 transition-colors hover:bg-primary-500/25"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-edge bg-raised px-3 py-2 text-xs font-semibold text-ink transition-colors hover:bg-overlay"
               onClick={markReadOnOpen}
             >
               원문 열기 <ExternalLink size={15} aria-hidden />
@@ -346,7 +346,7 @@ function ResearchCard({
               type="button"
               aria-pressed={item.is_saved}
               className={`btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs ${
-                item.is_saved ? "text-primary-300" : ""
+                item.is_saved ? "text-ink" : ""
               }`}
               onClick={() => void toggleSaved()}
               disabled={isUpdatingSaved}
@@ -563,7 +563,7 @@ export default function ResearchPage() {
       )}
 
       {entryId && (
-        <div className="rounded-xl border border-primary-500/30 bg-primary-500/10 px-4 py-3 text-sm text-primary-300">
+        <div className="rounded-xl border border-edge bg-raised px-4 py-3 text-sm text-ink-secondary">
           알림에서 선택한 자료를 표시하고 있습니다. 읽은 뒤에도 전체·읽음·보관함에서 다시 찾을
           수 있습니다.
         </div>
@@ -582,7 +582,7 @@ export default function ResearchPage() {
               className={`rounded-2xl border p-4 text-left transition-colors ${
                 active
                   ? "border-primary-500 bg-primary-500/15"
-                  : "border-edge bg-surface hover:border-primary-500/40"
+                  : "border-edge bg-surface hover:border-edge-strong"
               }`}
             >
               <span className="flex items-center justify-between gap-3">
@@ -622,7 +622,7 @@ export default function ResearchPage() {
 
       <div className="grid gap-5 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
         <aside className="rounded-2xl border border-edge bg-surface p-4 xl:sticky xl:top-28">
-          <p className="text-[10px] uppercase tracking-[0.18em] text-primary-300">Library view</p>
+          <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Library view</p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-1" aria-label="리서치 보기 방식">
             {VIEW_OPTIONS.map((option) => {
               const Icon = option.icon;

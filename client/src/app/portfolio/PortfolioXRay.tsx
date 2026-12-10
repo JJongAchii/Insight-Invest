@@ -148,7 +148,7 @@ const PortfolioXRay = ({ positions, summary }: PortfolioXRayProps) => {
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-raised">
                       <div
-                        className="h-full rounded-full bg-primary-400"
+                        className="h-full rounded-full bg-secondary-400"
                         style={{ width: `${riskWidth}%` }}
                       />
                     </div>

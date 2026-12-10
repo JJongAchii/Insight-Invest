@@ -158,7 +158,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
               event.stopPropagation();
               onRowClick(row.original);
             }}
-            className="num font-medium text-ink underline-offset-4 hover:text-primary-300 hover:underline"
+            className="num font-medium text-ink underline-offset-4 hover:text-ink hover:underline"
             aria-label={`${row.original.name || getValue<string>()} 요약 열기`}
           >
             {getValue<string>()}

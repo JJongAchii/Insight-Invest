@@ -215,10 +215,9 @@ const Simulation = () => {
 
       {backtestResult ? (
         <section className="relative space-y-6 border-t border-edge pt-8" aria-labelledby="backtest-output">
-          <span aria-hidden className="absolute -top-px left-0 h-px w-44 bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
           <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Historical output</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Historical output</p>
               <h2 id="backtest-output" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">
                 {backtestResult.strategy_name}
               </h2>
@@ -565,7 +564,7 @@ const Simulation = () => {
           <ol className="grid grid-cols-3 border-t border-edge bg-raised/40 md:border-l md:border-t-0">
             {["가정 고정", "과거 실행", "결과 반증"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
-                <span className="num text-[10px] text-primary-300">0{index + 1}</span>
+                <span className="num text-[10px] text-ink-muted">0{index + 1}</span>
                 <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
               </li>
             ))}

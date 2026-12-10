@@ -18,10 +18,10 @@
 .lead sup { font-size: 10px; margin-inline: 1px; white-space: nowrap; }
 .claim { display: inline-flex; vertical-align: 2px; }
 .comparison { grid-area: metric; display: flex; align-items: center; gap: 14px; }
-.comparison strong { color: var(--primary-soft); font-variant-numeric: tabular-nums; font-size: clamp(24px, 3vw, 34px); line-height: 1.1; }
+.comparison strong { color: var(--text-primary); font-variant-numeric: tabular-nums; font-size: clamp(24px, 3vw, 34px); line-height: 1.1; }
 .comparison span { font-size: 14px; font-weight: 600; }
 .comparison small { display: block; margin-top: 2px; color: var(--text-muted); font-weight: 400; font-size: 12px; }
-.nextCheck { grid-area: watch; border-left: 2px solid var(--primary); padding-inline-start: 12px; }
+.nextCheck { grid-area: watch; border-left: 2px solid var(--border-strong); padding-inline-start: 12px; }
 .nextCheck h4 { font-size: 13px; font-weight: 650; color: var(--text-secondary); }
 .nextCheck p { margin-top: 2px; font-size: 15px; }
 .observations { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
@@ -29,7 +29,7 @@
 .observations[open] > summary svg { transform: rotate(180deg); }
 .observations > .desk { border: 0; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; }
 .byline, .meta, .footer, .sources span { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.byline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; color: var(--primary-soft); font-weight: 600; }
+.byline { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; color: var(--text-secondary); font-weight: 600; }
 .eventBlock, .background { padding: 14px 22px; border-top: 1px solid var(--border); }
 .eventBlock > h3, .background h3, .records > h3 { font-size: 14px; font-weight: 650; }
 .eventArticle { max-width: 84ch; padding-block: 12px; overflow-wrap: anywhere; }
@@ -52,7 +52,7 @@
 .sources { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 16px; }
 .sources li { display: flex; flex-direction: column; gap: 2px; padding: 5px 0; font-size: 13px; }
 .sources svg { display: inline; }
-.desk a, .empty button, .cause button, .more summary { color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; }
+.desk a, .empty button, .cause button, .more summary { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
 .more { margin-top: 16px; } .more summary { cursor: pointer; font-size: 14px; }
 .footer { border-top: 1px solid var(--border); justify-content: flex-start; padding-block: 8px; }
 .empty { padding: 15px 22px; color: var(--text-secondary); font-size: 14px; }

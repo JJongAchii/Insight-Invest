@@ -21,7 +21,7 @@ const LoadingState: React.FC<LoadingStateProps> = ({
         className="w-8 h-8 rounded-full animate-spin"
         style={{
           border: "3px solid var(--border)",
-          borderTopColor: "var(--primary)",
+          borderTopColor: "var(--text-secondary)",
         }}
       />
       <p className="text-sm text-ink-muted">{label}</p>

@@ -64,7 +64,7 @@ const AttentionLane: React.FC = () => {
     return (
       <div className="rounded-xl border border-edge px-4 py-3 flex items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">내 자산 확인점을 불러오지 못했습니다.</p>
-        <button onClick={refetch} className="text-xs font-semibold text-primary-400 hover:underline">
+        <button onClick={refetch} className="text-xs font-semibold text-ink underline underline-offset-4">
           다시 시도
         </button>
       </div>
@@ -78,7 +78,7 @@ const AttentionLane: React.FC = () => {
           className="w-4 h-4 rounded-full animate-spin"
           style={{
             border: "2px solid var(--border)",
-            borderTopColor: "var(--primary)",
+            borderTopColor: "var(--text-secondary)",
           }}
           aria-hidden
         />

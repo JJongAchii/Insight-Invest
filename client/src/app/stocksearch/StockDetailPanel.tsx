@@ -176,10 +176,10 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
       className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col border-l border-edge-strong bg-surface shadow-2xl"
     >
       <div className="relative flex items-center justify-between border-b border-edge p-4">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-gradient-to-b from-primary-400 to-secondary-400" />
+        <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
         <div className="flex items-center gap-1">
           <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary-300">Security brief</p>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Security brief</p>
             <h2 id="stock-panel-title" className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-ink">
               {displayedStock.ticker}
             </h2>

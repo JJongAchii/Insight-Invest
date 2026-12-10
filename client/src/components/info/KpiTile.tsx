@@ -78,7 +78,7 @@ export default function KpiTile({
       {href ? (
         <Link
           href={href}
-          className="flex items-center justify-between gap-2 break-keep text-xs font-medium text-ink-secondary transition-colors hover:text-primary-300"
+          className="flex items-center justify-between gap-2 break-keep text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
         >
           {label}
           <ArrowUpRight aria-hidden size={14} className="shrink-0" />

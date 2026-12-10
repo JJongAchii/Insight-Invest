@@ -1,4 +1,4 @@
-import { ChevronDown, Database } from "lucide-react";
+import { ArrowRight, ChevronDown, Database } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -151,7 +151,7 @@ export default function QuantDataStatus() {
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface" aria-labelledby="quant-data-title">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-5 md:px-6">
         <div className="flex items-start gap-3">
-          <Database size={18} className="mt-1 text-primary-300" aria-hidden />
+          <Database size={18} className="mt-1 text-ink-secondary" aria-hidden />
           <div>
             <h2 id="quant-data-title" className="text-lg font-semibold text-ink">Quant Data 수집 현황</h2>
             <p className="mt-1 text-xs leading-5 text-ink-muted">기준일은 데이터별 최근 날짜, 게시 시각은 S3 파일 교체 시각입니다.</p>
@@ -171,7 +171,7 @@ export default function QuantDataStatus() {
           <div className="border-t border-edge px-5 py-4 md:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">기관 리서치 {series ? `· ${series.total}개 시리즈` : ""}</h3>
-              <Link href="/institutions" prefetch={false} className="text-xs text-primary-300 hover:underline">기관 리서치 보기</Link>
+              <Link href="/institutions" prefetch={false} className="inline-flex items-center gap-1 text-xs text-ink-secondary underline-offset-4 hover:text-ink hover:underline">기관 리서치 보기 <ArrowRight size={12} aria-hidden /></Link>
             </div>
             {series ? (
               <>

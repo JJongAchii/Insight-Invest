@@ -28,7 +28,7 @@ export function Section({
     <section className={`card ${className}`.trim()} aria-label={title}>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Icon size={17} className="text-primary-400" aria-hidden />
+          <Icon size={17} className="text-ink-secondary" aria-hidden />
           {title}
         </h2>
         {meta && <div className="text-xs text-ink-muted">{meta}</div>}

@@ -17,7 +17,7 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
           {!item.read && (
             <span
               aria-label="안 읽음"
-              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary-400"
+              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-ink"
             />
           )}
           <span
@@ -49,7 +49,7 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
         )}
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
-        {item.saved && <Bookmark size={14} aria-label="보관" className="text-primary-300" />}
+        {item.saved && <Bookmark size={14} aria-label="보관" className="text-ink-secondary" />}
         {item.backfill && (
           <span
             data-testid="institution-row-backfill"

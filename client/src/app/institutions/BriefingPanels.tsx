@@ -230,7 +230,7 @@ export function TopicRows({
               <span>{topic.points.length ? `최신 입장 ${topic.points.length}곳` : "최근 입장 없음"}</span>
               {showMentions && <span>다룬 기관 {topic.firm_count}곳</span>}
               {topic.agreement && <span className="font-semibold text-ink">{topic.agreement === "consensus" ? "합의" : "이견 큼"}</span>}
-              {topic.changes > 0 && <span className="font-medium text-primary-300">7일 변화 {topic.changes}건</span>}
+              {topic.changes > 0 && <span className="font-medium text-ink">7일 변화 {topic.changes}건</span>}
               {showMentions && topic.last_change_at && (
                 <span>최근 변화 {formatKst(topic.last_change_at, "monthday")}</span>
               )}
@@ -306,7 +306,7 @@ export function ChangeRows<T extends BriefingView | BriefingForecast>({
           <p className="text-xs text-ink-secondary">{after.doc.firm} · {label(after)}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm font-medium">
             {before ? <><span className="text-ink-secondary">{value(before)}</span><ArrowRight size={13} aria-label="에서" /></> : <span className="text-xs text-ink-muted">새 입장</span>}
-            <span className="text-primary-300">{value(after)}</span>
+            <span className="font-semibold text-ink">{value(after)}</span>
             <time dateTime={after.doc.first_seen_at} className="ml-auto num text-xs text-ink-muted">
               {formatKst(after.doc.first_seen_at, "monthday")}
             </time>

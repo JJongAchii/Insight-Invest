@@ -84,9 +84,9 @@ function SignalCard({ row, sameDay }: { row: IpoRow; sameDay: number }) {
   const kind = orderKind(row);
   const share = sameDay > 0 ? Math.round(100 / sameDay) : 100;
   return (
-    <article className="rounded-xl border border-primary-400/40 bg-primary-500/5 p-4">
+    <article className="rounded-xl border border-edge-strong bg-raised/40 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Pill className="bg-primary-500 text-white">매수</Pill>
+        <Pill className="bg-ink text-canvas">매수</Pill>
         {kind && <span className="text-xs font-medium text-ink-secondary">{kind}</span>}
       </div>
       <div className="mt-2">

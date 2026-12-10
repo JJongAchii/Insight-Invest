@@ -159,7 +159,7 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
           aria-label={isDarkMode ? "라이트 모드로 전환" : "다크 모드로 전환"}
         >
           {isDarkMode ? (
-            <Sun className="text-[color:var(--primary)]" size={19} aria-hidden />
+            <Sun className="text-ink-secondary" size={19} aria-hidden />
           ) : (
             <Moon size={19} aria-hidden />
           )}

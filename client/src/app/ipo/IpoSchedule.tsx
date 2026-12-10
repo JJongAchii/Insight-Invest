@@ -107,9 +107,9 @@ function Timeline({ item }: { item: IpoCalendarItem }) {
         const state = index < reached ? "done" : index === reached ? "current" : "next";
         const bar =
           state === "done"
-            ? "bg-primary-400/60"
+            ? "bg-ink-muted"
             : state === "current"
-              ? "bg-primary-400 shadow-[0_0_10px_rgba(124,91,255,0.45)]"
+              ? "bg-ink"
               : "bg-edge";
         return (
           <li
@@ -144,7 +144,7 @@ function TradePlan({ item }: { item: IpoCalendarItem }) {
     );
   }
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary-400/30 bg-primary-500/10 px-3 py-2.5 text-sm text-ink">
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-edge-strong bg-raised/40 px-3 py-2.5 text-sm text-ink">
       <span>
         신호 계산 <strong className="num font-semibold">{fmtShortDay(item.decision_night)}</strong> 밤
       </span>
@@ -165,9 +165,9 @@ function DecisionLine({ item }: { item: IpoCalendarItem }) {
   if (!item.decided) return null;
   if (item.buy) {
     return (
-      <div className="mt-3 rounded-xl border border-primary-400/40 bg-primary-500/10 px-3 py-2.5 text-sm text-ink">
+      <div className="mt-3 rounded-xl border border-edge-strong bg-raised/40 px-3 py-2.5 text-sm text-ink">
         <span className="inline-flex flex-wrap items-center gap-2">
-          <Pill className="bg-primary-500 text-white">매수</Pill>
+          <Pill className="bg-ink text-canvas">매수</Pill>
           {orderKind(item) && <span className="text-xs text-ink-secondary">{orderKind(item)}</span>}
           <span className="num font-semibold">{fmtWon(item.limit_price)}</span>
         </span>
@@ -276,14 +276,14 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
             return (
               <div
                 key={day}
-                className={`min-h-[92px] min-w-0 p-1.5 ${isToday ? "bg-primary-500/10 ring-2 ring-inset ring-primary-400" : "bg-surface"}`}
+                className={`min-h-[92px] min-w-0 p-1.5 ${isToday ? "bg-raised ring-2 ring-inset ring-edge-strong" : "bg-surface"}`}
                 aria-label={`${month}월 ${date}일${isToday ? " 오늘" : ""} 일정 ${dayEvents.length}건`}
               >
                 <div className="mb-1 flex items-center justify-between gap-1">
                   <span className={`num text-[11px] ${isToday ? "font-semibold text-ink" : past ? "text-ink-muted/60" : "text-ink-secondary"}`}>
                     {index === 0 || date === 1 ? `${month}/${date}` : date}
                   </span>
-                  {isToday && <span className="text-[10px] font-semibold text-primary-300">오늘</span>}
+                  {isToday && <span className="text-[10px] font-semibold text-ink">오늘</span>}
                 </div>
                 <div className={`space-y-1 ${past ? "opacity-55" : ""}`}>
                   {dayEvents.map((event, i) => (
@@ -314,10 +314,10 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
                 <li key={day} className="flex gap-3 py-3">
                   <div className="w-12 shrink-0 text-center">
                     <p className="num text-[11px] text-ink-muted">{month}월</p>
-                    <p className={`num text-lg font-semibold leading-6 ${isToday ? "text-primary-300" : "text-ink"}`}>
+                    <p className="num text-lg font-semibold leading-6 text-ink">
                       {date}
                     </p>
-                    <p className={`text-[10px] ${isToday ? "font-semibold text-primary-300" : "text-ink-muted"}`}>
+                    <p className={`text-[10px] ${isToday ? "font-semibold text-ink" : "text-ink-muted"}`}>
                       {isToday ? "오늘" : weekday}
                     </p>
                   </div>
@@ -371,7 +371,6 @@ export default function IpoSchedule({
     <Section
       icon={CalendarDays}
       title="상장 일정"
-      className="border-primary-400/30"
       meta={
         <div className="segmented-control" role="group" aria-label="상장 일정 보기 방식">
           {([

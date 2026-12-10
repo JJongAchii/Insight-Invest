@@ -331,10 +331,10 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.14)]">
-      <div aria-hidden className="h-px bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
+      <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">Experiment protocol</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Experiment protocol</p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 가정표</h2>
           <p className="mt-1 text-sm text-ink-muted">결과를 보기 전에 가설·대상·체결 조건을 먼저 고정합니다.</p>
         </div>
@@ -346,7 +346,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
       <div className="divide-y divide-edge">
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-hypothesis">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">01</p>
+            <p className="num text-xs font-semibold text-ink-muted">01</p>
             <h3 id="backtest-hypothesis" className="mt-1 text-sm font-semibold text-ink">가설과 규칙</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">백테스트를 식별하고 매매 규칙을 선택합니다.</p>
           </div>
@@ -426,7 +426,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-universe">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">02</p>
+            <p className="num text-xs font-semibold text-ink-muted">02</p>
             <h3 id="backtest-universe" className="mt-1 text-sm font-semibold text-ink">투자 유니버스</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">필터는 검색을 돕고, 선택 자산이 실제 입력입니다.</p>
           </div>
@@ -491,7 +491,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 <p className="input-label">최적화에서 전달된 고정 비중</p>
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(customWeights).map(([ticker, weight]) => (
-                    <span key={ticker} className="inline-flex items-center gap-1.5 rounded-full border border-primary-400/20 bg-primary-500/10 px-3 py-1.5 text-xs font-medium text-ink-secondary">
+                    <span key={ticker} className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-raised px-3 py-1.5 text-xs font-medium text-ink-secondary">
                       {ticker}<span className="num text-ink">{(weight * 100).toFixed(1)}%</span>
                     </span>
                   ))}
@@ -503,7 +503,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-execution">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">03</p>
+            <p className="num text-xs font-semibold text-ink-muted">03</p>
             <h3 id="backtest-execution" className="mt-1 text-sm font-semibold text-ink">체결 조건</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">비용·기준·검증 구간을 명시합니다.</p>
           </div>
@@ -518,7 +518,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                       type="button"
                       onClick={() => setRebalFreq(option.value)}
                       aria-pressed={rebalFreq === option.value}
-                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${rebalFreq === option.value ? "bg-primary-500 text-white shadow-lg shadow-primary-500/20" : "text-ink-muted hover:text-ink"}`}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${rebalFreq === option.value ? "bg-primary-500 text-white" : "text-ink-muted hover:text-ink"}`}
                     >
                       {option.label}
                     </button>
@@ -560,7 +560,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                       type="button"
                       onClick={() => setCurrency(option)}
                       aria-pressed={currency === option}
-                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${currency === option ? "bg-primary-500 text-white shadow-lg shadow-primary-500/20" : "text-ink-muted hover:text-ink"}`}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${currency === option ? "bg-primary-500 text-white" : "text-ink-muted hover:text-ink"}`}
                     >
                       {option}
                     </button>
@@ -632,7 +632,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="backtest-review">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">04</p>
+            <p className="num text-xs font-semibold text-ink-muted">04</p>
             <h3 id="backtest-review" className="mt-1 text-sm font-semibold text-ink">실행 확인</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">연구 한계를 확인한 뒤 실행합니다.</p>
           </div>

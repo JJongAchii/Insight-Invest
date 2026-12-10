@@ -133,10 +133,10 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.14)]">
-      <div aria-hidden className="h-px bg-gradient-to-r from-primary-400 via-primary-500 to-secondary-400" />
+      <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-300">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
             Assumption sheet
           </p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">
@@ -152,7 +152,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
       <div className="divide-y divide-edge">
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="optimization-universe">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">01</p>
+            <p className="num text-xs font-semibold text-ink-muted">01</p>
             <h3 id="optimization-universe" className="mt-1 text-sm font-semibold text-ink">자산 범위</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">비교할 시장과 자산 집합을 고릅니다.</p>
           </div>
@@ -207,7 +207,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="optimization-estimation">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">02</p>
+            <p className="num text-xs font-semibold text-ink-muted">02</p>
             <h3 id="optimization-estimation" className="mt-1 text-sm font-semibold text-ink">추정 조건</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">표본 구간과 허용 비중을 명시합니다.</p>
           </div>
@@ -278,7 +278,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
 
         <section className="grid gap-5 px-5 py-6 md:grid-cols-[8rem_minmax(0,1fr)] md:px-6" aria-labelledby="optimization-run">
           <div>
-            <p className="num text-xs font-semibold text-primary-300">03</p>
+            <p className="num text-xs font-semibold text-ink-muted">03</p>
             <h3 id="optimization-run" className="mt-1 text-sm font-semibold text-ink">실행 확인</h3>
             <p className="mt-1 text-xs leading-5 text-ink-muted">계산 전에 결과의 한계를 확인합니다.</p>
           </div>

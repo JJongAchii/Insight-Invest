@@ -21,7 +21,7 @@ export default function CaseSection({
   return (
     <section id={id} className="scroll-mt-24" aria-labelledby={`${id}-title`}>
       <header className="mb-4 grid gap-2 border-t border-edge pt-6 md:grid-cols-[4rem_minmax(0,1fr)] md:gap-4">
-        <span className="num text-xs font-semibold text-primary-300">{index}</span>
+        <span className="num text-xs font-semibold text-ink-muted">{index}</span>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
             {eyebrow}

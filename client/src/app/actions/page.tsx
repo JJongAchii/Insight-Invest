@@ -287,7 +287,7 @@ export default function ActionCenterPage() {
         <div className="space-y-4">
           <NotificationSettings />
           <section className="card">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-primary-300">Watchlist rules</p>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Watchlist rules</p>
             <h2 className="mt-2 font-semibold text-ink">관심종목 알림 조건</h2>
             <p className="mt-1 text-sm text-ink-secondary">
               종목별 상단·하단 가격과 일간 변동 기준은 관심종목의 투자 논거 편집에서 설정합니다.
@@ -309,7 +309,7 @@ export default function ActionCenterPage() {
           {tab === "calendar" && data?.sources && data.sources.length > 0 && (
             <section className="rounded-2xl border border-edge bg-surface p-4">
               <div className="flex items-center gap-2">
-                <Database size={17} className="text-primary-400" aria-hidden />
+                <Database size={17} className="text-ink-secondary" aria-hidden />
                 <h2 className="font-semibold text-ink">일정 데이터 상태</h2>
               </div>
               <p className="mt-1 text-xs leading-5 text-ink-muted">

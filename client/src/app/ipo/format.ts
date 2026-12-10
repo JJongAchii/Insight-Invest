@@ -148,7 +148,7 @@ export const judgement = (
     return { label: "판단 불가", style: "bg-raised text-ink-muted", reason };
   }
   if (row.buy) {
-    return { label: "매수", style: "bg-primary-500/15 text-primary-300", reason };
+    return { label: "매수", style: "bg-ink text-canvas", reason };
   }
   if (row.status === "decided") {
     return { label: "패스 · 매수 안 함", style: "bg-raised text-ink-secondary", reason };

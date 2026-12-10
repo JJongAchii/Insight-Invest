@@ -226,7 +226,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         <span aria-hidden className={`absolute bottom-0 left-0 top-0 w-px bg-gradient-to-b md:left-auto md:right-0 ${railStyle}`} />
         <span aria-hidden className={`absolute left-[-3px] top-1 h-[7px] w-[7px] rounded-full border bg-surface md:left-auto md:right-[-3px] ${dotStyle}`} />
         <div className="flex items-baseline gap-2 md:block">
-          <p className="num text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-300">{releaseDate.month}</p>
+          <p className="num text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">{releaseDate.month}</p>
           <p className="num text-2xl font-semibold tracking-[-0.04em] text-ink md:mt-1 md:text-3xl">{releaseDate.day}</p>
           <p className="text-xs text-ink-muted md:mt-1">{releaseDate.weekday} · US</p>
         </div>
@@ -244,8 +244,8 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
                 {displayStatus.level && <StatusIcon level={displayStatus.level} size={11} />}
                 {displayStatus.label}
               </span>
-              {officialResultFiled && <span className="rounded-full bg-primary-400/15 px-2 py-0.5 font-semibold text-primary-400">Official Result Filed</span>}
-              {officialFallback && <span className="rounded-full bg-primary-400/15 px-2 py-0.5 font-semibold text-primary-300">Official Actual</span>}
+              {officialResultFiled && <span className="rounded-full border border-edge px-2 py-0.5 font-semibold text-ink-secondary">Official Result Filed</span>}
+              {officialFallback && <span className="rounded-full border border-edge px-2 py-0.5 font-semibold text-ink-secondary">Official Actual</span>}
               {reconciliationMatched && <span className="inline-flex items-center gap-1 rounded-full border border-edge px-2 py-0.5 font-semibold text-ink-secondary"><StatusIcon level="good" size={11} />Sources Matched</span>}
               {reconciliationDiffers && <span className="inline-flex items-center gap-1 rounded-full border border-status-warn/50 bg-status-warn/10 px-2 py-0.5 font-semibold text-ink"><StatusIcon level="warn" size={11} />Source Difference</span>}
               {signal && <span className={`rounded-full px-2 py-0.5 font-semibold ${signal.style}`}>{signal.label}</span>}
@@ -562,7 +562,7 @@ export default function EarningsPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
           <span>검색 범위: Market Leaders + My Coverage</span>
           {debouncedSearch && data && <span className="text-ink-secondary">매칭 이벤트 {data.coverage.filtered_events}건</span>}
-          {isFetching && !isLoading && <span className="ml-auto text-primary-400" role="status">Updating…</span>}
+          {isFetching && !isLoading && <span className="ml-auto text-ink-muted" role="status">Updating…</span>}
         </div>
       </div>
 

@@ -101,7 +101,7 @@ export default function NotificationSettings() {
   return (
     <section className="card">
       <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-primary-500/15 p-2 text-primary-400">
+        <div className="rounded-xl bg-raised p-2 text-ink-secondary">
           {subscription ? <Bell size={20} /> : <BellOff size={20} />}
         </div>
         <div className="min-w-0 flex-1">

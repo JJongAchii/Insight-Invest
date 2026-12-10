@@ -45,7 +45,7 @@ export default function FlowsTopCard() {
       action={
         <Link
           href="/insight?tab=settled&section=flows"
-          className="text-xs text-primary-300 hover:underline"
+          className="text-xs text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         >
           시장 수급 전체 →
         </Link>
@@ -135,7 +135,7 @@ export default function FlowsTopCard() {
                   <tr className="table-row" key={row.ticker}>
                     <td className="px-2 py-3">
                       <Link
-                        className="inline-flex flex-col gap-1 hover:text-primary-300"
+                        className="inline-flex flex-col gap-1 hover:text-ink"
                         href={
                           metaId === undefined
                             ? `/stocksearch?q=${encodeURIComponent(row.ticker)}`

@@ -86,13 +86,13 @@ export default function PortfolioCard() {
         </div>
         <Link
           href="/portfolio"
-          className="flex shrink-0 items-center gap-1 text-xs font-medium text-[color:var(--primary)] transition-colors hover:text-ink"
+          className="flex shrink-0 items-center gap-1 text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         >
           포트폴리오 열기 <ArrowUpRight size={13} aria-hidden />
         </Link>
       </header>
 
-      <div className="overflow-hidden rounded-2xl border border-primary-400/20 bg-gradient-to-br from-raised/90 to-surface/85 shadow-[0_18px_50px_rgba(3,5,14,0.20),inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
         {error ? (
           <ErrorState message="보유 자산을 불러오지 못했습니다" onRetry={refetch} />
         ) : isLoading ? (
@@ -101,7 +101,7 @@ export default function PortfolioCard() {
           <EmptyState
             title="연결된 보유 자산이 없습니다"
             hint={
-              <Link href="/portfolio" className="text-[color:var(--primary)] hover:underline">
+              <Link href="/portfolio" className="text-ink underline underline-offset-4">
                 포트폴리오에서 자산을 추가하세요 →
               </Link>
             }
@@ -172,7 +172,7 @@ export default function PortfolioCard() {
                       </span>
                       <span className="h-1 overflow-hidden rounded-full bg-overlay">
                         <span
-                          className="block h-full rounded-full bg-gradient-to-r from-secondary-400 to-primary-400 shadow-[0_0_10px_rgba(124,91,255,0.28)]"
+                          className="block h-full rounded-full bg-secondary-400"
                           style={{ width: `${Math.min(Math.max(weight, 0), 100)}%` }}
                         />
                       </span>

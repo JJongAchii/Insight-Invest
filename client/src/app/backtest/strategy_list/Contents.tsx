@@ -71,7 +71,7 @@ const Contents = ({
           >
             <span
               aria-hidden
-              className="absolute bottom-3 left-0 top-3 w-px origin-center scale-y-0 bg-gradient-to-b from-primary-400 to-secondary-400 transition-transform group-hover:scale-y-100"
+              className="absolute bottom-3 left-0 top-3 w-px origin-center scale-y-0 bg-ink-muted transition-transform group-hover:scale-y-100"
             />
             <div className="min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -155,7 +155,7 @@ const Contents = ({
             <ArrowUpRight
               size={18}
               aria-hidden
-              className="hidden text-ink-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary-300 xl:block"
+              className="hidden text-ink-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink xl:block"
             />
           </Link>
         );

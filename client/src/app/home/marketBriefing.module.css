@@ -36,7 +36,7 @@
   font-size: 13px;
 }
 .ipoLink strong { margin-left: 8px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.ipoLink[data-signal="true"] strong, .ipoLink > svg:first-child { color: var(--primary-soft); }
+.ipoLink > svg:first-child { color: var(--text-secondary); }
 .ipoLink:hover, .marketDetails summary:hover { background: var(--surface-raised); }
 .marketDetails { border-block: 1px solid var(--border); }
 .marketDetails > summary {
@@ -58,11 +58,12 @@
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
-  color: var(--primary-soft);
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
 }
 .textLink:hover {
+  color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -117,13 +118,7 @@
 }
 .horizon {
   padding: 20px;
-  border-top: 2px solid var(--secondary);
-}
-.horizon:nth-child(2) {
-  border-top-color: var(--primary);
-}
-.horizon:nth-child(3) {
-  border-top-color: var(--text-secondary);
+  border-top: 2px solid var(--border-strong);
 }
 .horizon + .horizon {
   border-left: 1px solid var(--border);
@@ -184,7 +179,8 @@
   color: var(--text-muted);
 }
 .evidenceLink:hover {
-  color: var(--primary-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .evidence p {
   margin-top: 5px;
@@ -211,7 +207,7 @@
   min-height: 36px;
   cursor: pointer;
   font-size: 12px;
-  color: var(--primary-soft);
+  color: var(--text-secondary);
 }
 .conflicts {
   display: grid;
@@ -308,7 +304,8 @@
   color: var(--text-muted);
 }
 .researchLink:hover h3 {
-  color: var(--primary-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .researchLink p {
   display: -webkit-box;
@@ -386,7 +383,7 @@
     align-items: center;
     gap: 5px;
     min-height: 38px;
-    color: var(--primary-soft);
+    color: var(--text-secondary);
     font-size: 12px;
   }
   .mobileEvidenceToggle[aria-expanded="true"] svg {

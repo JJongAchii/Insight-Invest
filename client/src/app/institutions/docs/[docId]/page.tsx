@@ -98,7 +98,7 @@ export default function InstitutionDocumentPage({
               icon={<SearchX size={28} />}
               title="이 자료를 찾지 못했습니다. 목록에서 다시 골라 주세요."
               hint={
-                <Link href="/institutions" className="text-primary-300 hover:underline">
+                <Link href="/institutions" className="text-ink underline underline-offset-4">
                   자료 목록으로
                 </Link>
               }
@@ -231,7 +231,7 @@ export default function InstitutionDocumentPage({
               href={doc.media_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex w-fit items-center gap-1.5 text-sm text-primary-300 hover:underline"
+              className="inline-flex w-fit items-center gap-1.5 text-sm text-ink underline underline-offset-4"
             >
               <Headphones size={15} aria-hidden /> 음성 파일 열기
             </a>
@@ -272,13 +272,13 @@ export default function InstitutionDocumentPage({
               void updateSeriesAlert({ seriesId: doc.series_id, enabled: !following })
             }
           >
-            <BellRing size={15} aria-hidden className={following ? "text-primary-300" : undefined} />
+            <BellRing size={15} aria-hidden className={following ? "text-ink" : undefined} />
             이 시리즈 새 호 알림
             {/* The state in words; aria-pressed already tells it to screen readers. */}
             {following && (
               <span
                 aria-hidden
-                className="rounded-md bg-primary-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary-300"
+                className="rounded-md border border-edge-strong px-1.5 py-0.5 text-[11px] font-semibold text-ink"
               >
                 켜짐
               </span>

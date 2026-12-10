@@ -56,7 +56,7 @@ export default function AlertsPanel() {
       {alerts && !alerts.push_ready && (
         <p className="text-xs leading-5 text-ink-muted">
           이 기기에서 알림을 받으려면{" "}
-          <Link href="/actions" className="text-primary-300 hover:underline">
+          <Link href="/actions" className="text-ink underline underline-offset-4">
             알림 설정
           </Link>
           에서 먼저 켜세요.
