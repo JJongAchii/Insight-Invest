@@ -53,7 +53,7 @@ const PhaseTimeline: React.FC = () => {
           </p>
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-ink-secondary">OECD 경기선행지수 (CLI)</p>
+              <p className="text-sm font-medium text-ink-secondary">미국 OECD 경기선행지수 (CLI)</p>
               <span className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Growth direction</span>
             </div>
             <TimeSeriesChart

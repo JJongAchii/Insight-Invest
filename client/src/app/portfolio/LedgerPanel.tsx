@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useState } from "react";
 import Select, { SingleValue } from "react-select";
 
 import Card from "@/components/ui/Card";
+import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import { tokenSelectStyles } from "@/components/ui/selectStyles";
 import {
@@ -33,7 +34,12 @@ interface TickerOption {
 }
 
 export default function LedgerPanel() {
-  const { data, isLoading } = useFetchPortfolioLedgerQuery();
+  const {
+    data,
+    isLoading,
+    error: ledgerError,
+    refetch: refetchLedger,
+  } = useFetchPortfolioLedgerQuery();
   const { data: rawMeta } = useFetchMetaDataQuery({});
   const [addEvent, { isLoading: saving, error }] =
     useAddPortfolioLedgerEventMutation();
@@ -113,7 +119,9 @@ export default function LedgerPanel() {
         </button>
       }
     >
-      {isLoading || !data ? (
+      {ledgerError ? (
+        <ErrorState message="거래 원장을 불러오지 못했습니다" onRetry={refetchLedger} />
+      ) : isLoading || !data ? (
         <LoadingState label="원장을 불러오는 중..." />
       ) : (
         <div className="space-y-5">

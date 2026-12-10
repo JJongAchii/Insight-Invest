@@ -34,6 +34,15 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
   { value: "all", label: "ALL" },
 ];
 
+/** 선택 기간 수익률 행 이름에 붙이는 창 길이 — 서버 창(all은 최근 5년)과 같다. */
+const PERIOD_SPAN: Record<Period, string> = {
+  "1m": "1개월",
+  "3m": "3개월",
+  "6m": "6개월",
+  "1y": "1년",
+  all: "최대 5년",
+};
+
 const CHART_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -246,7 +255,8 @@ const CompareView: React.FC<CompareViewProps> = ({
 
       <div className="card">
         <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">Risk / return evidence</p>
-        <h3 className="mb-4 mt-1 text-base font-semibold text-ink">성과 지표 비교</h3>
+        <h3 className="mt-1 text-base font-semibold text-ink">성과 지표 비교</h3>
+        <p className="mb-4 mt-1 text-xs text-ink-muted">선택 기간보다 긴 수익률은 표시하지 않습니다.</p>
 
         {isError ? (
           <ErrorState message="비교 지표를 불러오지 못했습니다" onRetry={refetch} />
@@ -279,6 +289,12 @@ const CompareView: React.FC<CompareViewProps> = ({
                 </tr>
               </thead>
               <tbody>
+                <MetricRow
+                  label={`선택 기간 수익률(${PERIOD_SPAN[period]})`}
+                  values={compareData.stocks.map((s) => s.metrics.period_return ?? null)}
+                  format={formatPercent}
+                  highlight="max"
+                />
                 <MetricRow
                   label="1년 수익률"
                   values={compareData.stocks.map((s) => s.metrics.return_1y)}

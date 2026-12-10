@@ -12,9 +12,9 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 - flows_top: 1d/5d/21d 창 × frgn/inst 순매수·순매도 상위 30.
 - flows_by_ticker: 최근 3년 종목별 수급 피벗 — ticker 정렬 + row_group_size
   분할로 Lambda의 per-ticker 필터가 로우그룹 프루닝되게 한다.
-- breadth_daily: 시장폭 (등락 종목수·52주 신고/신저·상하한·MA20 상회 비율).
+- breadth_daily: 시장폭 (등락 종목수·52주 신고/신저·상하한·MA20 상회 비율, 스팩 제외).
 - flows_signals: 종목×투자자 최신 스냅샷 — 연속 순매수/도 일수, 20일 강도,
-  수급-가격 다이버전스.
+  수급-가격 다이버전스 (스팩 제외).
 - flows_brief: 투자자(외국인·기관·개인) × 시장 6행 수급 브리프 — 국면·지속 분포·정규화
   백분위·업종·연속 종목 수·종목 표·규칙 문장 (계산: module/flows_brief.py).
 - spotlight: 오늘의 신호 종목 — 전시장 스캔 그룹 3종(신고가 유지·외인 연속매수
@@ -80,6 +80,7 @@ from module import (  # noqa: E402
     earnings,
     external_events,
     flows_brief,
+    kr_universe,
     macro_event_results,
     regime,
     spotlight,
@@ -523,11 +524,22 @@ def build_flows_by_ticker() -> pd.DataFrame:
 
 
 def build_breadth_daily() -> pd.DataFrame:
-    """시장폭 일별 지표 — 2016년부터 계산(252d 워밍업), 2017년부터 출력."""
+    """시장폭 일별 지표 — 2016년부터 계산(252d 워밍업), 2017년부터 출력.
+
+    스팩은 그날 이름 기준으로 모든 종목 수에서 뺀다 — 공모가 부근에 묶여 52주 신고가
+    수를 부풀린다. 거래대금 합계(total_value)는 시장 전체라 스팩도 더한다.
+    """
     px = qdata_api.load_krx_prices(
         start="2016-01-01", columns=["market", "close", "chg_pct", "value"]
     )
     close_w = px.pivot(index="date", columns="ticker", values="close").sort_index()
+    # 업종표는 매월 첫 거래일 스냅샷이라 가격과 같은 날부터 읽어도 첫 거래일이 덮인다.
+    # 롤링 패널보다 먼저 만들어 피벗·채우기의 임시 float 패널이 겹치지 않게 한다.
+    spac = kr_universe.spac_panel(
+        qdata_api.load_krx_sector(start="2016-01-01")[["date", "ticker", "name"]],
+        close_w.index,
+        close_w.columns,
+    )
     roll_max = close_w.rolling(252, min_periods=252).max()
     roll_min = close_w.rolling(252, min_periods=252).min()
     ma20 = close_w.rolling(20, min_periods=20).mean()
@@ -543,6 +555,7 @@ def build_breadth_daily() -> pd.DataFrame:
             _stack(close_w == roll_min, "new_low_52w"),
             _stack(close_w > ma20, "above_ma20"),
             _stack(ma20.notna() & close_w.notna(), "ma20_valid"),
+            _stack(spac, "is_spac"),
         ],
         axis=1,
     )
@@ -552,21 +565,22 @@ def build_breadth_daily() -> pd.DataFrame:
     long["unchanged"] = long["chg_pct"] == 0
     long["limit_up"] = long["chg_pct"] >= 29.5
     long["limit_down"] = long["chg_pct"] <= -29.5
+    counted = [
+        "advances",
+        "declines",
+        "unchanged",
+        "new_high_52w",
+        "new_low_52w",
+        "limit_up",
+        "limit_down",
+        "above_ma20",
+        "ma20_valid",
+    ]
+    # 스팩 종목-일은 어떤 수에도 넣지 않는다 (거래대금 합계에는 남는다)
+    long.loc[long["is_spac"].eq(True), counted] = False
 
     g = long.groupby(["date", "market"])
-    df = g[
-        [
-            "advances",
-            "declines",
-            "unchanged",
-            "new_high_52w",
-            "new_low_52w",
-            "limit_up",
-            "limit_down",
-            "above_ma20",
-            "ma20_valid",
-        ]
-    ].sum()
+    df = g[counted].sum()
     df["total_value"] = g["value"].sum()
     df["pct_above_ma20"] = np.where(
         df["ma20_valid"] > 0, df["above_ma20"] / df["ma20_valid"] * 100, np.nan
@@ -645,6 +659,11 @@ def build_flows_signals() -> pd.DataFrame:
     df["divergence"] = None
     df.loc[(df["ret_20d"] < 0) & (df["intensity_20d"] > 0.3), "divergence"] = "bull"
     df.loc[(df["ret_20d"] > 0) & (df["intensity_20d"] < -0.3), "divergence"] = "bear"
+    # 스팩 제외 — 공모가 부근에 묶인 스팩이 연속일수 순위를 오염시킨다(2026-12-09 /insight
+    # 연속일수 1위가 스팩, -78일). 오늘 스냅샷이라 현재 이름으로 거른다.
+    spac = kr_universe.is_spac(df["name"])
+    print(f"[flows_signals] 스팩 {df.loc[spac, 'ticker'].nunique()}종목 제외")
+    df = df[~spac]
     df = df[
         [
             "ticker",
@@ -1375,17 +1394,9 @@ def build_signal_study():
         # 공모가 부근 고정이라 신고가류 신호 모집단을 오염시킨다(2026-07-31 실측:
         # 당일 근접 유지 후보의 절반 가까이가 스팩). 선정(module/spotlight)과
         # 통계가 같은 유니버스를 재야 실측치가 거짓말을 하지 않는다.
-        sec = qdata_api.load_krx_sector()[["date", "ticker", "name"]]
-        # float로 피벗해야 NaN 섞인 bool이 object dtype이 되며 내는 FutureWarning이 없다
-        sec["is_spac"] = sec["name"].astype(str).str.contains("스팩", na=False).astype("float64")
-        S = (
-            sec.pivot_table(index="date", columns="ticker", values="is_spac", aggfunc="last")
-            .reindex(index=P.index, columns=P.columns)
-            .ffill()
-            .fillna(0.0)
-            .astype(bool)
+        S = kr_universe.spac_panel(
+            qdata_api.load_krx_sector()[["date", "ticker", "name"]], P.index, P.columns
         )
-        del sec
         # 거래정지·무거래일 제외 — 그날 거래할 수 없었던 종목의 신호는 실행
         # 불가능하고, 정지 종목의 동결 가격은 신고가류 신호와 전방수익률을 함께
         # 오염시킨다 (2026-07-31 실측: 8거래일 거래량 0 종목이 유지 그룹 1위).
@@ -1671,7 +1682,7 @@ def build_factor_pct_ticker():
 def build_spotlight():
     """오늘의 신호 종목 — 전시장 스캔 그룹 3종 (선정 로직: module/spotlight.py).
 
-    수급·가격 필드는 flows_signals 스냅샷(유동성 유니버스)을 쓰고, 52주 신고가
+    수급·가격 필드는 flows_signals 스냅샷(유동성 유니버스, 스팩 제외)을 쓰고, 52주 신고가
     근접 상태만 최근 800일(달력) adj_close 패널로 별도 계산한다 — hold_days는
     창 길이에서 포화되므로 표시는 "N일+"로 읽는다. 실측치(기준선 대비)는 넣지
     않는다 — 그 뺄셈은 서빙 시점에 signal_stats가 signal_study와 조인해서 한다.
@@ -1697,8 +1708,6 @@ def build_spotlight():
         if n_halted:
             print(f"[spotlight] 거래정지·무거래 {n_halted}종목 제외 (당일 거래량 0)")
         frgn = frgn[frgn["ticker"].isin(active)]
-        n_spac = int(frgn["name"].astype(str).str.contains("스팩", na=False).sum())
-        print(f"[spotlight] 스팩 {n_spac}종목 유니버스 제외")
         df, dropped = spotlight.select_spotlight(frgn, near)
         for g, n in dropped.items():  # 조용한 절삭 금지
             print(f"[spotlight] {g}: 상한 {spotlight.CAP_PER_GROUP} 적용, {n}종목 잘림")

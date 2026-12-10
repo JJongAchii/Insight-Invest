@@ -452,7 +452,7 @@ def _intraday_evidence() -> tuple[dict | None, int, int]:
             {
                 "key": "intraday",
                 "tone": tone,
-                "title": f"장중 시장폭 {ratio:.0f}% · {label}",
+                "title": f"장중 상승 종목 비율 {ratio:.0f}% · {label}",
                 "detail": f"상승 {adv:,} · 하락 {dec:,} 종목",
                 "as_of": market.get("as_of"),
                 "link": "/insight?tab=intraday",
@@ -507,7 +507,7 @@ def _breadth_evidence() -> tuple[dict | None, int, int, float | None]:
         item = {
             "key": "breadth",
             "tone": tone,
-            "title": f"KR 시장폭 {now:.0f}% · {label}",
+            "title": f"KR 20일선 위 종목 비중 {now:.0f}% · {label}",
             "detail": f"KOSPI·KOSDAQ MA20 상회 비중 평균, 5거래일 대비 {delta:+.1f}%p",
             "as_of": pd.Timestamp(latest).strftime("%Y-%m-%d"),
             "link": "/insight",
@@ -609,7 +609,7 @@ def get_overview():
         conflicts.append("글로벌 시장 위험도와 KR 시장 참여 폭이 반대 방향입니다.")
     if breadth_delta is not None and flow_value is not None:
         if (breadth_delta > 0 and flow_value < 0) or (breadth_delta < 0 and flow_value > 0):
-            conflicts.append("KR 시장폭 변화와 외국인 5일 수급 방향이 엇갈립니다.")
+            conflicts.append("KR 20일선 위 종목 비중 변화와 외국인 5일 수급 방향이 엇갈립니다.")
 
     return {
         "generated_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),

@@ -12,6 +12,8 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from module.kr_universe import is_spac
+
 MARKETS = ("KOSPI", "KOSDAQ")
 LIMIT_PCT = 29.5          # 가격제한폭 ±30%
 BIG_MOVE_PCT = 10.0
@@ -29,7 +31,7 @@ def _listed(latest: pd.DataFrame) -> pd.DataFrame:
     """종목 목록에 올릴 수 있는 종목: 스팩·등락률 결측·시총 없음·이름 없음 제외. 이름이 없는 것은 업종표에 아직 없는
     신규상장이다 — 상장 첫날 등락률은 공모가 기준(가격제한폭 60~400%)이라 상한가·기여에 섞으면 틀리고, 스팩인지도 모른다."""
     names = latest["name"].fillna("")
-    return latest[names.ne("") & ~names.str.contains("스팩") & latest["chg_pct"].notna() & latest["cap"].gt(0)]
+    return latest[names.ne("") & ~is_spac(names) & latest["chg_pct"].notna() & latest["cap"].gt(0)]
 
 
 def _stock(row, **extra) -> dict:

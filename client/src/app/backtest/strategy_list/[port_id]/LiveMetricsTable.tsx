@@ -61,7 +61,9 @@ const LiveMetricsTable = ({
   const nav = live?.nav ?? [];
   const bm = parseBmMetrics(bmMetrics);
   const bmLive = live?.bm_live?.metrics ?? null;
-  const bmLiveName = live?.bm_live?.name;
+  const bmLiveName = live?.bm_live
+    ? `${live.bm_live.name}${live.bm_live.recorded === false ? " · 기본값" : ""}`
+    : undefined;
 
   return (
     <div className="card">

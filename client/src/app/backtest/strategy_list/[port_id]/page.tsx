@@ -29,6 +29,7 @@ import { Activity, ArrowLeft, Radio, ShieldAlert } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
+import EmptyState from "@/components/ui/EmptyState";
 import CaseSection from "@/components/ui/CaseSection";
 import PeriodBarChart from "@/components/charts/PeriodBarChart";
 import { calculatePeriodReturns, NavPoint } from "@/components/charts/returns";
@@ -94,14 +95,54 @@ const buildReturnData = (
   return rows;
 };
 
+/** 보고서 한 부분의 요청이 실패했을 때 그 자리에 두는 오류 카드. */
+const PartError = ({ message, onRetry }: { message: string; onRetry: () => void }) => (
+  <div className="card">
+    <ErrorState message={message} onRetry={onRetry} />
+  </div>
+);
+
+/** 본문은 그대로 두고 일부 계열·열이 빠졌음을 알리는 한 줄 안내. */
+const PartNotice = ({ message, onRetry }: { message: string; onRetry: () => void }) => (
+  <div
+    role="alert"
+    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-raised px-3 py-2 text-xs"
+  >
+    <span className="text-warning">{message}</span>
+    <button type="button" className="btn-secondary" onClick={onRetry}>
+      다시 시도
+    </button>
+  </div>
+);
+
 const StrategyDetail = ({ params }: StrategyDetailProps) => {
   const { port_id: portIdParam } = use(params);
   const port_id = Number(portIdParam);
-  const { data: strategyInfo } = useFetchStrategyByIdQuery(port_id);
-  const { data: strategyNav } = useFetchStNavByIdQuery(port_id);
-  const { data: strategyRebal } = useFetchStRebalByIdQuery(port_id);
-  const { data: bmDetails } = useFetchBmByIdQuery(port_id);
-  const { data: liveData } = useFetchStrategyLiveByIdQuery(port_id);
+  const {
+    data: strategyInfo,
+    error: infoError,
+    refetch: refetchInfo,
+  } = useFetchStrategyByIdQuery(port_id);
+  const {
+    data: strategyNav,
+    error: navError,
+    refetch: refetchNav,
+  } = useFetchStNavByIdQuery(port_id);
+  const {
+    data: strategyRebal,
+    error: rebalError,
+    refetch: refetchRebal,
+  } = useFetchStRebalByIdQuery(port_id);
+  const {
+    data: bmDetails,
+    error: bmError,
+    refetch: refetchBm,
+  } = useFetchBmByIdQuery(port_id);
+  const {
+    data: liveData,
+    error: liveError,
+    refetch: refetchLive,
+  } = useFetchStrategyLiveByIdQuery(port_id);
   const {
     data: analytics,
     isLoading: analyticsLoading,
@@ -116,14 +157,21 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
     [bmDetails]
   );
 
-  // 벤치마크 실체 표시명 — bm nav 행의 bm_name("BM(SPY)")에서 추출해
-  // 차트 범례가 "Benchmark (SPY)"처럼 무엇과 비교 중인지 보이게 한다.
-  const bmLabel = useMemo(() => {
+  // 비교할 벤치마크 이름 — 저장 당시 기록한 것, 기록이 없으면 서버가 기본값 SPY를 준다(recorded=false).
+  // null이면 비교하지 않는다. name 필드가 없는 이전 서버 응답은 bm nav 행의 bm_name("BM(SPY)")에서 읽는다.
+  const bmName = useMemo((): string | null => {
+    if (bmDetails && bmDetails.name !== undefined) return bmDetails.name;
     const raw = (bmNavData[0] as { bm_name?: string } | undefined)?.bm_name;
-    if (!raw) return undefined;
+    if (!raw) return null;
     const m = raw.match(/^BM\((.+)\)$/);
-    return `Benchmark (${m ? m[1] : raw})`;
-  }, [bmNavData]);
+    return m ? m[1] : raw;
+  }, [bmDetails, bmNavData]);
+  // 기록이 없어 기본값과 비교하는 전략은 범례·지표에 '기본값'을 붙여 출처를 밝힌다.
+  const bmRecorded = bmDetails?.recorded !== false;
+  // 차트 범례가 "Benchmark (SPY)"처럼 무엇과 비교 중인지 보이게 한다.
+  const bmLabel = bmName
+    ? `Benchmark (${bmName}${bmRecorded ? "" : " · 기본값"})`
+    : undefined;
 
   const monthlyData = useMemo(
     () => buildReturnData(strategyNav ?? [], bmNavData, "month", liveData?.nav),
@@ -134,18 +182,33 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
     [strategyNav, bmNavData, liveData?.nav]
   );
 
-  if (
-    !strategyInfo ||
-    strategyInfo.length === 0 ||
-    !strategyNav ||
-    !strategyRebal ||
-    !bmDetails ||
-    !bmDetails.metrics ||
-    !bmDetails.nav
-  ) {
+  // 제목·상태는 전략 정보가 있어야 그릴 수 있다. 나머지 요청은 따로 판정해, 일부만
+  // 실패해도 보고서는 그리고 실패한 부분 자리에만 오류를 보여 준다.
+  if (infoError) {
     return (
       <div className="card">
-        <LoadingState label="Loading strategy report..." />
+        <ErrorState message="전략 정보를 불러오지 못했습니다" onRetry={refetchInfo} />
+      </div>
+    );
+  }
+  if (!strategyInfo) {
+    return (
+      <div className="card">
+        <LoadingState label="전략 보고서를 불러오는 중…" />
+      </div>
+    );
+  }
+  if (strategyInfo.length === 0) {
+    return (
+      <div className="card">
+        <EmptyState
+          title="전략을 찾을 수 없습니다"
+          hint={
+            <Link href="/backtest/strategy_list" className="text-[color:var(--primary)] hover:underline">
+              결과 목록으로 돌아가기
+            </Link>
+          }
+        />
       </div>
     );
   }
@@ -157,7 +220,9 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
   const hasLiveNav = (liveData?.nav?.length ?? 0) > 0;
   const barSeries = [
     { key: "strategy", name: strategyName, color: "var(--chart-1)" },
-    { key: "benchmark", name: "Benchmark", color: "var(--chart-2)" },
+    ...(bmNavData.length > 0
+      ? [{ key: "benchmark", name: "Benchmark", color: "var(--chart-2)" }]
+      : []),
     ...(hasLiveNav
       ? [{ key: "live", name: "실전(저장 후)", color: "var(--chart-3)" }]
       : []),
@@ -260,13 +325,62 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
     </div>
   );
 
-  const metricSummary = (
-    <MetricSummary
-      strategyInfo={strategyInfo[0]}
-      rebalWeight={strategyRebal}
-      bmMetrics={bmDetails.metrics}
-    />
-  );
+  const metricSummary =
+    rebalError || bmError ? (
+      <PartError
+        message="성과 요약을 불러오지 못했습니다"
+        onRetry={() => {
+          if (rebalError) void refetchRebal();
+          if (bmError) void refetchBm();
+        }}
+      />
+    ) : !strategyRebal || !bmDetails ? (
+      <div className="card">
+        <LoadingState label="성과 요약을 불러오는 중…" />
+      </div>
+    ) : (
+      <MetricSummary
+        strategyInfo={strategyInfo[0]}
+        rebalWeight={strategyRebal}
+        bmMetrics={bmDetails.metrics}
+        bmName={bmName}
+        bmRecorded={bmRecorded}
+      />
+    );
+
+  const returnPath =
+    navError || bmError ? (
+      <PartError
+        message="수익 경로를 불러오지 못했습니다"
+        onRetry={() => {
+          if (navError) void refetchNav();
+          if (bmError) void refetchBm();
+        }}
+      />
+    ) : !strategyNav || !bmDetails ? (
+      <div className="card">
+        <LoadingState label="수익 경로를 불러오는 중…" />
+      </div>
+    ) : (
+      <>
+        {liveError && (
+          <PartNotice
+            message="저장 후 경로를 불러오지 못해 백테스트 구간만 표시합니다."
+            onRetry={() => void refetchLive()}
+          />
+        )}
+        <LineChart
+          strategyName={strategyName}
+          strategyNav={strategyNav}
+          bmNav={bmDetails.nav}
+          liveNav={liveData?.nav}
+          savedAt={liveData?.saved_at}
+          bmLiveNav={liveData?.bm_live?.nav}
+          bmLabel={bmLabel}
+        />
+        {yearlyMonthlyReturns}
+      </>
+    );
 
   return (
     <div className="flex flex-col gap-6 pb-16">
@@ -404,16 +518,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         title="수익 경로"
         description="누적 성과와 월·연도별 분포를 벤치마크 및 저장 후 구간과 같은 축에서 확인합니다."
       >
-        <LineChart
-          strategyName={strategyName}
-          strategyNav={strategyNav}
-          bmNav={bmDetails.nav}
-          liveNav={liveData?.nav}
-          savedAt={liveData?.saved_at}
-          bmLiveNav={liveData?.bm_live?.nav}
-          bmLabel={bmLabel}
-        />
-        {yearlyMonthlyReturns}
+        {returnPath}
       </CaseSection>
 
       {isActive && (
@@ -424,12 +529,31 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
           title="저장 후 관찰"
           description="백테스트와 실제 저장 이후의 경로 차이, 현재 보유 비중, 분포 내 위치를 분리해 읽습니다."
         >
-          <LiveHeadline live={liveData} />
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <HoldingsNowCard weights={liveData?.weights} />
-            <ExpectationCard expectation={liveData?.expectation} />
-          </div>
-          <LiveMetricsTable live={liveData} bmMetrics={bmDetails.metrics} />
+          {liveError ? (
+            <PartError
+              message="저장 후 관찰 데이터를 불러오지 못했습니다"
+              onRetry={() => void refetchLive()}
+            />
+          ) : !liveData ? (
+            <div className="card">
+              <LoadingState label="저장 후 관찰 데이터를 불러오는 중…" />
+            </div>
+          ) : (
+            <>
+              <LiveHeadline live={liveData} />
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <HoldingsNowCard weights={liveData.weights} />
+                <ExpectationCard expectation={liveData.expectation} />
+              </div>
+              {bmError && (
+                <PartNotice
+                  message="벤치마크 지표를 불러오지 못해 비교표에서 벤치마크 열을 뺐습니다."
+                  onRetry={() => void refetchBm()}
+                />
+              )}
+              <LiveMetricsTable live={liveData} bmMetrics={bmDetails?.metrics} />
+            </>
+          )}
         </CaseSection>
       )}
 

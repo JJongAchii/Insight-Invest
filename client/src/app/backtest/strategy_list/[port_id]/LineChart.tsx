@@ -118,9 +118,12 @@ const LineChart = ({
       a.date.localeCompare(b.date)
     );
 
+    // 기록된 벤치마크가 없으면(nav "[]") 범례에도 넣지 않는다 — 비교 대상을 암시하지 않는다.
     const series = [
       { key: "strategy", name: strategyName, color: "var(--chart-1)" },
-      { key: "benchmark", name: bmLabel ?? "Benchmark", color: "var(--text-muted)" },
+      ...(bmNavData.length > 0
+        ? [{ key: "benchmark", name: bmLabel ?? "Benchmark", color: "var(--text-muted)" }]
+        : []),
       ...(hasLive
         ? [{ key: "live", name: "Live (저장 후)", color: "var(--chart-4)" }]
         : []),

@@ -163,6 +163,8 @@ def test_spotlight_groups_ordered_and_marked(monkeypatch, tmp_path):
     ]
     near = res["groups"][0]
     assert near["evidence"] is not None and "기준선 대비" in near["evidence"]
+    assert near["edge"] is True
+    assert near["stats"]["horizon"] == 20 and near["stats"]["n_events"] == 282_143
     item = near["items"][0]
     assert item["meta_id"] == 1
     assert item["link"] == "/stock/1"
@@ -176,3 +178,80 @@ def test_spotlight_groups_ordered_and_marked(monkeypatch, tmp_path):
     bull = res["groups"][2]
     assert bull["signal_type"] == "bull_divergence"
     assert bull["evidence"] is None
+    # 실측이 없으면 판정하지 않는다 — 후보에서 빼지도 않는다
+    assert bull["edge"] is None and bull["stats"] is None
+
+
+def _spot_row(signal_type, ticker, name):
+    row = [ticker, name, "KOSPI", 1000.0, -1.0, 2e10, 3, 1.5, -6.0, 30, -0.5, "[]", "2026-12-09"]
+    return [signal_type, 1, *row]
+
+
+def _no_marks(monkeypatch, insight):
+    meta_cols = ["meta_id", "ticker", "iso_code", "name", "security_type", "sector"]
+    monkeypatch.setattr(insight.meta_store, "meta_df", lambda: pd.DataFrame(columns=meta_cols))
+    monkeypatch.setattr(insight.holdings_store, "list_items", lambda: pd.DataFrame())
+    monkeypatch.setattr(insight.watchlist_store, "list_items", lambda: pd.DataFrame())
+
+
+def test_spotlight_marks_groups_that_trailed_the_baseline(monkeypatch, tmp_path):
+    """20일 기준선 대비 중앙값이 0 이하인 그룹은 edge False — 홈 레인이 후보에서 뺀다.
+    수치는 2026-12-09 운영 signal_study와 같은 크기다."""
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    import app.routers.insight as insight
+
+    spot = pd.DataFrame(
+        [
+            _spot_row("bull_divergence", "000001", "매집A"),
+            _spot_row("near_52w_high_hold", "000006", "고점F"),
+        ],
+        columns=_SPOT_COLS,
+    )
+    v2 = "kr_price_return_v2"
+    study = pd.DataFrame(
+        [
+            ["baseline", 20, 6_000_000, -0.5, -1.80, 41.20, 3.0, "2026-12-09", v2],
+            ["near_52w_high_hold", 20, 404_104, 0.5, -1.36, 44.42, 4.0, "2026-12-09", v2],
+            ["bull_divergence", 20, 74_562, -0.9, -2.12, 40.54, 2.0, "2026-12-09", v2],
+            # 다른 지평선이 양수여도 판정은 20일로만 한다
+            ["baseline", 60, 6_000_000, -0.5, -4.00, 40.00, 3.0, "2026-12-09", v2],
+            ["bull_divergence", 60, 70_000, 0.5, -3.00, 45.00, 2.0, "2026-12-09", v2],
+        ],
+        columns=_STUDY_COLS,
+    )
+    _write(tmp_path, "spotlight.parquet", spot)
+    _write(tmp_path, "signal_study.parquet", study)
+    _no_marks(monkeypatch, insight)
+
+    res = asyncio.run(insight.get_spotlight())
+
+    assert [g["signal_type"] for g in res["groups"]] == ["near_52w_high_hold", "bull_divergence"]
+    near, bull = res["groups"]
+    assert near["edge"] is True
+    assert near["stats"] == {
+        "horizon": 20,
+        "n_events": 404_104,
+        "median_delta_pp": 0.44,
+        "hit_delta_pp": 3.22,
+    }
+    assert bull["edge"] is False
+    assert bull["stats"] == {
+        "horizon": 20,
+        "n_events": 74_562,
+        "median_delta_pp": -0.32,
+        "hit_delta_pp": -0.66,
+    }
+    assert bull["evidence"] == "과거 7.5만건 · 20일 뒤 기준선 대비 -0.3%p (승률 -0.7%p)"
+    assert [i["ticker"] for i in bull["items"]] == ["000001"]  # 종목은 그대로 내려간다
+
+
+def test_spotlight_without_a_study_leaves_edge_unknown(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    import app.routers.insight as insight
+
+    spot = pd.DataFrame([_spot_row("bull_divergence", "000001", "매집A")], columns=_SPOT_COLS)
+    _write(tmp_path, "spotlight.parquet", spot)
+    _no_marks(monkeypatch, insight)
+
+    (group,) = asyncio.run(insight.get_spotlight())["groups"]
+    assert group["edge"] is None and group["stats"] is None and group["evidence"] is None

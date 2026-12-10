@@ -70,11 +70,12 @@ body,
     --warning: #fbbf24;
     --warning-rgb: 251 191 36;
 
+    /* 범주 색은 상승(--gains)·하락(--losses)과 겹치지 않는 색상만 쓴다 — 계열이 등락으로 읽히지 않게. */
     --chart-1: #9b7eff;
     --chart-2: #38bdf8;
-    --chart-3: #34d399;
+    --chart-3: #c026d3;
     --chart-4: #fbbf24;
-    --chart-5: #fb7185;
+    --chart-5: #2563eb;
     --chart-6: #22d3ee;
     --grid-line: rgba(148, 163, 184, 0.1);
 
@@ -127,9 +128,9 @@ body,
 
     --chart-1: #7c5bff;
     --chart-2: #0ea5e9;
-    --chart-3: #10b981;
+    --chart-3: #a21caf;
     --chart-4: #d97706;
-    --chart-5: #ef4444;
+    --chart-5: #1d4ed8;
     --chart-6: #0891b2;
     --grid-line: rgba(15, 23, 42, 0.07);
 
