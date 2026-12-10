@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import sys
@@ -160,3 +161,18 @@ async def get_phase_performance():
         else:
             phases.setdefault(row.phase, []).append(stats)
     return _round2({"phases": phases, "baseline": baseline, "as_of": as_of})
+
+
+@router.get("/base-rates")
+async def get_base_rates():
+    """조건부 기준률 — scripts/build_insights.py(build_regime_base_rates)가 만든 report_json을 그대로 돌려준다.
+
+    두 시장(kr 코스피·us S&P 500)이 함께 들어 있고 화면이 지역에 맞춰 고른다. 파일이 없으면 {"as_of": null}.
+    """
+    try:
+        df = storage.read_parquet("insight", "regime_base_rates.parquet", columns=["report_json"])
+    except FileNotFoundError:
+        return {"as_of": None}
+    if df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])

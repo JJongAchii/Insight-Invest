@@ -54,6 +54,7 @@ APP_DATASETS: dict[str, dict] = {
     "live_nav": {"label": "전략 실전 추적", "basis": "us", "lag": 1},
     "rebal_signals": {"label": "리밸런싱 신호", "quiet_preserve": True},
     "regime_asset_perf": {"label": "국면별 자산 성과", "basis": "month", "lag": 62},
+    "regime_base_rates": {"label": "조건부 기준률"},
 }
 _SPEC_DEFAULTS = {"core": False, "basis": "kr", "hours": (21,), "lag": 2, "quiet_preserve": False}
 
