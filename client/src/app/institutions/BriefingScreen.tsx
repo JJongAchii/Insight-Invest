@@ -5,8 +5,10 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
+import ClaimTag from "@/components/info/ClaimTag";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
+import { changesTitle, overviewSentences } from "@/lib/institutionsNotes.mjs";
 import {
   type BriefingFilters,
   type BriefingForecast,
@@ -71,6 +73,16 @@ function Load<T extends BriefingStatus>({
   );
 }
 
+/** Conclusion sentences, marked as facts computed from the data (device ⑤). */
+function Facts({ lines, testId }: { lines: string[]; testId: string }) {
+  return (
+    <p data-testid={testId} className="flex items-start gap-2 text-sm leading-6 text-ink">
+      <ClaimTag kind="사실" />
+      <span className="break-keep">{lines.join(" ")}</span>
+    </p>
+  );
+}
+
 function Back({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link href={href} className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-secondary hover:text-ink">
@@ -83,16 +95,30 @@ function Overview({ filters, href }: { filters: BriefingFilters; href: Href }) {
   const query = useFetchInstitutionsOverviewQuery(filters, POLL);
   return (
     <Load query={query}>
-      {(data) => (
+      {(data) => {
+        // Where the firms agree or split, in numbers only (spec 2026-12-10 §4).
+        const summary = overviewSentences(data.topics);
+        const viewCount = data.view_change_count ?? data.view_changes.length;
+        const forecastCount = data.forecast_change_count ?? data.forecast_changes.length;
+        const cut = viewCount > data.view_changes.length || forecastCount > data.forecast_changes.length;
+        return (
           <div className={STACKS} data-testid="institutions-overview">
             <Panel
               title="기관별 최신 입장"
               note={`점 하나는 기관 한 곳입니다. 점을 누르면 기관과 날짜를 볼 수 있습니다. 최근 ${filters.horizon === "tactical" ? "90" : "400"}일의 하우스뷰를 집계합니다.`}
             >
+              {summary.length > 0 && (
+                <div className="border-b border-edge px-4 py-3 sm:px-5">
+                  <Facts lines={summary} testId="overview-summary" />
+                </div>
+              )}
               <TopicRows topics={data.topics} topicHref={(topic) => href("topics", { topic })} />
             </Panel>
             <div className="grid min-w-0 gap-5">
-              <Panel title="이번 주 바뀐 것" note="최근 7일에 확인한 입장과 전망 개정">
+              <Panel
+                title={changesTitle(viewCount, forecastCount)}
+                note={`최근 7일에 확인한 입장과 전망 개정${cut ? ` · 종류마다 최근 ${Math.max(data.view_changes.length, data.forecast_changes.length)}건까지 보입니다` : ""}`}
+              >
                 <ChangeRows
                   events={data.view_changes}
                   label={(view) => view.topic_name}
@@ -122,7 +148,8 @@ function Overview({ filters, href }: { filters: BriefingFilters; href: Href }) {
               </Panel>
             </div>
           </div>
-      )}
+        );
+      }}
     </Load>
   );
 }
