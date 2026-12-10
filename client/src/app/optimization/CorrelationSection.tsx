@@ -31,11 +31,11 @@ interface CorrelationSectionProps {
 }
 
 /**
- * Diverging cell tint: warm (chart-5) for high positive correlation,
+ * Diverging cell tint: warm (chart-4) for high positive correlation,
  * cool (chart-2) for negative, fading to transparent at 0.
  */
 const cellBackground = (v: number): string => {
-  const pole = v >= 0 ? "var(--chart-5)" : "var(--chart-2)";
+  const pole = v >= 0 ? "var(--chart-4)" : "var(--chart-2)";
   const pct = Math.round(Math.min(1, Math.abs(v)) * 65);
   return `color-mix(in srgb, ${pole} ${pct}%, transparent)`;
 };
@@ -160,7 +160,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
                 className="h-2 w-40 rounded-full"
                 style={{
                   background:
-                    "linear-gradient(to right, color-mix(in srgb, var(--chart-2) 65%, transparent), transparent 50%, color-mix(in srgb, var(--chart-5) 65%, transparent))",
+                    "linear-gradient(to right, color-mix(in srgb, var(--chart-2) 65%, transparent), transparent 50%, color-mix(in srgb, var(--chart-4) 65%, transparent))",
                 }}
                 aria-hidden
               />
