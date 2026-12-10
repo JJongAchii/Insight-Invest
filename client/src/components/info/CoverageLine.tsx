@@ -14,7 +14,7 @@ export interface CoverageLineProps {
   shareLabel?: string;
   /** Further scope notes, e.g. "스팩·우선주 제외". */
   extra?: string;
-  /** Shown in the warning colour with an icon, e.g. a sample too small to trust. */
+  /** Shown with the warn icon and colour, e.g. a sample too small to trust. */
   warning?: string;
 }
 
@@ -38,7 +38,7 @@ export default function CoverageLine({ covered, total, unit, label, share, share
       </p>
       {warning && (
         <p className="flex items-start gap-1.5 text-ink">
-          <TriangleAlert aria-hidden size={12} className="mt-1 shrink-0 text-warning" />
+          <TriangleAlert aria-hidden size={12} className="mt-1 shrink-0 text-status-warn" />
           <span><span className="sr-only">주의 </span>{warning}</span>
         </p>
       )}

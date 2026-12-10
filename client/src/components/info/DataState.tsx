@@ -37,13 +37,20 @@ export interface DataStateProps {
   compact?: boolean;
 }
 
-const STATUS: Record<DataStatus, { label: string; className: string; Icon: typeof CircleCheck }> = {
-  confirmed: { label: "확정", className: "border-edge-strong text-ink", Icon: CircleCheck },
-  provisional: { label: "잠정", className: "border-warning/50 bg-warning/10 text-ink", Icon: Clock },
-  delayed: { label: "지연", className: "border-warning/50 bg-warning/10 text-ink", Icon: TriangleAlert },
-  failed: { label: "실패", className: "border-losses/50 bg-losses/10 text-ink", Icon: CircleX },
+// Status words, icons and the status tokens (never the up/down colours): confirmed stays quiet, the rest are marked.
+const STATUS: Record<DataStatus, { label: string; className: string; iconClassName: string; Icon: typeof CircleCheck }> = {
+  confirmed: { label: "확정", className: "border-edge-strong text-ink", iconClassName: "text-status-good", Icon: CircleCheck },
+  provisional: {
+    label: "잠정", className: "border-status-warn/50 bg-status-warn/10 text-ink", iconClassName: "text-status-warn", Icon: Clock,
+  },
+  delayed: {
+    label: "지연", className: "border-status-warn/50 bg-status-warn/10 text-ink", iconClassName: "text-status-warn", Icon: TriangleAlert,
+  },
+  failed: { label: "실패", className: "border-status-bad/50 bg-status-bad/10 text-ink", iconClassName: "text-status-bad", Icon: CircleX },
 };
-const UNKNOWN = { label: "상태 미확인", className: "border-warning/50 bg-warning/10 text-ink", Icon: TriangleAlert };
+const UNKNOWN = {
+  label: "상태 미확인", className: "border-status-warn/50 bg-status-warn/10 text-ink", iconClassName: "text-status-warn", Icon: TriangleAlert,
+};
 const SHOWN_DATES = 6;
 
 /** Device ⑥: whether the numbers are final, what they stand on, and which sessions are missing. */
@@ -69,7 +76,7 @@ export default function DataState({
   const line = (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px font-medium ${state.className}`}>
-        <state.Icon aria-hidden size={12} className="shrink-0" />
+        <state.Icon aria-hidden size={12} className={`shrink-0 ${state.iconClassName}`} />
         {STATUS[status] && statusLabel ? statusLabel : state.label}
       </span>
       <span className="text-ink">{asOf}</span>
@@ -77,7 +84,7 @@ export default function DataState({
         <>
           <span aria-hidden>·</span>
           <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px font-medium ${STATUS.provisional.className}`}>
-            <STATUS.provisional.Icon aria-hidden size={12} className="shrink-0" />
+            <STATUS.provisional.Icon aria-hidden size={12} className={`shrink-0 ${STATUS.provisional.iconClassName}`} />
             {STATUS.provisional.label}
           </span>
           <span className="text-ink">{provisional}</span>

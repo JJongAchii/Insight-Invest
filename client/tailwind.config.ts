@@ -37,6 +37,12 @@ const config: Config = {
         gains: "rgb(var(--gains-rgb) / <alpha-value>)",
         losses: "rgb(var(--losses-rgb) / <alpha-value>)",
         warning: "rgb(var(--warning-rgb) / <alpha-value>)",
+        // Status, apart from up/down: good is quiet ink, warn and bad carry colour. Always with an icon and words.
+        status: {
+          good: "rgb(var(--status-good-rgb) / <alpha-value>)",
+          warn: "rgb(var(--status-warn-rgb) / <alpha-value>)",
+          bad: "rgb(var(--status-bad-rgb) / <alpha-value>)",
+        },
         // Legacy aliases
         success: "rgb(var(--gains-rgb) / <alpha-value>)",
         danger: "rgb(var(--losses-rgb) / <alpha-value>)",

@@ -73,6 +73,14 @@ body,
     --warning: #fbbf24;
     --warning-rgb: 251 191 36;
 
+    /* 상태색은 등락색과 다른 값이다. 정상은 조용히(무채), 주의·문제에만 색을 쓴다. 상태는 늘 아이콘(✓ ! ✕)과 말을 함께 단다. */
+    --status-good: var(--text-secondary);
+    --status-good-rgb: var(--text-secondary-rgb);
+    --status-warn: var(--warning);
+    --status-warn-rgb: var(--warning-rgb);
+    --status-bad: #ff7a45;
+    --status-bad-rgb: 255 122 69;
+
     /* 범주 색은 상승(--gains)·하락(--losses)과 겹치지 않는 색상만 쓴다 — 계열이 등락으로 읽히지 않게. */
     --chart-1: #9b7eff;
     --chart-2: #38bdf8;
@@ -128,6 +136,13 @@ body,
     --losses-rgb: 220 38 38;
     --warning: #b45309;
     --warning-rgb: 180 83 9;
+
+    --status-good: var(--text-secondary);
+    --status-good-rgb: var(--text-secondary-rgb);
+    --status-warn: var(--warning);
+    --status-warn-rgb: var(--warning-rgb);
+    --status-bad: #c2410c;
+    --status-bad-rgb: 194 65 12;
 
     --chart-1: #7c5bff;
     --chart-2: #0ea5e9;
@@ -286,10 +301,10 @@ body,
   }
 
   .input-error {
-    @apply input border-losses focus:border-losses;
+    @apply input border-status-bad focus:border-status-bad;
   }
   .input-error:focus {
-    --tw-ring-color: color-mix(in srgb, var(--losses) 20%, transparent);
+    --tw-ring-color: color-mix(in srgb, var(--status-bad) 20%, transparent);
   }
 
   .input-label {

@@ -68,11 +68,11 @@ export default function PanelHeader({
                 key={chip.label}
                 className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] leading-5 ${
                   chip.tone === "warn"
-                    ? "border-warning/50 bg-warning/10 text-ink"
+                    ? "border-status-warn/50 bg-status-warn/10 text-ink"
                     : "border-edge bg-raised text-ink-secondary"
                 }`}
               >
-                {chip.tone === "warn" && <TriangleAlert aria-hidden size={12} className="shrink-0 text-warning" />}
+                {chip.tone === "warn" && <TriangleAlert aria-hidden size={12} className="shrink-0 text-status-warn" />}
                 {chip.label}
               </li>
             ))}
