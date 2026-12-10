@@ -163,7 +163,7 @@ const USIndicators: React.FC = () => {
           />
           {/* 정책 결정은 목표 범위다. 범위가 없을 때 보이는 FEDFUNDS는 다음 달 초에 나오는 월평균이라 이름을 그대로 쓴다 */}
           <StatTile
-            label={policyCard.label}
+            label={<span className="break-keep [overflow-wrap:anywhere]">{policyCard.label}</span>}
             helpKey="macro.fedfunds"
             value={<RangeValue text={policyCard.value} />}
             sub={policyCard.lines.map((line) => (
