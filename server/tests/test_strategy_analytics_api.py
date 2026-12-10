@@ -645,6 +645,17 @@ def _seed_bm_metrics(tmp_path, port_id):
     _write(tmp_path, "benchmark_metrics.parquet", pd.DataFrame([row]))
 
 
+def test_bm_endpoint_unknown_port_is_404(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    from fastapi import HTTPException
+
+    import app.routers.backtest as bt
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(bt.set_benchmark(999))
+    assert exc.value.status_code == 404
+
+
 def test_bm_endpoint_null_when_no_benchmark_recorded(tmp_path, monkeypatch):
     """config에 벤치마크가 없으면 저장된 BM 시계열이 있어도 name=None·빈 목록 — 'BM(SPY)' 금지."""
     _seed_portfolio(tmp_path, monkeypatch, port_id=1, config=None)

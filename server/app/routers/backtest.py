@@ -765,7 +765,10 @@ async def set_benchmark(port_id: int):
     기록이 없으면 name=None과 빈 nav·metrics("[]")를 돌려준다 — SPY로 메우지 않는다.
     """
     reg = portfolio.records()
-    bm_name = _recorded_benchmark(reg[reg["port_id"] == port_id])
+    row = reg[reg["port_id"] == port_id]
+    if row.empty:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    bm_name = _recorded_benchmark(row)
     if bm_name is None:
         logger.info(f"Benchmark 미기록: port_id={port_id}")
         return {"name": None, "nav": "[]", "metrics": "[]"}
