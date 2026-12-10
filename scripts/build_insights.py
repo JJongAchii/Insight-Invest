@@ -15,6 +15,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 - breadth_daily: 시장폭 (등락 종목수·52주 신고/신저·상하한·MA20 상회 비율, 스팩 제외).
 - flows_signals: 종목×투자자 최신 스냅샷 — 연속 순매수/도 일수, 20일 강도,
   수급-가격 다이버전스 (스팩 제외).
+- flows_brief: 투자자(외국인·기관·개인) × 시장 6행 수급 브리프 — 국면·지속 분포·정규화
+  백분위·업종·연속 종목 수·종목 표·규칙 문장 (계산: module/flows_brief.py).
 - spotlight: 오늘의 신호 종목 — 전시장 스캔 그룹 3종(신고가 유지·외인 연속매수
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
@@ -77,6 +79,7 @@ from module import (  # noqa: E402
     asset_master,
     earnings,
     external_events,
+    flows_brief,
     kr_universe,
     macro_event_results,
     regime,
@@ -634,11 +637,7 @@ def build_flows_signals() -> pd.DataFrame:
             .pivot(index="date", columns="ticker", values="net_value")
             .sort_index()
         )
-        sign = np.sign(w.to_numpy(dtype="float64"))  # NaN 보존
-        last_sign = sign[-1]
-        match = sign == last_sign[None, :]  # NaN 비교 → False (streak 단절)
-        streak_len = np.cumprod(match[::-1], axis=0).sum(axis=0)
-        streak = streak_len * np.nan_to_num(last_sign)
+        streak = flows_brief.latest_streak(w)  # 수급 브리프와 같은 규칙 (NaN은 연속 단절)
 
         d = pd.DataFrame(
             {
@@ -684,6 +683,44 @@ def build_flows_signals() -> pd.DataFrame:
     ].reset_index(drop=True)
     df["as_of"] = _as_of()
     _cache["flows_signals"] = df  # build_spotlight가 재사용 (재계산 방지)
+    return df
+
+
+def build_flows_brief() -> pd.DataFrame:
+    """투자자 수급 브리프 — 투자자 3 × 시장 2 = 6행의 brief_json (계산: module/flows_brief.py).
+
+    창은 레이크 krx_flows 날짜(_trade_dates) 위에서 센다. 정규장 스냅샷이 없어 수급이 빈 날을 0으로 채우지
+    않는다(모듈 머리말 참조). 이 빌더는 읽기만 한다. 종목 표의 시총 이력은 시장별 시총 상위 300(약 600종목)만
+    읽고, 기대 거래일(최근 250 가격 세션)은 최근 400일 가격 날짜로 센다.
+    """
+    snap = _latest_price_snapshot()
+    names = _name_map()
+    as_of = _as_of()
+    universes = flows_brief.stock_universes(snap, names)
+    scope = sorted(set().union(*(members.index for members in universes.values())))
+    mktcap = qdata_api.load_krx_prices(tickers=scope, columns=["mktcap"])
+    start = (pd.Timestamp(as_of) - pd.DateOffset(days=400)).strftime("%Y-%m-%d")
+    price_dates = qdata_api.load_krx_prices(start=start, end=as_of, columns=["close"])["date"]
+    df = flows_brief.build_briefs(
+        _flows(),
+        _trade_dates(),
+        snap,
+        names,
+        qdata_api.load_krx_sector(),
+        mktcap,
+        price_dates.unique(),
+        universes,
+        MKTCAP_FLOOR,
+    )
+    for row in df.itertuples():
+        brief = json.loads(row.brief_json)
+        regime_now, d5 = brief["regime"], brief["sums"]["d5"]["value"]
+        print(
+            f"[flows_brief] {row.investor}/{row.market}: {regime_now['direction']} "
+            f"{regime_now['sessions']}세션째, 5일 {flows_brief.format_amount(d5 or 0)}, "
+            f"표 {brief['stocks']['universe']}종목"
+        )
+    print(f"[flows_brief] 최근 1년 수집 상태: {brief['data_state']['sessions_1y']}")
     return df
 
 
@@ -2646,6 +2683,7 @@ BUILDERS = [
     ("insight/flows_by_ticker.parquet", build_flows_by_ticker, {"row_group_size": 100_000}),
     ("insight/breadth_daily.parquet", build_breadth_daily, {}),
     ("insight/flows_signals.parquet", build_flows_signals, {}),
+    ("insight/flows_brief.parquet", build_flows_brief, {"row_group_size": 1}),  # 투자자 수급 브리프
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),
