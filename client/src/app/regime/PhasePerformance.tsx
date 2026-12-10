@@ -11,19 +11,29 @@ import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { monthEndText } from "@/lib/baseRates.mjs";
 import { PHASE_COLORS, PHASE_ORDER, phaseTint } from "./phases";
 
+const MIN_MONTHS = 30; // 달 수 30 미만은 회색 + "N<30"(도움말 규칙)
+
+const finite = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+
 const pct = (v: number | null | undefined, digits = 2) =>
-  v === null || v === undefined ? "—" : `${v.toFixed(digits)}%`;
+  finite(v) ? `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}%` : "—";
 
-const retClass = (v: number | null | undefined) =>
-  v === null || v === undefined
-    ? "num text-ink-muted"
-    : v >= 0
-      ? "metric-positive"
-      : "metric-negative";
+const pp = (v: number | null | undefined) => {
+  if (!finite(v)) return "—";
+  const text = Math.abs(v).toFixed(2);
+  return Number(text) === 0 ? `${text}%p` : `${v > 0 ? "+" : "−"}${text}%p`;
+};
 
-/** Per-phase asset performance table with phase tabs (current phase first). */
+const retClass = (v: number | null | undefined, muted = false) =>
+  muted || !finite(v) ? "num text-ink-muted" : v >= 0 ? "metric-positive" : "metric-negative";
+
+const LIMIT_CAPTION =
+  "과거 국면은 지금의 고쳐진 OECD 선행지수와 물가로 다시 매긴 것이라, 그때 실제로 알 수 있던 판정과 다를 수 있습니다. 국면 모델 랩이 시점 자료로 다시 감사하고 있습니다.";
+
+/** Per-phase asset performance against an any-month baseline, with phase tabs (current phase first). */
 const PhasePerformance: React.FC = () => {
   const { data, isLoading, error, refetch } =
     useFetchRegimePhasePerformanceQuery();
@@ -45,6 +55,7 @@ const PhasePerformance: React.FC = () => {
   const [selected, setSelected] = useState<RegimePhaseName | null>(null);
   const activePhase = selected ?? availablePhases[0] ?? null;
   const rows = activePhase ? (data?.phases?.[activePhase] ?? []) : [];
+  const baseline = data?.baseline ?? {};
 
   return (
     <Card
@@ -57,7 +68,7 @@ const PhasePerformance: React.FC = () => {
       }
       action={
         data?.as_of && (
-          <span className="text-xs text-ink-muted num">as of {data.as_of}</span>
+          <span className="text-xs text-ink-muted">{monthEndText(data.as_of, new Date().toISOString())}</span>
         )
       }
     >
@@ -83,6 +94,7 @@ const PhasePerformance: React.FC = () => {
                 <button
                   key={phase}
                   onClick={() => setSelected(phase)}
+                  aria-pressed={isActive}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
                   style={
                     isActive
@@ -107,50 +119,72 @@ const PhasePerformance: React.FC = () => {
           </div>
 
           {rows.length === 0 ? (
-            <EmptyState title="No data for this phase" />
+            <EmptyState title="이 국면의 표본이 없습니다" />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[19rem] text-xs sm:text-sm" data-testid="phase-performance-table">
                 <thead>
-                  <tr className="table-header">
-                    <th className="py-2.5 px-4 text-left rounded-l-lg">
-                      자산
+                  {/* 폰: 머리글은 띄어쓰기에서만 줄을 바꾸고 글자·칸 여백을 줄여 390폭에서도 다섯 열이 카드 안에 든다 */}
+                  <tr className="table-header break-keep">
+                    <th className="rounded-l-lg px-2 py-2.5 text-left sm:px-4">자산</th>
+                    <th className="px-2 py-2.5 text-right sm:px-4">
+                      이 국면 평균 월수익
+                      <span className="block text-[11px] font-normal">(오른 달 비율)</span>
                     </th>
-                    <th className="py-2.5 px-4 text-right">월평균</th>
-                    <th className="py-2.5 px-4 text-right">연환산</th>
-                    <th className="py-2.5 px-4 text-right">상승 월 비율</th>
-                    <th className="py-2.5 px-4 text-right rounded-r-lg">표본 월</th>
+                    <th className="px-2 py-2.5 text-right sm:px-4">
+                      아무 달 평균 월수익
+                      <span className="block text-[11px] font-normal">(오른 달 비율)</span>
+                    </th>
+                    <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">차이</th>
+                    <th className="whitespace-nowrap rounded-r-lg px-2 py-2.5 text-right sm:px-4">달 수</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.ticker} className="table-row">
-                      <td className="table-cell font-medium">{row.ticker}</td>
-                      <td className="table-cell text-right">
-                        <span className={retClass(row.mean_monthly_ret)}>
-                          {pct(row.mean_monthly_ret)}
-                        </span>
-                      </td>
-                      <td className="table-cell text-right">
-                        <span className={retClass(row.ann_ret)}>
-                          {pct(row.ann_ret)}
-                        </span>
-                      </td>
-                      <td className="table-cell text-right">
-                        <span className="num text-ink-secondary">
-                          {pct(row.hit_rate, 1)}
-                        </span>
-                      </td>
-                      <td className="table-cell text-right">
-                        <span className="num text-ink-muted">
-                          {row.n_months}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {rows.map((row) => {
+                    const base = baseline[row.ticker];
+                    const thin = row.n_months < MIN_MONTHS;
+                    const diff =
+                      finite(row.mean_monthly_ret) && finite(base?.mean_monthly_ret)
+                        ? row.mean_monthly_ret - base.mean_monthly_ret
+                        : null;
+                    return (
+                      <tr key={row.ticker} className="table-row">
+                        <td className="table-cell px-2 font-medium sm:px-4">{row.ticker}</td>
+                        <td className="table-cell px-2 text-right sm:px-4">
+                          <span className={retClass(row.mean_monthly_ret, thin)}>{pct(row.mean_monthly_ret)}</span>
+                          <span className="num block text-[11px] text-ink-muted">({pct(row.hit_rate, 1)})</span>
+                        </td>
+                        <td className="table-cell px-2 text-right sm:px-4">
+                          <span className={retClass(base?.mean_monthly_ret)}>{pct(base?.mean_monthly_ret)}</span>
+                          <span className="num block text-[11px] text-ink-muted">
+                            ({pct(base?.hit_rate, 1)})
+                          </span>
+                        </td>
+                        <td className="table-cell whitespace-nowrap px-2 text-right sm:px-4">
+                          <span className={`num ${thin ? "text-ink-muted" : "text-ink"}`}>{pp(diff)}</span>
+                        </td>
+                        <td className="table-cell whitespace-nowrap px-2 text-right sm:px-4">
+                          <span className="num text-ink-muted">{row.n_months}</span>
+                          {thin && (
+                            <span className="ml-1.5 rounded border border-edge-strong px-1 text-[10px] text-ink-muted">
+                              N&lt;30
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+          )}
+          <p className="break-keep text-xs leading-5 text-ink-secondary" data-testid="phase-performance-limit">
+            {LIMIT_CAPTION}
+          </p>
+          {Object.keys(baseline).length === 0 && (
+            <p className="text-xs text-ink-muted">
+              아무 달 기준선은 다음 정기 회차가 계산하면 표시됩니다.
+            </p>
           )}
         </div>
       )}

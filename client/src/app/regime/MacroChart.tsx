@@ -5,6 +5,8 @@ import TimeSeriesChart, {
   TimeSeriesReferenceArea,
 } from "@/components/charts/TimeSeriesChart";
 import InfoTip from "@/components/ui/InfoTip";
+import type { IndicatorCaptionText } from "@/content/indicatorCaptions";
+import IndicatorCaption from "./IndicatorCaption";
 
 interface MacroData {
   macro_id: string;
@@ -22,6 +24,8 @@ interface MacroChartProps {
   baseline?: number;
   /** INDICATOR_HELP key; renders an InfoTip next to the chart title. */
   helpKey?: string;
+  /** Role and direction lines under the title (spec 2026-12-10 regime base rates §6). */
+  caption?: IndicatorCaptionText;
 }
 
 const MacroChart: React.FC<MacroChartProps> = ({
@@ -33,6 +37,7 @@ const MacroChart: React.FC<MacroChartProps> = ({
   subtitle,
   baseline,
   helpKey,
+  caption,
 }) => {
   const { chartData, recessionAreas } = useMemo(() => {
     const data = (primaryData ?? []).map((d) => ({
@@ -72,13 +77,19 @@ const MacroChart: React.FC<MacroChartProps> = ({
   return (
     <div className="card">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
+        {/* 제목·캡션 칸은 16rem 아래로 줄지 않는다 — 좁은 카드에서는 최신값이 캡션 옆에 끼지 않고 아래 줄로 내려간다 */}
+        <div className="min-w-0 flex-1 basis-64">
           <h3 className="text-base font-semibold text-ink">
             <span className="inline-flex items-center gap-1.5">
               {title}
               {helpKey && <InfoTip helpKey={helpKey} />}
             </span>
           </h3>
+          {caption && (
+            <div className="mt-1">
+              <IndicatorCaption caption={caption} />
+            </div>
+          )}
           <p className="text-xs text-ink-muted mt-0.5">
             {subtitle ?? `${primaryLabel} · 음영: ${recessionLabel}`}
           </p>

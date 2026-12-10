@@ -57,7 +57,7 @@ def test_overview_calls_out_cross_signal_conflict(monkeypatch):
     out = overview.get_overview()
 
     assert out["tone"] == "mixed"
-    assert any("시장 위험도" in text for text in out["conflicts"])
+    assert any("위험 압력" in text for text in out["conflicts"])
     assert any("외국인" in text for text in out["conflicts"])
     assert {item["key"] for item in out["evidence"]} == {
         "phase",

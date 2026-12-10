@@ -134,11 +134,54 @@ def current_phase() -> dict:
 
 # ── 리스크 게이지 ────────────────────────────────────────────────────────────
 
+# 점수 구간 경계. 35 미만 낮음, 35 이상 65 이하 중립, 65 초과 높음(반올림 전 점수로 가른다). 화면 API(/regime/gauge)와
+# 텔레그램 브리핑이 이 한 곳을 함께 쓴다. 국면 모델 랩 insight_gauge의 구간(35·65)과 같다.
+GAUGE_BANDS = (35, 65)
+
+# 입력 지연 규칙(설계 2026-12-10 regime base rates §3.4). 지연이어도 점수는 마지막 관측값으로 계산하고, 표시만 한다.
+_DAILY_STALE_DAYS = 7  # 일간 입력: 기준일이 계산일(KST)보다 7일 넘게 이전이면 지연
+_MONTHLY_STALE_MONTHS = 3  # 월간 입력: 참조월이 이번 달보다 석 달 이상 이전이면 지연(12월에 9월분이 최신이면 지연)
+
+# risk_gauge_from과 같은 창 — 이 수보다 관측이 적으면 그 입력의 점수 신호가 하나도 나오지 않는다(gauge_missing).
+_HY_WINDOW = 126
+_UNRATE_WINDOW = 12
+
+
+def gauge_label(score: float) -> str:
+    """위험 압력 점수의 구간 이름 — '낮음'(35 미만)·'중립'(35~65, 경계 포함)·'높음'(65 초과)."""
+    low, high = GAUGE_BANDS
+    if score < low:
+        return "낮음"
+    if score <= high:
+        return "중립"
+    return "높음"
+
 
 def _percentile(series: pd.Series, value: float) -> float:
     """value의 히스토리 내 백분위 (0~100) — 전체 히스토리 기준."""
     s = series.dropna()
     return float((s < value).mean() * 100)
+
+
+def _history(series: pd.Series, value: float) -> dict:
+    """백분위를 낸 비교 이력의 공개 키 — 첫 관측일·관측 수·지금 값과 같은 관측 수(동률은 '지금보다 낮음'에 세지 않는다)."""
+    s = series.dropna()
+    return {
+        "history_start": s.index.min().strftime("%Y-%m-%d"),
+        "n_obs": int(len(s)),
+        "n_equal": int((s == value).sum()),
+    }
+
+
+def _staleness(as_of: str, cadence: str, now: datetime) -> tuple[bool, int]:
+    """(지연 여부, 나이). 나이는 일간이면 기준일부터 계산일(KST)까지의 날 수, 월간이면 참조월부터 이번 달까지의 개월 수다."""
+    day = pd.Timestamp(as_of)
+    today = pd.Timestamp(now.astimezone(ZoneInfo("Asia/Seoul")).date())
+    if cadence == "monthly":
+        age = (today.to_period("M") - day.to_period("M")).n
+        return age >= _MONTHLY_STALE_MONTHS, age
+    age = (today - day.normalize()).days
+    return age > _DAILY_STALE_DAYS, age
 
 
 def _hy_oas() -> pd.Series | None:
@@ -162,6 +205,68 @@ def risk_gauge() -> dict:
     return risk_gauge_from(curve, hyg_ief, vix, unrate, hy_oas)
 
 
+def _absent_as_empty(read, empty):
+    """원천이 레이크에 아예 없으면(KeyError·FileNotFoundError) 빈 값으로 둔다. 연결 오류 같은 다른 예외는 그대로 올린다."""
+    try:
+        return read()
+    except (KeyError, FileNotFoundError):
+        return empty
+
+
+def gauge_inputs() -> dict:
+    """위험 압력 점수의 원천 다섯 개 — risk_gauge_from의 인자 이름으로. 읽는 순서는 risk_gauge()와 같다.
+
+    화면 API가 쓴다: 값이 아예 없는 입력을 gauge_missing으로 먼저 걸러 '점수 없음'으로 답한 뒤 risk_gauge_from을 부른다.
+    risk_gauge()는 그대로 두어 브리핑·국면 모델 랩이 보는 동작과 예외가 바뀌지 않는다.
+    """
+    curve = _absent_as_empty(lambda: _fred("T10Y2Y"), pd.Series(dtype="float64"))
+    hyg_ief = _absent_as_empty(_hyg_ief, pd.DataFrame())
+    hy_oas = _hy_oas()
+    vix = _absent_as_empty(lambda: _fred("VIXCLS"), pd.Series(dtype="float64"))
+    unrate = _absent_as_empty(lambda: _fred("UNRATE"), pd.Series(dtype="float64"))
+    return {"curve": curve, "hyg_ief": hyg_ief, "vix": vix, "unrate": unrate, "hy_oas": hy_oas}
+
+
+def gauge_missing(
+    curve: pd.Series,
+    hyg_ief: pd.DataFrame,
+    vix: pd.Series,
+    unrate: pd.Series,
+    hy_oas: pd.Series | None = None,
+) -> list[str]:
+    """점수 신호가 하나도 나오지 않는 입력의 key(risk_gauge_from의 components 순서).
+
+    risk_gauge_from과 같은 기준이다: 빈 값(NaN)을 버린 뒤 금리차·VIX는 관측이 없을 때, HY는 HYG·IEF가 함께 있는 날이
+    126일 이하일 때(126거래일 상대수익이 없다), 실업률은 관측이 12개월 미만일 때(12개월 최저가 없다). 표시용 HY OAS는
+    점수와 무관해 보지 않는다.
+    """
+    missing = []
+    if curve.dropna().empty:
+        missing.append("yield_curve")
+    if not {"HYG", "IEF"} <= set(hyg_ief.columns) or len(hyg_ief.dropna()) <= _HY_WINDOW:
+        missing.append("hy_credit")
+    if vix.dropna().empty:
+        missing.append("vix")
+    if len(unrate.dropna()) < _UNRATE_WINDOW:
+        missing.append("unemployment")
+    return missing
+
+
+def gauge_unavailable(missing: list[str]) -> dict:
+    """입력이 아예 없어 점수를 내지 않을 때의 응답 — 오류가 아니라 빈 상태다(화면이 이유를 쓴다)."""
+    return {
+        "score": None,
+        "label": None,
+        "bands": list(GAUGE_BANDS),
+        "missing": list(missing),
+        "stale_count": 0,
+        "as_of": None,
+        "complete_as_of": None,
+        "calculated_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),
+        "components": [],
+    }
+
+
 def risk_gauge_from(
     curve: pd.Series,
     hyg_ief: pd.DataFrame,
@@ -174,6 +279,10 @@ def risk_gauge_from(
     curve: FRED T10Y2Y, hyg_ief: HYG·IEF 수정 종가(열 HYG·IEF), vix: FRED VIXCLS, unrate: FRED UNRATE,
     hy_oas: 표시용 FRED BAMLH0A0HYM2(None이거나 비면 HYG−IEF 상대수익으로 대신 표시하고 점수와는 무관하다).
     빈 값(NaN)은 각 입력에서 버린다. 국면 모델 랩의 재현 검증(E6 current_risk_gauge)이 같은 입력으로 부른다.
+
+    공개 키(설계 2026-12-10 regime base rates §3.5)는 더하기만 했다 — 점수와 기존 키는 그대로다(test_regime_gauge_pin).
+    최상위: label·bands·missing([])·stale_count. 입력마다: key·cadence·signal_unit('pct' 비율·'%p'·'pt')·history_start·
+    n_obs·n_equal·contribution(score × weight)·stale·stale_by(지연일 때 나이 — 일간은 날 수, 월간은 개월 수, 아니면 None).
     """
     components = []
 
@@ -191,6 +300,10 @@ def risk_gauge_from(
             "percentile": _percentile(curve, level),
             "score": 100 - _percentile(curve, level),
             "as_of": curve.index.max().strftime("%Y-%m-%d"),
+            "key": "yield_curve",
+            "cadence": "daily",
+            "signal_unit": "%p",
+            **_history(curve, level),
         }
     )
 
@@ -217,6 +330,10 @@ def risk_gauge_from(
             "percentile": _percentile(rel, rel_latest),
             "score": 100 - _percentile(rel, rel_latest),
             "as_of": min(pd.Timestamp(hy_as_of), rel.index.max()).strftime("%Y-%m-%d"),
+            "key": "hy_credit",
+            "cadence": "daily",
+            "signal_unit": "pct",  # 상대수익 비율(−0.003 = −0.3%)
+            **_history(rel, rel_latest),
         }
     )
 
@@ -234,6 +351,10 @@ def risk_gauge_from(
             "percentile": _percentile(vix, vix_latest),
             "score": _percentile(vix, vix_latest),
             "as_of": vix.index.max().strftime("%Y-%m-%d"),
+            "key": "vix",
+            "cadence": "daily",
+            "signal_unit": "pt",
+            **_history(vix, vix_latest),
         }
     )
 
@@ -253,6 +374,10 @@ def risk_gauge_from(
             "percentile": _percentile(gap, gap_latest),
             "score": _percentile(gap, gap_latest),
             "as_of": gap.index.max().strftime("%Y-%m-%d"),
+            "key": "unemployment",
+            "cadence": "monthly",
+            "signal_unit": "%p",
+            **_history(gap, gap_latest),
         }
     )
 
@@ -262,12 +387,23 @@ def risk_gauge_from(
     # 전체 점수는 가장 느린 구성요소까지만 완전히 관측된 것으로 표시한다. 최신
     # 일간 지표의 날짜(max)를 쓰면 월간 실업률이 오래됐다는 사실이 가려진다.
     as_of = min(pd.Timestamp(c["as_of"]) for c in components).strftime("%Y-%m-%d")
+    now = datetime.now(ZoneInfo("Asia/Seoul"))
+    # 공개용 키(설계 2026-12-10 regime base rates §3.5) — 위의 점수 계산과 기존 키는 건드리지 않고 더하기만 한다.
+    for c in components:
+        c["contribution"] = c["score"] * c["weight"]
+        stale, age = _staleness(c["as_of"], c["cadence"], now)
+        c["stale"] = stale
+        c["stale_by"] = age if stale else None
     return {
         "score": score,
         "as_of": as_of,
         "complete_as_of": as_of,
-        "calculated_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),
+        "calculated_at": now.isoformat(),
         "components": components,
+        "label": gauge_label(score),
+        "bands": list(GAUGE_BANDS),
+        "missing": [],
+        "stale_count": sum(1 for c in components if c["stale"]),
     }
 
 

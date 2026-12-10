@@ -11,6 +11,8 @@ export interface PanelChip {
 export interface PanelHeaderProps {
   /** The conclusion, written as a headline: "외국인, 코스피에서 8거래일째 순매수 국면". */
   title: React.ReactNode;
+  /** Small line above the title naming the source or model: "조건부 기준률 · 코스피". */
+  eyebrow?: React.ReactNode;
   /** What the panel covers. */
   subtitle?: React.ReactNode;
   /** Unit, history start, settlement date and similar facts about the numbers below. */
@@ -21,25 +23,40 @@ export interface PanelHeaderProps {
   id?: string;
   /** New data is loading: the headline and chips still describe the previous view, so they are dimmed. */
   busy?: boolean;
+  /** "section" sets the title at section size, for a page that stacks several panels under one page title. */
+  size?: "panel" | "section";
   /** The headline is itself a claim (a computed sentence): its kind is tagged beside it. */
   claim?: ClaimKind;
 }
 
 /** Device ①: a conclusion headline, the panel's scope and meta chips. */
-export default function PanelHeader({ title, subtitle, chips, actions, level = 2, id, busy = false, claim }: PanelHeaderProps) {
+export default function PanelHeader({
+  title,
+  eyebrow,
+  subtitle,
+  chips,
+  actions,
+  level = 2,
+  id,
+  busy = false,
+  size = "panel",
+  claim,
+}: PanelHeaderProps) {
   const Heading = `h${level}` as "h2" | "h3";
+  const titleSize = size === "section" ? "text-lg" : "text-xl md:text-2xl";
   return (
     <header className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className={`min-w-0 space-y-2 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy || undefined}>
+        {eyebrow && <p className="break-keep text-xs font-medium text-ink-muted">{eyebrow}</p>}
         {claim ? (
           <div className="flex items-start gap-2.5">
             <span className="shrink-0 pt-1 md:pt-1.5"><ClaimTag kind={claim} /></span>
-            <Heading id={id} className="min-w-0 break-keep text-xl font-semibold leading-snug tracking-tight text-ink md:text-2xl">
+            <Heading id={id} className={`min-w-0 break-keep font-semibold leading-snug tracking-tight text-ink ${titleSize}`}>
               {title}
             </Heading>
           </div>
         ) : (
-          <Heading id={id} className="break-keep text-xl font-semibold leading-snug tracking-tight text-ink md:text-2xl">
+          <Heading id={id} className={`break-keep font-semibold leading-snug tracking-tight text-ink ${titleSize}`}>
             {title}
           </Heading>
         )}

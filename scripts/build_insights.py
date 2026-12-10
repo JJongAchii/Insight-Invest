@@ -7,7 +7,9 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 
 빌더:
 - asset_master: qdata KRX·ETF·Massive 참조축 → 앱 단일 종목 마스터.
-- regime_asset_perf: 매크로 4국면 × 자산 월간수익 기술통계 (P3).
+- regime_asset_perf: 매크로 4국면 × 자산 월간수익 기술통계 (P3) + 자산마다 '아무 달' 기준선(phase="ALL").
+- regime_base_rates: 조건부 기준률 — 코스피·S&P 500 오늘 상태 네 가지마다 과거 같은 상태였던 날의 1·3·6·12개월 뒤
+  수익률을 아무 날과 견준 보고서 한 행(report_json, 계산: module/base_rates.py). 앱 화면만 읽는다.
 - flows_summary: 시장(KOSPI/KOSDAQ/ALL) × 투자자별 일별 수급 합계 (전 기간).
 - flows_top: 1d/5d/21d 창 × frgn/inst 순매수·순매도 상위 30.
 - flows_by_ticker: 최근 3년 종목별 수급 피벗 — ticker 정렬 + row_group_size
@@ -79,6 +81,7 @@ from datastore import (  # noqa: E402
 )
 from module import (  # noqa: E402
     asset_master,
+    base_rates,
     earnings,
     etf_flows,
     external_events,
@@ -410,7 +413,25 @@ def _monthly_returns() -> pd.DataFrame:
     return rets[rets.index <= complete]
 
 
+REGIME_BASELINE = "ALL"  # 국면과 무관한 '아무 달' 기준선 행의 phase 값 — API는 phases가 아니라 baseline으로 낸다
+
+
+def _phase_perf_row(phase: str, ticker: str, ret: pd.Series) -> dict:
+    mean_pct = ret.mean()
+    return {
+        "phase": phase,
+        "ticker": ticker,
+        "mean_monthly_ret": mean_pct,
+        "ann_ret": ((1 + mean_pct / 100) ** 12 - 1) * 100,
+        "hit_rate": (ret > 0).mean() * 100,
+        "n_months": int(len(ret)),
+    }
+
+
 def build_regime_asset_perf() -> pd.DataFrame:
+    """국면 × 자산 월수익 통계와 자산마다 phase="ALL" 기준선 행(국면 라벨이 붙은 같은 달 전체).
+
+    기준선은 같은 long 프레임에서 센다 — 국면 행과 비교 대상 달이 같다(라벨 없는 달은 양쪽에서 모두 빠진다)."""
     phases = regime.phase_history()["phase"]
     rets = _monthly_returns()
 
@@ -421,23 +442,73 @@ def build_regime_asset_perf() -> pd.DataFrame:
     long["phase"] = long["month"].map(known_next_month)
     long = long.dropna(subset=["phase", "ret"])
 
-    rows = []
-    for (phase, ticker), g in long.groupby(["phase", "ticker"]):
-        mean_pct = g["ret"].mean()
-        rows.append(
-            {
-                "phase": phase,
-                "ticker": ticker,
-                "mean_monthly_ret": mean_pct,
-                "ann_ret": ((1 + mean_pct / 100) ** 12 - 1) * 100,
-                "hit_rate": (g["ret"] > 0).mean() * 100,
-                "n_months": int(len(g)),
-            }
-        )
+    rows = [
+        _phase_perf_row(phase, ticker, g["ret"])
+        for (phase, ticker), g in long.groupby(["phase", "ticker"])
+    ]
+    rows += [_phase_perf_row(REGIME_BASELINE, ticker, g["ret"]) for ticker, g in long.groupby("ticker")]
     df = pd.DataFrame(rows).sort_values(["phase", "ticker"]).reset_index(drop=True)
     # 관측시점 = 귀속된 마지막 수익 달의 말일 (빌드일이 아니다).
     df["as_of"] = long["month"].max().to_timestamp(how="end").strftime("%Y-%m-%d")
     return df
+
+
+def _kospi_close() -> pd.Series:
+    """코스피(KRX 1001) 일별 종가 — 국면 모델 랩 pit/loaders.py와 같은 호출이다(마스터 launch_date 이전은 자른다)."""
+    px = qdata_api.load_krx_index_prices(codes=["1001"])
+    close = px.set_index(pd.to_datetime(px["date"]))["close"].sort_index().dropna()
+    master = qdata_api.load_krx_index_master()
+    launch = pd.to_datetime(
+        master.loc[master["index_code"] == "1001", "launch_date"], errors="coerce"
+    ).dropna()
+    if not launch.empty:
+        close = close[close.index >= launch.min()]
+    if close.empty:
+        raise RuntimeError("코스피(1001) 종가가 없다")
+    return close
+
+
+def _spx_close() -> pd.Series:
+    """S&P 500(^GSPC) 일별 종가 — 국면 모델 랩과 같은 호출. 1927년부터 자르지 않는다(고른 기간이라는 의심을 피함)."""
+    wide = qdata_api.load_prices(["^GSPC"], fields=("adj_close",))
+    close = wide["adj_close"]["^GSPC"].dropna().sort_index()
+    if close.empty:
+        raise RuntimeError("S&P 500(^GSPC) 종가가 없다")
+    return close
+
+
+def build_regime_base_rates() -> pd.DataFrame:
+    """조건부 기준률 한 행 — as_of(두 시장 기준일 중 늦은 날)·calculation_version·report_json (계산: module/base_rates.py).
+
+    읽기만 한다. 코스피에 빠진 거래일은 같은 원천(krx_index_prices)의 다른 지수 코드 날짜 합집합과 견줘 찾고, 그날은
+    건너뛴 채 계산한 뒤 커버리지에 적는다. 결과는 앱 화면만 읽는다 — 브리핑·외부로 내보내지 않는다(ADR-0042).
+    """
+    kospi = _kospi_close()
+    every_index = qdata_api.load_krx_index_prices(start=kospi.index.min().strftime("%Y-%m-%d"))
+    missing = base_rates.missing_trading_days(kospi.index, every_index["date"].unique())
+    del every_index
+    report = base_rates.build_report(kospi, _spx_close(), missing)
+
+    def line(summary: dict) -> str:
+        counts = base_rates.verdict_counts(summary)
+        today = " · ".join(state["title"] or f"{state['name']} 판정 못함" for state in summary["states"])
+        verdicts = " ".join(f"{base_rates.VERDICT_WORDS[k]} {v}" for k, v in counts.items())
+        return f"{summary['name']} {summary['as_of']} [{today}] {verdicts}"
+
+    markets = report["markets"]
+    print(
+        f"[regime_base_rates] {line(markets['kr'])} | {line(markets['us'])} | "
+        f"코스피 빠진 거래일 {len(missing)}일{' (' + ', '.join(missing) + ')' if missing else ''}"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": base_rates.CALCULATION_VERSION,
+                "report_json": json.dumps(report, ensure_ascii=False, allow_nan=False),
+            }
+        ]
+    )
 
 
 def build_flows_summary() -> pd.DataFrame:
@@ -2711,6 +2782,7 @@ BUILDERS = [
     ("asset_master.parquet", build_asset_master, {}),  # qdata 유일 원천 + 안정 ID
     ("us_prices.parquet", build_us_prices, {"row_group_size": 100_000}),  # P0: US 가격 앱 추출
     ("insight/regime_asset_perf.parquet", build_regime_asset_perf, {}),
+    ("insight/regime_base_rates.parquet", build_regime_base_rates, {}),  # 조건부 기준률 (앱 화면 전용)
     ("insight/flows_summary.parquet", build_flows_summary, {}),
     ("insight/flows_top.parquet", build_flows_top, {}),
     ("insight/flows_by_ticker.parquet", build_flows_by_ticker, {"row_group_size": 100_000}),

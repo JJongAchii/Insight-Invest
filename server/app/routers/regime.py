@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import sys
@@ -98,10 +99,29 @@ async def get_phase():
     )
 
 
+def _gauge_payload(gauge: dict) -> dict:
+    """응답 숫자는 2자리로 반올림한다. 다만 비율 단위(signal_unit 'pct') 신호값은 6자리로 둔다 — HY 상대수익 −0.003을
+    2자리로 자르면 −0.0이 되어 화면이 "−0.3%"를 쓸 수 없다."""
+    out = _round2(gauge)
+    for raw, component in zip(gauge["components"], out["components"]):
+        if raw.get("signal_unit") == "pct":
+            value = _finite(raw.get("signal_value"))
+            component["signal_value"] = None if value is None else round(value, 6)
+    return out
+
+
 @router.get("/gauge")
 async def get_gauge():
-    """리스크오프 게이지 0~100 (높을수록 위험회피) + 구성 지표."""
-    return _round2(regime_mod.risk_gauge())
+    """위험 압력 점수 0~100 (높을수록 위험회피) + 하위 점수와 산식 공개 키.
+
+    원천 다섯 개를 읽고(gauge_inputs) 값이 아예 없는 입력이 있으면 점수를 내지 않는다 — 오류가 아니라
+    {"score": null, "missing": [...]}로 답한다. 아니면 risk_gauge_from의 결과다(점수 계산은 risk_gauge()와 같다).
+    """
+    inputs = regime_mod.gauge_inputs()
+    missing = regime_mod.gauge_missing(**inputs)
+    if missing:
+        return regime_mod.gauge_unavailable(missing)
+    return _gauge_payload(regime_mod.risk_gauge_from(**inputs))
 
 
 @router.get("/kr")
@@ -110,24 +130,49 @@ async def get_kr_macro():
     return _round2(regime_mod.kr_macro())
 
 
+PHASE_BASELINE = "ALL"  # build_insights.REGIME_BASELINE — 국면이 아니라 '아무 달' 기준선 행
+
+
 @router.get("/phase/performance")
 async def get_phase_performance():
-    """국면별 자산 성과 — scripts/build_insights.py가 만든 사전계산 parquet."""
+    """국면별 자산 성과 — scripts/build_insights.py가 만든 사전계산 parquet.
+
+    phase="ALL" 행은 국면이 아니라 '아무 달' 기준선이라 phases에 넣지 않고 baseline {ticker: {...}}으로 따로 낸다
+    (국면 탭이 ALL을 국면으로 읽지 않게). 기준선 행이 없는 옛 파일이면 baseline은 {}다.
+    """
     try:
         df = storage.read_parquet("insight", "regime_asset_perf.parquet")
     except FileNotFoundError:
-        return {"phases": {}, "as_of": None}
+        return {"phases": {}, "baseline": {}, "as_of": None}
 
     as_of = str(df["as_of"].iloc[0]) if "as_of" in df.columns and not df.empty else None
     phases: dict = {}
+    baseline: dict = {}
     for row in df.itertuples():
-        phases.setdefault(row.phase, []).append(
-            {
-                "ticker": row.ticker,
-                "mean_monthly_ret": _finite(row.mean_monthly_ret),
-                "ann_ret": _finite(row.ann_ret),
-                "hit_rate": _finite(row.hit_rate),
-                "n_months": int(row.n_months),
-            }
-        )
-    return _round2({"phases": phases, "as_of": as_of})
+        stats = {
+            "ticker": row.ticker,
+            "mean_monthly_ret": _finite(row.mean_monthly_ret),
+            "ann_ret": _finite(row.ann_ret),
+            "hit_rate": _finite(row.hit_rate),
+            "n_months": int(row.n_months),
+        }
+        if row.phase == PHASE_BASELINE:
+            baseline[row.ticker] = {key: value for key, value in stats.items() if key != "ticker"}
+        else:
+            phases.setdefault(row.phase, []).append(stats)
+    return _round2({"phases": phases, "baseline": baseline, "as_of": as_of})
+
+
+@router.get("/base-rates")
+async def get_base_rates():
+    """조건부 기준률 — scripts/build_insights.py(build_regime_base_rates)가 만든 report_json을 그대로 돌려준다.
+
+    두 시장(kr 코스피·us S&P 500)이 함께 들어 있고 화면이 지역에 맞춰 고른다. 파일이 없으면 {"as_of": null}.
+    """
+    try:
+        df = storage.read_parquet("insight", "regime_base_rates.parquet", columns=["report_json"])
+    except FileNotFoundError:
+        return {"as_of": None}
+    if df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])

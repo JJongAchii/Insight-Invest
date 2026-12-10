@@ -1,27 +1,42 @@
 "use client";
 
 import React from "react";
-import { useFetchRegimeGaugeQuery } from "@/state/api";
+import { TriangleAlert } from "lucide-react";
+import { RegimeGaugeComponent, RegimeGaugeResponse, useFetchRegimeGaugeQuery } from "@/state/api";
 import Card from "@/components/ui/Card";
 import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
+import EmptyState from "@/components/ui/EmptyState";
+import { DataState } from "@/components/info";
+import {
+  GAUGE_INPUTS,
+  bandIndex,
+  bandSegments,
+  basisText,
+  calculatedText,
+  contributionText,
+  directionText,
+  formulaLines,
+  historyText,
+  inputBasisLine,
+  inputKey,
+  inputValueText,
+  missingText,
+  staleText,
+  tieText,
+} from "@/lib/riskGauge.mjs";
 
-/** Server component name → INDICATOR_HELP key. */
-const componentHelpKey = (name: string): string | undefined => {
-  const n = name.toLowerCase();
-  if (n.includes("high yield") || n.includes("credit") || n.includes("hy")) return "gauge.hy";
-  if (n.includes("yield")) return "gauge.yield_curve";
-  if (n.includes("vix")) return "gauge.vix";
-  if (n.includes("unemploy")) return "gauge.unemployment";
-  return undefined;
+// 구간 색은 지금처럼 상승·하락 토큰을 쓴다(좋음/나쁨 색 분리는 디자인 층 결정 대기, 설계 §1).
+// 경계값은 API bands에서 읽는다 — bands가 없는 옛 응답이면 중립 잉크로 둔다.
+const BAND_COLORS = ["var(--gains)", "var(--chart-4)", "var(--losses)"];
+const NEUTRAL = "var(--text-primary)";
+const TRACK = "color-mix(in srgb, var(--text-muted) 18%, transparent)";
+
+const scoreColor = (score: number, bands?: [number, number]) => {
+  const band = bandIndex(score, bands);
+  return band === null ? NEUTRAL : BAND_COLORS[band];
 };
-
-const scoreColor = (score: number) =>
-  score < 35 ? "var(--gains)" : score <= 65 ? "var(--chart-4)" : "var(--losses)";
-
-const scoreLabel = (score: number) =>
-  score < 35 ? "낮음" : score <= 65 ? "중립" : "높음";
 
 const ARC_R = 80;
 const ARC_CX = 100;
@@ -29,9 +44,8 @@ const ARC_CY = 100;
 const ARC_LEN = Math.PI * ARC_R;
 
 /** Semicircle SVG gauge: 0 (left) → 100 (right), higher = market risk. */
-const GaugeArc: React.FC<{ score: number }> = ({ score }) => {
+const GaugeArc: React.FC<{ score: number; color: string }> = ({ score, color }) => {
   const clamped = Math.max(0, Math.min(100, score));
-  const color = scoreColor(clamped);
   // Needle: 180° at score 0 → 0° at score 100.
   const angle = Math.PI * (1 - clamped / 100);
   const nx = ARC_CX + (ARC_R - 14) * Math.cos(angle);
@@ -44,7 +58,7 @@ const GaugeArc: React.FC<{ score: number }> = ({ score }) => {
       <path
         d={`M ${ARC_CX - ARC_R} ${ARC_CY} A ${ARC_R} ${ARC_R} 0 0 1 ${ARC_CX + ARC_R} ${ARC_CY}`}
         fill="none"
-        stroke="var(--surface-raised)"
+        stroke={TRACK}
         strokeWidth="12"
         strokeLinecap="round"
       />
@@ -59,42 +73,200 @@ const GaugeArc: React.FC<{ score: number }> = ({ score }) => {
         style={{ transition: "stroke-dasharray 0.6s ease, stroke 0.3s ease" }}
       />
       {/* Needle */}
-      <line
-        x1={ARC_CX}
-        y1={ARC_CY}
-        x2={nx}
-        y2={ny}
-        stroke={color}
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
+      <line x1={ARC_CX} y1={ARC_CY} x2={nx} y2={ny} stroke={color} strokeWidth="2.5" strokeLinecap="round" />
       <circle cx={ARC_CX} cy={ARC_CY} r="5" fill={color} />
       {/* Scale labels */}
-      <text
-        x={ARC_CX - ARC_R}
-        y={ARC_CY + 11}
-        fontSize="9"
-        fill="var(--text-muted)"
-        textAnchor="middle"
-      >
+      <text x={ARC_CX - ARC_R} y={ARC_CY + 11} fontSize="9" fill="var(--text-muted)" textAnchor="middle">
         0
       </text>
-      <text
-        x={ARC_CX + ARC_R}
-        y={ARC_CY + 11}
-        fontSize="9"
-        fill="var(--text-muted)"
-        textAnchor="middle"
-      >
+      <text x={ARC_CX + ARC_R} y={ARC_CY + 11} fontSize="9" fill="var(--text-muted)" textAnchor="middle">
         100
       </text>
     </svg>
   );
 };
 
-/** Risk-off gauge card: semicircle score + weighted component breakdown. */
+/** 0–35–65–100 가로 눈금 막대: 구간 이름과 지금 점수의 위치. 경계는 API bands. */
+const BandScale: React.FC<{ score: number; bands: [number, number]; color: string }> = ({ score, bands, color }) => {
+  const segments = bandSegments(bands);
+  const active = bandIndex(score, bands);
+  const at = Math.max(0, Math.min(100, score));
+  const ticks = [0, bands[0], bands[1], 100];
+  return (
+    <figure className="m-0" data-testid="gauge-bands">
+      <figcaption className="sr-only">
+        구간 눈금: {segments.map((segment) => `${segment.name} ${segment.from}~${segment.to}`).join(", ")}. 지금{" "}
+        {Math.round(score)}점은 {active === null ? "—" : segments[active].name} 구간입니다.
+      </figcaption>
+      <div className="relative h-3" aria-hidden>
+        {segments.map((segment, index) => (
+          <span
+            key={segment.name}
+            className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full"
+            style={{
+              // 구간 사이 2px 틈(표면색) — 선을 긋지 않고 빈칸으로 가른다
+              left: index === 0 ? `${segment.from}%` : `calc(${segment.from}% + 1px)`,
+              width: `calc(${segment.to - segment.from}% - ${index === 0 || index === segments.length - 1 ? 1 : 2}px)`,
+              backgroundColor: index === active ? `color-mix(in srgb, ${color} 45%, transparent)` : TRACK,
+            }}
+          />
+        ))}
+        <span
+          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{ left: `${at}%`, backgroundColor: color, boxShadow: "0 0 0 2px var(--surface)" }}
+        />
+      </div>
+      <div className="relative mt-1 h-4 text-[10px] leading-4 text-ink-muted num" aria-hidden>
+        {ticks.map((tick, index) => (
+          <span
+            key={tick}
+            className="absolute top-0"
+            style={{
+              left: `${tick}%`,
+              transform: index === 0 ? "none" : index === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+            }}
+          >
+            {tick}
+          </span>
+        ))}
+      </div>
+      <div
+        className="grid text-center text-[11px] leading-5"
+        style={{ gridTemplateColumns: segments.map((segment) => `${segment.to - segment.from}fr`).join(" ") }}
+        aria-hidden
+      >
+        {segments.map((segment, index) => (
+          <span key={segment.name} className={index === active ? "font-semibold text-ink" : "text-ink-muted"}>
+            {segment.name}
+          </span>
+        ))}
+      </div>
+    </figure>
+  );
+};
+
+/** One input: name · value · basis · direction · sub-score × weight = contribution · history · ties · stale. */
+const InputRow: React.FC<{
+  component: RegimeGaugeComponent;
+  bands?: [number, number];
+  reference?: string;
+}> = ({ component, bands, reference }) => {
+  const key = inputKey(component);
+  const meta = key ? GAUGE_INPUTS[key as keyof typeof GAUGE_INPUTS] : undefined;
+  const color = scoreColor(component.score, bands);
+  const width = Math.max(0, Math.min(100, component.score));
+  const stale = staleText(component);
+  const history = historyText(component);
+  const direction = directionText(component);
+  const tie = tieText(component);
+  return (
+    <li className="py-3" data-testid="gauge-input">
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className="break-keep text-sm font-medium text-ink">{meta?.name ?? component.value_label ?? component.name}</span>
+          {meta?.helpKey && <InfoTip helpKey={meta.helpKey} />}
+          {stale && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-warning/50 bg-warning/10 px-1.5 text-[11px] leading-5 text-ink">
+              <TriangleAlert aria-hidden size={12} className="shrink-0 text-warning" />
+              {stale}
+            </span>
+          )}
+        </span>
+        <span className="num shrink-0 text-right text-sm text-ink">{inputValueText(component)}</span>
+      </div>
+      <p className="mt-0.5 break-keep text-[11px] leading-5 text-ink-muted">
+        {basisText(component, reference)}
+        {direction && ` · ${direction}`}
+      </p>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="h-1.5 min-w-[3rem] flex-1 overflow-hidden rounded-full" style={{ backgroundColor: TRACK }} aria-hidden>
+          <div
+            className="h-full rounded-full"
+            style={{ width: `${width}%`, backgroundColor: color, transition: "width 0.6s ease" }}
+          />
+        </div>
+        <span className="shrink-0 text-xs text-ink-secondary">
+          하위 점수 <span className="num text-ink">{contributionText(component)}</span>
+        </span>
+      </div>
+      {history && <p className="mt-1 break-keep text-[11px] leading-5 text-ink-secondary">{history}</p>}
+      {tie && <p className="break-keep text-[11px] leading-5 text-ink-secondary">{tie}</p>}
+    </li>
+  );
+};
+
+const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = ({ data }) => {
+  const bands = bandSegments(data.bands).length ? data.bands : undefined;
+  const color = scoreColor(data.score, bands);
+  const components = Array.isArray(data.components) ? data.components : [];
+  const formula = formulaLines(components);
+  const basisLine = inputBasisLine(components, data.calculated_at);
+  const calculated = calculatedText(data.calculated_at);
+  const staleCount = data.stale_count ?? components.filter((component) => component.stale).length;
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        className="relative"
+        role="meter"
+        aria-label="시장 위험 압력"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(data.score)}
+        aria-valuetext={data.label ? `${data.label}, ${Math.round(data.score)}점` : `${Math.round(data.score)}점`}
+      >
+        <GaugeArc score={data.score} color={color} />
+        <div className="absolute inset-x-0 bottom-0 text-center pointer-events-none">
+          <p className="num text-4xl font-semibold leading-none" style={{ color }}>
+            {Math.round(data.score)}
+          </p>
+          <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
+        </div>
+      </div>
+      {data.label && (
+        <div className="-mt-1 flex items-center justify-center">
+          <span
+            className="badge"
+            style={{ color, backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)` }}
+          >
+            {data.label}
+          </span>
+        </div>
+      )}
+      {bands && <BandScale score={data.score} bands={bands} color={color} />}
+      {formula.length > 0 && (
+        <div className="space-y-1 rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-ink-secondary" data-testid="gauge-formula">
+          {formula.map((line) => (
+            <p key={line} className="break-keep">
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      {components.length > 0 && (
+        <ul className="divide-y divide-edge border-t border-edge" aria-label="하위 점수">
+          {components.map((component) => (
+            <InputRow key={component.key ?? component.name} component={component} bands={bands} reference={data.calculated_at} />
+          ))}
+        </ul>
+      )}
+      {basisLine && (
+        <DataState
+          status={staleCount > 0 ? "delayed" : "confirmed"}
+          statusLabel={staleCount > 0 ? `지연 ${staleCount}개` : undefined}
+          asOf={basisLine}
+          source="FRED·HYG/IEF"
+          cadence={calculated ?? undefined}
+        />
+      )}
+    </div>
+  );
+};
+
+/** Risk-pressure card: score, bands, formula and every sub-score with its comparison window (spec §3.3). */
 const RiskGauge: React.FC<{ className?: string }> = ({ className = "" }) => {
   const { data, isLoading, error, refetch } = useFetchRegimeGaugeQuery();
+  const missing = missingText(data?.missing);
+  const score = typeof data?.score === "number" && Number.isFinite(data.score) ? data.score : null;
 
   return (
     <Card
@@ -107,100 +279,18 @@ const RiskGauge: React.FC<{ className?: string }> = ({ className = "" }) => {
       className={className}
     >
       {error ? (
-        <ErrorState message="시장 위험도를 불러오지 못했습니다" onRetry={refetch} />
+        <ErrorState message="위험 압력을 불러오지 못했습니다" onRetry={refetch} />
       ) : isLoading || !data ? (
-        <LoadingState label="시장 위험도를 계산하는 중..." />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <div
-            className="relative"
-            role="meter"
-            aria-label="시장 위험 압력"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(data.score)}
-            aria-valuetext={`${scoreLabel(data.score)}, ${Math.round(data.score)}점`}
-          >
-            <GaugeArc score={data.score} />
-            <div className="absolute inset-x-0 bottom-0 text-center pointer-events-none">
-              <p
-                className="num text-4xl font-semibold leading-none"
-                style={{ color: scoreColor(data.score) }}
-              >
-                {Math.round(data.score)}
-              </p>
-              <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
-            </div>
-          </div>
-          <div className="flex items-center justify-center gap-2 -mt-1">
-            <span
-              className="badge"
-              style={{
-                color: scoreColor(data.score),
-                backgroundColor: `color-mix(in srgb, ${scoreColor(data.score)} 10%, transparent)`,
-              }}
-            >
-              {scoreLabel(data.score)}
-            </span>
-            <span className="text-xs text-ink-muted num">완전 관측 기준 {data.complete_as_of ?? data.as_of}</span>
-          </div>
-
-          {/* Component breakdown */}
-          <div className="flex flex-col gap-2.5 pt-3 border-t border-edge">
-            {data.components.map((c) => {
-              const color = scoreColor(c.score);
-              const width = Math.max(0, Math.min(100, c.score));
-              const helpKey = componentHelpKey(c.name);
-              return (
-                <React.Fragment key={c.name}>
-                <div className="flex items-center gap-3">
-                  <span className="w-32 shrink-0 min-w-0">
-                    <span className="flex items-center gap-1">
-                      <span className="text-xs text-ink-secondary truncate">
-                      {c.value_label ?? c.name}
-                      </span>
-                      {helpKey && <InfoTip helpKey={helpKey} />}
-                    </span>
-                    <span className="block text-[10px] text-ink-muted num mt-0.5">
-                      {c.as_of}
-                    </span>
-                  </span>
-                  <span className="num text-xs text-ink w-14 shrink-0 text-right">
-                    {c.value.toFixed(2)}{c.unit ? ` ${c.unit}` : ""}
-                  </span>
-                  <div className="flex-1 h-1.5 rounded-full bg-raised overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${width}%`,
-                        backgroundColor: color,
-                        transition: "width 0.6s ease",
-                      }}
-                    />
-                  </div>
-                  <span
-                    className="num text-xs font-medium w-8 shrink-0 text-right"
-                    style={{ color }}
-                  >
-                    {Math.round(c.score)}
-                  </span>
-                </div>
-                {c.signal && (
-                  <p className="ml-[8.75rem] -mt-1 text-xs text-ink-muted">
-                    점수 신호: {c.signal}
-                    {c.signal_value != null ? ` · ${c.signal_value.toFixed(2)}` : ""}
-                  </p>
-                )}
-                </React.Fragment>
-              );
-            })}
-          </div>
-          {data.calculated_at && (
-            <p className="text-xs text-ink-muted">
-              계산 시각 {new Date(data.calculated_at).toLocaleString("ko-KR")} · 점수가 높을수록 위험 압력이 큽니다.
-            </p>
-          )}
+        <LoadingState label="위험 압력을 계산하는 중..." />
+      ) : score === null ? (
+        <div role="status">
+          <EmptyState
+            title={missing ?? "위험 압력 점수가 아직 없습니다"}
+            hint={missing ? "네 입력이 모두 있어야 점수를 냅니다. 오류가 아니라 입력을 기다리는 상태입니다." : undefined}
+          />
         </div>
+      ) : (
+        <GaugeBody data={{ ...data, score }} />
       )}
     </Card>
   );

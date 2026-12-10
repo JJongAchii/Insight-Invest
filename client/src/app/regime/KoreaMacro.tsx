@@ -9,6 +9,8 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
+import { INDICATOR_CAPTIONS, IndicatorCaptionText } from "@/content/indicatorCaptions";
+import IndicatorCaption from "./IndicatorCaption";
 
 const fmt = (v: number | undefined | null, digits = 2, suffix = "") =>
   v === undefined || v === null ? "—" : `${v.toFixed(digits)}${suffix}`;
@@ -38,6 +40,13 @@ const asOf = (series?: KrMacroSeries) => {
   const period = series.frequency === "monthly" ? "기준월" : "관측";
   return `${series.as_of} ${period} · ${series.source ?? "출처 미확인"}`;
 };
+
+/** 카드 제목 바로 아래(본문 첫 줄)에 두는 역할·방향 두 줄. */
+const CardCaption: React.FC<{ caption: IndicatorCaptionText }> = ({ caption }) => (
+  <div className="-mt-2 mb-4">
+    <IndicatorCaption caption={caption} />
+  </div>
+);
 
 /** Korea macro tab: policy/market rates, FX, inflation, and OECD CLI. */
 const KoreaMacro: React.FC = () => {
@@ -128,6 +137,7 @@ const KoreaMacro: React.FC = () => {
             </span>
           }
         >
+          <CardCaption caption={INDICATOR_CAPTIONS.kr_rates} />
           <TimeSeriesChart
             data={ratesData}
             series={[
@@ -160,6 +170,7 @@ const KoreaMacro: React.FC = () => {
             </span>
           }
         >
+          <CardCaption caption={INDICATOR_CAPTIONS.usdkrw} />
           <TimeSeriesChart
             data={toChartData(usdkrw)}
             series={[
@@ -175,6 +186,7 @@ const KoreaMacro: React.FC = () => {
         </Card>
 
         <Card title={cpiYoy?.name ?? "CPI YoY"}>
+          <CardCaption caption={INDICATOR_CAPTIONS.kr_cpi} />
           <TimeSeriesChart
             data={toChartData(cpiYoy)}
             series={[
@@ -191,6 +203,7 @@ const KoreaMacro: React.FC = () => {
         </Card>
 
         <Card title={cliKor?.name ?? "OECD CLI (Korea)"}>
+          <CardCaption caption={INDICATOR_CAPTIONS.kr_cli} />
           <TimeSeriesChart
             data={toChartData(cliKor)}
             series={[
