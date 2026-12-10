@@ -279,9 +279,9 @@ const RiskGauge: React.FC<{ className?: string }> = ({ className = "" }) => {
       className={className}
     >
       {error ? (
-        <ErrorState message="시장 위험도를 불러오지 못했습니다" onRetry={refetch} />
+        <ErrorState message="위험 압력을 불러오지 못했습니다" onRetry={refetch} />
       ) : isLoading || !data ? (
-        <LoadingState label="시장 위험도를 계산하는 중..." />
+        <LoadingState label="위험 압력을 계산하는 중..." />
       ) : score === null ? (
         <div role="status">
           <EmptyState

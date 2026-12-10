@@ -358,18 +358,18 @@ def _gauge_evidence() -> tuple[dict | None, int, int]:
     try:
         gauge = regime_mod.risk_gauge()
         score = float(gauge["score"])
-        if score >= 65:
-            tone, label, pos, neg = "negative", "위험도 높음", 0, 1
-        elif score <= 35:
-            tone, label, pos, neg = "positive", "위험도 낮음", 1, 0
-        else:
-            tone, label, pos, neg = "neutral", "중립 구간", 0, 0
+        # 구간과 이름은 /regime 화면과 같은 한 곳(regime.gauge_label)을 쓴다.
+        label = regime_mod.gauge_label(score)
+        tone, pos, neg = {
+            "높음": ("negative", 0, 1),
+            "낮음": ("positive", 1, 0),
+        }.get(label, ("neutral", 0, 0))
         return (
             {
                 "key": "gauge",
                 "tone": tone,
-                "title": f"시장 위험도 {score:.0f} · {label}",
-                "detail": "금리곡선·크레딧·VIX·실업 모멘텀의 동일가중 종합",
+                "title": f"위험 압력 {score:.0f}/100 {label}",
+                "detail": "미국 금리곡선·크레딧·VIX·실업률 상승폭의 동일가중 0~100",
                 "as_of": gauge.get("as_of"),
                 "link": "/regime",
                 "changed": False,
@@ -607,7 +607,7 @@ def get_overview():
         }
         and tones["gauge"] != tones["breadth"]
     ):
-        conflicts.append("글로벌 시장 위험도와 KR 시장 참여 폭이 반대 방향입니다.")
+        conflicts.append("미국 위험 압력과 국내 시장 참여 폭이 반대 방향입니다.")
     if breadth_delta is not None and flow_value is not None:
         if (breadth_delta > 0 and flow_value < 0) or (breadth_delta < 0 and flow_value > 0):
             conflicts.append("KR 20일선 위 종목 비중 변화와 외국인 5일 수급 방향이 엇갈립니다.")
