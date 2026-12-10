@@ -1653,6 +1653,8 @@ export interface RegimePhaseResponse {
   };
 }
 
+export type RegimeGaugeInputKey = "yield_curve" | "hy_credit" | "vix" | "unemployment";
+
 export interface RegimeGaugeComponent {
   name: string;
   value: number;
@@ -1665,15 +1667,37 @@ export interface RegimeGaugeComponent {
   weight: number;
   /** Latest observation used by this component. */
   as_of: string;
+  // Disclosure keys (spec 2026-12-10 regime base rates §3.5) — absent from responses built before them.
+  key?: RegimeGaugeInputKey;
+  cadence?: "daily" | "monthly";
+  /** Unit of signal_value: "pct" is a fraction (−0.003 = −0.3%), "%p" percentage points, "pt" index points. */
+  signal_unit?: "pct" | "%p" | "pt";
+  /** First observation of the history the percentile compares against. */
+  history_start?: string | null;
+  n_obs?: number;
+  /** Observations equal to today's value; ties do not count as "lower". */
+  n_equal?: number;
+  /** score × weight. */
+  contribution?: number;
+  stale?: boolean;
+  /** Days (daily) or months (monthly) behind, when stale. */
+  stale_by?: number | null;
 }
 
 export interface RegimeGaugeResponse {
-  /** 0-100, higher = risk-off */
-  score: number;
-  as_of: string;
-  complete_as_of?: string;
+  /** 0-100, higher = risk-off. null when an input has no value at all — see missing. */
+  score: number | null;
+  as_of: string | null;
+  complete_as_of?: string | null;
   calculated_at?: string;
   components: RegimeGaugeComponent[];
+  /** Band name of the score: 낮음 · 중립 · 높음. */
+  label?: string | null;
+  /** Band boundaries [low, high]: below low 낮음, up to high 중립, above 높음. */
+  bands?: [number, number];
+  /** Inputs with no value at all; the score is withheld while any is missing. */
+  missing?: RegimeGaugeInputKey[];
+  stale_count?: number;
 }
 
 export interface KrMacroPoint {

@@ -18,6 +18,8 @@ export interface DataCoverage {
 
 export interface DataStateProps {
   status: DataStatus;
+  /** Replaces the status word with a more exact one of the same status, e.g. "지연 1개" for delayed. */
+  statusLabel?: string;
   /** Display-ready observation point, e.g. "12월 9일 장 마감". */
   asOf: string;
   source: string;
@@ -36,7 +38,7 @@ const UNKNOWN = { label: "상태 미확인", className: "border-warning/50 bg-wa
 const SHOWN_DATES = 6;
 
 /** Device ⑥: whether the numbers are final, what they stand on, and which sessions are missing. */
-export default function DataState({ status, asOf, source, cadence, coverage }: DataStateProps) {
+export default function DataState({ status, statusLabel, asOf, source, cadence, coverage }: DataStateProps) {
   // A status the screen does not know is never shown as confirmed.
   const state = STATUS[status] ?? UNKNOWN;
   const missing = coverage?.missing ?? [];
@@ -50,7 +52,7 @@ export default function DataState({ status, asOf, source, cadence, coverage }: D
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px font-medium ${state.className}`}>
           <state.Icon aria-hidden size={12} className="shrink-0" />
-          {state.label}
+          {STATUS[status] && statusLabel ? statusLabel : state.label}
         </span>
         <span className="text-ink">{asOf}</span>
         <span aria-hidden>·</span>
