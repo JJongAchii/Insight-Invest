@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { useMemo } from "react";
+import React, { useMemo } from "react";
 import {
   useFetchDeskNewsQuery,
   type DeskArticle, type DeskNewsItem, type MapMarket, type MapStock, type MarketMap as MarketMapData,
 } from "@/state/api";
+import { ClaimTag, fmtAsOf } from "@/components/info";
+import { PLACE_CLAIMS, mapSentences, sentenceText, signed, type MapSentence } from "@/lib/homeDevices.mjs";
 import { Sources, dayOf, refresh } from "./deskParts";
 import styles from "./marketMap.module.css";
 
 const NAMES = { KOSPI: "코스피", KOSDAQ: "코스닥" } as const;
 const clock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const day = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" });
 
-export const signed = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits)}`;
+// The table and the rule sentences share one signed format (spec §6); it lives with the sentences.
+export { signed };
 export const tone = (value: number | null | undefined) => (value == null || value === 0 ? undefined : value > 0 ? styles.up : styles.down);
 export const collected = (stamp: string) => clock.format(new Date(stamp));
 const won = (value: number) => `${Math.round(value / 1e8).toLocaleString("ko-KR")}억`;
@@ -23,7 +25,7 @@ function basis(map: MarketMapData) {
   const at = map.observed_at ? collected(map.observed_at) : "";
   if (map.state === "delayed") return `시세 수집 지연 · 마지막 KRX ${at}`;
   if (map.state === "closed") return `장 마감 · KRX ${at} 기준`;
-  if (map.state === "previous") return `지난 거래일 ${map.observed_at ? day.format(new Date(map.observed_at)) : ""} 기준`;
+  if (map.state === "previous") return `지난 거래일 ${fmtAsOf(map.trade_date ?? (map.observed_at ? dayOf(map.observed_at) : null))} 기준`;
   return `KRX ${at} 수집 · 약 20분 지연`;
 }
 
@@ -47,13 +49,40 @@ export function mentionsOf(items: DeskNewsItem[], names: string[], tradeDate: st
   return found;
 }
 
+/** '기사 N' after a stock that a title of the day names: opens the newest such article. */
+function Mention({ name, mentions }: { name: string; mentions: Mentions }) {
+  const found = mentions.get(name);
+  if (!found) return null;
+  return <Link className={styles.mention} href={`/news?item=${encodeURIComponent(found.id)}`}
+    aria-label={`${name} 오늘 기사 ${found.count}건 · 최근 기사 열기`}>기사 {found.count}</Link>;
+}
+
 function Name({ stock, mentions }: { stock: MapStock; mentions: Mentions }) {
-  const found = mentions.get(stock.name);
   return <span className={styles.name}>
     <span>{stock.name}</span>
-    {found && <Link className={styles.mention} href={`/news?item=${encodeURIComponent(found.id)}`}
-      aria-label={`${stock.name} 오늘 기사 ${found.count}건 · 최근 기사 열기`}>기사 {found.count}</Link>}
+    <Mention name={stock.name} mentions={mentions} />
   </span>;
+}
+
+/**
+ * Spec §6: computed sentences over the map, each tagged 사실 with the KRX time it was read at. A stock's '기사 N' link
+ * follows the sentence, so it never splits the name from its change and particle.
+ */
+function Rules({ sentences, mentions, at, reports }: { sentences: MapSentence[]; mentions: Mentions; at: string; reports: number }) {
+  return <div className={styles.rules}>
+    <ul aria-label="지도 요약">{sentences.map(sentence => {
+      const linked = sentence.parts.flatMap(part => typeof part !== "string" && mentions.has(part.stock) ? [part.stock] : []);
+      return <li key={sentence.id}>
+        <ClaimTag kind={PLACE_CLAIMS.mapSentence} />
+        <span>
+          {sentenceText(sentence)}
+          {linked.map(name => <React.Fragment key={name}>{" "}<Mention name={name} mentions={mentions} /></React.Fragment>)}
+          {" "}<span className={styles.ruleSource}>KRX {at}</span>
+        </span>
+      </li>;
+    })}</ul>
+    {reports > 0 && <a className={styles.toReports} href="#market-reports">이 흐름을 다룬 시황 기사 {reports}건 <span aria-hidden>↓</span></a>}
+  </div>;
 }
 
 function Movers({ title, rows, mentions }: { title: string; rows: MapStock[]; mentions: Mentions }) {
@@ -94,6 +123,7 @@ export default function MarketMap({ map, reports, failed, loading, retry }: {
     ];
     return mentionsOf(news?.items ?? [], shown.map(stock => stock.name), map.trade_date);
   }, [map, news]);
+  const sentences = useMemo(() => mapSentences(map), [map]);
   return <section className={styles.card} aria-labelledby="market-map-title">
     <header className={styles.header}>
       <h2 id="market-map-title">지금 시장</h2>
@@ -105,14 +135,9 @@ export default function MarketMap({ map, reports, failed, loading, retry }: {
         : loading ? "시장 지도를 불러오는 중입니다."
         : "장이 열리면 KRX 시세로 지수를 움직인 종목과 시장 폭을 10분마다 보여드립니다."}
     </p> : <>
-      <div className={styles.indices}>{(["KOSPI", "KOSDAQ"] as const).map(key => {
-        const index = map.indices![key];
-        return <div className={styles.index} key={key}>
-          <span>{NAMES[key]}</span>
-          <strong>{index?.level != null ? index.level.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : "—"}</strong>
-          {index?.chg_pct != null && <em className={tone(index.chg_pct)}>{signed(index.chg_pct)}%</em>}
-        </div>;
-      })}</div>
+      {/* The index levels moved to the indicator strip at the top of the home (spec §3). */}
+      {sentences.length > 0 && <Rules sentences={sentences} mentions={mentions} reports={reports.length}
+        at={map.observed_at ? collected(map.observed_at) : ""} />}
       <div className={styles.block}>
         <h3>지수를 움직인 종목</h3>
         <div className={styles.pair}>{(["KOSPI", "KOSDAQ"] as const).map(key => {
@@ -142,7 +167,7 @@ export default function MarketMap({ map, reports, failed, loading, retry }: {
           <span className={styles.contrib}>{won(stock.value)} · 평소 하루치의 {stock.multiple?.toFixed(1)}배</span>
         </li>)}</ul>
       </div>}
-      {reports.length > 0 && <div className={styles.block}>
+      {reports.length > 0 && <div className={`${styles.block} ${styles.reports}`} id="market-reports">
         <h3>시황 기사</h3>
         <Sources items={reports} label="지수 흐름을 설명한 기사" timeLabel="보도" />
       </div>}

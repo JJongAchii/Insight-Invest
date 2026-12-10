@@ -2,11 +2,23 @@
 // Amounts are signed and use 조 (one decimal) from 1조, otherwise 억 with thousands separators.
 // Dates show as 'M월 D일'. A value that is missing or cannot be computed shows as '—', never 0.
 
+// The as-of format and the particles live with the other Korean text rules, as plain functions the unit tests run
+// (home spec 2026-12-10 §6, §8).
+export { fmtAsOf, josa } from "@/lib/koText.mjs";
+
 export const MINUS = "−";
 export const DASH = "—";
 
 const missing = (value: number | null | undefined): value is null | undefined =>
   value === null || value === undefined || !Number.isFinite(value);
+
+/** Signed number with the true minus: fmtSigned(−25.9, 1) → "−25.9", fmtSigned(0.25) → "+0.25". Zero has no sign. */
+export function fmtSigned(value: number | null | undefined, digits = 2): string {
+  if (missing(value)) return DASH;
+  const text = Math.abs(value).toFixed(digits);
+  if (Number(text) === 0) return text;
+  return `${value > 0 ? "+" : MINUS}${text}`;
+}
 
 /** Signed KRW amount: "−2.7조", "+1,200억", "0억". Takes won, not 억. */
 export function fmtKrw(value: number | null | undefined): string {

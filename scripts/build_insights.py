@@ -163,6 +163,7 @@ def build_asset_master() -> pd.DataFrame:
 
     etf_start = (pd.Timestamp.today() - pd.Timedelta(days=31)).strftime("%Y-%m-%d")
     kr_etf = qdata_api.load_krx_etf_meta(start=etf_start)
+    kr_etf_prices = qdata_api.load_krx_etf_prices(start=etf_start)
 
     us_tickers = qdata_api.load_us_tickers(active=True)
     try:
@@ -179,7 +180,7 @@ def build_asset_master() -> pd.DataFrame:
 
     source = asset_master.compose_source_master(
         asset_master.kr_stock_rows(kr),
-        asset_master.kr_etf_rows(kr_etf),
+        asset_master.kr_etf_rows(kr_etf, kr_etf_prices),
         asset_master.us_rows(us_tickers, us_details, us_prices),
     )
     registry = storage.read_parquet("asset_id_registry.parquet")

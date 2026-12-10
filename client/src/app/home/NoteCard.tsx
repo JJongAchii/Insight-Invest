@@ -1,6 +1,8 @@
 "use client";
 
 import type { DeskArticle, DeskNote, EvidenceLabel, SinceNote } from "@/state/api";
+import { ClaimTag } from "@/components/info";
+import { PLACE_CLAIMS, claimOf } from "@/lib/homeDevices.mjs";
 import { Sources } from "./deskParts";
 import { collected, signed, tone } from "./MarketMap";
 import styles from "./marketMap.module.css";
@@ -8,12 +10,15 @@ import styles from "./marketMap.module.css";
 const INDEX = { KOSPI: "코스피", KOSDAQ: "코스닥" } as Record<string, string>;
 const SLOT = { open: "개장", morning: "오전", afternoon: "오후", preclose: "마감 전", close: "마감" } as const;
 
+/** What kind of claim the sentence is (spec §5), then where it comes from: KRX for data, the publishers' links. */
 function Evidence({ label, sources }: { label: EvidenceLabel; sources: DeskArticle["sources"] }) {
-  return <>
-    <span className={styles.label} data-label={label}>{label}</span>
+  const claim = claimOf(label);
+  return <span className={styles.evidence}>
+    <ClaimTag kind={claim.kind} />
+    {claim.krx && <span className={styles.origin}>KRX</span>}
     {sources.slice(0, 2).map(src => <a className={styles.cite} key={src.url} href={src.url} target="_blank" rel="noopener noreferrer"
       aria-label={`${src.publisher} 원문 · ${src.title}`}>{src.publisher}</a>)}
-  </>;
+  </span>;
 }
 
 /** 노트 이후 달라진 것 — 10분마다 KRX 지도에서 자동 계산(모델 없음). */
@@ -49,7 +54,9 @@ function NoteBody({ note }: { note: DeskNote }) {
     {note.since_last && <p className={styles.since}><b>지난 노트 이후</b>{note.since_last}</p>}
     {note.watch.length > 0 && <>
       <h4>{note.slot === "close" ? "다음 거래일에 볼 것" : "남은 장에서 볼 것"}</h4>
-      <ul className={styles.watch}>{note.watch.map(item => <li key={item}>{item}</li>)}</ul>
+      <ul className={styles.watch}>{note.watch.map(item => <li key={item}>
+        {item} <span className={styles.evidence}><ClaimTag kind={PLACE_CLAIMS.watch} /></span>
+      </li>)}</ul>
     </>}
     {note.sources.length > 0 && <details className={styles.more}>
       <summary>근거 원문 {note.sources.length}건</summary>
