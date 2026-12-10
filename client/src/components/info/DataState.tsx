@@ -26,6 +26,11 @@ export interface DataStateProps {
   /** Display-ready update cadence, e.g. "매일 21시 갱신". */
   cadence?: string;
   coverage?: DataCoverage;
+  /**
+   * Display-ready span that is still in progress past `asOf`, e.g. "12월 9일까지(이번 주 3거래일)". Shown after
+   * `asOf` with its own 잠정 tag, so a confirmed weekly figure and the running week read apart.
+   */
+  provisional?: string;
   /** Further sources read on the same line, each with its own observation point (e.g. ECOS beside KRX). */
   more?: { asOf: string; source: string }[];
   /** One line without the box, for a strip of tiles. */
@@ -49,6 +54,7 @@ export default function DataState({
   source,
   cadence,
   coverage,
+  provisional,
   more = [],
   compact = false,
 }: DataStateProps) {
@@ -67,6 +73,16 @@ export default function DataState({
         {STATUS[status] && statusLabel ? statusLabel : state.label}
       </span>
       <span className="text-ink">{asOf}</span>
+      {provisional && (
+        <>
+          <span aria-hidden>·</span>
+          <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px font-medium ${STATUS.provisional.className}`}>
+            <STATUS.provisional.Icon aria-hidden size={12} className="shrink-0" />
+            {STATUS.provisional.label}
+          </span>
+          <span className="text-ink">{provisional}</span>
+        </>
+      )}
       <span aria-hidden>·</span>
       <span>{source}</span>
       {more.map((item) => (
