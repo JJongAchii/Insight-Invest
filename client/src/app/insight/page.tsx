@@ -9,6 +9,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import IndexBreadthStrip from "./IndexBreadthStrip";
 import FlowsSection from "./FlowsSection";
+import EtfFlowsSection from "./EtfFlowsSection";
 import SectorSection from "./SectorSection";
 import FactorSection from "./FactorSection";
 import ValuationSection from "./ValuationSection";
@@ -28,6 +29,12 @@ const SECTIONS = [
     label: "투자자 수급",
     description:
       "외국인·기관·개인이 어느 쪽으로 얼마나 오래 움직였는지, 과거와 견주어 확인합니다.",
+  },
+  {
+    id: "etf_flows",
+    label: "ETF 자금흐름",
+    description:
+      "국내 상장 ETF에 한 주 동안 들어오고 나간 돈을 자산군별로 모아, 2012년 이후의 주들과 견주어 확인합니다.",
   },
   {
     id: "sectors",
@@ -191,6 +198,7 @@ function InsightContent() {
                 </>
               )}
               {selected.id === "flows" && <FlowsSection />}
+              {selected.id === "etf_flows" && <EtfFlowsSection />}
               {selected.id === "sectors" && <SectorSection />}
               {selected.id === "factors" && <FactorSection />}
               {selected.id === "valuation" && <ValuationSection />}
