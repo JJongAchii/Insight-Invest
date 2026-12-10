@@ -9,13 +9,15 @@
 .empty { padding: 15px 22px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
 .empty button { color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; }
 
-.indices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
-.index { padding: 14px 22px; }
-.index + .index { border-left: 1px solid var(--border); }
-.index span { display: block; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-.index strong { display: inline-block; margin-top: 4px; font-family: var(--font-data); font-size: clamp(20px, 2.2vw, 26px); font-weight: 600; font-variant-numeric: tabular-nums; }
-.index em { margin-left: 8px; font-style: normal; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.index small { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* 지도 위 규칙 문장 — 지도 숫자에서 바로 나온 사실이라 꼬리표는 '사실', 출처는 수집 시각. */
+.rules { padding: 14px 22px; border-bottom: 1px solid var(--border); }
+.rules ul { list-style: none; display: grid; gap: 8px; }
+.rules li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; font-size: 14px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.rules li > :first-child { margin-top: 3px; }
+.rules .mention { margin: 0 2px 0 4px; }
+.ruleSource { margin-left: 6px; color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.toReports { display: inline-block; margin-top: 10px; color: var(--primary-soft); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.reports { scroll-margin-top: 96px; }
 
 .up { color: var(--gains); }
 .down { color: var(--losses); }
@@ -73,7 +75,7 @@
 .after b { margin-right: 6px; color: var(--text-secondary); font-weight: 650; }
 
 @media (max-width: 700px) {
-  .header, .index, .block, .empty, .earlier > summary, .earlier li, .after { padding-inline: 16px; }
+  .header, .rules, .block, .empty, .earlier > summary, .earlier li, .after { padding-inline: 16px; }
   .pair { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .rows li { font-size: 13px; }
 }
