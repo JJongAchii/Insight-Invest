@@ -187,6 +187,17 @@ def _without_clock(out: dict) -> dict:
     return {key: value for key, value in out.items() if key != "calculated_at"}
 
 
+def _reference_keys(out: dict, reference: dict) -> dict:
+    """참조 구현이 내는 키만 남긴다 — 화면 공개용으로 더한 키(설계 2026-12-10 regime base rates §3.5)는 빼고, 기존 키가
+    비트까지 같은지 본다."""
+    assert len(out["components"]) == len(reference["components"])
+    kept = {key: out[key] for key in reference if key != "calculated_at"}
+    kept["components"] = [
+        {key: got[key] for key in ref} for got, ref in zip(out["components"], reference["components"])
+    ]
+    return kept
+
+
 @pytest.mark.parametrize("oas", ["present", "missing", "empty", "file_missing"])
 def test_risk_gauge_and_pure_function_match_the_reference(oas, monkeypatch):
     load = _loader(oas)
@@ -200,8 +211,8 @@ def test_risk_gauge_and_pure_function_match_the_reference(oas, monkeypatch):
     hy_oas = {"present": OAS, "empty": OAS.iloc[:0]}.get(oas)
     pure = regime.risk_gauge_from(CURVE, WIDE, VIX, UNRATE, hy_oas)
 
-    assert _without_clock(loaded) == _without_clock(reference)
-    assert _without_clock(pure) == _without_clock(reference)
+    assert _reference_keys(loaded, reference) == _without_clock(reference)
+    assert _reference_keys(pure, reference) == _without_clock(reference)
     # OAS가 있으면 표시값·기준일이 OAS를 따르고, 없거나 비면 HYG−IEF 상대수익으로 대신 표시한다
     credit = pure["components"][1]
     if oas == "present":

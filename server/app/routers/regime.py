@@ -98,10 +98,29 @@ async def get_phase():
     )
 
 
+def _gauge_payload(gauge: dict) -> dict:
+    """응답 숫자는 2자리로 반올림한다. 다만 비율 단위(signal_unit 'pct') 신호값은 6자리로 둔다 — HY 상대수익 −0.003을
+    2자리로 자르면 −0.0이 되어 화면이 "−0.3%"를 쓸 수 없다."""
+    out = _round2(gauge)
+    for raw, component in zip(gauge["components"], out["components"]):
+        if raw.get("signal_unit") == "pct":
+            value = _finite(raw.get("signal_value"))
+            component["signal_value"] = None if value is None else round(value, 6)
+    return out
+
+
 @router.get("/gauge")
 async def get_gauge():
-    """리스크오프 게이지 0~100 (높을수록 위험회피) + 구성 지표."""
-    return _round2(regime_mod.risk_gauge())
+    """위험 압력 점수 0~100 (높을수록 위험회피) + 하위 점수와 산식 공개 키.
+
+    원천 다섯 개를 읽고(gauge_inputs) 값이 아예 없는 입력이 있으면 점수를 내지 않는다 — 오류가 아니라
+    {"score": null, "missing": [...]}로 답한다. 아니면 risk_gauge_from의 결과다(점수 계산은 risk_gauge()와 같다).
+    """
+    inputs = regime_mod.gauge_inputs()
+    missing = regime_mod.gauge_missing(**inputs)
+    if missing:
+        return regime_mod.gauge_unavailable(missing)
+    return _gauge_payload(regime_mod.risk_gauge_from(**inputs))
 
 
 @router.get("/kr")
