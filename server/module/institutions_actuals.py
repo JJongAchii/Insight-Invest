@@ -142,14 +142,18 @@ class Actual:
     unit: str | None
     observed: pd.Series | None
 
+    @classmethod
+    def missing(cls, variable: str | None) -> "Actual":
+        """No value of ours: no source, a source that cannot be read, or nothing to compare."""
+        return cls(variable, "none", None, UNITS.get(variable) if variable else None, None)
+
 
 def load(variable: str | None) -> Actual:
-    unit = UNITS.get(variable) if variable else None
     source = SOURCES.get(variable) if variable else None
     observed = series(variable) if source else None
     if source is None or observed is None:
-        return Actual(variable, "none", None, unit, None)
-    return Actual(variable, source.kind, source.label, unit, observed)
+        return Actual.missing(variable)
+    return Actual(variable, source.kind, source.label, UNITS.get(variable), observed)
 
 
 def kst_today() -> date:

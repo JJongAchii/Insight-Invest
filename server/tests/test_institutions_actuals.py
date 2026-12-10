@@ -418,3 +418,42 @@ def test_no_forecasts_at_all_still_answers_with_an_empty_actual(monkeypatch):
         "latest": None,
         "series": [],
     }
+
+
+def test_a_variable_without_forecasts_is_not_read(board, monkeypatch):
+    reads = []
+    monkeypatch.setattr(actuals, "series", lambda variable: reads.append(variable))
+
+    body = client.get("/institutions/forecasts", params={"variable": "kospi"}).json()
+
+    assert reads == []
+    assert (body["groups"], body["other"]) == ([], [])
+    assert body["actual"] == {
+        "variable": "kospi",
+        "kind": "none",
+        "source": None,
+        "unit": "index",
+        "latest": None,
+        "series": [],
+    }
+
+
+def test_the_overview_counts_the_whole_week_of_changes(monkeypatch):
+    def event(n, before=True):
+        return {"before": {"n": n} if before else None, "after": {"n": n}}
+
+    week = {
+        "state": "ready",
+        "generated_at": None,
+        "topics": [],
+        "week_views": [event(n, before=n % 2 == 0) for n in range(14)],
+        "week_forecasts": [event(n) for n in range(3)],
+        "recent": [],
+        "korea": [],
+    }
+    monkeypatch.setattr(routes, "_briefing", lambda horizon, korea: week)
+
+    body = client.get("/institutions/overview").json()
+
+    assert (len(body["view_changes"]), body["view_change_count"]) == (12, 14)
+    assert (len(body["forecast_changes"]), body["forecast_change_count"]) == (3, 3)
