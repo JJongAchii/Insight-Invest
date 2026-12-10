@@ -195,7 +195,9 @@ def test_api_filters_one_atomic_snapshot_and_validates_queries(monkeypatch, tmp_
     app = FastAPI()
     app.include_router(insight.router)
     client = TestClient(app)
-    assert client.get("/insight/groups").json() == {"as_of": None, "rows": []}
+    assert client.get("/insight/groups").json() == {
+        "as_of": None, "market_as_of": None, "stale": False, "rows": []
+    }
     out = mg.build_snapshots(*inputs())
     storage.write_parquet(out, "insight", "market_groups.parquet", row_group_size=1)
     overview = client.get("/insight/groups?kind=theme&market=ALL&period=1w").json()
@@ -206,6 +208,35 @@ def test_api_filters_one_atomic_snapshot_and_validates_queries(monkeypatch, tmp_
     assert client.get("/insight/groups?period=bad").status_code == 422
     assert client.get("/insight/groups/detail").status_code == 422
     assert client.get("/insight/groups/detail?group=missing").json()["summary"] is None
+
+
+def test_api_flags_an_edition_older_than_the_latest_kr_session(monkeypatch, tmp_path):
+    """섹터·테마 판이 다른 KR 정산 산출물보다 늦으면 stale로 알린다(9/7 판이 석 달간 그대로 나왔다)."""
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    app = FastAPI()
+    app.include_router(insight.router)
+    client = TestClient(app)
+    out = mg.build_snapshots(*inputs())
+    storage.write_parquet(out, "insight", "market_groups.parquet", row_group_size=1)
+    edition = str(out["as_of"].iloc[0])[:10]
+    later = (pd.Timestamp(edition) + pd.offsets.BDay(1)).strftime("%Y-%m-%d")
+    query = "/insight/groups?kind=theme&market=ALL&period=1w"
+
+    status = pd.DataFrame(
+        [
+            {"dataset": "sector_perf", "status": "ok", "as_of": later},
+            {"dataset": "breadth_daily", "status": "ok", "as_of": edition},
+            {"dataset": "market_groups", "status": "ok", "as_of": edition},
+        ]
+    )
+    storage.write_parquet(status, "data_status.parquet")
+    body = client.get(query).json()
+    assert body["market_as_of"] == later and body["stale"] is True and body["rows"]
+
+    status.loc[status["dataset"] == "sector_perf", "as_of"] = edition
+    storage.write_parquet(status, "data_status.parquet")
+    body = client.get(query).json()
+    assert body["market_as_of"] == edition and body["stale"] is False
 
 
 def test_shipped_theme_registry_has_unique_members_and_reviewable_sources():

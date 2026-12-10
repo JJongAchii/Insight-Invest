@@ -24,11 +24,14 @@ function BriefBody({ entry }: { entry: DeskBrief }) {
   </>;
 }
 
-function EntryList({ entries }: { entries: DeskBrief[] }) {
+// 장 마감 뒤 오늘 마감 브리핑이 나오기 전에는 전날 판이 맨 위 마감 브리핑이다. 오늘 판에만 표시를 달아 구별한다.
+function EntryList({ entries, today }: { entries: DeskBrief[]; today: string }) {
   return <ul className={styles.feedList}>{entries.map(item => <li key={item.id}>
     <details>
       <summary>{date(item.published_at)}
-        <strong>{item.kind === "am" ? "아침 브리핑" : "마감 브리핑"}</strong><ChevronDown size={16} aria-hidden /></summary>
+        <strong>{item.kind === "am" ? "아침 브리핑" : "마감 브리핑"}
+          {dayOf(item.as_of) === today && <span className={styles.todayTag}>오늘</span>}</strong>
+        <ChevronDown size={16} aria-hidden /></summary>
       <div className={styles.feedBody}><BriefBody entry={item} /></div>
     </details>
   </li>)}</ul>;
@@ -79,7 +82,7 @@ export default function MarketDesk() {
       : data?.lead ? <SessionLead lead={data.lead} /> : null}
     <MarketMap map={data?.map} reports={reports} failed={!!error} loading={isLoading} retry={() => void refetch()} />
     {!!board?.briefings.length && <section className={styles.desk} aria-label="아침·마감 브리핑">
-      <header className={styles.header}><h2>아침·마감 브리핑</h2></header><EntryList entries={[...board.briefings].sort(newestFirst)} />
+      <header className={styles.header}><h2>아침·마감 브리핑</h2></header><EntryList entries={[...board.briefings].sort(newestFirst)} today={today} />
     </section>}
     <NewsPreview />
   </>;

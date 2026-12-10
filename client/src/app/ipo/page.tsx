@@ -369,7 +369,11 @@ export default function IpoPage() {
             <span>·</span>
             <span>생성 {fmtTimestamp(status.generated_at)}</span>
             <span>·</span>
-            <span>다음 거래일 {status.next_session ? fmtDay(status.next_session) : "—"}</span>
+            <span>
+              {status.session_passed
+                ? `오늘 ${fmtDay(status.next_session)} 장전 주문 끝남 · 다음 신호는 저녁 배치 뒤`
+                : `다음 거래일 ${status.next_session ? fmtDay(status.next_session) : "—"}`}
+            </span>
           </>
         }
       />
@@ -420,12 +424,16 @@ export default function IpoPage() {
 
           <Section
             icon={ClipboardList}
-            title="다음 거래일 주문"
+            title={status.session_passed ? "오늘 장전 주문 (끝남)" : "다음 거래일 주문"}
             meta={status.next_session ? `${fmtDayLabel(status.next_session)} 시가 동시호가` : undefined}
           >
             {signals.length === 0 && passes.length === 0 ? (
               <EmptyLine>
-                {status.stale ? "저녁 배치 미반영 — 매수 여부 확인 필요" : "다음 거래일 매수 신호 없음"}
+                {status.stale
+                  ? "저녁 배치 미반영 — 매수 여부 확인 필요"
+                  : status.session_passed
+                    ? "오늘 장전 매수 신호는 없었습니다. 다음 거래일 신호는 저녁 배치 뒤에 나옵니다."
+                    : "다음 거래일 매수 신호 없음"}
               </EmptyLine>
             ) : (
               <div className="grid gap-3 xl:grid-cols-2">

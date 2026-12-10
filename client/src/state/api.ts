@@ -614,6 +614,23 @@ export interface DataHealthItem {
   message: string | null;
   build_version: string | null;
   expected_lag_sessions: number;
+  /** 홈 요약에도 나오는 핵심 산출물인가(전체 표에서만 옴). */
+  core?: boolean;
+  /** 허용 경과의 단위 — 월간 자료는 일수로 센다. */
+  lag_unit?: "sessions" | "days";
+}
+
+export interface DataStatusOrphan {
+  dataset: string;
+  as_of: string | null;
+  built_at: string | null;
+  detail: string;
+}
+
+/** 앱 산출물 전체의 신선도. orphans는 상태표에만 남고 더 이상 갱신되지 않는 행이다. */
+export interface DataStatusResponse {
+  rows: DataHealthItem[];
+  orphans: DataStatusOrphan[];
 }
 
 export interface LakeStatusDataset {
@@ -935,6 +952,8 @@ export interface IpoStatus {
   problems?: string[] | null;
   /** 저녁 배치가 반영되지 않았다 — next_session이 지났거나 그날 밤 마감이 지났다(API가 판단). */
   stale?: boolean | null;
+  /** next_session이 오늘이고 장전 동시호가가 끝났다 — 그 주문은 지난 일이고 다음 신호는 저녁 배치 뒤다. */
+  session_passed?: boolean | null;
 }
 
 export interface IpoRow {
@@ -2956,6 +2975,9 @@ export const api = createApi({
       query: () => "/overview",
       providesTags: ["Holdings"],
     }),
+    fetchDataStatus: builder.query<DataStatusResponse, void>({
+      query: () => "/overview/data-status",
+    }),
     fetchLakeStatus: builder.query<LakeStatusResponse, string | void>({
       query: (group) => ({ url: "/overview/lake-status", params: group ? { group } : undefined }),
     }),
@@ -3347,7 +3369,15 @@ export const api = createApi({
         : "intraday/market",
     }),
     fetchMarketGroups: builder.query<
-      { as_of: string | null; rows: MarketGroupSummary[] }, MarketGroupQuery
+      {
+        as_of: string | null;
+        /** 다른 KR 정산 산출물에 반영된 최신 거래일. */
+        market_as_of?: string | null;
+        /** 이 판이 최신 거래일보다 늦다. */
+        stale?: boolean;
+        rows: MarketGroupSummary[];
+      },
+      MarketGroupQuery
     >({
       query: (args) => `/insight/groups?${new URLSearchParams({ ...args })}`,
     }),
@@ -3500,6 +3530,7 @@ export const {
   useFetchPortfolioLedgerQuery,
   useAddPortfolioLedgerEventMutation,
   useFetchOverviewQuery,
+  useFetchDataStatusQuery,
   useFetchLakeStatusQuery,
   useFetchJournalQuery,
   useCreateJournalMutation,

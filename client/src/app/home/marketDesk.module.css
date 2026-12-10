@@ -56,6 +56,7 @@
 .footer { border-top: 1px solid var(--border); justify-content: flex-start; padding-block: 8px; }
 .empty { padding: 15px 22px; color: var(--text-secondary); font-size: 14px; }
 .feedList { list-style: none; }
+.todayTag { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 11px; font-weight: 500; vertical-align: 1px; }
 .feedList li + li { border-top: 1px solid var(--border); }
 .feedList summary {
   display: grid; grid-template-columns: 112px minmax(0, 1fr) 16px; align-items: baseline; gap: 14px;

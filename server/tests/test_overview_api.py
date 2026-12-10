@@ -280,3 +280,92 @@ def test_overview_regime_lab_preserved_is_warn(monkeypatch):
     row = next(r for r in overview._data_status() if r["dataset"] == "regime_lab")
     assert row["level"] == "warn"
     assert row["detail"] == "이전 파일 보존"
+
+
+def test_freshness_registry_covers_exactly_the_scheduled_builders():
+    """새 빌더가 신선도 계약 없이 들어오거나, 사라진 빌더가 계약에 남으면 실패한다."""
+    import re
+    from pathlib import Path
+
+    script = Path(__file__).parents[2] / "scripts" / "build_insights.py"
+    block = script.read_text().split("BUILDERS = [", 1)[1].split("\n]\n", 1)[0]
+    builders = {Path(rel).stem for rel in re.findall(r'"([\w/]+\.parquet)",\s*\n?\s*build_', block)}
+    assert builders == set(overview.APP_DATASETS)
+    assert set(overview.CORE_DATASETS) <= builders
+
+
+def test_data_status_endpoint_surfaces_stale_non_core_builds_and_orphans(monkeypatch):
+    class Clock:
+        @staticmethod
+        def now(tz):
+            return pd.Timestamp("2026-12-09 22:30", tz=tz).to_pydatetime()
+
+    monkeypatch.setattr(overview, "datetime", Clock)
+    fresh = "2026-12-09T21:26:44+09:00"
+    sidecar = pd.DataFrame(
+        [
+            {"dataset": "breadth_daily", "status": "ok", "as_of": "2026-12-09", "built_at": fresh},
+            # 정기 회차에서 빠져 석 달 전 판이 그대로인 산출물: 핵심 6개 밖이어도 경고해야 한다
+            {
+                "dataset": "market_groups",
+                "status": "ok",
+                "as_of": "2026-09-07",
+                "built_at": "2026-09-08T07:09:10+00:00",
+            },
+            # 활성 전략이 없으면 빌더가 이전 파일을 두는 것이 정상이다
+            {"dataset": "rebal_signals", "status": "preserved", "as_of": None, "built_at": fresh},
+            # 월말 기준 월간 자료: 열흘 지난 11월 말 기준은 정상
+            {"dataset": "regime_asset_perf", "status": "ok", "as_of": "2026-11-30", "built_at": fresh},
+            {"dataset": "live_nav", "status": "ok", "as_of": "2026-12-08", "built_at": fresh},
+            # 어떤 빌더도 더 이상 만들지 않는 행
+            {
+                "dataset": "kr_etf_meta",
+                "status": "ok",
+                "as_of": "2026-08-19",
+                "built_at": "2026-08-19T22:54:05+09:00",
+            },
+        ]
+    )
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+
+    out = overview.get_data_status()
+    rows = {row["dataset"]: row for row in out["rows"]}
+
+    assert set(rows) == set(overview.APP_DATASETS)
+    assert [row["core"] for row in out["rows"]] == sorted(
+        (row["core"] for row in out["rows"]), reverse=True
+    )
+    assert rows["breadth_daily"]["level"] == "ok"
+    assert rows["market_groups"]["level"] == "warn"
+    assert "예약 갱신 미확인" in rows["market_groups"]["detail"]
+    assert rows["rebal_signals"]["level"] == "ok"
+    assert rows["regime_asset_perf"]["level"] == "ok"
+    assert rows["regime_asset_perf"]["lag_unit"] == "days"
+    assert rows["live_nav"]["level"] == "ok"
+    assert rows["spotlight"]["level"] == "unknown"
+    assert rows["spotlight"]["detail"] == "상태표 미발행"
+    assert [o["dataset"] for o in out["orphans"]] == ["kr_etf_meta"]
+    # 홈 요약과 검토할 일은 계속 핵심 6개만 본다
+    assert [row["dataset"] for row in overview._data_status()] == list(overview.CORE_DATASETS)
+
+
+def test_monthly_dataset_warns_only_after_its_day_budget(monkeypatch):
+    class Clock:
+        @staticmethod
+        def now(tz):
+            return pd.Timestamp("2027-02-05 22:30", tz=tz).to_pydatetime()
+
+    monkeypatch.setattr(overview, "datetime", Clock)
+    sidecar = pd.DataFrame(
+        [
+            {
+                "dataset": "regime_asset_perf",
+                "status": "ok",
+                "as_of": "2026-11-30",
+                "built_at": "2027-02-05T21:30:00+09:00",
+            }
+        ]
+    )
+    monkeypatch.setattr(overview.storage, "read_parquet", lambda *a, **kw: sidecar)
+    row = next(r for r in overview.get_data_status()["rows"] if r["dataset"] == "regime_asset_perf")
+    assert row["level"] == "warn" and row["detail"] == "기준일 67일 경과"

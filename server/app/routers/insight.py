@@ -196,15 +196,37 @@ async def get_market_groups(
     market: Literal["KOSPI", "KOSDAQ", "ALL"] = "KOSPI",
     period: Literal["1d", "1w", "1m", "3m", "ytd"] = "1m",
 ):
-    """Small summary projection; detail JSON is not loaded for the overview."""
+    """Small summary projection; detail JSON is not loaded for the overview.
+
+    `market_as_of`는 다른 KR 정산 산출물에 반영된 최신 거래일이다. 섹터·테마 판이 그보다 늦으면
+    `stale`로 알려 화면이 옛 판을 오늘 것처럼 보이지 않게 한다(2026-09-07 판이 석 달간 그대로 나왔다).
+    """
     df = _read(
         "market_groups.parquet",
         columns=["as_of", "summary_json"],
         filters=[("kind", "==", kind), ("market", "==", market), ("period", "==", period)],
     )
+    market_as_of = _market_as_of()
     if df is None or df.empty:
-        return {"as_of": None, "rows": []}
-    return {"as_of": _as_of(df), "rows": [json.loads(s) for s in df["summary_json"]]}
+        return {"as_of": None, "market_as_of": market_as_of, "stale": False, "rows": []}
+    as_of = _as_of(df)
+    stale = bool(as_of and market_as_of and as_of[:10] < market_as_of)
+    return {
+        "as_of": as_of,
+        "market_as_of": market_as_of,
+        "stale": stale,
+        "rows": [json.loads(s) for s in df["summary_json"]],
+    }
+
+
+def _market_as_of() -> Optional[str]:
+    """KR 정산 가격이 반영된 최신 거래일(업종 성과·시장폭 상태표 기준). 모르면 None."""
+    try:
+        status = storage.read_parquet("data_status.parquet", columns=["dataset", "as_of"])
+    except (FileNotFoundError, OSError):
+        return None
+    days = status[status["dataset"].isin(["sector_perf", "breadth_daily"])]["as_of"].dropna()
+    return max(str(day)[:10] for day in days) if not days.empty else None
 
 
 @router.get("/groups/detail")

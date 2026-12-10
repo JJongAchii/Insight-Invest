@@ -20,23 +20,49 @@ from module import regime as regime_mod
 
 router = APIRouter(prefix="/overview", tags=["Overview"])
 
-CORE_DATASETS = {
-    "us_prices": "미국 종가",
-    "breadth_daily": "KR 시장폭",
-    "flows_summary": "KR 수급",
-    "factor_current": "KR 팩터",
-    "valuation_daily": "KR 밸류에이션",
-    "regime_lab": "국면 모델",
+# 앱이 읽는 사전계산 산출물 전체의 신선도 계약. 키는 scripts/build_insights.py BUILDERS의 파일 이름과 같아야
+# 한다(테스트가 맞춰 본다): 새 빌더가 계약 없이 들어오거나, 빠진 빌더의 행이 '정상'으로 남지 않게 한다.
+# 핵심(core) 6개는 홈 요약과 검토할 일에도 쓰고, 나머지는 /data-trust의 전체 표에만 나온다.
+# - basis: 기준일을 세는 달력. kr = 한국 평일, us = 18:00 ET 정산일, month = 월말 기준 월간 자료(일수로 셈)
+# - hours: 그 산출물을 다시 만드는 평일 예약 회차 시작 시각(KST). 기본은 21:00 full 회차
+# - lag: 허용 경과(kr·us는 평일 수, month는 일수)
+# - quiet_preserve: 빌더가 새로 낼 것이 없을 때 이전 파일을 두는 것이 정상인 산출물
+APP_DATASETS: dict[str, dict] = {
+    "us_prices": {"label": "미국 종가", "core": True, "basis": "us", "hours": (9, 21), "lag": 1},
+    "breadth_daily": {"label": "KR 시장폭", "core": True},
+    "flows_summary": {"label": "KR 수급", "core": True},
+    "factor_current": {"label": "KR 팩터", "core": True},
+    "valuation_daily": {"label": "KR 밸류에이션", "core": True},
+    "regime_lab": {"label": "국면 모델", "core": True},
+    "asset_master": {"label": "자산 목록"},
+    "asset_coverage": {"label": "자산 연결 점검"},
+    "flows_top": {"label": "KR 수급 상위 종목"},
+    "flows_by_ticker": {"label": "KR 종목별 수급"},
+    "flows_signals": {"label": "KR 수급 신호"},
+    "sector_index": {"label": "KR 업종 지수"},
+    "sector_perf": {"label": "KR 업종 성과"},
+    "market_groups": {"label": "KR 섹터·테마 지도"},
+    "kr_value_baseline": {"label": "장중 거래대금 기준선"},
+    "signal_study": {"label": "KR 신호 과거 성적"},
+    "factor_returns": {"label": "KR 팩터 수익률"},
+    "factor_pct_ticker": {"label": "KR 종목 팩터 백분위"},
+    "spotlight": {"label": "오늘의 신호 후보"},
+    "earnings_events": {"label": "미국 실적 일정"},
+    "external_events": {"label": "외부 이벤트 일정"},
+    "ipo_signals": {"label": "공모주 신호"},
+    "live_nav": {"label": "전략 실전 추적", "basis": "us", "lag": 1},
+    "rebal_signals": {"label": "리밸런싱 신호", "quiet_preserve": True},
+    "regime_asset_perf": {"label": "국면별 자산 성과", "basis": "month", "lag": 62},
 }
+_SPEC_DEFAULTS = {"core": False, "basis": "kr", "hours": (21,), "lag": 2, "quiet_preserve": False}
 
-EXPECTED_LAG_SESSIONS = {
-    "us_prices": 1,
-    "breadth_daily": 2,
-    "flows_summary": 2,
-    "factor_current": 2,
-    "valuation_daily": 2,
-    "regime_lab": 2,
-}
+
+def _spec(dataset: str) -> dict:
+    return {**_SPEC_DEFAULTS, **APP_DATASETS.get(dataset, {})}
+
+
+CORE_DATASETS = {name: spec["label"] for name, spec in APP_DATASETS.items() if spec.get("core")}
+EXPECTED_LAG_SESSIONS = {name: _spec(name)["lag"] for name in CORE_DATASETS}
 
 
 @router.get("/lake-status")
@@ -142,7 +168,7 @@ def _required_batch_start(dataset: str, now: pd.Timestamp) -> pd.Timestamp:
     그 확인이 실제 수행됐는지 본다. 09:00 US / 21:00 full, 10:40·22:40 failsafe와 일치.
     토 10:00 재구축은 평일 회차가 아니므로 여기 넣지 않는다.
     """
-    hours = (9, 21) if dataset == "us_prices" else (21,)
+    hours = _spec(dataset)["hours"]
     starts = (
         day + pd.Timedelta(hours=hour)
         for day in pd.bdate_range(end=now.normalize(), periods=2)
@@ -151,13 +177,7 @@ def _required_batch_start(dataset: str, now: pd.Timestamp) -> pd.Timestamp:
     return max(start for start in starts if start + pd.Timedelta(minutes=100) <= now)
 
 
-def _data_status() -> list[dict]:
-    """배치가 발행한 sidecar를 홈에서 읽기 쉬운 신선도 상태로 변환한다."""
-    try:
-        df = storage.read_parquet("data_status.parquet")
-    except (FileNotFoundError, OSError):
-        return []
-
+def _status_clock() -> tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]:
     now = pd.Timestamp(datetime.now(ZoneInfo("Asia/Seoul")))
     today = now.tz_localize(None).normalize()
     # 수집기와 같은 18:00 ET 정산 경계. 한국의 자정·미국 장중을 미수집일로 세지 않는다.
@@ -165,87 +185,143 @@ def _data_status() -> list[dict]:
     settled_us_day = now_et.tz_localize(None).normalize()
     if now_et.hour < 18:
         settled_us_day -= pd.Timedelta(days=1)
-    rows = []
-    for dataset, label in CORE_DATASETS.items():
-        hit = df[df["dataset"] == dataset]
-        if hit.empty:
-            rows.append(
-                {
-                    "dataset": dataset,
-                    "label": label,
-                    "level": "unknown",
-                    "as_of": None,
-                    "age_days": None,
-                    "market_sessions_old": None,
-                    "detail": "상태표 미발행",
-                    "built_at": None,
-                    "row_count": None,
-                    "message": None,
-                    "build_version": None,
-                    "expected_lag_sessions": EXPECTED_LAG_SESSIONS[dataset],
-                }
-            )
-            continue
-        row = hit.iloc[-1]
-        raw_status = str(row.get("status", "unknown"))
-        as_of = None if pd.isna(row.get("as_of")) else str(row.get("as_of"))[:10]
-        required_start = _required_batch_start(dataset, now)
-        built_at = pd.to_datetime(row.get("built_at"), utc=True, errors="coerce")
-        age = None
-        session_age = None
-        if as_of:
-            try:
-                age = max(0, int((today - pd.Timestamp(as_of)).days))
-                age_end = settled_us_day if dataset == "us_prices" else today
+    return now, today, settled_us_day
+
+
+def _judge(dataset: str, label: str, hit: pd.DataFrame, clock) -> dict:
+    """상태표 한 행을 화면의 신선도 판정으로 바꾼다. 행이 없으면 '상태표 미발행'."""
+    now, today, settled_us_day = clock
+    spec = _spec(dataset)
+    lag_unit = "days" if spec["basis"] == "month" else "sessions"
+    base = {
+        "dataset": dataset,
+        "label": label,
+        "core": bool(spec["core"]),
+        "expected_lag_sessions": spec["lag"],
+        "lag_unit": lag_unit,
+    }
+    if hit.empty:
+        return {
+            **base,
+            "level": "unknown",
+            "as_of": None,
+            "age_days": None,
+            "market_sessions_old": None,
+            "detail": "상태표 미발행",
+            "built_at": None,
+            "row_count": None,
+            "message": None,
+            "build_version": None,
+        }
+    row = hit.iloc[-1]
+    raw_status = str(row.get("status", "unknown"))
+    as_of = None if pd.isna(row.get("as_of")) else str(row.get("as_of"))[:10]
+    required_start = _required_batch_start(dataset, now)
+    built_at = pd.to_datetime(row.get("built_at"), utc=True, errors="coerce")
+    age = None
+    session_age = None
+    if as_of:
+        try:
+            age = max(0, int((today - pd.Timestamp(as_of)).days))
+            if spec["basis"] != "month":
+                age_end = settled_us_day if spec["basis"] == "us" else today
                 session_age = len(
                     pd.bdate_range(pd.Timestamp(as_of) + pd.Timedelta(days=1), age_end)
                 )
-            except (TypeError, ValueError):
-                pass
-        if raw_status == "error":
-            level, detail = "error", "최근 빌드 실패"
-        elif raw_status == "preserved":
-            level, detail = "warn", "이전 파일 보존"
-        elif pd.isna(built_at):
-            level, detail = "unknown", "갱신 시각 미확인"
-        elif built_at < required_start:
-            level, detail = "warn", f"예약 갱신 미확인 ({required_start:%m-%d %H:%M} 회차)"
-        elif session_age is None:
-            level, detail = "unknown", "데이터 기준일 미확인"
-        elif session_age is not None and session_age > EXPECTED_LAG_SESSIONS[dataset]:
-            level, detail = "warn", f"평일 기준 {session_age}일 경과"
-        else:
-            level, detail = "ok", "정상"
-        # factor_current는 4행뿐이라 구성 팩터 결측을 별도로 확인한다. sidecar의
-        # 파일 생성 성공이 내용의 완전성을 뜻하지는 않는다.
-        if dataset == "factor_current" and level == "ok":
-            try:
-                factor = storage.read_parquet("insight", "factor_current.parquet")
-                metrics = ["ret_1d", "ret_1w", "ret_1m", "ret_ytd"]
-                broken = factor[factor[metrics].isna().all(axis=1)]["factor"].astype(str).tolist()
-                if broken:
-                    level, detail = "warn", f"부분 결측: {', '.join(broken)}"
-            except Exception:
-                pass
-        rows.append(
+        except (TypeError, ValueError):
+            pass
+    elapsed = age if spec["basis"] == "month" else session_age
+    if raw_status == "error":
+        level, detail = "error", "최근 빌드 실패"
+    elif raw_status == "preserved" and not spec["quiet_preserve"]:
+        level, detail = "warn", "이전 파일 보존"
+    elif pd.isna(built_at):
+        level, detail = "unknown", "갱신 시각 미확인"
+    elif built_at < required_start:
+        level, detail = "warn", f"예약 갱신 미확인 ({required_start:%m-%d %H:%M} 회차)"
+    elif raw_status == "preserved":
+        level, detail = "ok", "새로 낼 신호 없음 · 이전 파일 유지"
+    elif elapsed is None:
+        level, detail = "unknown", "데이터 기준일 미확인"
+    elif elapsed > spec["lag"]:
+        unit = "일" if spec["basis"] == "month" else "일(평일)"
+        level, detail = "warn", f"기준일 {elapsed}{unit} 경과"
+    else:
+        level, detail = "ok", "정상"
+    # factor_current는 4행뿐이라 구성 팩터 결측을 별도로 확인한다. sidecar의
+    # 파일 생성 성공이 내용의 완전성을 뜻하지는 않는다.
+    if dataset == "factor_current" and level == "ok":
+        try:
+            factor = storage.read_parquet("insight", "factor_current.parquet")
+            metrics = ["ret_1d", "ret_1w", "ret_1m", "ret_ytd"]
+            broken = factor[factor[metrics].isna().all(axis=1)]["factor"].astype(str).tolist()
+            if broken:
+                level, detail = "warn", f"부분 결측: {', '.join(broken)}"
+        except Exception:
+            pass
+    return {
+        **base,
+        "level": level,
+        "as_of": as_of,
+        "age_days": age,
+        "market_sessions_old": session_age,
+        "detail": detail,
+        "built_at": None if pd.isna(row.get("built_at")) else str(row.get("built_at")),
+        "row_count": None if pd.isna(row.get("row_count")) else int(row.get("row_count")),
+        "message": None if pd.isna(row.get("message")) else str(row.get("message")),
+        "build_version": (
+            None if pd.isna(row.get("build_version")) else str(row.get("build_version"))
+        ),
+    }
+
+
+def _read_status_table() -> pd.DataFrame | None:
+    try:
+        return storage.read_parquet("data_status.parquet")
+    except (FileNotFoundError, OSError):
+        return None
+
+
+def _data_status() -> list[dict]:
+    """배치가 발행한 sidecar를 홈에서 읽기 쉬운 신선도 상태로 변환한다(핵심 6개)."""
+    df = _read_status_table()
+    if df is None:
+        return []
+    clock = _status_clock()
+    return [
+        _judge(dataset, label, df[df["dataset"] == dataset], clock)
+        for dataset, label in CORE_DATASETS.items()
+    ]
+
+
+@router.get("/data-status")
+def get_data_status() -> dict:
+    """앱 산출물 전체의 신선도. 핵심 6개 밖에서 멈춘 산출물도 숨기지 않는다.
+
+    `orphans`는 상태표에는 있지만 더 이상 어떤 빌더도 만들지 않는 행이다. 마지막 판이 '정상'으로
+    남아 있어도 다시 갱신되지 않는다.
+    """
+    df = _read_status_table()
+    if df is None:
+        return {"rows": [], "orphans": []}
+    clock = _status_clock()
+    rows = [
+        _judge(dataset, spec["label"], df[df["dataset"] == dataset], clock)
+        for dataset, spec in APP_DATASETS.items()
+    ]
+    rows.sort(key=lambda row: (not row["core"],))
+    orphans = []
+    for dataset in sorted(set(df["dataset"].astype(str)) - set(APP_DATASETS)):
+        row = df[df["dataset"] == dataset].iloc[-1]
+        orphans.append(
             {
                 "dataset": dataset,
-                "label": label,
-                "level": level,
-                "as_of": as_of,
-                "age_days": age,
-                "market_sessions_old": session_age,
-                "detail": detail,
+                "as_of": None if pd.isna(row.get("as_of")) else str(row.get("as_of"))[:10],
                 "built_at": None if pd.isna(row.get("built_at")) else str(row.get("built_at")),
-                "row_count": None if pd.isna(row.get("row_count")) else int(row.get("row_count")),
-                "message": None if pd.isna(row.get("message")) else str(row.get("message")),
-                "build_version": (
-                    None if pd.isna(row.get("build_version")) else str(row.get("build_version"))
-                ),
-                "expected_lag_sessions": EXPECTED_LAG_SESSIONS[dataset],
+                "detail": "빌더 목록에 없음 · 더 이상 갱신되지 않습니다",
             }
         )
-    return rows
+    return {"rows": rows, "orphans": orphans}
 
 
 def _phase_evidence() -> tuple[dict | None, int, int]:
