@@ -77,7 +77,8 @@ const MacroChart: React.FC<MacroChartProps> = ({
   return (
     <div className="card">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        {/* 제목·캡션 칸은 16rem 아래로 줄지 않는다 — 좁은 카드에서는 최신값이 캡션 옆에 끼지 않고 아래 줄로 내려간다 */}
+        <div className="min-w-0 flex-1 basis-64">
           <h3 className="text-base font-semibold text-ink">
             <span className="inline-flex items-center gap-1.5">
               {title}

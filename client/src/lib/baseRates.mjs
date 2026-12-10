@@ -258,6 +258,9 @@ export function episodeRows(state) {
   return list.map((episode) => ({
     key: episode.start,
     period: `${dateText(episode.start, { withYear: true })}~${dateText(episode.end, { withYear: true })}`,
+    // 좁은 폭에서 날짜 중간이 아니라 '~' 뒤에서 줄을 바꾸도록 두 끝을 따로도 준다
+    from: dateText(episode.start, { withYear: true }),
+    to: dateText(episode.end, { withYear: true }),
     days: `${count(episode.days)}일`,
     median: signedPct(episode.median_12m),
     tone: finite(episode.median_12m) && episode.median_12m !== 0 ? (episode.median_12m > 0 ? "gain" : "loss") : "neutral",

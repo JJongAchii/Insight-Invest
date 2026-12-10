@@ -113,8 +113,8 @@ test("episode rows flag the ongoing episode and medians from part of an episode"
   const rows = episodeRows(drawdown);
   assert.equal(rows.length, 9);
   assert.deepEqual(rows[5], {
-    key: "2008-10-08", period: "2008년 10월 8일~2009년 3월 31일", days: "116일", median: "+44.2%", tone: "gain",
-    note: null, ongoing: false,
+    key: "2008-10-08", period: "2008년 10월 8일~2009년 3월 31일", from: "2008년 10월 8일", to: "2009년 3월 31일",
+    days: "116일", median: "+44.2%", tone: "gain", note: null, ongoing: false,
   });
   assert.equal(rows[8].ongoing, true);
   assert.equal(rows[8].median, "—");

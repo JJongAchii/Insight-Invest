@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import type { BaseRateMarket, BaseRateState, RegimeBaseRatesResponse } from "@/state/api";
+import type { BaseRateMarket, BaseRateState, BaseRateVerdict, RegimeBaseRatesResponse } from "@/state/api";
 import { useFetchRegimeBaseRatesQuery } from "@/state/api";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -23,6 +23,7 @@ import {
   signedPct,
   tileOf,
   upText,
+  VERDICTS,
   verdictText,
 } from "@/lib/baseRates.mjs";
 import BaseRateChart from "./BaseRateChart";
@@ -32,6 +33,8 @@ const SUBTITLE = "오늘 종가로 본 시장 상태 네 가지마다, 과거 �
 const READING = "점은 중앙값, 선은 하위 10%~상위 10%입니다. 위 줄이 지금 같은 상태였던 날, 아래 줄이 아무 날입니다.";
 
 interface EpisodeRow {
+  from: string;
+  to: string;
   key: string;
   period: string;
   days: string;
@@ -48,23 +51,48 @@ const toneClass = (value: number | null | undefined, muted = false) =>
       ? "text-gains"
       : "text-losses";
 
-/** 기간별 표: 기간 · 같은 상태 중앙값(오른 비율) · 아무 날 중앙값(오른 비율) · 차이 · 판정. */
+/** "중앙값(오른 비율)" — 좁은 폭에서는 괄호 앞에서만 줄을 바꾼다(낱말 중간에서 끊지 않는다). */
+const MedianHeader = () => (
+  <span className="block font-normal">
+    <span className="whitespace-nowrap">중앙값</span>
+    <wbr />
+    <span className="whitespace-nowrap">(오른 비율)</span>
+  </span>
+);
+
+/** 판정 — 기호와 글자. 360폭 미만에서만 기호 뒤에서 줄을 바꾼다(글자 중간에서는 끊지 않는다). */
+function Verdict({ verdict }: { verdict: BaseRateVerdict }) {
+  const entry = VERDICTS[verdict as keyof typeof VERDICTS];
+  if (!entry?.symbol) return <span className="whitespace-nowrap">{verdictText(verdict)}</span>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{entry.symbol}</span> <span className="whitespace-nowrap">{entry.word}</span>
+    </>
+  );
+}
+
+/**
+ * 기간별 표: 기간 · 같은 상태 중앙값(오른 비율) · 아무 날 중앙값(오른 비율) · 차이 · 판정.
+ * 폰(640 미만)에서는 글자와 칸 여백을 줄여 320폭에서도 다섯 열이 카드 안에 든다.
+ */
 function HorizonTable({ state }: { state: BaseRateState }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[16rem] text-xs" data-testid="base-rate-table">
+      <table className="w-full min-w-[15rem] text-[11px] sm:text-xs" data-testid="base-rate-table">
         <caption className="sr-only">{state.title} — 기간별 중앙값과 판정</caption>
         <thead>
           <tr className="border-b border-edge text-[11px] text-ink-muted">
-            <th scope="col" className="py-1.5 pr-2 text-left font-medium">기간</th>
-            <th scope="col" className="px-1.5 py-1.5 text-right font-medium">
-              같은 상태<span className="block font-normal">중앙값(오른 비율)</span>
+            <th scope="col" className="py-1.5 pr-1.5 text-left font-medium sm:pr-2">기간</th>
+            <th scope="col" className="px-1 py-1.5 text-right font-medium sm:px-1.5">
+              <span className="block whitespace-nowrap">같은 상태</span>
+              <MedianHeader />
             </th>
-            <th scope="col" className="px-1.5 py-1.5 text-right font-medium">
-              아무 날<span className="block font-normal">중앙값(오른 비율)</span>
+            <th scope="col" className="px-1 py-1.5 text-right font-medium sm:px-1.5">
+              <span className="block whitespace-nowrap">아무 날</span>
+              <MedianHeader />
             </th>
-            <th scope="col" className="px-1.5 py-1.5 text-right font-medium">차이</th>
-            <th scope="col" className="py-1.5 pl-1.5 text-right font-medium">판정</th>
+            <th scope="col" className="px-1 py-1.5 text-right font-medium sm:px-1.5">차이</th>
+            <th scope="col" className="py-1.5 pl-1 text-right font-medium sm:pl-1.5">판정</th>
           </tr>
         </thead>
         <tbody>
@@ -72,23 +100,29 @@ function HorizonTable({ state }: { state: BaseRateState }) {
             const thin = horizon.verdict === "insufficient";
             return (
               <tr key={horizon.h} className="border-b border-edge last:border-0 align-top">
-                <th scope="row" className="py-2 pr-2 text-left font-medium text-ink">
+                <th scope="row" className="whitespace-nowrap py-2 pr-1.5 text-left font-medium text-ink sm:pr-2">
                   {horizon.label}
                   <span className="block whitespace-normal break-keep text-[10px] font-normal leading-4 text-ink-muted">
                     {horizonSample(horizon)}
                   </span>
                 </th>
-                <td className="px-1.5 py-2 text-right">
+                <td className="px-1 py-2 text-right sm:px-1.5">
                   <span className={`num ${toneClass(horizon.cond.median, thin)}`}>{signedPct(horizon.cond.median)}</span>
                   <span className="num block text-[10px] text-ink-muted">({upText(horizon.cond.up)})</span>
                 </td>
-                <td className="px-1.5 py-2 text-right">
+                <td className="px-1 py-2 text-right sm:px-1.5">
                   <span className={`num ${toneClass(horizon.all.median)}`}>{signedPct(horizon.all.median)}</span>
                   <span className="num block text-[10px] text-ink-muted">({upText(horizon.all.up)})</span>
                 </td>
-                <td className={`num px-1.5 py-2 text-right ${thin ? "text-ink-muted" : "text-ink"}`}>{diffText(horizon.diff)}</td>
-                <td className={`py-2 pl-1.5 text-right break-keep ${thin ? "text-ink-muted" : "font-medium text-ink"}`}>
-                  {verdictText(horizon.verdict)}
+                <td className={`num whitespace-nowrap px-1 py-2 text-right sm:px-1.5 ${thin ? "text-ink-muted" : "text-ink"}`}>
+                  {diffText(horizon.diff)}
+                </td>
+                <td
+                  className={`py-2 pl-1 text-right min-[360px]:whitespace-nowrap sm:pl-1.5 ${
+                    thin ? "text-ink-muted" : "font-medium text-ink"
+                  }`}
+                >
+                  <Verdict verdict={horizon.verdict} />
                 </td>
               </tr>
             );
@@ -105,10 +139,10 @@ function FiguresTable({ state }: { state: BaseRateState }) {
     <details className="group text-xs">
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">그림 수치 보기</summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[22rem] text-[11px]">
+        <table className="w-full min-w-[22rem] whitespace-nowrap text-[11px]">
           <caption className="sr-only">{state.title} — 그림의 점과 선 수치</caption>
           <thead>
-            <tr className="border-b border-edge text-ink-muted">
+            <tr className="whitespace-nowrap border-b border-edge text-ink-muted">
               <th scope="col" className="py-1 pr-2 text-left font-medium">기간 · 줄</th>
               <th scope="col" className="px-1.5 py-1 text-right font-medium">중앙값</th>
               <th scope="col" className="px-1.5 py-1 text-right font-medium">오른 비율</th>
@@ -124,7 +158,7 @@ function FiguresTable({ state }: { state: BaseRateState }) {
                 const readout = lineReadout(line);
                 return (
                   <tr key={`${horizon.h}-${which}`} className="border-b border-edge last:border-0">
-                    <th scope="row" className="py-1 pr-2 text-left font-normal text-ink-secondary">
+                    <th scope="row" className="whitespace-nowrap py-1 pr-2 text-left font-normal text-ink-secondary">
                       {horizon.label} · {which === "cond" ? "같은 상태" : "아무 날"}
                     </th>
                     <td className="num px-1.5 py-1 text-right text-ink">{readout.median}</td>
@@ -154,7 +188,7 @@ function EpisodeList({ state }: { state: BaseRateState }) {
         <table className="w-full min-w-[17rem] text-[11px]">
           <caption className="sr-only">{state.title} — 같은 상태였던 구간</caption>
           <thead>
-            <tr className="border-b border-edge text-ink-muted">
+            <tr className="break-keep border-b border-edge text-ink-muted">
               <th scope="col" className="py-1 pr-2 text-left font-medium">구간</th>
               <th scope="col" className="px-1.5 py-1 text-right font-medium">상태였던 날</th>
               <th scope="col" className="py-1 pl-1.5 text-right font-medium">12개월 뒤 중앙값</th>
@@ -164,7 +198,9 @@ function EpisodeList({ state }: { state: BaseRateState }) {
             {rows.map((row) => (
               <tr key={row.key} className="border-b border-edge last:border-0 align-top">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal text-ink-secondary">
-                  {row.period}
+                  <span className="whitespace-nowrap">{row.from}~</span>
+                  <wbr />
+                  <span className="whitespace-nowrap">{row.to}</span>
                   {row.ongoing && (
                     <span className="ml-1.5 inline-block rounded border border-edge-strong px-1 text-[10px] leading-4 text-ink">
                       진행 중
@@ -176,7 +212,7 @@ function EpisodeList({ state }: { state: BaseRateState }) {
                   <span className={`num ${row.tone === "gain" ? "text-gains" : row.tone === "loss" ? "text-losses" : "text-ink-muted"}`}>
                     {row.median}
                   </span>
-                  {row.note && <span className="block text-[10px] text-ink-muted">{row.note}</span>}
+                  {row.note && <span className="block break-keep text-[10px] text-ink-muted">{row.note}</span>}
                 </td>
               </tr>
             ))}
@@ -341,9 +377,17 @@ export default function BaseRates({ region }: { region: "kr" | "us" }) {
 
   let body: React.ReactNode;
   if (error) {
-    body = <ErrorState message="조건부 기준률을 불러오지 못했습니다" onRetry={refetch} />;
+    body = (
+      <div className="card">
+        <ErrorState message="조건부 기준률을 불러오지 못했습니다" onRetry={refetch} />
+      </div>
+    );
   } else if (isLoading) {
-    body = <LoadingState label="조건부 기준률을 불러오는 중…" />;
+    body = (
+      <div className="card">
+        <LoadingState label="조건부 기준률을 불러오는 중…" />
+      </div>
+    );
   } else if (!market) {
     body = (
       <div className="card" role="status">
