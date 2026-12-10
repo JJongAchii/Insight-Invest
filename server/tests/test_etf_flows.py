@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.routers import insight
+from app.routers import insight, overview
 from datastore import storage
 from module import etf_flows as ef
 
@@ -779,3 +779,51 @@ def test_api_passes_the_report_through(monkeypatch, tmp_path, lake):
     body = client.get("/insight/etf-flows").json()
 
     assert body == json.loads(df["report_json"].iloc[0])
+
+
+def test_status_lists_etf_flows_and_retires_kr_etf_meta(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    old = pd.DataFrame(
+        [
+            {
+                "dataset": "kr_etf_meta",
+                "status": "ok",
+                "as_of": "2026-08-19",
+                "built_at": "2026-08-19T22:54:05+09:00",
+                "row_count": 1_100,
+                "message": "",
+            },
+            {
+                "dataset": "flows_brief",
+                "status": "ok",
+                "as_of": "2026-12-09",
+                "built_at": "2026-12-09T21:20:00+09:00",
+                "row_count": 6,
+                "message": "",
+            },
+        ]
+    )
+    storage.write_parquet(old, "data_status.parquet")
+    storage.write_parquet(pd.DataFrame({"ticker": ["069500"]}), "kr_etf_meta.parquet")
+    assert [o["dataset"] for o in overview.get_data_status()["orphans"]] == ["kr_etf_meta"]
+
+    bi._write_status(
+        [
+            {
+                "dataset": "etf_flows",
+                "status": "ok",
+                "as_of": AS_OF,
+                "built_at": "2026-12-09T21:30:00+09:00",
+                "row_count": 1,
+                "message": "",
+            }
+        ]
+    )
+
+    status = storage.read_parquet("data_status.parquet")
+    assert sorted(status["dataset"]) == ["etf_flows", "flows_brief"]
+    out = overview.get_data_status()
+    rows = {row["dataset"]: row for row in out["rows"]}
+    assert rows["etf_flows"]["label"] == "국내 ETF 자금흐름"
+    assert out["orphans"] == []
+    assert storage.exists("kr_etf_meta.parquet")  # 옛 산출물 파일은 지우지 않는다

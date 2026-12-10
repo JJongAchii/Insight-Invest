@@ -2764,6 +2764,12 @@ def _selected_builders(only: set[str], excluded: set[str]) -> list:
     return selected
 
 
+# 더는 어떤 빌더도 만들지 않는 옛 산출물의 상태 행. 상태표를 쓸 때 지워 /data-trust 고아 목록에서 뺀다.
+# kr_etf_meta는 2026-08-19에 asset_master로 대체된 옛 빌더의 마지막 판이다. 그 parquet 파일은 지우지 않는다
+# (읽는 코드는 없지만 운영 데이터 삭제는 따로 승인을 받는다).
+RETIRED_DATASETS = frozenset({"kr_etf_meta"})
+
+
 def _read_status() -> pd.DataFrame:
     columns = ["dataset", "status", "as_of", "built_at", "row_count", "message"]
     try:
@@ -2777,14 +2783,14 @@ def _write_status(updates: list[dict]) -> None:
     """빌더 결과의 작은 운영 상태표를 원자적으로 갱신한다.
 
     큰 산출물에서 매 API 요청마다 MAX(date)를 읽지 않도록 배치가 as_of/행 수를
-    sidecar로 발행한다. 일부 빌더만 실행해도 다른 행은 보존한다.
+    sidecar로 발행한다. 일부 빌더만 실행해도 다른 행은 보존한다. RETIRED_DATASETS 행은 지운다.
     """
     if not updates:
         return
     old = _read_status()
     changed = {row["dataset"] for row in updates}
     if not old.empty:
-        old = old[~old["dataset"].isin(changed)]
+        old = old[~old["dataset"].isin(changed | RETIRED_DATASETS)]
     out = pd.concat([old, pd.DataFrame(updates)], ignore_index=True)
     out = out.sort_values("dataset").reset_index(drop=True)
     storage.write_parquet(out, "data_status.parquet")
