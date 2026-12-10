@@ -11,7 +11,11 @@ import sys
 import numpy as np
 import pandas as pd
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from app.routers import insight
+from datastore import storage
 from module import flows_brief as fb
 
 _SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
@@ -465,3 +469,61 @@ def test_builder_writes_six_briefs_with_the_contract_keys(monkeypatch):
         assert set(tickers) == expected  # 우선주·스팩 제외
         # 연속 모집단은 우선주를 넣고 스팩만 뺀다
         assert brief["streaks"]["universe"] == (3 if row.market == "KOSPI" else 2)
+
+
+# ---------------------------------------------------------------- API
+
+
+def _api(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    app = FastAPI()
+    app.include_router(insight.router)
+    return TestClient(app)
+
+
+def test_api_validates_params_and_answers_empty_without_file(monkeypatch, tmp_path):
+    client = _api(monkeypatch, tmp_path)
+    assert client.get("/insight/flows/brief").json() == {"as_of": None}
+    assert client.get("/insight/flows/brief?investor=corp").status_code == 422
+    assert client.get("/insight/flows/brief?market=KONEX").status_code == 422
+    assert client.get("/insight/flows/brief?investor=indiv&market=KOSDAQ").status_code == 200
+
+
+def test_api_projects_one_row(monkeypatch, tmp_path):
+    client = _api(monkeypatch, tmp_path)
+    rows = [
+        {
+            "investor": investor,
+            "market": market,
+            "as_of": "2026-12-09",
+            "brief_json": json.dumps(
+                {"as_of": "2026-12-09", "sentences": [f"{investor}·{market}"]}
+            ),
+            "calculation_version": fb.CALCULATION_VERSION,
+        }
+        for investor in fb.INVESTORS
+        for market in fb.MARKETS
+    ]
+    storage.write_parquet(pd.DataFrame(rows), "insight", "flows_brief.parquet", row_group_size=1)
+
+    body = client.get("/insight/flows/brief?investor=inst&market=KOSDAQ").json()
+    assert body == {
+        "as_of": "2026-12-09",
+        "investor": "inst",
+        "market": "KOSDAQ",
+        "sentences": ["inst·KOSDAQ"],
+    }
+
+
+def test_api_serves_a_built_brief(monkeypatch, tmp_path):
+    df, _, _ = _built(monkeypatch)
+    client = _api(monkeypatch, tmp_path)
+    storage.write_parquet(df, "insight", "flows_brief.parquet", row_group_size=1)
+
+    body = client.get("/insight/flows/brief?investor=indiv&market=KOSDAQ").json()
+    assert set(body) == CONTRACT_KEYS | {"investor", "market"}
+    assert (body["investor"], body["market"]) == ("indiv", "KOSDAQ")
+    row = df[(df["investor"] == "indiv") & (df["market"] == "KOSDAQ")].iloc[0]
+    assert {k: v for k, v in body.items() if k not in ("investor", "market")} == json.loads(
+        row["brief_json"]
+    )
