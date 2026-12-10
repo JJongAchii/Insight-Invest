@@ -151,6 +151,13 @@ const Simulation = () => {
     return Math.max(...analytics.contribution.map((c) => Math.abs(c.value)));
   }, [analytics]);
 
+  // weights는 (리밸런스일 × 종목) 행이다 — 기록 수는 서로 다른 리밸런스일로 센다.
+  const rebalanceCount = useMemo(
+    () =>
+      new Set((backtestResult?.weights ?? []).map((w) => w.execution_date ?? w.date)).size,
+    [backtestResult]
+  );
+
   return (
     <div className="flex flex-col gap-6 pb-16">
       {isLoading && <LoadingSpinner />}
@@ -218,7 +225,7 @@ const Simulation = () => {
             <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
               <span>관측 {backtestResult.nav.length}</span>
               <span>·</span>
-              <span>리밸런스 기록 {backtestResult.weights.length}</span>
+              <span>리밸런스 기록 {rebalanceCount}</span>
               <span>·</span>
               <span>BM {backtestResult.benchmark.name}</span>
             </div>
