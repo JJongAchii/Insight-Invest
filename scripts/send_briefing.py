@@ -325,8 +325,9 @@ def _section_macro() -> str | None:
         g = "↑" if ph["growth_dir"] == "up" else "↓"
         i = "↑" if ph["inflation_dir"] == "up" else "↓"
         score = rg["score"]
-        label = "안정" if score < 40 else ("중립" if score < 60 else "위험회피")
-        return f"국면 {ph['phase']} (성장{g} 물가{i}) · 위험게이지 {score:.0f}/100 {label}"
+        # 구간과 이름은 화면(/regime/gauge)과 같은 한 곳 — 35 미만 낮음, 35~65 중립, 65 초과 높음
+        label = regime.gauge_label(score)
+        return f"국면 {ph['phase']} (성장{g} 물가{i}) · 위험 압력 {score:.0f}/100 {label}"
 
     def _valuation():
         df = storage.read_parquet("insight", "valuation_daily.parquet")

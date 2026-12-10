@@ -247,18 +247,14 @@ def get_attention():
     try:
         g = regime_mod.risk_gauge()
         score = float(g["score"])
-        if score >= 65:
-            sev, label = "high", "Risk-Off"
-        elif score <= 35:
-            sev, label = "low", "Risk-On"
-        else:
-            sev, label = "low", "중립"
+        # 구간과 이름은 /regime 화면·텔레그램 보고서와 같은 한 곳(regime.gauge_label)을 쓴다.
+        label = regime_mod.gauge_label(score)
         items.append(
             {
-                "severity": sev,
+                "severity": "high" if label == "높음" else "low",
                 "category": "macro",
-                "title": f"위험게이지 {score:.0f} ({label})",
-                "detail": "리스크오프 게이지 0~100 (높을수록 위험회피)",
+                "title": f"위험 압력 {score:.0f}/100 {label}",
+                "detail": "미국 금리곡선·크레딧·VIX·실업률 상승폭의 동일가중 0~100, 높을수록 시장이 위험을 경계",
                 "link": "/regime",
             }
         )

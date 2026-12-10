@@ -7,7 +7,9 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
 
 빌더:
 - asset_master: qdata KRX·ETF·Massive 참조축 → 앱 단일 종목 마스터.
-- regime_asset_perf: 매크로 4국면 × 자산 월간수익 기술통계 (P3).
+- regime_asset_perf: 매크로 4국면 × 자산 월간수익 기술통계 (P3) + 자산마다 '아무 달' 기준선(phase="ALL").
+- regime_base_rates: 조건부 기준률 — 코스피·S&P 500 오늘 상태 네 가지마다 과거 같은 상태였던 날의 1·3·6·12개월 뒤
+  수익률을 아무 날과 견준 보고서 한 행(report_json, 계산: module/base_rates.py). 앱 화면만 읽는다.
 - flows_summary: 시장(KOSPI/KOSDAQ/ALL) × 투자자별 일별 수급 합계 (전 기간).
 - flows_top: 1d/5d/21d 창 × frgn/inst 순매수·순매도 상위 30.
 - flows_by_ticker: 최근 3년 종목별 수급 피벗 — ticker 정렬 + row_group_size
@@ -17,6 +19,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   수급-가격 다이버전스 (스팩 제외).
 - flows_brief: 투자자(외국인·기관·개인) × 시장 6행 수급 브리프 — 국면·지속 분포·정규화
   백분위·업종·연속 종목 수·종목 표·규칙 문장 (계산: module/flows_brief.py).
+- etf_flows: 국내 ETF 주간 자금흐름 한 행 — 좌수 × NAV로 잰 설정·환매를 자산군·레버리지 묶음별로
+  합하고, 백분위·연속·청산 진행도·만기 목록·규칙 문장을 낸다 (계산: module/etf_flows.py).
 - spotlight: 오늘의 신호 종목 — 전시장 스캔 그룹 3종(신고가 유지·외인 연속매수
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
@@ -77,7 +81,9 @@ from datastore import (  # noqa: E402
 )
 from module import (  # noqa: E402
     asset_master,
+    base_rates,
     earnings,
+    etf_flows,
     external_events,
     flows_brief,
     kr_universe,
@@ -407,7 +413,25 @@ def _monthly_returns() -> pd.DataFrame:
     return rets[rets.index <= complete]
 
 
+REGIME_BASELINE = "ALL"  # 국면과 무관한 '아무 달' 기준선 행의 phase 값 — API는 phases가 아니라 baseline으로 낸다
+
+
+def _phase_perf_row(phase: str, ticker: str, ret: pd.Series) -> dict:
+    mean_pct = ret.mean()
+    return {
+        "phase": phase,
+        "ticker": ticker,
+        "mean_monthly_ret": mean_pct,
+        "ann_ret": ((1 + mean_pct / 100) ** 12 - 1) * 100,
+        "hit_rate": (ret > 0).mean() * 100,
+        "n_months": int(len(ret)),
+    }
+
+
 def build_regime_asset_perf() -> pd.DataFrame:
+    """국면 × 자산 월수익 통계와 자산마다 phase="ALL" 기준선 행(국면 라벨이 붙은 같은 달 전체).
+
+    기준선은 같은 long 프레임에서 센다 — 국면 행과 비교 대상 달이 같다(라벨 없는 달은 양쪽에서 모두 빠진다)."""
     phases = regime.phase_history()["phase"]
     rets = _monthly_returns()
 
@@ -418,23 +442,73 @@ def build_regime_asset_perf() -> pd.DataFrame:
     long["phase"] = long["month"].map(known_next_month)
     long = long.dropna(subset=["phase", "ret"])
 
-    rows = []
-    for (phase, ticker), g in long.groupby(["phase", "ticker"]):
-        mean_pct = g["ret"].mean()
-        rows.append(
-            {
-                "phase": phase,
-                "ticker": ticker,
-                "mean_monthly_ret": mean_pct,
-                "ann_ret": ((1 + mean_pct / 100) ** 12 - 1) * 100,
-                "hit_rate": (g["ret"] > 0).mean() * 100,
-                "n_months": int(len(g)),
-            }
-        )
+    rows = [
+        _phase_perf_row(phase, ticker, g["ret"])
+        for (phase, ticker), g in long.groupby(["phase", "ticker"])
+    ]
+    rows += [_phase_perf_row(REGIME_BASELINE, ticker, g["ret"]) for ticker, g in long.groupby("ticker")]
     df = pd.DataFrame(rows).sort_values(["phase", "ticker"]).reset_index(drop=True)
     # 관측시점 = 귀속된 마지막 수익 달의 말일 (빌드일이 아니다).
     df["as_of"] = long["month"].max().to_timestamp(how="end").strftime("%Y-%m-%d")
     return df
+
+
+def _kospi_close() -> pd.Series:
+    """코스피(KRX 1001) 일별 종가 — 국면 모델 랩 pit/loaders.py와 같은 호출이다(마스터 launch_date 이전은 자른다)."""
+    px = qdata_api.load_krx_index_prices(codes=["1001"])
+    close = px.set_index(pd.to_datetime(px["date"]))["close"].sort_index().dropna()
+    master = qdata_api.load_krx_index_master()
+    launch = pd.to_datetime(
+        master.loc[master["index_code"] == "1001", "launch_date"], errors="coerce"
+    ).dropna()
+    if not launch.empty:
+        close = close[close.index >= launch.min()]
+    if close.empty:
+        raise RuntimeError("코스피(1001) 종가가 없다")
+    return close
+
+
+def _spx_close() -> pd.Series:
+    """S&P 500(^GSPC) 일별 종가 — 국면 모델 랩과 같은 호출. 1927년부터 자르지 않는다(고른 기간이라는 의심을 피함)."""
+    wide = qdata_api.load_prices(["^GSPC"], fields=("adj_close",))
+    close = wide["adj_close"]["^GSPC"].dropna().sort_index()
+    if close.empty:
+        raise RuntimeError("S&P 500(^GSPC) 종가가 없다")
+    return close
+
+
+def build_regime_base_rates() -> pd.DataFrame:
+    """조건부 기준률 한 행 — as_of(두 시장 기준일 중 늦은 날)·calculation_version·report_json (계산: module/base_rates.py).
+
+    읽기만 한다. 코스피에 빠진 거래일은 같은 원천(krx_index_prices)의 다른 지수 코드 날짜 합집합과 견줘 찾고, 그날은
+    건너뛴 채 계산한 뒤 커버리지에 적는다. 결과는 앱 화면만 읽는다 — 브리핑·외부로 내보내지 않는다(ADR-0042).
+    """
+    kospi = _kospi_close()
+    every_index = qdata_api.load_krx_index_prices(start=kospi.index.min().strftime("%Y-%m-%d"))
+    missing = base_rates.missing_trading_days(kospi.index, every_index["date"].unique())
+    del every_index
+    report = base_rates.build_report(kospi, _spx_close(), missing)
+
+    def line(summary: dict) -> str:
+        counts = base_rates.verdict_counts(summary)
+        today = " · ".join(state["title"] or f"{state['name']} 판정 못함" for state in summary["states"])
+        verdicts = " ".join(f"{base_rates.VERDICT_WORDS[k]} {v}" for k, v in counts.items())
+        return f"{summary['name']} {summary['as_of']} [{today}] {verdicts}"
+
+    markets = report["markets"]
+    print(
+        f"[regime_base_rates] {line(markets['kr'])} | {line(markets['us'])} | "
+        f"코스피 빠진 거래일 {len(missing)}일{' (' + ', '.join(missing) + ')' if missing else ''}"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": base_rates.CALCULATION_VERSION,
+                "report_json": json.dumps(report, ensure_ascii=False, allow_nan=False),
+            }
+        ]
+    )
 
 
 def build_flows_summary() -> pd.DataFrame:
@@ -723,6 +797,35 @@ def build_flows_brief() -> pd.DataFrame:
         )
     print(f"[flows_brief] 최근 1년 수집 상태: {brief['data_state']['sessions_1y']}")
     return df
+
+
+def build_etf_flows() -> pd.DataFrame:
+    """국내 ETF 주간 자금흐름 — 한 행 [as_of, calculation_version, report_json] (계산: module/etf_flows.py).
+
+    2012-01-02부터 krx_etf_meta(좌수·이름·기초지수)와 krx_etf_prices(NAV)를 읽기만 한다. 순자산은 좌수 × NAV다
+    (레이크 aum 열은 2026-07-29부터 0이다). 계산에 쓰지 않는 열은 읽은 즉시 버려 메모리를 줄인다.
+    """
+    meta = qdata_api.load_krx_etf_meta(start=etf_flows.START)[list(etf_flows.META_COLUMNS)]
+    prices = qdata_api.load_krx_etf_prices(start=etf_flows.START)[list(etf_flows.PRICE_COLUMNS)]
+    report = etf_flows.build_report(meta, prices)
+    week, total, coverage = report["week"], report["total"], report["coverage"]
+    print(
+        f"[etf_flows] 보고 주 {week['start']}~{week['end']}({week['sessions']}거래일): "
+        f"합계 {flows_brief.format_amount(total['w1'] or 0)}, 자산군 {len(report['buckets'])}개, "
+        f"상장 {coverage['listed']:,}개(미분류 {coverage['unclassified']}), "
+        f"신규 상장 {coverage['listings']:,}건·상장폐지 {coverage['delistings']:,}건, "
+        f"분할 방어 {coverage['split_guard']}건, NAV 없는 날 {coverage['nav_missing']}건, "
+        f"메타 없는 시세 {coverage['prices_without_meta']}건"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": etf_flows.CALCULATION_VERSION,
+                "report_json": etf_flows.report_json(report),
+            }
+        ]
+    )
 
 
 MIN_SECTOR_STOCKS = 5  # 구성 종목 5개 미만 업종은 지수 제외 (노이즈 컷)
@@ -2679,12 +2782,14 @@ BUILDERS = [
     ("asset_master.parquet", build_asset_master, {}),  # qdata 유일 원천 + 안정 ID
     ("us_prices.parquet", build_us_prices, {"row_group_size": 100_000}),  # P0: US 가격 앱 추출
     ("insight/regime_asset_perf.parquet", build_regime_asset_perf, {}),
+    ("insight/regime_base_rates.parquet", build_regime_base_rates, {}),  # 조건부 기준률 (앱 화면 전용)
     ("insight/flows_summary.parquet", build_flows_summary, {}),
     ("insight/flows_top.parquet", build_flows_top, {}),
     ("insight/flows_by_ticker.parquet", build_flows_by_ticker, {"row_group_size": 100_000}),
     ("insight/breadth_daily.parquet", build_breadth_daily, {}),
     ("insight/flows_signals.parquet", build_flows_signals, {}),
     ("insight/flows_brief.parquet", build_flows_brief, {"row_group_size": 1}),  # 투자자 수급 브리프
+    ("insight/etf_flows.parquet", build_etf_flows, {}),  # 국내 ETF 주간 자금흐름
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),
@@ -2732,6 +2837,12 @@ def _selected_builders(only: set[str], excluded: set[str]) -> list:
     return selected
 
 
+# 더는 어떤 빌더도 만들지 않는 옛 산출물의 상태 행. 상태표를 쓸 때 지워 /data-trust 고아 목록에서 뺀다.
+# kr_etf_meta는 2026-08-19에 asset_master로 대체된 옛 빌더의 마지막 판이다. 그 parquet 파일은 지우지 않는다
+# (읽는 코드는 없지만 운영 데이터 삭제는 따로 승인을 받는다).
+RETIRED_DATASETS = frozenset({"kr_etf_meta"})
+
+
 def _read_status() -> pd.DataFrame:
     columns = ["dataset", "status", "as_of", "built_at", "row_count", "message"]
     try:
@@ -2745,14 +2856,14 @@ def _write_status(updates: list[dict]) -> None:
     """빌더 결과의 작은 운영 상태표를 원자적으로 갱신한다.
 
     큰 산출물에서 매 API 요청마다 MAX(date)를 읽지 않도록 배치가 as_of/행 수를
-    sidecar로 발행한다. 일부 빌더만 실행해도 다른 행은 보존한다.
+    sidecar로 발행한다. 일부 빌더만 실행해도 다른 행은 보존한다. RETIRED_DATASETS 행은 지운다.
     """
     if not updates:
         return
     old = _read_status()
     changed = {row["dataset"] for row in updates}
     if not old.empty:
-        old = old[~old["dataset"].isin(changed)]
+        old = old[~old["dataset"].isin(changed | RETIRED_DATASETS)]
     out = pd.concat([old, pd.DataFrame(updates)], ignore_index=True)
     out = out.sort_values("dataset").reset_index(drop=True)
     storage.write_parquet(out, "data_status.parquet")

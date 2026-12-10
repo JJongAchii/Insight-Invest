@@ -244,7 +244,7 @@ try {
       assert.equal(await target.getByRole("button", { name: /집계 제외/ }).count(), 0, "No exclusion popover");
       assert.ok(!requests.some((request) => request.startsWith("/api/backend/regimes/map")), "No map request");
       // The Insight models below the lab still render.
-      await target.getByRole("heading", { name: "성장·물가와 위험 압력" }).waitFor();
+      await target.getByRole("heading", { name: "경기는 어디쯤이고, 시장은 위험을 얼마나 경계하나?" }).waitFor();
       await noOverflow(target);
       await shot(target, `regime-synthesis-us-input-missing-${width}-dark`);
       await context.close();
@@ -865,7 +865,7 @@ try {
     assert.equal(await page.getByRole("button", { name: "다시 시도" }).count(), 0, "`{}` is not an error");
     assert.equal(await page.getByRole("region", { name: "국면 지도" }).count(), 0, "No map without a board");
     // The rest of the section (the existing Insight models) still renders.
-    await page.getByRole("heading", { name: "성장·물가와 위험 압력" }).waitFor();
+    await page.getByRole("heading", { name: "경기는 어디쯤이고, 시장은 위험을 얼마나 경계하나?" }).waitFor();
     await page.getByRole("button", { name: "국면 모델", exact: true }).click();
     await visible(page, "국면 모델 목록을 아직 만들지 않았습니다");
     await page.goto("/regime/models/lt_filter?region=kr");

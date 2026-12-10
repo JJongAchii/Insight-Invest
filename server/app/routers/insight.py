@@ -150,6 +150,18 @@ async def get_flows_brief(
     return {"as_of": brief.pop("as_of", None), "investor": investor, "market": market, **brief}
 
 
+@router.get("/etf-flows")
+async def get_etf_flows():
+    """국내 ETF 주간 자금흐름 — etf_flows.parquet 한 행의 report_json을 그대로 돌려준다.
+
+    자산군·백분위·연속·청산 진행도·문장은 전부 배치(build_etf_flows)가 계산했다. 파일이 없으면 {"as_of": null}.
+    """
+    df = _read("etf_flows.parquet", columns=["report_json"])
+    if df is None or df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])
+
+
 @router.get("/flows/ticker/{ticker}")
 async def get_flows_ticker(ticker: str, months: int = 12):
     """종목별 투자자 순매수 시계열 — ticker 필터 푸시다운 (로우그룹 프루닝)."""

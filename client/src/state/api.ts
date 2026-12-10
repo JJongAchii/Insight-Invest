@@ -1653,6 +1653,8 @@ export interface RegimePhaseResponse {
   };
 }
 
+export type RegimeGaugeInputKey = "yield_curve" | "hy_credit" | "vix" | "unemployment";
+
 export interface RegimeGaugeComponent {
   name: string;
   value: number;
@@ -1665,15 +1667,37 @@ export interface RegimeGaugeComponent {
   weight: number;
   /** Latest observation used by this component. */
   as_of: string;
+  // Disclosure keys (spec 2026-12-10 regime base rates §3.5) — absent from responses built before them.
+  key?: RegimeGaugeInputKey;
+  cadence?: "daily" | "monthly";
+  /** Unit of signal_value: "pct" is a fraction (−0.003 = −0.3%), "%p" percentage points, "pt" index points. */
+  signal_unit?: "pct" | "%p" | "pt";
+  /** First observation of the history the percentile compares against. */
+  history_start?: string | null;
+  n_obs?: number;
+  /** Observations equal to today's value; ties do not count as "lower". */
+  n_equal?: number;
+  /** score × weight. */
+  contribution?: number;
+  stale?: boolean;
+  /** Days (daily) or months (monthly) behind, when stale. */
+  stale_by?: number | null;
 }
 
 export interface RegimeGaugeResponse {
-  /** 0-100, higher = risk-off */
-  score: number;
-  as_of: string;
-  complete_as_of?: string;
+  /** 0-100, higher = risk-off. null when an input has no value at all — see missing. */
+  score: number | null;
+  as_of: string | null;
+  complete_as_of?: string | null;
   calculated_at?: string;
   components: RegimeGaugeComponent[];
+  /** Band name of the score: 낮음 · 중립 · 높음. */
+  label?: string | null;
+  /** Band boundaries [low, high]: below low 낮음, up to high 중립, above 높음. */
+  bands?: [number, number];
+  /** Inputs with no value at all; the score is withheld while any is missing. */
+  missing?: RegimeGaugeInputKey[];
+  stale_count?: number;
 }
 
 export interface KrMacroPoint {
@@ -1700,9 +1724,119 @@ export interface PhasePerformanceRow {
   n_months: number;
 }
 
+export interface PhaseBaselineRow {
+  mean_monthly_ret: number | null;
+  ann_ret: number | null;
+  hit_rate: number | null;
+  n_months: number;
+}
+
 export interface RegimePhasePerformanceResponse {
   phases: Record<string, PhasePerformanceRow[]>;
+  /** '아무 달' 기준선(국면 라벨이 붙은 같은 달들 전체), 자산별. 기준선이 없는 옛 파일이면 {}. */
+  baseline?: Record<string, PhaseBaselineRow>;
+  as_of: string | null;
+}
+
+// Conditional base rates (GET /regime/base-rates, spec 2026-12-10 §4) — fractions: 0.346 = 34.6%.
+export type BaseRateVerdict = "higher" | "lower" | "indistinct" | "insufficient";
+export type BaseRateStateKey = "drawdown" | "trend" | "volatility" | "return20";
+
+export interface BaseRateLine {
+  median: number | null;
+  /** Share of days with a positive forward return. */
+  up: number | null;
+  p10: number | null;
+  p90: number | null;
+  n: number;
+}
+
+export interface BaseRateHorizon {
+  /** Trading days ahead: 20 · 60 · 120 · 250. */
+  h: number;
+  label: string;
+  /** Days in today's state with a forward return. */
+  n: number;
+  /** Runs of state days, split where two are more than 60 trading days apart. */
+  episodes: number;
+  /** n over every day with a forward return. */
+  share: number | null;
+  cond: BaseRateLine;
+  all: BaseRateLine;
+  /** median(cond) − median(all). */
+  diff: number | null;
+  /** 90% block-bootstrap interval of diff. */
+  ci: [number | null, number | null];
+  insufficient_share: number | null;
+  verdict: BaseRateVerdict;
+}
+
+export interface BaseRateEpisode {
+  start: string;
+  end: string;
+  days: number;
+  median_12m: number | null;
+  n_12m: number;
+  ongoing: boolean;
+}
+
+export interface BaseRateState {
+  key: BaseRateStateKey;
+  name: string;
+  value_key: string;
+  /** Today's value; the 200-day state uses the distance close ÷ average − 1. */
+  value: number | null;
+  /** Today's 0–100 percentile in the history since `since`. */
+  pctile: number | null;
+  since: string | null;
+  bin: string | null;
+  label: string | null;
+  title: string | null;
+  bins: { bin: string; label: string; days: number; share: number | null }[];
+  available: boolean;
+  days: number;
+  share: number | null;
+  horizons: BaseRateHorizon[];
+  episode_count: number;
+  /** Listed when there are 15 runs or fewer and the state covers under 30% of days; null otherwise. */
+  episode_list: BaseRateEpisode[] | null;
+}
+
+export interface BaseRateMarket {
+  market: "kr" | "us";
+  name: string;
+  source: string;
   as_of: string;
+  start: string;
+  n_days: number;
+  /** Trading days the lake lacks for this index (skipped in the calculation). */
+  missing_days: string[];
+  /** false when there is no same-source index to check missing days against. */
+  missing_checked: boolean;
+  today: Record<string, number | null>;
+  states: BaseRateState[];
+  sentences: string[];
+  tail: string;
+}
+
+export interface RegimeBaseRatesResponse {
+  /** null until the first build. */
+  as_of: string | null;
+  calculation_version?: string;
+  horizons?: { h: number; label: string }[];
+  method?: {
+    bootstrap_n: number;
+    seed: number;
+    level: number;
+    block_min: number;
+    min_resampled_days: number;
+    insufficient_share: number;
+    episode_gap: number;
+    episode_list_max: number;
+    share_cutoff: number;
+    min_history: number;
+  };
+  markets?: Partial<Record<"kr" | "us", BaseRateMarket>>;
 }
 
 // Types for the regime model lab (GET /regimes/*) — 백엔드 계획 "API 계약"에 실제 응답의 추가 필드를 더한 모양.
@@ -2268,6 +2402,156 @@ export interface InsightFlowsBrief {
 
 /** Before the first build the API answers 200 with only a null date. */
 export type InsightFlowsBriefResponse = InsightFlowsBrief | { as_of: null };
+
+// GET /insight/etf-flows (design spec 2026-12-10 kr-etf-weekly-flows §4–§7). Weekly creations and redemptions of
+// every KRX-listed ETF, measured as Δshares × NAV. Amounts are KRW, ratios fractions, percentiles 0–100 with one
+// decimal. Weeks run Monday–Friday and are identified by their first and last session. The batch computes every
+// number and sentence; the screen only formats. A value it could not compute is null, never 0.
+export type InsightEtfBucketId =
+  | "equity_kr_broad"
+  | "equity_kr_theme"
+  | "equity_foreign"
+  | "bond_kr"
+  | "bond_foreign"
+  | "money"
+  | "mixed"
+  | "commodity"
+  | "reit"
+  | "currency"
+  | "leverage"
+  | "inverse";
+export type InsightEtfGroupId =
+  | "k200_lev"
+  | "kq150_lev"
+  | "single_lev"
+  | "other_lev"
+  | "k200_inv"
+  | "k200_inv2x"
+  | "kq150_inv"
+  | "other_inv";
+
+export interface InsightEtfFlowsWeek {
+  start: string;
+  end: string;
+  sessions: number;
+  /** "지난주", or "이번 주" when the data ends on the report week's Friday. */
+  word: string;
+}
+
+/** The week still in progress: shown only as one provisional line and a hatched bar. */
+export interface InsightEtfFlowsPartial {
+  start: string;
+  end: string;
+  sessions: number;
+  flow: number;
+}
+
+export interface InsightEtfFlowsBar extends InsightEtfFlowsPartial {
+  provisional: boolean;
+}
+
+export interface InsightEtfFlowsBucket {
+  id: InsightEtfBucketId;
+  label: string;
+  /** ETFs listed on the report week's last session. */
+  etfs: number;
+  /** Net assets (shares × NAV) on the report week's last session. */
+  aum: number;
+  w1: number;
+  w4: number;
+  w13: number;
+  w52: number;
+  /** Report-week flow over the prior week-end net assets; null without a base. */
+  ratio: number | null;
+  /** Position of the ratio among the bucket's weeks since 2012 with a base of 1,000억 or more; null under 52. */
+  pctile: number | null;
+  sample: number;
+  /** Consecutive weeks; the sign is the direction (+ inflow, − outflow). */
+  streak: number;
+  /** The last 13 weekly flows, oldest first. */
+  spark: number[];
+}
+
+export interface InsightEtfFlowsTopRow {
+  ticker: string;
+  name: string;
+  bucket: InsightEtfBucketId;
+  w1: number;
+  /** Over the ETF's prior week-end net assets; null when it listed in the report week. */
+  ratio: number | null;
+  w4: number;
+  streak: number;
+  event: "listing" | "delisting" | null;
+}
+
+export interface InsightEtfFlowsGroup {
+  id: InsightEtfGroupId;
+  label: string;
+  etfs: number;
+  aum: number;
+  w1: number;
+  w4: number;
+  w13: number;
+  streak: number;
+  /** Shares valued at the as-of NAV over their 52-week high, minus one; null without shares in the window. */
+  peak_change: number | null;
+  peak_date: string | null;
+  /** The two largest members by net assets. */
+  examples: string[];
+}
+
+export interface InsightEtfFlowsMaturing {
+  ticker: string;
+  name: string;
+  /** "YYYY-MM" from the name's YY-MM. */
+  month: string;
+  aum: number | null;
+}
+
+export interface InsightEtfFlows {
+  as_of: string;
+  week: InsightEtfFlowsWeek;
+  partial: InsightEtfFlowsPartial | null;
+  data_state: { status: "confirmed"; source: string; cadence: string };
+  total: {
+    w1: number;
+    w4: number;
+    w13: number;
+    w52: number;
+    ratio: { w1: number | null; w4: number | null; w13: number | null };
+    pctile: { w1: number | null; w4: number | null; w13: number | null };
+    sample: { w1: number; w4: number; w13: number };
+    streak: number;
+    aum: number;
+    /** Net assets at the week-end 52 weeks before; null without that much history. */
+    aum_1y: number | null;
+    aum_1y_date: string | null;
+    /** 52-week net asset change minus the 52-week flows (distributions included); null with aum_1y. */
+    price_effect: number | null;
+  };
+  /** The last 52 finished weeks, oldest first, then the provisional week when one is in progress. */
+  weekly: InsightEtfFlowsBar[];
+  /** Always the twelve buckets in the fixed reading order. */
+  buckets: InsightEtfFlowsBucket[];
+  top: { inflow: InsightEtfFlowsTopRow[]; outflow: InsightEtfFlowsTopRow[] };
+  /** Always the eight groups in a fixed order. */
+  leverage: InsightEtfFlowsGroup[];
+  maturing: InsightEtfFlowsMaturing[];
+  sentences: { headline: string; streaks: string[]; reversals: string[]; leverage: string | null };
+  coverage: {
+    since: string;
+    listed: number;
+    unclassified: number;
+    listings: number;
+    delistings: number;
+    split_guard: number;
+    nav_missing: number;
+    prices_without_meta: number;
+  };
+}
+
+/** Before the first build the API answers 200 with only a null date. */
+export type InsightEtfFlowsResponse = InsightEtfFlows | { as_of: null };
 
 export interface InsightBreadthRow {
   date: string;
@@ -2936,6 +3220,9 @@ export const api = createApi({
     >({
       query: () => "/regime/phase/performance",
     }),
+    fetchRegimeBaseRates: builder.query<RegimeBaseRatesResponse, void>({
+      query: () => "/regime/base-rates",
+    }),
 
     // Regime model lab endpoints (/regimes) — 산출물이 없으면 200 + RegimeUnavailable
     fetchRegimesBoard: builder.query<
@@ -3487,6 +3774,9 @@ export const api = createApi({
       query: ({ investor, market }) =>
         `/insight/flows/brief?${new URLSearchParams({ investor, market })}`,
     }),
+    fetchInsightEtfFlows: builder.query<InsightEtfFlowsResponse, void>({
+      query: () => "/insight/etf-flows",
+    }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
       { days?: number; market: InsightMarket }
@@ -3646,6 +3936,7 @@ export const {
   useFetchRegimeGaugeQuery,
   useFetchRegimeKrQuery,
   useFetchRegimePhasePerformanceQuery,
+  useFetchRegimeBaseRatesQuery,
   // Regime model lab hooks (/regimes)
   useFetchRegimesBoardQuery,
   useFetchRegimesCatalogQuery,
@@ -3722,6 +4013,7 @@ export const {
   useFetchInsightFlowsMarketQuery,
   useFetchInsightFlowsTickerQuery,
   useFetchInsightFlowsBriefQuery,
+  useFetchInsightEtfFlowsQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,
