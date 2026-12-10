@@ -359,7 +359,7 @@ function Section({
         <p className="mt-1 text-sm text-ink-muted">{description}</p>
       </div>
       {items.length ? (
-        <div className="divide-y divide-edge overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.12)]">
+        <div className="divide-y divide-edge overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper">
           {items.map((item) => <EarningsCard key={item.event_id} item={item} />)}
         </div>
       ) : (

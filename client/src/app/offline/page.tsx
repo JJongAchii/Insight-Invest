@@ -7,7 +7,7 @@ export default function OfflinePage() {
       <div aria-hidden className="absolute left-1/2 top-1/2 h-[32rem] w-[32rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-edge" />
       <div aria-hidden className="absolute left-1/2 top-1/2 h-[24rem] w-[24rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-secondary-400/10" />
 
-      <section className="relative w-full max-w-xl overflow-hidden rounded-[1.75rem] border border-edge-strong bg-surface/95 p-6 shadow-[0_30px_100px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:p-9">
+      <section className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-edge-strong bg-surface p-6 shadow-paper sm:p-9">
         <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">

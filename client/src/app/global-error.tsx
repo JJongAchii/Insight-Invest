@@ -16,7 +16,7 @@ export default function GlobalError({
     <html lang="ko" className="dark">
       <body>
         <main className="flex min-h-dvh items-center justify-center bg-canvas px-5 py-10 text-ink">
-          <section className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-surface p-7 shadow-2xl shadow-black/30 sm:p-10">
+          <section className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-surface p-7 shadow-paper sm:p-10">
             <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-status-bad" />
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-status-bad/25 bg-status-bad/5 text-status-bad">
               <CircleX size={20} aria-hidden />

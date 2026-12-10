@@ -128,7 +128,7 @@ const StockSearchContent = () => {
         <>
           <WatchlistSection />
 
-          <section aria-labelledby="universe-title" className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.12)]">
+          <section aria-labelledby="universe-title" className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper">
             <header className="grid gap-3 border-b border-edge px-5 py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:px-6">
               <div>
                 <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">

@@ -91,7 +91,7 @@ const StrategyList = () => {
         </div>
       </aside>
 
-      <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.12)]" aria-labelledby="strategy-index-title">
+      <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper" aria-labelledby="strategy-index-title">
         <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5 md:px-6 md:pt-6">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Result index</p>

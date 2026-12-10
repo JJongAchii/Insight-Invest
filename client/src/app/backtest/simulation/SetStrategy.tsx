@@ -330,7 +330,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.14)]">
+    <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper">
       <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>

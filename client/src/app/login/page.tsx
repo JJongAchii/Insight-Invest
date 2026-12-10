@@ -56,7 +56,7 @@ export default function LoginPage() {
       <div aria-hidden className="absolute left-[8%] top-[-18rem] h-[34rem] w-[34rem] rounded-full border border-edge" />
       <div aria-hidden className="absolute left-[8%] top-[-18rem] h-[28rem] w-[28rem] rounded-full border border-secondary-400/10" />
 
-      <section className="relative grid w-full max-w-5xl overflow-hidden rounded-[1.75rem] border border-edge-strong bg-surface/95 shadow-[0_30px_100px_rgba(0,0,0,0.35)] backdrop-blur-xl lg:grid-cols-[1.15fr_0.85fr]">
+      <section className="relative grid w-full max-w-5xl overflow-hidden rounded-2xl border border-edge-strong bg-surface shadow-paper lg:grid-cols-[1.15fr_0.85fr]">
         <div className="relative hidden min-h-[570px] flex-col justify-between overflow-hidden border-r border-edge p-10 lg:flex">
           <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
           <div>

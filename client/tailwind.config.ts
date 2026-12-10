@@ -101,7 +101,7 @@ const config: Config = {
       },
       borderRadius: {
         xl: "12px",
-        "2xl": "16px",
+        "2xl": "12px",
       },
       boxShadow: {
         sm: "0 1px 2px rgba(0, 0, 0, 0.04)",
@@ -109,6 +109,7 @@ const config: Config = {
         md: "0 4px 6px rgba(0, 0, 0, 0.06)",
         lg: "0 10px 15px rgba(0, 0, 0, 0.08)",
         xl: "0 20px 25px rgba(0, 0, 0, 0.10)",
+        paper: "var(--shadow-paper)",
       },
       transitionDuration: {
         "150": "150ms",

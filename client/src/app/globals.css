@@ -34,6 +34,8 @@ body,
     --surface-raised-rgb: 23 32 47;
     --surface-overlay: #1c2839;
     --surface-overlay-rgb: 28 40 57;
+    /* Cards sit flat on a hairline; only light mode lifts them, and only this much. */
+    --shadow-paper: 0 0 #0000;
 
     --regime-hue: #f97316;
     --regime-level-0: color-mix(in srgb, var(--regime-hue) 30%, var(--surface));
@@ -98,10 +100,11 @@ body,
     --canvas-rgb: 245 246 250;
     --surface: #ffffff;
     --surface-rgb: 255 255 255;
-    --surface-raised: #ffffff;
-    --surface-raised-rgb: 255 255 255;
+    --surface-raised: #f0f2f5;
+    --surface-raised-rgb: 240 242 245;
     --surface-overlay: #ffffff;
     --surface-overlay-rgb: 255 255 255;
+    --shadow-paper: 0 1px 2px rgba(15, 23, 42, 0.06);
 
     --regime-hue: #c2410c;
 
@@ -215,10 +218,7 @@ body,
      ============================================ */
   .card {
     @apply rounded-2xl border border-edge bg-surface p-5 md:p-6;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.14);
-  }
-  .light .card {
-    @apply shadow-black/5;
+    box-shadow: var(--shadow-paper);
   }
 
   .card-interactive {
@@ -321,7 +321,7 @@ body,
 
   .metric-strip {
     @apply grid overflow-hidden rounded-2xl border border-edge bg-surface;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-paper);
   }
 
   .metric-strip > .metric-tile {
