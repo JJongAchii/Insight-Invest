@@ -76,8 +76,14 @@ def ann_volatilities(price_df: pd.DataFrame) -> pd.Series:
 
 
 def ann_semi_variances(price_df: pd.DataFrame) -> pd.Series:
+    """연환산 하방 분산 — 기준 0(sharpe_ratios와 같은 무위험 0) 아래로 벗어난 몫만 제곱해 평균한다.
+
+    0 이상인 날은 버리지 않고 0으로 넣어 전체 관측 수로 나눈다(하방 편차의 정의).
+    연환산은 ann_variances와 같은 ann_factor를 쓴다.
+    """
     pri_return_df = to_pri_return(price_df=price_df)
-    return pri_return_df[pri_return_df >= 0].var() * ann_factor(price_df=price_df)
+    shortfall = pri_return_df.clip(upper=0.0)
+    return (shortfall**2).mean() * ann_factor(price_df=price_df)
 
 
 def ann_semi_volatilies(price_df: pd.DataFrame) -> pd.Series:
@@ -123,7 +129,7 @@ def sharpe_ratios(price_df: pd.DataFrame, risk_free: float = 0.0) -> pd.Series:
 
 
 def sortino_ratios(price_df: pd.DataFrame) -> pd.Series:
-
+    """연수익 ÷ 연환산 하방 편차(기준 0) — 분모에 상승 변동은 들어가지 않는다."""
     return ann_returns(price_df=price_df) / ann_semi_volatilies(price_df=price_df)
 
 
