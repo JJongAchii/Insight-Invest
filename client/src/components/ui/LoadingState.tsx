@@ -7,7 +7,7 @@ interface LoadingStateProps {
 
 /** Inline, card-friendly loading indicator (not a fullscreen overlay). */
 const LoadingState: React.FC<LoadingStateProps> = ({
-  label = "Loading...",
+  label = "불러오는 중…",
   className = "",
 }) => {
   return (

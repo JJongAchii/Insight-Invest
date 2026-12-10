@@ -12,12 +12,13 @@ import {
   signClassNum,
 } from "@/app/portfolio/format";
 import EmptyState from "@/components/ui/EmptyState";
+import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import { useFetchHoldingsQuery, useFetchIntradayMarketQuery } from "@/state/api";
 
 /** 브리핑 직후 총액보다 노출·괴리·다음 검토를 먼저 보여주는 포트폴리오 영향 패널. */
 export default function PortfolioCard() {
-  const { data, isLoading } = useFetchHoldingsQuery();
+  const { data, isLoading, error, refetch } = useFetchHoldingsQuery();
   const { data: intraday } = useFetchIntradayMarketQuery(undefined, {
     pollingInterval: 5 * 60 * 1000,
     skipPollingIfUnfocused: true,
@@ -91,7 +92,9 @@ export default function PortfolioCard() {
       </header>
 
       <div className="overflow-hidden rounded-2xl border border-primary-400/20 bg-gradient-to-br from-raised/90 to-surface/85 shadow-[0_18px_50px_rgba(3,5,14,0.20),inset_0_1px_0_rgba(255,255,255,0.03)]">
-        {isLoading ? (
+        {error ? (
+          <ErrorState message="보유 자산을 불러오지 못했습니다" onRetry={refetch} />
+        ) : isLoading ? (
           <LoadingState label="포트폴리오 영향을 계산하는 중..." />
         ) : !summary || positions.length === 0 ? (
           <EmptyState

@@ -3,6 +3,7 @@
 import React from "react";
 
 import Card from "@/components/ui/Card";
+import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import { StockFundamentalFact } from "@/state/api";
 
@@ -28,12 +29,16 @@ const FundamentalsCard: React.FC<{
   asOf?: string;
   note?: string;
   isLoading: boolean;
-}> = ({ facts, asOf, note, isLoading }) => (
+  error?: boolean;
+  onRetry?: () => void;
+}> = ({ facts, asOf, note, isLoading, error = false, onRetry }) => (
   <Card
     title="연간 재무 원장 · SEC 10-K"
     action={asOf ? <span className="text-xs text-ink-muted num">최근 제출 {asOf}</span> : undefined}
   >
-    {isLoading ? (
+    {error ? (
+      <ErrorState message="SEC 재무를 불러오지 못했습니다" onRetry={onRetry} />
+    ) : isLoading ? (
       <LoadingState label="SEC 재무를 불러오는 중..." />
     ) : !facts || facts.length === 0 ? (
       <p className="text-sm text-ink-muted">{note ?? "표시할 연간 재무가 없습니다."}</p>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useId, useMemo } from "react";
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -55,9 +55,10 @@ const toEok = (value: number | null | undefined): number | null =>
   value == null || !Number.isFinite(value) ? null : value / 1e8;
 
 /**
- * Stock detail centerpiece: adjusted close as a line (left axis) with daily
- * foreign/institution net buying as sign-colored bars (right axis, KR only).
- * Token styling matches TimeSeriesChart.
+ * Stock detail centerpiece: adjusted close as a line on top and, for KR, daily
+ * foreign/institution net buying as sign-colored bars in a second chart below.
+ * Each chart keeps one y-axis (원 / 억원); both share the date axis and a synced
+ * tooltip. Token styling matches TimeSeriesChart.
  */
 const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
   prices,
@@ -70,6 +71,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
   isKr,
   height = 360,
 }) => {
+  const syncId = useId();
   const data = useMemo<ChartPoint[]>(() => {
     const flowByDate = new Map<string, InsightTickerFlowRow>();
     // Price dates can include T00:00:00; flows use YYYY-MM-DD. These are
@@ -93,6 +95,10 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
     (frgnVisible && row.frgn != null) || (instVisible && row.inst != null)
   );
   const latest = observed.at(-1);
+  // Net buys get their own chart under the price; together they keep the old total height.
+  const flowChartVisible = frgnVisible || instVisible;
+  const flowChartHeight = Math.round(height / 3);
+  const priceChartHeight = flowChartVisible ? height - flowChartHeight : height;
 
   const priceFormatter = (value: number): string =>
     isKr
@@ -143,96 +149,111 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
           <p className="text-ink-muted">수급 표시 구간 {formatDate(observed[0].date)} ~ {formatDate(latest.date)} · 결측일은 비워 둡니다.</p>
         </>}
       </section>}
-    <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke="var(--grid-line)" vertical={false} />
-        <XAxis
-          dataKey="date"
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-          axisLine={{ stroke: "var(--border)" }}
-          tickLine={{ stroke: "var(--border)" }}
-          minTickGap={40}
-          tickFormatter={formatChartDate}
-        />
-        <YAxis
-          yAxisId="price"
-          orientation="left"
-          domain={["auto", "auto"]}
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-          axisLine={{ stroke: "var(--border)" }}
-          tickLine={{ stroke: "var(--border)" }}
-          tickFormatter={priceFormatter}
-          width={64}
-        />
-        {(frgnVisible || instVisible) && (
-          <YAxis
-            yAxisId="flows"
-            orientation="right"
-            tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-            axisLine={{ stroke: "var(--border)" }}
-            tickLine={{ stroke: "var(--border)" }}
-            tickFormatter={fmtEokAxis}
-            width={56}
-          />
-        )}
-        <Tooltip
-          contentStyle={tooltipContentStyle}
-          labelStyle={{ color: "var(--text-secondary)" }}
-          formatter={tooltipFormatter}
-          labelFormatter={(label) => formatDate(String(label))}
-        />
-        {(frgnVisible || instVisible) && (
-          <ReferenceLine
-            yAxisId="flows"
-            y={0}
-            stroke="var(--text-muted)"
-            strokeDasharray="4 4"
-          />
-        )}
-        {frgnVisible && (
-          <Bar
-            yAxisId="flows"
-            dataKey="frgn"
-            name="외국인 순매수"
-            fillOpacity={0.5}
-            isAnimationActive={false}
-          >
-            {data.map((d) => (
-              <Cell
-                key={`frgn-${d.date}`}
-                fill={(d.frgn ?? 0) >= 0 ? "var(--gains)" : "var(--losses)"}
+      <div className="min-w-0">
+        {isKr && <p className="mb-1 text-[11px] text-ink-muted">가격(원)</p>}
+        <ResponsiveContainer width="100%" height={priceChartHeight}>
+          <ComposedChart data={data} syncId={syncId} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--grid-line)" vertical={false} />
+            {/* With the net-buy chart below, dates show once on its axis; the band
+                scale puts each price point over the matching bar. */}
+            <XAxis
+              dataKey="date"
+              scale={flowChartVisible ? "band" : "auto"}
+              hide={flowChartVisible}
+              tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+              axisLine={{ stroke: "var(--border)" }}
+              tickLine={{ stroke: "var(--border)" }}
+              minTickGap={40}
+              tickFormatter={formatChartDate}
+            />
+            <YAxis
+              domain={["auto", "auto"]}
+              tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+              axisLine={{ stroke: "var(--border)" }}
+              tickLine={{ stroke: "var(--border)" }}
+              tickFormatter={priceFormatter}
+              width={64}
+            />
+            <Tooltip
+              contentStyle={tooltipContentStyle}
+              labelStyle={{ color: "var(--text-secondary)" }}
+              formatter={tooltipFormatter}
+              labelFormatter={(label) => formatDate(String(label))}
+            />
+            <Line
+              type="monotone"
+              dataKey="price"
+              name="종가"
+              stroke="var(--chart-1)"
+              strokeWidth={1.8}
+              dot={false}
+              connectNulls
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      {flowChartVisible && (
+        <div className="min-w-0">
+          <p className="mb-1 text-[11px] text-ink-muted">일별 순매수(억원)</p>
+          <ResponsiveContainer width="100%" height={flowChartHeight}>
+            <ComposedChart data={data} syncId={syncId} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke="var(--grid-line)" vertical={false} />
+              <XAxis
+                dataKey="date"
+                tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                axisLine={{ stroke: "var(--border)" }}
+                tickLine={{ stroke: "var(--border)" }}
+                minTickGap={40}
+                tickFormatter={formatChartDate}
               />
-            ))}
-          </Bar>
-        )}
-        {instVisible && (
-          <Bar
-            yAxisId="flows"
-            dataKey="inst"
-            name="기관 순매수"
-            fillOpacity={0.3}
-            isAnimationActive={false}
-          >
-            {data.map((d) => (
-              <Cell
-                key={`inst-${d.date}`}
-                fill={(d.inst ?? 0) >= 0 ? "var(--gains)" : "var(--losses)"}
+              <YAxis
+                tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                axisLine={{ stroke: "var(--border)" }}
+                tickLine={{ stroke: "var(--border)" }}
+                tickFormatter={fmtEokAxis}
+                width={64}
               />
-            ))}
-          </Bar>
-        )}
-        <Line
-          yAxisId="price"
-          type="monotone"
-          dataKey="price"
-          name="종가"
-          stroke="var(--chart-1)"
-          strokeWidth={1.8}
-          dot={false}
-          connectNulls
-        />
-      </ComposedChart>
-    </ResponsiveContainer>
+              <Tooltip
+                contentStyle={tooltipContentStyle}
+                labelStyle={{ color: "var(--text-secondary)" }}
+                formatter={tooltipFormatter}
+                labelFormatter={(label) => formatDate(String(label))}
+              />
+              <ReferenceLine y={0} stroke="var(--text-muted)" strokeDasharray="4 4" />
+              {frgnVisible && (
+                <Bar
+                  dataKey="frgn"
+                  name="외국인 순매수"
+                  fillOpacity={0.5}
+                  isAnimationActive={false}
+                >
+                  {data.map((d) => (
+                    <Cell
+                      key={`frgn-${d.date}`}
+                      fill={(d.frgn ?? 0) >= 0 ? "var(--gains)" : "var(--losses)"}
+                    />
+                  ))}
+                </Bar>
+              )}
+              {instVisible && (
+                <Bar
+                  dataKey="inst"
+                  name="기관 순매수"
+                  fillOpacity={0.3}
+                  isAnimationActive={false}
+                >
+                  {data.map((d) => (
+                    <Cell
+                      key={`inst-${d.date}`}
+                      fill={(d.inst ?? 0) >= 0 ? "var(--gains)" : "var(--losses)"}
+                    />
+                  ))}
+                </Bar>
+              )}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </div>
   );
 };

@@ -613,7 +613,7 @@ export default function EarningsPage() {
       ) : error ? (
         <div className="card text-center">
           <p className="text-sm text-losses">Earnings 데이터를 불러오지 못했습니다.</p>
-          <button type="button" className="btn-secondary mt-3" onClick={() => refetch()}>Retry</button>
+          <button type="button" className="btn-secondary mt-3" onClick={() => refetch()}>다시 시도</button>
         </div>
       ) : (
         <>
