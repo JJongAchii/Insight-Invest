@@ -6,6 +6,8 @@ import MacroChart from "./MacroChart";
 import StatTile from "@/components/ui/StatTile";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
+import { INDICATOR_CAPTIONS } from "@/content/indicatorCaptions";
+import IndicatorCaption from "./IndicatorCaption";
 
 interface MacroInfo {
   macro_id: string;
@@ -84,11 +86,15 @@ const USIndicators: React.FC = () => {
     <div className="flex flex-col gap-6">
       {/* Current Regime Indicator */}
       <div className="card">
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="section-header mb-0">미국 경제 지표 요약</h2>
+          {/* NBER는 침체를 사후에 발표한다 — 최근 달의 0을 '침체 아님 확정'으로 읽지 않게 판정 주체와 시차를 적는다 */}
           <span className={!latestRecession ? "badge-neutral" : isRecession ? "badge-danger" : "badge-success"}>
-            {!latestRecession ? "경기 관측값 없음" : isRecession ? "침체 관측" : "비침체 관측"}
+            {!latestRecession ? "경기 관측값 없음" : isRecession ? "NBER 판정: 침체" : "NBER 판정: 침체 아님(사후 발표)"}
           </span>
+        </div>
+        <div className="mb-4">
+          <IndicatorCaption caption={INDICATOR_CAPTIONS.usrecd} label="침체 표시(USRECD)" />
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <StatTile
@@ -128,6 +134,7 @@ const USIndicators: React.FC = () => {
           recessionLabel={recessionInfo.description ?? "US Recession"}
           title="미 국채 장단기 금리차 (%p)"
           helpKey="macro.t10y2y"
+          caption={INDICATOR_CAPTIONS.t10y2y}
           baseline={0}
         />
 
@@ -138,6 +145,7 @@ const USIndicators: React.FC = () => {
           recessionLabel={recessionInfo.description ?? "US Recession"}
           title="실업률 (%)"
           helpKey="macro.unrate"
+          caption={INDICATOR_CAPTIONS.unrate}
           baseline={5}
         />
 
@@ -148,6 +156,7 @@ const USIndicators: React.FC = () => {
           recessionLabel={recessionInfo.description ?? "US Recession"}
           title="비농업 고용 (천 명)"
           helpKey="macro.payems"
+          caption={INDICATOR_CAPTIONS.payems}
           baseline={150000}
         />
 
@@ -158,6 +167,7 @@ const USIndicators: React.FC = () => {
           recessionLabel={recessionInfo.description ?? "US Recession"}
           title="유효 연방기금금리 (%)"
           helpKey="macro.fedfunds"
+          caption={INDICATOR_CAPTIONS.fedfunds}
         />
 
         <MacroChart
@@ -167,6 +177,7 @@ const USIndicators: React.FC = () => {
           recessionLabel={recessionInfo.description ?? "US Recession"}
           title="소비자물가 상승률 (전년동월 대비, %)"
           helpKey="macro.cpi"
+          caption={INDICATOR_CAPTIONS.cpi}
           baseline={2}
         />
       </div>
