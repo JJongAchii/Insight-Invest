@@ -8,7 +8,7 @@ import {
   type DeskArticle, type DeskNewsItem, type MapMarket, type MapStock, type MarketMap as MarketMapData,
 } from "@/state/api";
 import { ClaimTag, fmtAsOf } from "@/components/info";
-import { PLACE_CLAIMS, mapSentences, signed, type MapSentence } from "@/lib/homeDevices.mjs";
+import { PLACE_CLAIMS, mapSentences, sentenceText, signed, type MapSentence } from "@/lib/homeDevices.mjs";
 import { Sources, dayOf, refresh } from "./deskParts";
 import styles from "./marketMap.module.css";
 
@@ -64,17 +64,23 @@ function Name({ stock, mentions }: { stock: MapStock; mentions: Mentions }) {
   </span>;
 }
 
-/** Spec §6: two or three computed sentences over the map, each tagged 사실 with the KRX time it was read at. */
+/**
+ * Spec §6: computed sentences over the map, each tagged 사실 with the KRX time it was read at. A stock's '기사 N' link
+ * follows the sentence, so it never splits the name from its change and particle.
+ */
 function Rules({ sentences, mentions, at, reports }: { sentences: MapSentence[]; mentions: Mentions; at: string; reports: number }) {
   return <div className={styles.rules}>
-    <ul aria-label="지도 요약">{sentences.map(sentence => <li key={sentence.id}>
-      <ClaimTag kind={PLACE_CLAIMS.mapSentence} />
-      <span>
-        {sentence.parts.map((part, i) => typeof part === "string" ? <React.Fragment key={i}>{part}</React.Fragment>
-          : <React.Fragment key={i}>{part.stock}{mentions.has(part.stock) && " "}<Mention name={part.stock} mentions={mentions} /></React.Fragment>)}
-        {" "}<span className={styles.ruleSource}>KRX {at}</span>
-      </span>
-    </li>)}</ul>
+    <ul aria-label="지도 요약">{sentences.map(sentence => {
+      const linked = sentence.parts.flatMap(part => typeof part !== "string" && mentions.has(part.stock) ? [part.stock] : []);
+      return <li key={sentence.id}>
+        <ClaimTag kind={PLACE_CLAIMS.mapSentence} />
+        <span>
+          {sentenceText(sentence)}
+          {linked.map(name => <React.Fragment key={name}>{" "}<Mention name={name} mentions={mentions} /></React.Fragment>)}
+          {" "}<span className={styles.ruleSource}>KRX {at}</span>
+        </span>
+      </li>;
+    })}</ul>
     {reports > 0 && <a className={styles.toReports} href="#market-reports">이 흐름을 다룬 시황 기사 {reports}건 <span aria-hidden>↓</span></a>}
   </div>;
 }

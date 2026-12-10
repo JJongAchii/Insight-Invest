@@ -240,7 +240,7 @@ export function weeklySpark(stats, weeks) {
  *   groups?: { name: string, direction: "up" | "down", members: unknown[] }[],
  * }} MapLike
  * @typedef {string | { stock: string }} SentencePart
- *   A stock is its own part so the screen can put the map's article link right after the name.
+ *   A stock is its own part so the screen can link the day's article on it after the sentence.
  * @typedef {{ id: string, parts: SentencePart[] }} MapSentence
  */
 
@@ -278,16 +278,14 @@ export function mapSentences(map) {
       : null;
     const lead = change > 0 ? market.contributors.up[0] : change < 0 ? market.contributors.down[0] : undefined;
     if (lead) {
-      const verb = change > 0 ? "끌어올려" : "끌어내려";
+      // The verb carries the direction, so the size goes without a sign: '0.79%p 끌어올려'.
+      const pp = lead.contrib_pp;
+      const moved = typeof pp === "number" && Number.isFinite(pp)
+        ? `${josa(lead.name, "이/가")} 지수를 ${Math.abs(pp).toFixed(2)}%p ${change > 0 ? "끌어올려" : "끌어내려"} 기여가 가장 컸`
+        : "의 기여가 가장 컸";
       sentences.push({
         id: `lead-${key}`,
-        parts: [
-          `${head} `,
-          { stock: lead.name },
-          `(${signed(lead.chg_pct)}%)${josa(lead.name, "이/가")} 지수를 ${signed(lead.contrib_pp ?? 0)}%p ${verb} 가장 컸${
-            top10 ? `고, ${top10}` : "습니다."
-          }`,
-        ],
+        parts: [`${head} `, { stock: lead.name }, `(${signed(lead.chg_pct)}%)${moved}${top10 ? `고, ${top10}` : "습니다."}`],
       });
     } else {
       sentences.push({ id: `lead-${key}`, parts: [top10 ? `${head} ${top10}` : head] });
@@ -300,7 +298,7 @@ export function mapSentences(map) {
     if (change > 0 && down > up) {
       sentences.push({
         id: `split-${key}`,
-        parts: [`${topic} 지수가 올랐지만 내린 종목(${count(down)})이 오른 종목(${count(up)})보다 많습니다 — 소수 대형주가 지수를 끌었습니다.`],
+        parts: [`${topic} 지수가 올랐지만 내린 종목(${count(down)})이 오른 종목(${count(up)})보다 많습니다 — 소수 대형주가 지수를 끌어올렸습니다.`],
       });
     } else if (change < 0 && up > down) {
       sentences.push({
