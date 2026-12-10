@@ -1447,6 +1447,14 @@ export interface SaveStrategyResponse {
   message: string;
 }
 
+/** 저장 전략의 벤치마크 — 저장 당시 기록한 것만. nav·metrics는 JSON 문자열(pandas to_json).
+ *  name이 null이면 기록이 없다는 뜻이고 nav·metrics는 "[]"다. name이 없으면 이전 서버 응답이다. */
+export interface StrategyBenchmarkResponse {
+  name?: string | null;
+  nav: string;
+  metrics: string;
+}
+
 /** 실전 추적(라이브) 응답 — 저장일 이후 out-of-sample NAV와 지표. */
 export interface StrategyLiveResponse {
   port_id: number;
@@ -1460,7 +1468,8 @@ export interface StrategyLiveResponse {
   metrics_backtest: Partial<MetricSet>;
   weights?: LiveWeightRow[] | null;
   expectation?: LiveExpectation | null;
-  /** 저장 후 구간 벤치마크(SPY) — 라이브 nav 와 같은 규약(첫 관측=1000). 실패 시 null. */
+  /** 저장 후 구간 벤치마크(저장 당시 기록한 것) — 라이브 nav 와 같은 규약(첫 관측=1000).
+   *  기록이 없거나 실패하면 null. */
   bm_live?: { name: string; nav: NavPoint[]; metrics?: Partial<MetricSet> } | null;
 }
 
@@ -2751,7 +2760,7 @@ export const api = createApi({
       query: (port_id) => `backtest/strategy/rebal/${port_id}`,
       providesTags: ["Portfolio"],
     }),
-    fetchBmById: builder.query({
+    fetchBmById: builder.query<StrategyBenchmarkResponse, number>({
       query: (port_id) => `backtest/strategy/bm/${port_id}`,
     }),
     fetchStrategyLiveById: builder.query<StrategyLiveResponse, number>({
