@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, type ForecastCheck } from "./api";
 
 export type Horizon = "tactical" | "strategic";
 export interface BriefingFilters {
@@ -63,6 +63,20 @@ export interface BriefingForecast {
   unit: string;
   house: boolean;
   evidence: Evidence[];
+  /** The forecast screen's forecasts: where our own data stands against it (absent elsewhere). */
+  check?: ForecastCheck;
+}
+
+/** Our own value of the forecast screen's variable (institutions spec 2026-12-10 §2.3). */
+export interface ForecastActual {
+  variable: string | null;
+  kind: "level" | "macro" | "none";
+  /** "S&P 500 지수(^GSPC)", "FRED DGS10"; null when we have no value. */
+  source: string | null;
+  unit: string | null;
+  latest: { value: number; date: string } | null;
+  /** Two years of weekly closes, level variables only. */
+  series: { date: string; value: number }[];
 }
 
 export interface BriefingChange<T> {
@@ -74,6 +88,9 @@ export interface BriefingOverview extends BriefingStatus {
   topics: BriefingTopic[];
   view_changes: BriefingChange<BriefingView>[];
   forecast_changes: BriefingChange<BriefingForecast>[];
+  /** The whole week's counts; the lists above hold twelve each. Absent from an API before them. */
+  view_change_count?: number;
+  forecast_change_count?: number;
   recent: BriefingDoc[];
   korea: { text: string; evidence: Evidence[]; doc: BriefingDoc }[];
 }
@@ -119,6 +136,7 @@ export interface BriefingForecasts extends BriefingStatus {
   }[];
   other: BriefingForecast[];
   changes: BriefingChange<BriefingForecast>[];
+  actual?: ForecastActual;
 }
 
 const briefingApi = api.injectEndpoints({

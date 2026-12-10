@@ -1,4 +1,10 @@
+import { forecastValue, forecastWhen } from "@/lib/forecastChecks.mjs";
+import { isWebFormat } from "@/lib/institutionsNotes.mjs";
 import type { InstitutionTextStatus } from "@/state/api";
+
+// Forecast words live with the forecast checks, the web-format rule with the page notes: plain functions the unit
+// tests run (institutions spec 2026-12-10 §2.4, §3).
+export { forecastValue, forecastWhen, isWebFormat };
 
 const KST = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Seoul",
@@ -57,11 +63,6 @@ const WEB_TEXT_STATUS_COPY: Record<Exclude<InstitutionTextStatus, "ok">, string>
 const EPISODE_WITHOUT_NOTES =
   "이 회차에는 소개 글이 없습니다. 문서 화면의 음성이나 원문으로 들어 보세요.";
 
-/** Articles (html) and podcast episodes: read as text parts, with no archived file to open. */
-export function isWebFormat(format: string | null | undefined): boolean {
-  return format === "html" || format === "podcast";
-}
-
 /** How the reader numbers text: pages of a PDF, parts of an article's or episode's text. */
 export function partLabel(format: string | null | undefined): string {
   return isWebFormat(format) ? "부분" : "p.";
@@ -96,45 +97,6 @@ export function documentByline(item: {
 /** RTK Query error for an unknown document (the API answers 404). */
 export function isNotFound(error: unknown): boolean {
   return typeof error === "object" && error !== null && "status" in error && error.status === 404;
-}
-
-const HALF: Record<string, string> = { H1: "상반기", H2: "하반기" };
-const UNIT_PREFIX: Record<string, string> = { usd: "$", usd_per_bbl: "$", usd_per_oz: "$" };
-const UNIT_SUFFIX: Record<string, string> = {
-  pct: "%", krw: "원", jpy: "엔", usd_per_bbl: "/배럴", usd_per_oz: "/온스",
-};
-
-/** A forecast can be a point value or a range. */
-export function forecastValue(value: number, high: number | null, unit: string): string {
-  const low = value.toLocaleString("en-US", { maximumFractionDigits: 2 });
-  const body = high === null ? low : `${low}–${high.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-  return `${UNIT_PREFIX[unit] ?? ""}${body}${UNIT_SUFFIX[unit] ?? ""}`;
-}
-
-/** "2027년", "2027년 2분기" or "2027년 상반기" for a forecast period (2027, 2027-Q2, 2027-H1). */
-function periodLabel(period: string): { label: string; year: string; part: string } {
-  const match = /^(\d{4})(?:-(Q[1-4]|H[12]))?$/.exec(period);
-  if (!match) return { label: period, year: period, part: "" };
-  const [, year, part = ""] = match;
-  const tail = part.startsWith("Q") ? ` ${part[1]}분기` : part ? ` ${HALF[part]}` : "";
-  return { label: `${year}년${tail}`, year, part };
-}
-
-/** A forecast's period and basis in words: "2027년 말", "향후 12개월", "2027년 · 기준 불명". */
-export function forecastWhen(period: string, basis: string): string {
-  const { label, year, part } = periodLabel(period);
-  switch (basis) {
-    case "year_end":
-      return `${label} 말`;
-    case "annual_average":
-      return `${label} 평균`;
-    case "q4_over_q4":
-      return `${part === "Q4" ? label : `${year}년 4분기`} · 전년 4분기 대비`;
-    case "next_12_months":
-      return "향후 12개월";
-    default:
-      return `${label} · 기준 불명`;
-  }
 }
 
 /** The share of the original an excerpt read, 1-99 so that an excerpt never reads as 0% or all. */
