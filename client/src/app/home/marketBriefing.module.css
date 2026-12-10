@@ -52,6 +52,8 @@
 .marketDetails > summary::-webkit-details-marker { display: none; }
 .marketDetails[open] > summary svg { transform: rotate(180deg); }
 .marketContents { display: grid; gap: 20px; padding-block: 6px 20px; }
+/* 신호 후보의 가로 스크롤 줄(240px 카드 × n)이 열을 넓혀 시간축 카드·수급 표까지 화면 밖으로 밀지 않게 한다. */
+.marketContents > * { min-width: 0; }
 .textLink {
   display: inline-flex;
   align-items: center;
