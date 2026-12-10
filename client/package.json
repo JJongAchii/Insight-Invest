@@ -13,6 +13,7 @@
     "test:regime-scale": "node --test tests/regimeScale.test.mjs",
     "test:risk-gauge": "node --test tests/riskGauge.test.mjs",
     "test:base-rates": "node --test tests/baseRates.test.mjs",
+    "test:home-devices": "node --test tests/homeDevices.test.mjs",
     "test:regime-lab": "node tests/regimeLab.smoke.mjs",
     "test:regime-base-rates": "node tests/regimeBaseRates.smoke.mjs",
     "test:pull-refresh": "node --test tests/pullToRefresh.test.mjs",

@@ -14,8 +14,7 @@ import { personalNavigation } from "@/lib/navigation";
 import MarketOverview from "./MarketOverview";
 import MarketDesk from "./MarketDesk";
 import FlowsTopCard from "./FlowsTopCard";
-import MarketTiles from "./MarketTiles";
-import MacroSnapshot from "./MacroSnapshot";
+import IndicatorStrip from "./IndicatorStrip";
 import ResearchPreview from "./ResearchPreview";
 import PortfolioCard from "./PortfolioCard";
 import WatchlistCard from "./WatchlistCard";
@@ -45,14 +44,11 @@ export default function Home() {
           <ChevronRight size={15} aria-hidden />
         </Link>
       </header>
+      <IndicatorStrip />
       <MarketDesk />
       <details className={styles.marketDetails} onToggle={event => setMarketOpen(event.currentTarget.open)}>
-        <summary>시장 지표와 수급 <ChevronDown size={17} aria-hidden /></summary>
+        <summary>시간축별 흐름 · 수급 상위 · 신호 후보 <ChevronDown size={17} aria-hidden /></summary>
         {marketOpen && <div className={styles.marketContents}>
-          <section className={styles.quoteBoard} aria-label="주요 지수와 경제 지표">
-            <MarketTiles />
-            <MacroSnapshot />
-          </section>
           <MarketOverview />
           <FlowsTopCard />
           <SpotlightLane />

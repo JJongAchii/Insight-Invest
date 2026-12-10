@@ -22,8 +22,15 @@ def _source_parts():
             "name": ["KODEX 200"],
             "index_name": ["코스피 200"],
             "mktcap": [10_000],
-            "aum": [9_500],
+            "aum": [0],
             "shares": [100],
+        }
+    )
+    etf_prices = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-08-19", "2026-08-20"]),
+            "ticker": ["069500", "069500"],
+            "nav": [94.0, 95.5],
         }
     )
     us = pd.DataFrame(
@@ -55,7 +62,7 @@ def _source_parts():
     )
     return (
         am.kr_stock_rows(kr_master),
-        am.kr_etf_rows(etf),
+        am.kr_etf_rows(etf, etf_prices),
         am.us_rows(us, details, prices),
     )
 
@@ -75,6 +82,10 @@ def test_reconcile_preserves_ids_and_adds_new_listing_stably():
     assert pd.isna(spy["marketcap"])
     assert spy["fund_size"] == 500_000
     assert spy["fund_size_source"] == "estimate_close_x_share_class_shares"
+    # KRX 순자산총액이 0으로 와도 같은 날 상장좌수 × NAV로 잰다 (100좌 × 95.5).
+    kodex = source[source["ticker"].eq("069500")].iloc[0]
+    assert kodex["fund_size"] == 9_550
+    assert kodex["fund_size_source"] == "krx_shares_x_nav"
     registry = pd.DataFrame(
         [
             {"meta_id": 2951, "iso_code": "KR", "ticker": "005930", "created_at": "old"},
@@ -120,3 +131,31 @@ def test_catalog_is_code_owned_not_storage(monkeypatch):
 
     assert catalog.strategy_df()["strategy"].tolist() == ["eq", "dual_mmt"]
     assert "CPIAUCSL" in set(catalog.macro_df()["fred"])
+
+
+def test_kr_etf_fund_size_is_blank_without_that_days_nav():
+    meta = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-12-09", "2026-12-09"]),
+            "ticker": ["069500", "0000D0"],
+            "name": ["KODEX 200", "새 ETF"],
+            "index_name": ["코스피 200", "새 지수"],
+            "mktcap": [20_000, 400],
+            "aum": [0, 0],
+            "shares": [250, 10],
+        }
+    )
+    # 0000D0은 전날 NAV만 있다 — 다른 날 NAV로 채우지 않고 비워 둔다.
+    prices = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-12-09", "2026-12-08"]),
+            "ticker": ["069500", "0000D0"],
+            "nav": [82_040.79, 10_000.0],
+        }
+    )
+    rows = am.kr_etf_rows(meta, prices).set_index("ticker")
+    assert rows.loc["069500", "fund_size"] == round(250 * 82_040.79)
+    assert pd.isna(rows.loc["0000D0", "fund_size"])
+    assert set(rows["fund_size_source"]) == {"krx_shares_x_nav"}
+    # 가격 표 없이 부르면 0이 아니라 빈 값이다.
+    assert am.kr_etf_rows(meta)["fund_size"].isna().all()

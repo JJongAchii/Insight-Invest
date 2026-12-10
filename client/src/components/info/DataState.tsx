@@ -26,6 +26,10 @@ export interface DataStateProps {
   /** Display-ready update cadence, e.g. "매일 21시 갱신". */
   cadence?: string;
   coverage?: DataCoverage;
+  /** Further sources read on the same line, each with its own observation point (e.g. ECOS beside KRX). */
+  more?: { asOf: string; source: string }[];
+  /** One line without the box, for a strip of tiles. */
+  compact?: boolean;
 }
 
 const STATUS: Record<DataStatus, { label: string; className: string; Icon: typeof CircleCheck }> = {
@@ -38,7 +42,16 @@ const UNKNOWN = { label: "상태 미확인", className: "border-warning/50 bg-wa
 const SHOWN_DATES = 6;
 
 /** Device ⑥: whether the numbers are final, what they stand on, and which sessions are missing. */
-export default function DataState({ status, statusLabel, asOf, source, cadence, coverage }: DataStateProps) {
+export default function DataState({
+  status,
+  statusLabel,
+  asOf,
+  source,
+  cadence,
+  coverage,
+  more = [],
+  compact = false,
+}: DataStateProps) {
   // A status the screen does not know is never shown as confirmed.
   const state = STATUS[status] ?? UNKNOWN;
   const missing = coverage?.missing ?? [];
@@ -47,23 +60,42 @@ export default function DataState({ status, statusLabel, asOf, source, cadence, 
     : missing.join(", ");
   const gap = `${coverage?.missingLabel ?? "미수집"} ${missing.length}일 (${dates})`;
 
+  const line = (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px font-medium ${state.className}`}>
+        <state.Icon aria-hidden size={12} className="shrink-0" />
+        {STATUS[status] && statusLabel ? statusLabel : state.label}
+      </span>
+      <span className="text-ink">{asOf}</span>
+      <span aria-hidden>·</span>
+      <span>{source}</span>
+      {more.map((item) => (
+        <React.Fragment key={`${item.asOf}-${item.source}`}>
+          <span aria-hidden>·</span>
+          <span className="text-ink">{item.asOf}</span>
+          <span aria-hidden>·</span>
+          <span>{item.source}</span>
+        </React.Fragment>
+      ))}
+      {cadence && (
+        <>
+          <span aria-hidden>·</span>
+          <span>{cadence}</span>
+        </>
+      )}
+    </p>
+  );
+  if (compact) {
+    return (
+      <section aria-label="데이터 상태" className="px-1 text-[11px] leading-5 text-ink-secondary">
+        {line}
+      </section>
+    );
+  }
+
   return (
     <section aria-label="데이터 상태" className="rounded-xl border border-edge bg-surface px-4 py-3 text-xs leading-5 text-ink-secondary">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-px font-medium ${state.className}`}>
-          <state.Icon aria-hidden size={12} className="shrink-0" />
-          {STATUS[status] && statusLabel ? statusLabel : state.label}
-        </span>
-        <span className="text-ink">{asOf}</span>
-        <span aria-hidden>·</span>
-        <span>{source}</span>
-        {cadence && (
-          <>
-            <span aria-hidden>·</span>
-            <span>{cadence}</span>
-          </>
-        )}
-      </p>
+      {line}
       {coverage && (
         <div className="mt-1.5 space-y-1">
           <p>

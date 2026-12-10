@@ -101,10 +101,11 @@ async function noOverflow(page) {
     "Page must not scroll horizontally",
   );
 }
+// The index and macro tiles left the folded section for the strip under the masthead (home spec 2026-12-10 §3).
 async function openMarketDetails(page) {
-  const summary = page.locator("summary").filter({ hasText: "시장 지표와 수급" });
+  const summary = page.locator("summary").filter({ hasText: "시간축별 흐름 · 수급 상위 · 신호 후보" });
   await summary.click();
-  await page.getByRole("region", { name: "주요 지수와 경제 지표" }).waitFor();
+  await page.getByRole("region", { name: "시간축별 시장 흐름" }).waitFor();
 }
 async function capture(page, name) {
   await page.evaluate(() => {
@@ -122,16 +123,18 @@ try {
     const map = page.getByRole("region", { name: "지금 시장" });
     await page.getByRole("link", { name: /공모주 신호.*매수 없음/ }).waitFor();
     await map.getByText("KRX 11:05 수집 · 약 20분 지연").waitFor();
-    const leaders = await map.getByRole("list").first().innerText();
+    // The rule sentences come first (home spec §6); the movers table follows.
+    const leaders = await map.getByRole("list").nth(1).innerText();
     assert.match(leaders, /삼성전자\s+\+1\.40%\s+\+0\.36%p/);
     await map.getByText(/코스닥 상승 1,461 · 하락 219/).waitFor();
     await map.getByText(/로봇·자동화 6종목 \+7% 이상/).waitFor();
-    assert.match(await map.getByRole("listitem").filter({ hasText: "안랩" }).innerText(), /평소 하루치의 5\.8배/);
+    assert.match(await map.getByRole("listitem").filter({ hasText: "안랩" }).last().innerText(), /평소 하루치의 5\.8배/);
     // A stock named in a title of the day links to that article; a longer name is not counted for a shorter one.
+    // The stock is named twice, in a rule sentence and in the table, each time with the same link.
     const mention = map.getByRole("link", { name: "레인보우로보틱스 오늘 기사 1건 · 최근 기사 열기" });
-    assert.equal(await mention.getAttribute("href"), "/news?item=market");
-    assert.equal(await mention.innerText(), "기사 1");
-    assert.equal(await map.getByRole("link", { name: /오늘 기사/ }).count(), 1);
+    assert.deepEqual(await mention.evaluateAll(links => links.map(a => [a.getAttribute("href"), a.textContent])),
+      [["/news?item=market", "기사 1"], ["/news?item=market", "기사 1"]]);
+    assert.equal(await map.getByRole("link", { name: /오늘 기사/ }).count(), 2);
     await map.getByRole("link", { name: "코스피, 외국인 매도세에 장중 반락" }).waitFor();
     const home = await page.locator("main").innerText();
     assert.doesNotMatch(home, /두 시장의 전일 대비 방향이 갈렸습니다|업종 간 차이가 이어지는지|원인 미확인|시간대별 변동 기록/);
@@ -252,11 +255,11 @@ try {
   await check(
     "Observation dates and unknown health stay explicit",
     async () => {
-      await visible(page, "2026-09-07 15:30 · 마감 스냅샷");
+      // One as-of format, on the strip's data-state line (home spec §4, §8).
+      await visible(page, "코스피·코스닥 9월 7일 15:30 장 마감");
       await visible(page, "데이터 상태 · 미확인");
-      await visible(page, "2026-09-02 관측 · ECOS");
-      await visible(page, "2026-09-03 관측 · ECOS");
-      assert.equal(await page.getByText("2026-09-04 기준 · ECOS").count(), 0);
+      await visible(page, "원/달러 9월 3일 · 기준금리 9월 2일");
+      assert.doesNotMatch(await page.getByRole("region", { name: "주요 지수와 경제 지표" }).innerText(), /9월 4일/);
       assert.equal(await page.getByText("함께 봐야 할 엇갈림").count(), 1);
       await page.getByText("근거 1개 더 보기").click();
       await visible(page, "추가 관측 근거");
@@ -426,7 +429,7 @@ try {
       await page.reload();
       await openMarketDetails(page);
       await visible(page, "2,626.00");
-      await visible(page, "2026-09-07 · 정산 종가");
+      await visible(page, "코스피·코스닥 9월 7일 장 마감");
       await page.getByRole("link", { name: /공모주 신호.*산출 상태 확인/ }).waitFor();
     },
   );
@@ -475,8 +478,9 @@ try {
     await page.goto("/notes");
     const card = page.getByRole("region", { name: "장중 노트 · 오전" });
     await card.getByRole("heading", { name: "코스닥 5%대 급등, 10:22 매수 사이드카" }).waitFor();
-    assert.deepEqual(await card.locator("ol li").evaluateAll(items => items.map(li => li.querySelector("span[data-label]")?.textContent)),
-      ["데이터", "보도", "해석"]);
+    // The generator's 데이터·보도·해석 read as claim kinds on the screen (home spec §5).
+    assert.deepEqual(await card.locator("ol li").evaluateAll(items => items.map(li => li.querySelector("[data-claim]")?.getAttribute("data-claim"))),
+      ["사실", "사실", "해석"]);
     assert.equal(await card.getByRole("link", { name: "시황통신 원문 · 코스닥 매수 사이드카 발동" }).first().getAttribute("href"),
       "https://example.org/sidecar");
     const after = card.locator("p").filter({ hasText: "노트 이후 · KRX 11:35" });
