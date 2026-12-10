@@ -43,9 +43,9 @@ const INVESTORS: { id: InsightFlowsBriefInvestor; label: string }[] = [
   { id: "inst", label: "기관" },
   { id: "indiv", label: "개인" },
 ];
-const MARKETS: { id: InsightMarket; label: string; object: string }[] = [
-  { id: "KOSPI", label: "코스피", object: "코스피를" },
-  { id: "KOSDAQ", label: "코스닥", object: "코스닥을" },
+const MARKETS: { id: InsightMarket; label: string }[] = [
+  { id: "KOSPI", label: "코스피" },
+  { id: "KOSDAQ", label: "코스닥" },
 ];
 type Sort = "sell" | "buy";
 const SORTS: { id: Sort; label: string }[] = [
@@ -85,11 +85,17 @@ function cumulativeTitle(points: InsightFlowsBrief["cumulative_1y"], market: Ins
   return `${head} · 최근 3개월도 비슷한 속도로 순${side}했습니다`;
 }
 
-/** Null while the history holds no confirmed regime yet; the section then keeps its plain title. */
-const headline = ({ investor, market, regime }: InsightFlowsBrief) =>
-  regime.direction && regime.sessions !== null
-    ? `${investorLabel(investor)}, ${marketOf(market).label}에서 ${regime.sessions}거래일째 ${DIRECTION[regime.direction]} 국면`
-    : null;
+/**
+ * Null while the history holds no confirmed regime yet; the section then keeps its plain title.
+ * The regime is confirmed three sessions late, so while the 5-day sum already points the other way the title
+ * says so first — otherwise a "순매수 국면" headline sits over a red 5-day tile with nothing to reconcile them.
+ */
+const headline = ({ investor, market, regime }: InsightFlowsBrief) => {
+  if (!regime.direction || regime.sessions === null) return null;
+  const base = `${investorLabel(investor)}, ${marketOf(market).label}에서 ${regime.sessions}거래일째 ${DIRECTION[regime.direction]} 국면`;
+  const flip = regime.pending_flip;
+  return flip ? `${base} · 5일 합은 ${flip.days}거래일째 ${DIRECTION[flip.direction]}` : base;
+};
 const plainTitle = (investor: InsightFlowsBriefInvestor, market: InsightMarket) =>
   `${investorLabel(investor)} · ${marketOf(market).label} 투자자 수급`;
 
@@ -115,7 +121,7 @@ function Kpis({ brief }: { brief: InsightFlowsBrief }) {
   const direction = regime.direction ? DIRECTION[regime.direction] : null;
   const { history, survival } = regime;
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
       <KpiTile
         label="국면 지속"
         value={direction && regime.sessions !== null ? <>{regime.sessions}<span className="font-sans">거래일째 {direction}</span></> : DASH}
@@ -149,7 +155,6 @@ function Kpis({ brief }: { brief: InsightFlowsBrief }) {
 function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
   const points = brief.cumulative_1y;
   const selected = marketOf(brief.market);
-  const other = MARKETS.find((m) => m.id !== brief.market) ?? MARKETS[1];
   // The window starts a year back, so its first day keeps its year ("2025년 12월 3일").
   const day = (iso: string | undefined) => fmtMonthDay(iso, { relativeTo: brief.as_of });
   const first = day(points[0]?.date);
@@ -157,7 +162,7 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
   return (
     <ChartFrame
       title={cumulativeTitle(points, brief.market)}
-      reading={`${first}부터 ${investorLabel(brief.investor)}의 하루 순매수를 차례로 더한 선입니다. 선이 내려가면 순매도가, 올라가면 순매수가 쌓인 것이고 기울기가 가파를수록 속도가 빠릅니다. 선택한 ${selected.object} 굵게, ${other.object} 옅게 그렸습니다.`}
+      reading={`${first}부터 ${investorLabel(brief.investor)}의 하루 순매수를 차례로 더한 선입니다. 선이 내려가면 순매도가, 올라가면 순매수가 쌓인 것이고 기울기가 가파를수록 속도가 빠릅니다. 두 시장은 규모가 달라 한 축에 그리지 않습니다 — 위에서 시장을 바꿔 보세요.`}
       source={`자료 ${brief.data_state.source} · ${first}~${last} · 수급 미수집일은 건너뜁니다`}
       n={`${points.length}거래일`}
     >
@@ -166,13 +171,7 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
       ) : (
         <TimeSeriesChart
           data={points}
-          series={MARKETS.map((m, index) => ({
-            key: m.id,
-            name: m.label,
-            color: `var(--chart-${index + 1})`,
-            strokeWidth: m.id === brief.market ? 2.5 : 1.5,
-            opacity: m.id === brief.market ? 1 : 0.45,
-          }))}
+          series={[{ key: selected.id, name: selected.label, color: "var(--chart-1)", strokeWidth: 2.5 }]}
           height={280}
           yFormatter={(value) => (value === 0 ? "0" : fmtKrw(value))}
           xFormatter={(date) => fmtMonthDay(date)}

@@ -25,12 +25,12 @@ export default function KpiTile({
   insufficientLabel = "표본 부족",
 }: KpiTileProps) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-col rounded-xl border border-edge bg-surface p-4">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col rounded-xl border border-edge bg-surface p-3 sm:p-4">
       <p className="break-keep text-xs font-medium text-ink-secondary">{label}</p>
       {insufficient ? (
-        <p className="mt-2 text-xl font-semibold leading-8 text-ink-muted">{insufficientLabel}</p>
+        <p className="mt-2 text-lg font-semibold leading-7 text-ink-muted sm:text-xl sm:leading-8">{insufficientLabel}</p>
       ) : (
-        <p className="num mt-2 break-keep text-2xl font-semibold leading-8" style={{ color: TONE_COLOR[tone] }}>
+        <p className="num mt-2 break-keep text-xl font-semibold leading-7 sm:text-2xl sm:leading-8" style={{ color: TONE_COLOR[tone] }}>
           {value}
         </p>
       )}

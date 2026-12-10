@@ -93,7 +93,7 @@ const amount = (value) => {
   return eok >= 1e4 ? `${sign}${(Math.round(Math.abs(value) / 1e11) / 10).toFixed(1)}조` : `${sign}${eok.toLocaleString("ko-KR")}억`;
 };
 async function waitForBrief(page, investor = "외국인", market = "코스피") {
-  await heading(page).filter({ hasText: new RegExp(`^${investor}, ${market}에서 \\d+거래일째 순(매수|매도) 국면$`) }).waitFor();
+  await heading(page).filter({ hasText: new RegExp(`^${investor}, ${market}에서 \\d+거래일째 순(매수|매도) 국면( · 5일 합은 \\d+거래일째 순(매수|매도))?$`) }).waitFor();
   await page.waitForFunction(() => document.querySelector('[data-testid="flows-brief"]')?.getAttribute("aria-busy") === "false");
 }
 async function noEnglishOrIsoDates(page) {
@@ -124,7 +124,7 @@ try {
     const tops = order.map(([, top]) => top);
     assert.deepEqual([...tops].sort((a, b) => a - b), tops, `Top-to-bottom order ${order.map(([k]) => k).join(" → ")}`);
     if (!real) {
-      assert.equal(await heading(page).innerText(), "외국인, 코스피에서 8거래일째 순매수 국면");
+      assert.equal(await heading(page).innerText(), "외국인, 코스피에서 8거래일째 순매수 국면 · 5일 합은 2거래일째 순매도");
       assert.deepEqual(await section(page).getByRole("list", { name: "기준" }).getByRole("listitem").allInnerTexts(),
         ["단위 억·조원", "2006년부터", "정산 12월 9일", "순매도 전환 대기 2/3일"]);
     }
@@ -189,9 +189,10 @@ try {
     assert.ok(text.includes(`${opening}부터`) && text.includes(`${opening}~`), `Opening day: ${opening}`);
     assert.match(text, new RegExp(`표본 ${brief.cumulative_1y.length}거래일`));
     assert.match(text, /자료 KRX 투자자별 거래실적/);
-    await figure.locator(".recharts-legend-item-text", { hasText: "코스피" }).waitFor();
-    await figure.locator(".recharts-legend-item-text", { hasText: "코스닥" }).waitFor();
-    assert.equal(await figure.locator(".recharts-line").count(), 2);
+    // One market per chart: the two differ in scale, so the other one would draw flat on a shared axis.
+    assert.equal(await figure.locator(".recharts-line").count(), 1);
+    assert.equal(await figure.locator(".recharts-legend-item").count(), 0);
+    assert.match(text, /한 축에 그리지 않습니다/);
   });
 
   await check("The stock table has Korean headers, 15 rows, both sorts and the full list", async () => {
