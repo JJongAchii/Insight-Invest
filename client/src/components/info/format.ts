@@ -1,16 +1,17 @@
 // Display rules shared by the information components (design spec 2026-12-10 §7, design layer 2 §2).
-// Amounts are signed and use 조 (one decimal) from 1조, otherwise 억 with thousands separators (lib/money.mjs).
+// Amounts are signed and use 조 (one decimal) from 1조, otherwise 억 with thousands separators; a change shown on
+// its own keeps smaller units rather than reading 0 (lib/money.mjs, fmtKrwChange).
 // Dates show as 'M월 D일'. A value that is missing or cannot be computed shows as '—', never 0.
 // A negative number always shows the true minus (U+2212). Only changes carry a sign: flows, price and return
-// changes, deltas (fmtSigned, fmtSignedPct, fmtSignedRatio, fmtKrw). Levels — volatility, ratios, rates, prices —
-// never take a plus (fmtNumber, fmtPct, fmtRatioPct, fmtKrwSize). Thousands always carry separators.
+// changes, deltas (fmtSigned, fmtSignedPct, fmtSignedRatio, fmtKrw, fmtKrwChange). Levels — volatility, ratios,
+// rates, prices — never take a plus (fmtNumber, fmtPct, fmtRatioPct, fmtKrwSize). Thousands always carry separators.
 
 // The as-of format and the particles live with the other Korean text rules, as plain functions the unit tests run
 // (home spec 2026-12-10 §6, §8).
 export { fmtAsOf, josa } from "@/lib/koText.mjs";
 
 // Won and dollar amounts live with the other money rules, as plain functions the unit tests run (design layer 2 §2).
-export { fmtKrw, fmtKrwSize, fmtUsdKo, krwAxis, krwUnitFor, krwUnitsFor } from "@/lib/money.mjs";
+export { fmtKrw, fmtKrwChange, fmtKrwSize, fmtUsdKo, krwAxis, krwUnitFor, krwUnitsFor } from "@/lib/money.mjs";
 export type { KrwUnit } from "@/lib/money.mjs";
 
 export const MINUS = "−";

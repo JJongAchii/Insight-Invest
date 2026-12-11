@@ -15,7 +15,7 @@ import {
 } from "recharts";
 
 import { InsightTickerFlowRow, PricePoint } from "@/state/api";
-import { fmtKrw, krwAxis } from "@/components/info/format";
+import { fmtKrwChange, krwAxis } from "@/components/info/format";
 import { formatChartDate, formatDate } from "@/lib/market";
 import StatusIcon from "@/components/info/StatusIcon";
 
@@ -122,8 +122,8 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
           })}`;
       return [formatted, seriesName];
     }
-    // Flow bars are denominated in 억
-    return [fmtKrw(value * 1e8), seriesName];
+    // Flow bars are denominated in 억; a small net buy keeps its digits ("−4,000만", not "0억").
+    return [fmtKrwChange(value * 1e8), seriesName];
   };
 
   return (
@@ -142,8 +142,8 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
         {latest && <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-secondary">
             <span>최근 수급 · {formatDate(latest.date)}</span>
-            {showFrgn && <span>외국인 <strong className="num text-ink">{latest.frgn == null ? "미제공" : fmtKrw(latest.frgn * 1e8)}</strong></span>}
-            {showInst && <span>기관 <strong className="num text-ink">{latest.inst == null ? "미제공" : fmtKrw(latest.inst * 1e8)}</strong></span>}
+            {showFrgn && <span>외국인 <strong className="num text-ink">{latest.frgn == null ? "미제공" : fmtKrwChange(latest.frgn * 1e8)}</strong></span>}
+            {showInst && <span>기관 <strong className="num text-ink">{latest.inst == null ? "미제공" : fmtKrwChange(latest.inst * 1e8)}</strong></span>}
           </div>
           <p className="text-ink-muted">
             선: 가격 · 막대: 일별 순매수 · 양수는 순매수, 음수는 순매도

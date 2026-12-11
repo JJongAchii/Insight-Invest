@@ -1,7 +1,7 @@
 // @ts-check
 // Money in Korean units (design layer 2 §2). Won amounts read in 조 and 억, one unit per table column or chart
-// axis; dollar amounts read the way Korean financial news writes them. Pure functions; components/info/format.ts
-// re-exports them and the unit tests run them.
+// axis; a change shown on its own never rounds a real change to 0; dollar amounts read the way Korean financial
+// news writes them. Pure functions; components/info/format.ts re-exports them and the unit tests run them.
 
 const MINUS = "−";
 const DASH = "—";
@@ -77,6 +77,7 @@ export function krwUnitsFor(rows, keys) {
 /**
  * Signed KRW amount in a column: "−2.7조", "+1,200억", "0억". Takes won, not 억. Pass the column's unit
  * (krwUnitFor) in a table, so every cell of the column reads in it; on its own an amount takes 조 from 1조.
+ * A change shown on its own, outside a column, takes fmtKrwChange, which keeps small amounts.
  * @param {number | null | undefined} value
  * @param {KrwUnit} [unit]
  * @returns {string}
@@ -87,6 +88,40 @@ export function fmtKrw(value, unit) {
   const text = krwDigits(value, shown);
   if (roundsToZero(text)) return `0${shown}`;
   return `${value > 0 ? "+" : MINUS}${text}${shown}`;
+}
+
+/**
+ * |value| of a change in the largest unit that keeps it exact enough to read, or null when it rounds to 0원:
+ * 조 with one decimal from 1조, whole 억 from 100억, 억 with one decimal from 1억, whole 만 from 100만, won below.
+ * @param {number} abs
+ * @returns {string | null}
+ */
+function krwChangeDigits(abs) {
+  // Each tier is chosen by the rounding the tier below would show, so 99.94억 stays "99.9억" and 99.96억 reads "100억".
+  const eok = Math.round(abs / 1e8);
+  if (eok >= 1e4) return `${grouped(Math.round(abs / 1e11) / 10, 1)}조`;
+  const tenths = Math.round(abs / 1e7) / 10;
+  if (tenths >= 100) return `${grouped(eok, 0)}억`;
+  if (tenths >= 1) return `${grouped(tenths, 1)}억`;
+  const man = Math.round(abs / 1e4);
+  if (man >= 100) return `${grouped(man, 0)}만`;
+  const won = Math.round(abs);
+  return won >= 1 ? `${grouped(won, 0)}원` : null;
+}
+
+/**
+ * A signed KRW change shown on its own — a tooltip, a summary line, a day's profit or loss — that never rounds a
+ * real change to 0 (design layer 2 §2: a small value gains digits): "+1.2조", "−8,120억", "+12.3억", "−230만",
+ * "+153,000원", and "0원" only when it rounds to 0원. Takes won, not 억. A table column takes fmtKrw with krwUnitFor
+ * instead, so the column reads in one unit.
+ * @param {number | null | undefined} value
+ * @returns {string}
+ */
+export function fmtKrwChange(value) {
+  if (missing(value)) return DASH;
+  const text = krwChangeDigits(Math.abs(value));
+  if (text === null) return "0원";
+  return `${value > 0 ? "+" : MINUS}${text}`;
 }
 
 /**

@@ -1,8 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fmtKrw, fmtKrwSize, fmtUsdKo, krwAxis, krwUnitFor, krwUnitsFor } from "../src/lib/money.mjs";
+import { fmtKrw, fmtKrwChange, fmtKrwSize, fmtUsdKo, krwAxis, krwUnitFor, krwUnitsFor } from "../src/lib/money.mjs";
 
 const M = "−";
+
+test("a change shown on its own keeps small amounts instead of reading 0", () => {
+  const cases = [
+    [0.3e8, "+3,000만"],
+    [-0.4e8, `${M}4,000만`],
+    [12.34e8, "+12.3억"],
+    [-2.3e6, `${M}230만`],
+    [2.3e6, "+230만"],
+    [153_000, "+153,000원"],
+    [994_000, "+994,000원"],
+    [999_996, "+100만"],
+    [0.94e8, "+9,400만"],
+    [0.96e8, "+1.0억"],
+    [99.94e8, "+99.9억"],
+    [99.96e8, "+100억"],
+    [-8_120e8, `${M}8,120억`],
+    [9_999.4e8, "+9,999억"],
+    [9_999.6e8, "+1.0조"],
+    [1.234e12, "+1.2조"],
+    [-2.7e12, `${M}2.7조`],
+  ];
+  for (const [value, text] of cases) assert.equal(fmtKrwChange(value), text, String(value));
+});
+
+test("a change reads 0원 only when it rounds to zero won, and missing values read as a dash", () => {
+  assert.equal(fmtKrwChange(0), "0원");
+  assert.equal(fmtKrwChange(0.4), "0원");
+  assert.equal(fmtKrwChange(-0.4), "0원");
+  assert.equal(fmtKrwChange(null), "—");
+  assert.equal(fmtKrwChange(undefined), "—");
+  assert.equal(fmtKrwChange(Number.NaN), "—");
+});
 
 test("axis ticks read in one unit per axis", () => {
   assert.equal(krwAxis(5e12)(2.5e12), "+2.5조");

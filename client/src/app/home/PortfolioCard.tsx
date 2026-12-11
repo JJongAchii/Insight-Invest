@@ -9,10 +9,9 @@ import { fmtJo } from "@/app/insight/format";
 import {
   fmtFracPct,
   fmtPctVal,
-  fmtSignedJo,
   signClassNum,
 } from "@/app/portfolio/format";
-import { fmtSignedPp } from "@/components/info/format";
+import { fmtKrwChange, fmtSignedPp } from "@/components/info/format";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
@@ -129,13 +128,13 @@ export default function PortfolioCard() {
                 <div>
                   <span className="block text-meta text-ink-muted">누적 손익</span>
                   <strong className={signClassNum(summary.total_pnl_krw)}>
-                    {fmtSignedJo(summary.total_pnl_krw)}
+                    {fmtKrwChange(summary.total_pnl_krw)}
                   </strong>
                 </div>
                 <div>
                   <span className="block text-meta text-ink-muted">일간 손익</span>
                   <strong className={signClassNum(summary.day_pnl_krw)}>
-                    {fmtSignedJo(summary.day_pnl_krw)}
+                    {fmtKrwChange(summary.day_pnl_krw)}
                   </strong>
                 </div>
               </div>

@@ -42,6 +42,9 @@ await context.route("**/api/backend/**", async route => {
     if (mode === "outside") body.rows = body.rows.map(row => ({ ...row, date: "2000-01-03" }));
     if (mode === "partial") body.rows.forEach(row => { row.frgn_net = null; });
     if (mode === "zero") body.rows.forEach((row, i) => { row.frgn_net = i === body.rows.length - 1 ? 0 : null; row.inst_net = null; });
+    // Small-cap days: net buys under 1억 and between whole 억 (the integer fixture above hid them reading "0억").
+    if (mode === "small") Object.assign(body.rows.at(-1), { frgn_net: 0.3e8, inst_net: -0.4e8 });
+    if (mode === "decimal") Object.assign(body.rows.at(-1), { frgn_net: 12.34e8, inst_net: -2.3e6 });
   } else if (path === "insight/factor-exposure") body = { exposures: [], note: "UI fixture" };
   else if (path.endsWith("/fundamentals")) body = { available: false, note: "UI fixture" };
   else body = fixtureFor(path, url.searchParams, "normal");
@@ -114,8 +117,16 @@ try {
     await page.getByRole("button", { name: "함께", exact: true }).click(); await ready();
     await info().getByText("미제공", { exact: true }).waitFor();
     mode = "zero"; await page.reload();
-    await info().getByText("0억", { exact: true }).waitFor();
+    await info().getByText("0원", { exact: true }).waitFor();
     assert.equal(await info().getByText(/수급 데이터가 없습니다/).count(), 0);
+  });
+  await check("Net buys under 1억 and between whole 억 keep their digits (design layer 2 §2)", async () => {
+    for (const [name, texts] of [["small", ["+3,000만", "\u22124,000만"]], ["decimal", ["+12.3억", "\u2212230만"]]]) {
+      mode = name; await page.reload(); await ready();
+      await page.getByRole("button", { name: "함께", exact: true }).click(); await ready();
+      for (const text of texts) await info().getByText(text, { exact: true }).waitFor();
+      assert.equal(await info().getByText("0억", { exact: true }).count(), 0);
+    }
   });
   await check("Desktop, 320/390px, both themes and US price-only views remain usable", async () => {
     mode = "normal"; await page.reload(); await ready();

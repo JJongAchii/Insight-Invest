@@ -15,10 +15,9 @@ import StatTile from "@/components/ui/StatTile";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import { fmtJo } from "@/app/insight/format";
-import { fmtNumber, fmtPct } from "@/components/info/format";
+import { fmtKrwChange, fmtNumber, fmtPct } from "@/components/info/format";
 import {
   fmtFracPct,
-  fmtSignedJo,
   pnlDeltaType,
   signClassNum,
 } from "./format";
@@ -117,7 +116,7 @@ const PortfolioPage = () => {
               helpKey="portfolio.pnl"
               value={
                 <span className={signClassNum(summary.total_pnl_krw)}>
-                  {summary.priced_positions > 0 ? fmtSignedJo(summary.total_pnl_krw) : "—"}
+                  {summary.priced_positions > 0 ? fmtKrwChange(summary.total_pnl_krw) : "—"}
                 </span>
               }
               delta={summary.priced_positions > 0 ? fmtFracPct(summary.total_pnl_pct) : "—"}
@@ -125,7 +124,7 @@ const PortfolioPage = () => {
             />
             <StatTile
               label="오늘 손익"
-              value={summary.priced_positions > 0 ? fmtSignedJo(summary.day_pnl_krw) : "—"}
+              value={summary.priced_positions > 0 ? fmtKrwChange(summary.day_pnl_krw) : "—"}
               deltaType={pnlDeltaType(summary.day_pnl_krw)}
             />
             <StatTile label="보유 종목" value={`${summary.n_positions}개`} />

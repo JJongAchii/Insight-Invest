@@ -1,5 +1,4 @@
-import { DASH, MINUS, fmtNumber, fmtSignedPct, fmtSignedRatio } from "@/components/info/format";
-import { fmtJo } from "@/app/insight/format";
+import { MINUS, fmtNumber, fmtSignedPct, fmtSignedRatio } from "@/components/info/format";
 
 /** Native-currency price/value formatter (원 for KRW, $ for others); a loss reads "−$12.30". */
 export const fmtNative = (
@@ -10,13 +9,6 @@ export const fmtNative = (
   if (currency === "KRW") return `${fmtNumber(Math.round(value), 0)}원`;
   const dollars = `$${fmtNumber(Math.abs(value), 2)}`;
   return value < 0 && dollars !== "$0.00" ? `${MINUS}${dollars}` : dollars;
-};
-
-/** Signed 조/억 KRW total, e.g. "+1.2조" / "−8,120억". */
-export const fmtSignedJo = (v: number | null | undefined): string => {
-  if (v === null || v === undefined || !Number.isFinite(v)) return DASH;
-  const sign = v > 0 ? "+" : v < 0 ? MINUS : "";
-  return `${sign}${fmtJo(Math.abs(v))}`;
 };
 
 /** Fraction change (0.12) → "+12.0%", (−0.031) → "−3.1%". */
