@@ -30,6 +30,8 @@ const payrolls = (thousands: number) => `${fmtKoCount(thousands * 1000)} 명`;
 const payrollsAxis = (thousands: number) => `${fmtAxis((thousands * 1000) / 1e8, 2)}억`;
 const pp = (value: number) => `${fmtNumber(value, 2)}%p`;
 const pct2 = (value: number) => fmtPct(value, 2);
+/** The unemployment rate is published to one decimal; the chart says it as the tile does (4.0%, not 4.00%). */
+const pct1 = (value: number) => fmtPct(value, 1);
 
 interface MacroInfo {
   macro_id: string;
@@ -211,7 +213,7 @@ const USIndicators: React.FC = () => {
           helpKey="macro.unrate"
           caption={INDICATOR_CAPTIONS.unrate}
           baseline={5}
-          formatValue={pct2}
+          formatValue={pct1}
         />
 
         <MacroChart
