@@ -1,6 +1,8 @@
 // 지수·업종 장기 위치표(/insight 지수·시장폭 탭)의 순수 함수 — 묶음 칩과 URL, 정렬, 표기, 추세 선의 기하,
 // 섹터·테마 탭 연결. 숫자는 모두 보고서 JSON(GET /insight/index-position)에서 오고, 여기서는 고르고 늘어놓기만 한다.
 
+import { percentileWords } from "./baseRates.mjs";
+
 const DASH = "—";
 
 /** URL에 고른 묶음을 적는 짧은 키: `?pos=market,size`. 키가 없으면 기본 묶음이다. */
@@ -162,6 +164,26 @@ export function levelText(value) {
  */
 export function sampleLabel(row) {
   return row.since_launch ? `${row.launch.slice(0, 4)}년 발표부터` : `${Math.round(row.years)}년`;
+}
+
+/** 지수 카드(§1.6)에 붙이는 두 지수 — 위치표의 '시장' 묶음에서 이름으로 찾는다. */
+export const CARD_INDICES = /** @type {const} */ ([
+  { name: "코스피", label: "KOSPI" },
+  { name: "코스닥", label: "KOSDAQ" },
+]);
+
+/**
+ * 지수 카드 한 줄(§1.6): "10년 중 상위 4% · 10년 중앙값 2,610.35 · 하위 5% 선 1,960.12".
+ * 발표가 10년보다 늦은 지수는 "2021년 발표 이후 상위 4% · 중앙값 … · 하위 5% 선 …"이고, 창이 3년보다 짧으면
+ * 위치와 기준선이 없어 "표본 부족(3년 미만)"만 쓴다.
+ * @param {{ short: boolean, pctile: number | null, median: number | null, p05: number | null,
+ *   since_launch: boolean, launch: string }} row
+ */
+export function cardLine(row) {
+  if (row.short || missing(row.pctile)) return "표본 부족(3년 미만)";
+  const span = row.since_launch ? `${row.launch.slice(0, 4)}년 발표 이후` : "10년 중";
+  const median = row.since_launch ? "중앙값" : "10년 중앙값";
+  return `${span} ${percentileWords(row.pctile)} · ${median} ${levelText(row.median)} · 하위 5% 선 ${levelText(row.p05)}`;
 }
 
 /**

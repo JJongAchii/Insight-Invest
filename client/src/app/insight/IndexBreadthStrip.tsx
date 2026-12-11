@@ -4,8 +4,11 @@ import React, { useMemo } from "react";
 import {
   InsightMarket,
   useFetchInsightBreadthQuery,
+  useFetchInsightIndexPositionQuery,
   useFetchInsightIndexQuery,
 } from "@/state/api";
+import { fmtMonthDay } from "@/components/info";
+import { CARD_INDICES, cardLine } from "@/lib/indexPosition.mjs";
 import Card from "@/components/ui/Card";
 import StatTile from "@/components/ui/StatTile";
 import LoadingState from "@/components/ui/LoadingState";
@@ -23,6 +26,62 @@ const MARKET_OPTIONS: { id: InsightMarket; label: string }[] = [
   { id: "KOSPI", label: "KOSPI" },
   { id: "KOSDAQ", label: "KOSDAQ" },
 ];
+
+const SERIES_COLOR: Record<string, string> = { KOSPI: "var(--chart-1)", KOSDAQ: "var(--chart-2)" };
+
+/**
+ * Spec 2026-12-11 index-stock-position §1.6: each index's place in its own ten years, from the same report as the
+ * position table further down the tab. Says so when that report is missing instead of leaving a silent gap.
+ */
+const LongRunLines: React.FC = () => {
+  const { data, isLoading, error } = useFetchInsightIndexPositionQuery();
+  if (isLoading) return null;
+  const built = data && typeof data.as_of === "string" && "rows" in data ? data : null;
+  if (error || !built) {
+    return (
+      <p className="mt-3 text-meta text-ink-muted">
+        {error ? "10년 중 위치를 불러오지 못했습니다." : "10년 중 위치는 첫 계산 전입니다."}
+      </p>
+    );
+  }
+  const lines = CARD_INDICES.map((index) => ({
+    ...index,
+    row: built.rows.find((row) => row.group === "market" && row.name === index.name),
+  })).filter((line) => line.row);
+  if (lines.length === 0) return null;
+  return (
+    <div className="mt-3 border-t border-edge pt-3">
+      <p className="text-meta text-ink-muted">
+        10년 중 위치 · {fmtMonthDay(built.as_of)} 종가 · 가격 지수
+      </p>
+      <dl className="mt-1 space-y-1">
+        {lines.map((line) => (
+          <div key={line.label} className="flex flex-wrap items-baseline gap-x-2 text-meta">
+            <dt className="flex items-center gap-1.5 font-medium text-ink">
+              <span
+                aria-hidden
+                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                style={{ background: SERIES_COLOR[line.label] }}
+              />
+              {line.label}
+            </dt>
+            <dd className="num text-ink-secondary">
+              {/* Each part stays on one line ("하위 5% 선 2,216.28"); the break falls between parts. */}
+              {cardLine(line.row!)
+                .split(" · ")
+                .map((part, index) => (
+                  <React.Fragment key={part}>
+                    {index > 0 && " · "}
+                    <span className="whitespace-nowrap">{part}</span>
+                  </React.Fragment>
+                ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+};
 
 /** KOSPI/KOSDAQ indexed performance (1Y, base 100) + latest breadth stat tiles. */
 const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
@@ -97,6 +156,7 @@ const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
             showBrush={false}
           />
         )}
+        <LongRunLines />
       </Card>
 
       <Card

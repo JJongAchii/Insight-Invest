@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  COLUMNS, DEFAULT_SORT, GROUP_PARAM, columnWidth, firstSort, groupParam, levelText, monthX, nextSort, rangeText, sampleLabel,
+  CARD_INDICES, COLUMNS, DEFAULT_SORT, GROUP_PARAM, cardLine, columnWidth, firstSort, groupParam, levelText, monthX, nextSort, rangeText, sampleLabel,
   sectorHref, sectorIds, sectorKey, selectedGroups, sortRows, sortWords, sparkLayout, sparkSegments, textWidth, toggleGroup,
 } from "../src/lib/indexPosition.mjs";
 
@@ -150,4 +150,17 @@ test("the layout puts the high at the top, the low at the bottom, inside the pad
   const flat = sparkLayout({ spark: { start: "2026-01", values: [100] }, high: 100, high_date: "2026-01-20", low: 100,
     low_date: "2026-01-20" }, "2026-01-20", 112, 28);
   assert.deepEqual(flat.high, { x: 56, y: 14 }, "One flat point sits in the middle");
+});
+
+test("the index card line reads the position and both baselines, and says when the sample is short", () => {
+  const ten = { short: false, pctile: 96.2, median: 2610.35, p05: 1960.1, since_launch: false, launch: "1983-01-04" };
+  assert.equal(cardLine(ten), "10년 중 상위 4% · 10년 중앙값 2,610.35 · 하위 5% 선 1,960.10");
+  assert.equal(cardLine({ ...ten, pctile: 0.2 }), "10년 중 하위 1% · 10년 중앙값 2,610.35 · 하위 5% 선 1,960.10", "Never 0%");
+  assert.equal(cardLine({ ...ten, pctile: 50 }), "10년 중 중간 · 10년 중앙값 2,610.35 · 하위 5% 선 1,960.10");
+  assert.equal(
+    cardLine({ ...ten, since_launch: true, launch: "2021-02-15" }),
+    "2021년 발표 이후 상위 4% · 중앙값 2,610.35 · 하위 5% 선 1,960.10",
+  );
+  assert.equal(cardLine({ ...ten, short: true, pctile: null, median: null, p05: null }), "표본 부족(3년 미만)");
+  assert.deepEqual(CARD_INDICES.map((index) => index.name), ["코스피", "코스닥"]);
 });

@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import { AS_OF, EXCLUDED, GROUPS, METHOD_NOTES, ROWS, SECTOR_TAB, reportFor } from "./indexPosition.fixtures.mjs";
-import { DEFAULT_SORT, levelText, sectorHref, sectorIds, sortRows } from "../src/lib/indexPosition.mjs";
+import { CARD_INDICES, DEFAULT_SORT, cardLine, levelText, sectorHref, sectorIds, sortRows } from "../src/lib/indexPosition.mjs";
 import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3156");
@@ -176,6 +176,17 @@ try {
     assert.equal(await section(page).getByRole("heading", { level: 2 }).innerText(), "지수·업종 장기 위치");
     assert.deepEqual(await section(page).getByRole("list", { name: "기준" }).getByRole("listitem").allInnerTexts(),
       ["가격 지수(배당 제외)", "발표일 전 시세 제외", "종가 기준"]);
+  });
+
+  await check("The KOSPI·KOSDAQ card names each index's ten-year position and baselines from the same report", async () => {
+    const card = page.getByRole("heading", { name: "KOSPI와 KOSDAQ 흐름" }).locator("xpath=ancestor::*[.//dl][1]");
+    await card.getByText("10년 중 위치 · 12월 10일 종가 · 가격 지수", { exact: true }).waitFor();
+    for (const { name, label } of CARD_INDICES) {
+      const row = ROWS.find((item) => item.group === "market" && item.name === name);
+      const line = card.locator("dl > div").filter({ hasText: label });
+      assert.equal(flat(await line.locator("dd").innerText()), cardLine(row), label);
+    }
+    assert.equal(cardLine(ROWS.find((item) => item.name === "코스피")).startsWith("10년 중 상위 8% · 10년 중앙값 "), true);
   });
 
   await check("Data state names the confirmed close, KRX and the 21시 cadence", async () => {
@@ -368,6 +379,7 @@ try {
     mode = "empty";
     await page.goto(URL_PATH);
     await section(page).getByText("지수·업종 장기 위치가 아직 만들어지지 않았습니다").waitFor();
+    await page.getByText("10년 중 위치는 첫 계산 전입니다.", { exact: true }).waitFor();
     await section(page).getByText("정기 회차(21시) 뒤 다시 확인해 주세요.", { exact: false }).waitFor();
     assert.equal(await section(page).locator("table").count(), 0);
     await noOverflow(page);
@@ -378,6 +390,7 @@ try {
     mode = "error";
     await page.goto(URL_PATH);
     await section(page).getByText("지수·업종 장기 위치를 불러오지 못했습니다").waitFor();
+    await page.getByText("10년 중 위치를 불러오지 못했습니다.", { exact: true }).waitFor();
     await noOverflow(page);
     mode = "normal";
     await section(page).getByRole("button", { name: "다시 시도" }).click();

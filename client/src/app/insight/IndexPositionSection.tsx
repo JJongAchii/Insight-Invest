@@ -64,8 +64,8 @@ const isBuilt = (value: InsightIndexPositionResponse | undefined): value is Repo
   typeof value?.as_of === "string" && value.as_of.length > 0;
 
 const CHIPS: PanelChip[] = [{ label: "가격 지수(배당 제외)" }, { label: "발표일 전 시세 제외" }, { label: "종가 기준" }];
-// Layer 2 type steps in px (meta 12, table 13, sentence 15): the app's root is 14px (html text-sm), so text-xs
-// would render at 10.5px.
+// Layer 2 type steps in px (meta 12, table 13, sentence 15): the app's root is 14px (html text-sm), so Tailwind's
+// extra-small step would render at 10.5px.
 const NUM = "num text-[13px] leading-5";
 
 const day = (asOf: string, iso: string | null | undefined) => fmtMonthDay(iso, { relativeTo: asOf });
