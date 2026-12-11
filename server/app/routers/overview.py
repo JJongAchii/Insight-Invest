@@ -4,6 +4,7 @@
 독립적인 관측이 같은 방향인지 또는 충돌하는지를 표시한다.
 """
 
+import json
 import math
 import os
 import sys
@@ -262,6 +263,19 @@ def _judge(dataset: str, label: str, hit: pd.DataFrame, clock) -> dict:
             broken = factor[factor[metrics].isna().all(axis=1)]["factor"].astype(str).tolist()
             if broken:
                 level, detail = "warn", f"부분 결측: {', '.join(broken)}"
+        except Exception:
+            pass
+    # 가치사슬 빌더는 기준일 시세에서 사라진 분류표 종목을 빼지 않고 '기준일 시세 없음'으로 둔다. 파일이
+    # 새로 나왔어도 분류표를 고칠 때까지 여기서 경고한다(스펙 §1.3).
+    if dataset == "value_chain" and level == "ok":
+        try:
+            report = storage.read_parquet("insight", "value_chain.parquet", columns=["report_json"])
+            missing = json.loads(report["report_json"].iloc[0])["coverage"]["missing_members"]
+            if missing:
+                names = ", ".join(f"{row['name']}({row['ticker']})" for row in missing[:3])
+                more = f" 외 {len(missing) - 3}개" if len(missing) > 3 else ""
+                level = "warn"
+                detail = f"기준일 시세 없는 편입 종목 {len(missing)}개: {names}{more}"
         except Exception:
             pass
     return {

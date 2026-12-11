@@ -920,3 +920,11 @@ def test_data_trust_lists_value_chain(monkeypatch, tmp_path):
 
     assert (row["label"], row["as_of"], row["core"]) == ("가치사슬", AS_OF, False)
     assert (row["level"], row["detail"]) == ("ok", "정상")
+
+
+def test_data_trust_warns_while_a_member_has_no_price_on_the_base_date(monkeypatch, tmp_path):
+    """새로 빌드했어도 분류표 종목이 기준일 시세에 없으면 경고로 남는다 — 조용히 빼지 않는다(§1.3)."""
+    row = _status_row(monkeypatch, tmp_path)
+
+    assert row["level"] == "warn"
+    assert row["detail"] == "기준일 시세 없는 편입 종목 1개: 합성설계4(Z10008)"
