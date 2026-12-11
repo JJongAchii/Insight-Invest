@@ -27,9 +27,12 @@ export const formatMarketCap = (
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
   // Both markets read in Korean units: 1.2조원, 8,120억원; 3.1조 달러, 350억 달러.
   const unit = marketOf(isoCode) === "KR" ? "원" : " 달러";
-  if (columnUnit === "조") return `${fmtNumber(value / 1e12, 1)}조${unit}`;
-  // Under 1억 a whole 억 would read 0, so those few keep one decimal.
-  if (columnUnit === "억") return `${fmtNumber(value / 1e8, Math.abs(value) < 1e8 ? 1 : 0)}억${unit}`;
+  if (columnUnit) {
+    // In a 억 column a size under 1억 keeps one decimal so it does not read 0; a size of 0 reads 0억 or 0조.
+    const text =
+      columnUnit === "조" ? fmtNumber(value / 1e12, 1) : fmtNumber(value / 1e8, Math.abs(value) < 1e8 ? 1 : 0);
+    return `${Number(text.replace(/,/g, "")) === 0 ? "0" : text}${columnUnit}${unit}`;
+  }
   if (value >= 1e12) return `${fmtNumber(value / 1e12, 1)}조${unit}`;
   if (value >= 1e8) return `${fmtNumber(value / 1e8, 0)}억${unit}`;
   if (value >= 1e4 && unit !== "원") return `${fmtNumber(value / 1e4, 0)}만${unit}`;
