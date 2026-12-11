@@ -24,7 +24,6 @@ export default function InstitutionsHeader({
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        eyebrow="Institutional research"
         title="기관 리서치"
         description="기관별 시장 시각과 전망을 비교하고 원문을 읽습니다."
         meta={<InstitutionsStatusLine />}

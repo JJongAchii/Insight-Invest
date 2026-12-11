@@ -359,7 +359,6 @@ export default function IpoPage() {
   return (
     <div className="flex flex-col gap-6 pb-20">
       <PageHeader
-        eyebrow="IPO signals"
         title="공모주 신호"
         description={`${ruleLabel(rule?.spec) ?? "t12"} 매수 + 2번째 거래일 종가 매도 · ${rule?.stage ?? "연구 규칙"}`}
         meta={

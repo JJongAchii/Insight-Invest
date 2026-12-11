@@ -57,7 +57,7 @@ export default function WatchlistThesisEditor({
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="watch-thesis-title" className="text-lg font-semibold text-ink">Thesis & Alerts</h2>
+            <h2 id="watch-thesis-title" className="text-panel font-semibold text-ink">관심 논거와 알림</h2>
             <p className="text-sm text-ink-muted">{item.name ?? item.ticker} · {item.ticker}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="편집 닫기" className="p-2 text-ink-muted hover:text-ink">
@@ -91,8 +91,8 @@ export default function WatchlistThesisEditor({
           <section className="rounded-xl border border-edge bg-raised p-4">
             <label className="flex cursor-pointer items-center justify-between gap-4">
               <span>
-                <span className="block text-sm font-semibold text-ink">Price Alerts</span>
-                <span className="mt-0.5 block text-xs text-ink-muted">기준을 처음 통과할 때 Action Center와 기기 알림에 표시합니다.</span>
+                <span className="block text-sm font-semibold text-ink">가격 알림</span>
+                <span className="mt-0.5 block text-xs text-ink-muted">기준을 처음 통과할 때 검토 알림과 기기 알림에 표시합니다.</span>
               </span>
               <input
                 type="checkbox"
@@ -103,19 +103,19 @@ export default function WatchlistThesisEditor({
             </label>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label>
-                <span className="input-label">Price Above</span>
+                <span className="input-label">상단 가격</span>
                 <input type="number" min="0" step="any" className="input" value={priceAbove} onChange={(event) => setPriceAbove(event.target.value)} placeholder="상단 가격" />
               </label>
               <label>
-                <span className="input-label">Price Below</span>
+                <span className="input-label">하단 가격</span>
                 <input type="number" min="0" step="any" className="input" value={priceBelow} onChange={(event) => setPriceBelow(event.target.value)} placeholder="하단 가격" />
               </label>
               <label>
-                <span className="input-label">Daily Move ±%</span>
+                <span className="input-label">하루 변동 ±%</span>
                 <input type="number" min="0.1" max="100" step="0.1" className="input" value={changePct} onChange={(event) => setChangePct(event.target.value)} placeholder="5.0" />
               </label>
             </div>
-            {item.price_as_of && <p className="mt-3 text-xs text-ink-muted">Latest price data {item.price_as_of}</p>}
+            {item.price_as_of && <p className="mt-3 text-xs text-ink-muted">최근 가격 기준 {item.price_as_of}</p>}
           </section>
           {error && <p className="text-sm text-status-bad"><StatusIcon level="bad" inline />저장하지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
           <div className="flex justify-end gap-2">

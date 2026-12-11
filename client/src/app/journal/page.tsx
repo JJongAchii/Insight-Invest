@@ -117,7 +117,6 @@ export default function JournalPage() {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <PageHeader
-        eyebrow="Decision journal"
         title="판단 기록"
         description="판단 당시의 관찰과 해석을 분리하고, 반증·무효화 조건과 사후 검토일까지 함께 남깁니다."
         meta={
@@ -139,8 +138,7 @@ export default function JournalPage() {
       {showForm && (
         <form onSubmit={submit} className="card relative space-y-0 overflow-hidden pt-6">
           <div className="pb-5">
-            <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Decision protocol</p>
-            <h2 className="mt-2 text-lg font-semibold text-ink">사실에서 검증 조건까지 순서대로 기록합니다</h2>
+            <h2 className="text-section font-semibold text-ink">사실에서 검증 조건까지 순서대로 기록합니다</h2>
           </div>
 
           <section className="border-t border-edge py-5" aria-labelledby="journal-step-observation">
@@ -256,7 +254,7 @@ export default function JournalPage() {
                 <div className="mt-2 rounded-xl border border-edge p-3 text-xs text-ink-muted">
                   {entry.evidence_snapshot.source_event?.title && (
                     <p className="mb-2 text-ink-secondary">
-                      Source: {entry.evidence_snapshot.source_event.link ? (
+                      출처: {entry.evidence_snapshot.source_event.link ? (
                         <Link href={entry.evidence_snapshot.source_event.link} className="text-ink underline underline-offset-4">
                           {entry.evidence_snapshot.source_event.title}
                         </Link>

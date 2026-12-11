@@ -509,7 +509,6 @@ export default function ResearchPage() {
   return (
     <div className="flex flex-col gap-6 pb-20">
       <PageHeader
-        eyebrow="Research library"
         title="리서치"
         description="퀀트 기관과 연구자의 공식 원문을 모아 읽고, 아이디어를 발견하고, 내 서재에 보관하세요."
         meta={
@@ -622,7 +621,7 @@ export default function ResearchPage() {
 
       <div className="grid gap-5 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
         <aside className="rounded-2xl border border-edge bg-surface p-4 xl:sticky xl:top-28">
-          <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Library view</p>
+          <p className="text-meta font-medium text-ink-muted">보기</p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-1" aria-label="리서치 보기 방식">
             {VIEW_OPTIONS.map((option) => {
               const Icon = option.icon;
@@ -702,8 +701,7 @@ export default function ResearchPage() {
 
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Reading queue</p>
-              <h2 id="research-results-title" className="mt-1 text-base font-semibold text-ink">
+              <h2 id="research-results-title" className="text-section font-semibold text-ink">
                 {VIEW_OPTIONS.find((option) => option.value === view)?.label ?? "전체"} 자료
               </h2>
             </div>
