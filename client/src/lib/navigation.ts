@@ -63,7 +63,7 @@ export const marketNavigation: NavigationItem[] = [
     href: "/research/library",
     activePrefixes: ["/research"],
     label: "연구 서재",
-    hint: "기관 원문 · 읽기 노트",
+    hint: "원문 · 읽기 노트",
     icon: BookOpenText,
     badge: "research",
   },

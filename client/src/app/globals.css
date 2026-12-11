@@ -153,6 +153,9 @@ body,
 
   body {
     background-color: var(--canvas);
+    /* 한국어 낱말은 띄어쓰기에서만 줄을 바꾼다(디자인 층 2 §1) — 한 낱말이 줄보다 길 때만 낱말 안에서 끊는다. */
+    word-break: keep-all;
+    overflow-wrap: break-word;
     padding-top: env(safe-area-inset-top);
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
