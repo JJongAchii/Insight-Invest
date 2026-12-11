@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import StatusIcon from "@/components/info/StatusIcon";
 import { categoryLabel } from "@/lib/categoryLabel";
+import { withMinus } from "@/components/info/format";
 
 import {
   AttentionItem,
@@ -43,9 +44,9 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
       )}
     </div>
     <p className="text-sm font-semibold text-ink group-hover:text-ink line-clamp-2">
-      {item.title}
+      {withMinus(item.title)}
     </p>
-    <p className="text-meta text-ink-secondary mt-1 line-clamp-2">{item.detail}</p>
+    <p className="text-meta text-ink-secondary mt-1 line-clamp-2">{withMinus(item.detail)}</p>
   </Link>
 );
 

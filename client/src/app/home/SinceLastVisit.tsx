@@ -6,6 +6,7 @@ import { Clock3 } from "lucide-react";
 
 import { useFetchOverviewQuery } from "@/state/api";
 import { formatDate } from "@/lib/market";
+import { withMinus } from "@/components/info/format";
 
 const STORAGE_KEY = "insight-invest:last-overview-visit";
 
@@ -51,8 +52,8 @@ export default function SinceLastVisit() {
         <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
           {changes.map((item) => (
             <Link key={item.key} href={item.link} className="min-w-[240px] rounded-xl bg-raised p-3 hover:bg-overlay">
-              <p className="text-sm font-medium text-ink">{item.title}</p>
-              <p className="mt-1 text-meta text-ink-secondary">{item.detail}</p>
+              <p className="text-sm font-medium text-ink">{withMinus(item.title)}</p>
+              <p className="mt-1 text-meta text-ink-secondary">{withMinus(item.detail)}</p>
             </Link>
           ))}
         </div>

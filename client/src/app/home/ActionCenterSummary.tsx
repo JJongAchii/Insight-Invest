@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { useFetchActionsQuery } from "@/state/api";
 import StatusIcon from "@/components/info/StatusIcon";
 import { categoryLabel } from "@/lib/categoryLabel";
+import { withMinus } from "@/components/info/format";
 
 export default function ActionCenterSummary() {
   const { data, isLoading, error } = useFetchActionsQuery({ horizonDays: 30 });
@@ -55,8 +56,8 @@ export default function ActionCenterSummary() {
                 <span>{item.severity === "high" ? "높음" : "보통"} · {categoryLabel(item.category)}</span>
                 {item.ticker && <span className="ml-auto num">{item.ticker}</span>}
               </div>
-              <p className="mt-2 text-sm font-semibold text-ink line-clamp-2">{item.title}</p>
-              <p className="mt-1 text-meta text-ink-secondary line-clamp-2">{item.detail}</p>
+              <p className="mt-2 text-sm font-semibold text-ink line-clamp-2">{withMinus(item.title)}</p>
+              <p className="mt-1 text-meta text-ink-secondary line-clamp-2">{withMinus(item.detail)}</p>
             </Link>
           ))}
         </div>

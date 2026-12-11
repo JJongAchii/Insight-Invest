@@ -26,6 +26,7 @@ import {
   useUpdateActionStateMutation,
 } from "@/state/api";
 import { categoryLabel } from "@/lib/categoryLabel";
+import { withMinus } from "@/components/info/format";
 import NotificationSettings from "./NotificationSettings";
 import ActionResults from "./ActionResults";
 
@@ -118,8 +119,8 @@ function ActionCard({ item }: { item: ActionItem }) {
             </span>
             {item.data_as_of && <span className="ml-auto num text-meta">기준 {item.data_as_of.slice(0, 10)}</span>}
           </div>
-          <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{item.title}</h2>
-          <p className="mt-1 text-sm leading-6 text-ink-secondary">{item.detail}</p>
+          <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{withMinus(item.title)}</h2>
+          <p className="mt-1 text-sm leading-6 text-ink-secondary">{withMinus(item.detail)}</p>
           {item.result_summary ? <ActionResults summary={item.result_summary} /> :
             item.kind === "event" && ["macro", "earnings"].includes(item.category) && <p className="mt-3 text-meta leading-5 text-ink-muted">
               {item.source === "federal_reserve" ? "정책 결정 내용은 상세 보기의 공식 성명에서 확인할 수 있습니다." : "표시할 발표 수치가 없습니다. 상세 보기에서 원문을 확인할 수 있습니다."}
