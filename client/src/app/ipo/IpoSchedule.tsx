@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays } from "lucide-react";
+import { withMinus } from "@/components/info/format";
 import StatusIcon from "@/components/info/StatusIcon";
 import React, { useMemo, useState } from "react";
 
@@ -171,14 +172,14 @@ function DecisionLine({ item }: { item: IpoCalendarItem }) {
           {orderKind(item) && <span className="text-meta text-ink-secondary">{orderKind(item)}</span>}
           <span className="num font-semibold">{fmtWon(item.limit_price)}</span>
         </span>
-        {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{item.explain}</p>}
+        {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{withMinus(item.explain)}</p>}
       </div>
     );
   }
   return (
     <div className="mt-3 rounded-xl border border-dashed border-edge bg-surface/40 px-3 py-2.5 text-sm text-ink">
       <Pill className="bg-raised text-ink-secondary">패스 · 매수 안 함</Pill>
-      {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{item.explain}</p>}
+      {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{withMinus(item.explain)}</p>}
     </div>
   );
 }

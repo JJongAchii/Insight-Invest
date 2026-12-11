@@ -93,7 +93,7 @@ function SignalCard({ row, sameDay }: { row: IpoRow; sameDay: number }) {
       <div className="mt-2">
         <RowTitle row={row} />
       </div>
-      {row.explain && <p className="mt-2 text-meta leading-5 text-ink-secondary">{row.explain}</p>}
+      {row.explain && <p className="mt-2 text-meta leading-5 text-ink-secondary">{withMinus(row.explain)}</p>}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <Field label="상장일">{fmtDayLabel(row.listing_date)}</Field>
         <Field label="공모가">
