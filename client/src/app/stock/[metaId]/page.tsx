@@ -32,6 +32,7 @@ import {
   formatPrice,
   formatReferenceSource,
   formatShares,
+  securityTypeLabel,
 } from "@/lib/market";
 
 type Period = "3m" | "6m" | "1y" | "3y" | "all";
@@ -184,8 +185,8 @@ const StockDetailPage = () => {
   const referenceTypeLabel =
     meta.security_subtype &&
     meta.security_subtype.toUpperCase() !== meta.security_type?.toUpperCase()
-      ? `${meta.security_type ?? "—"} · ${meta.security_subtype}`
-      : (meta.security_type ?? "—");
+      ? `${securityTypeLabel(meta.security_type)} · ${meta.security_subtype}`
+      : securityTypeLabel(meta.security_type);
   const tradingViewSymbol = isKr ? `KRX-${meta.ticker}` : meta.ticker;
   const showFrgn = flowMode === "frgn" || flowMode === "both";
   const showInst = flowMode === "inst" || flowMode === "both";

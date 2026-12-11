@@ -19,7 +19,7 @@ import {
 import { useFetchSparklinesQuery } from "@/state/api";
 import { MetaRow, FilterState, CAP_THRESHOLDS } from "./types";
 import SparklineChart from "@/components/charts/SparklineChart";
-import { formatMarketCap, marketOf } from "@/lib/market";
+import { formatMarketCap, marketOf, securityTypeLabel } from "@/lib/market";
 import { krwUnitFor } from "@/components/info/format";
 import { Search } from "lucide-react";
 
@@ -239,8 +239,8 @@ const MetaTable: React.FC<MetaTableProps> = ({
           return (
             <span className="text-ink-secondary">
               {subtype && subtype.toUpperCase() !== type.toUpperCase()
-                ? `${type} · ${subtype}`
-                : type || "—"}
+                ? `${securityTypeLabel(type)} · ${subtype}`
+                : securityTypeLabel(type)}
             </span>
           );
         },

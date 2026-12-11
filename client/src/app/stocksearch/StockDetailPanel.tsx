@@ -25,6 +25,7 @@ import {
   formatPrice,
   formatReferenceSource,
   formatShares,
+  securityTypeLabel,
 } from "@/lib/market";
 
 interface StockDetailPanelProps {
@@ -162,8 +163,8 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
     displayedStock.security_subtype &&
     displayedStock.security_subtype.toUpperCase() !==
       displayedStock.security_type.toUpperCase()
-      ? `${displayedStock.security_type} · ${displayedStock.security_subtype}`
-      : displayedStock.security_type;
+      ? `${securityTypeLabel(displayedStock.security_type)} · ${displayedStock.security_subtype}`
+      : securityTypeLabel(displayedStock.security_type);
   const flows = summaryData?.flows_recent ?? null;
 
   return (

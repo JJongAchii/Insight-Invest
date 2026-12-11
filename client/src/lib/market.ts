@@ -37,6 +37,10 @@ export const formatMarketCap = (
 };
 
 /** Share counts in 억 and 만: 59억 6,978만. */
+/** The asset type code in words: "STOCK" → "주식"; ETF and other codes stay as they are. */
+export const securityTypeLabel = (type: string | null | undefined): string =>
+  !type ? "—" : type.toUpperCase() === "STOCK" ? "주식" : type;
+
 export const formatShares = (value: number | null | undefined): string => {
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
   return fmtKoCount(value);
