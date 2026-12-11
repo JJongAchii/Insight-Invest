@@ -19,7 +19,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import LoadingState from "@/components/ui/LoadingState";
 import PageHeader from "@/components/ui/PageHeader";
 import StatusIcon, { type StatusLevel } from "@/components/info/StatusIcon";
-import { MINUS, fmtAxis, fmtNumber, fmtSignedPct } from "@/components/info/format";
+import { fmtAxis, fmtSignedPct, fmtUsdKo } from "@/components/info/format";
 import {
   EarningsEvent,
   EarningsDisplayStatus,
@@ -98,15 +98,7 @@ const numberLabel = (value: number | null, digits = 2) =>
   value == null ? "—" : fmtAxis(value, digits);
 
 /** Dollar amounts in Korean units: 350.8억 달러, 1.21조 달러, 4,560만 달러. */
-const moneyLabel = (value: number | null) => {
-  if (value == null) return "—";
-  const sign = value < 0 ? MINUS : "";
-  const absolute = Math.abs(value);
-  if (absolute >= 1e12) return `${sign}${fmtNumber(absolute / 1e12, 2)}조 달러`;
-  if (absolute >= 1e8) return `${sign}${fmtNumber(absolute / 1e8, 1)}억 달러`;
-  if (absolute >= 1e4) return `${sign}${fmtNumber(absolute / 1e4, 0)}만 달러`;
-  return `${sign}${fmtNumber(absolute, 0)}달러`;
-};
+const moneyLabel = (value: number | null) => fmtUsdKo(value);
 
 const surpriseLabel = (value: number | null) => fmtSignedPct(value, 1);
 

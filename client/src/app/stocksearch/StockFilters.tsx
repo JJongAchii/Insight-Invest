@@ -52,7 +52,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
   return (
     <div className="grid gap-4 xl:grid-cols-[auto_auto_minmax(180px,1fr)_minmax(150px,auto)] xl:items-end">
       <fieldset className="min-w-0">
-        <legend className="mb-2 text-meta font-semibold uppercase tracking-[0.14em] text-ink-muted">Market</legend>
+        <legend className="mb-2 text-meta font-semibold text-ink-muted">시장</legend>
         <div className="segmented-control bg-canvas/25">
         {MARKET_OPTIONS.map((option) => (
           <button
@@ -68,7 +68,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </fieldset>
 
       <fieldset className="min-w-0">
-        <legend className="mb-2 text-meta font-semibold uppercase tracking-[0.14em] text-ink-muted">Instrument</legend>
+        <legend className="mb-2 text-meta font-semibold text-ink-muted">유형</legend>
         <div className="segmented-control bg-canvas/25">
         {TYPE_OPTIONS.map((option) => (
           <button
@@ -84,7 +84,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </fieldset>
 
       <label className="block min-w-0">
-        <span className="mb-2 block text-meta font-semibold uppercase tracking-[0.14em] text-ink-muted">Sector</span>
+        <span className="mb-2 block text-meta font-semibold text-ink-muted">섹터</span>
         <select
           value={filters.sector}
           onChange={handleSectorChange}
@@ -100,7 +100,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </label>
 
       <label className="block min-w-0">
-        <span className="mb-2 block text-meta font-semibold uppercase tracking-[0.14em] text-ink-muted">Size</span>
+        <span className="mb-2 block text-meta font-semibold text-ink-muted">규모</span>
         <select
           value={filters.cap}
           onChange={handleCapChange}
@@ -115,7 +115,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
       </label>
       {filters.cap !== "all" && (
         <p className="text-xs leading-5 text-ink-muted xl:col-span-4">
-          규모 기준 · 미국 $10B / $2B · 한국 10조원 / 1조원, 원천 통화 기준
+          규모 기준 · 미국 100억 / 20억 달러 · 한국 10조 / 1조원, 원천 통화 기준
         </p>
       )}
     </div>

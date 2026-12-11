@@ -150,7 +150,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         accessorKey: "ticker",
-        header: "Ticker",
+        header: "티커",
         cell: ({ getValue, row }) => (
           <button
             type="button"
@@ -167,22 +167,26 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         accessorKey: "name",
-        header: "Name",
+        header: "종목명",
         cell: ({ getValue }) => getValue<string>() || "—",
       },
       {
         accessorKey: "sector",
-        header: "Sector",
+        header: "섹터",
         cell: ({ getValue }) => getValue<string | null>() || "—",
       },
       {
         accessorKey: "iso_code",
-        header: "Market",
+        header: "시장",
+        cell: ({ getValue }) => {
+          const code = getValue<string>();
+          return code === "KR" ? "한국" : code === "US" ? "미국" : code;
+        },
       },
       {
         id: "size",
         accessorFn: sizeOf,
-        header: "Size",
+        header: "규모",
         sortUndefined: "last",
         cell: ({ getValue, row }) => (
           <span className="num">
@@ -192,7 +196,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         id: "sparkline",
-        header: "30D Trend",
+        header: "30일 추이",
         enableSorting: false,
         cell: ({ row }) => {
           const sparkline =
@@ -202,7 +206,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         accessorKey: "security_type",
-        header: "Type",
+        header: "유형",
         cell: ({ getValue, row }) => {
           const type = getValue<string>() ?? "";
           const subtype = row.original.security_subtype;
@@ -296,7 +300,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-5 md:px-6">
         <div>
-          <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">Registry result</p>
+          <p className="text-meta font-semibold text-ink-muted">검색 결과</p>
           <p className="mt-1 text-sm text-ink-secondary">
             {totalRows.toLocaleString()}개 종목
             {totalRows !== data.length &&

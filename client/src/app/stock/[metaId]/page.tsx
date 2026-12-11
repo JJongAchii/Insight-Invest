@@ -23,6 +23,7 @@ import HoldingButton from "@/components/HoldingButton";
 import FactorBars from "@/components/charts/FactorBars";
 import PageHeader from "@/components/ui/PageHeader";
 import { fmtEok, fmtJo, Segmented } from "../../insight/format";
+import { fmtNumber, fmtPct, fmtRatioPct, fmtSignedRatio } from "@/components/info/format";
 import StockPriceFlowsChart from "./StockPriceFlowsChart";
 import FundamentalsCard from "./FundamentalsCard";
 import {
@@ -37,11 +38,11 @@ type Period = "3m" | "6m" | "1y" | "3y" | "all";
 type FlowMode = "frgn" | "inst" | "both";
 
 const PERIOD_OPTIONS: { value: Period; label: string; days: number; months: number }[] = [
-  { value: "3m", label: "3M", days: 91, months: 3 },
-  { value: "6m", label: "6M", days: 182, months: 6 },
-  { value: "1y", label: "1Y", days: 365, months: 12 },
-  { value: "3y", label: "3Y", days: 365 * 3, months: 36 },
-  { value: "all", label: "ALL", days: 365 * 10, months: 120 },
+  { value: "3m", label: "3개월", days: 91, months: 3 },
+  { value: "6m", label: "6개월", days: 182, months: 6 },
+  { value: "1y", label: "1년", days: 365, months: 12 },
+  { value: "3y", label: "3년", days: 365 * 3, months: 36 },
+  { value: "all", label: "전체", days: 365 * 10, months: 120 },
 ];
 
 const FLOW_OPTIONS: { id: FlowMode; label: string }[] = [
@@ -51,11 +52,12 @@ const FLOW_OPTIONS: { id: FlowMode; label: string }[] = [
 ];
 
 /** Fractional return (0.12) → "+12.0%". */
-const fmtReturn = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(1)}%`;
-};
+const fmtReturn = (value: number | null | undefined): string => fmtSignedRatio(value, 1);
+
+/** Fractional level (volatility 0.771 → "77.1%", drawdown −0.25 → "−25.0%"); no plus. */
+const fmtLevel = (value: number | null | undefined): string => fmtRatioPct(value, 1);
+
+const MARKET_NAME: Record<string, string> = { KR: "한국", US: "미국" };
 
 const returnDelta = (
   value: number | null | undefined
@@ -171,12 +173,12 @@ const StockDetailPage = () => {
   const mktcap = summary.mktcap ?? meta.marketcap;
   const hasFundSizeContract = meta.fund_size !== undefined;
   const size = isEtf && hasFundSizeContract ? (meta.fund_size ?? null) : mktcap;
-  let sizeLabel = "Market Cap";
+  let sizeLabel = "시가총액";
   if (isEtf && hasFundSizeContract) {
     sizeLabel =
       meta.fund_size_source === "estimate_close_x_share_class_shares"
-        ? "Fund Size (est.)"
-        : "Fund Size";
+        ? "순자산 (추정)"
+        : "순자산";
   }
   const sizeSource = isEtf ? meta.fund_size_source : meta.marketcap_source;
   const referenceTypeLabel =
@@ -216,15 +218,15 @@ const StockDetailPage = () => {
           },
           {
             label: "PER",
-            value: summary.per != null ? summary.per.toFixed(2) : "—",
+            value: fmtNumber(summary.per, 2),
           },
           {
             label: "PBR",
-            value: summary.pbr != null ? summary.pbr.toFixed(2) : "—",
+            value: fmtNumber(summary.pbr, 2),
           },
           {
             label: "배당수익률",
-            value: summary.div != null ? `${summary.div.toFixed(2)}%` : "—",
+            value: fmtPct(summary.div, 2),
           },
         ]
       : []),
@@ -242,7 +244,6 @@ const StockDetailPage = () => {
         </button>
         <div className="min-w-0 flex-1">
           <PageHeader
-            eyebrow="Security dossier"
             title={meta.name ?? meta.ticker}
             description={
               <>
@@ -253,7 +254,7 @@ const StockDetailPage = () => {
             }
             meta={
               <>
-                <span>{meta.iso_code}</span>
+                <span>{MARKET_NAME[meta.iso_code] ?? meta.iso_code}</span>
                 <span>·</span>
                 <span>{seriesContract.label}</span>
                 <span>·</span>
@@ -335,8 +336,8 @@ const StockDetailPage = () => {
           <StatTile label="3개월" value={fmtReturn(metrics.return_3m)} deltaType={returnDelta(metrics.return_3m)} />
           <StatTile label="연초 이후" value={fmtReturn(metrics.ytd_return)} deltaType={returnDelta(metrics.ytd_return)} />
           <StatTile label="1년" value={fmtReturn(metrics.return_1y)} deltaType={returnDelta(metrics.return_1y)} />
-          <StatTile label="변동성" value={fmtReturn(metrics.volatility)} />
-          <StatTile label="최대 낙폭" value={fmtReturn(metrics.mdd)} deltaType={metrics.mdd != null && metrics.mdd < 0 ? "loss" : "neutral"} />
+          <StatTile label="변동성" value={fmtLevel(metrics.volatility)} />
+          <StatTile label="최대 낙폭" value={fmtLevel(metrics.mdd)} deltaType={metrics.mdd != null && metrics.mdd < 0 ? "loss" : "neutral"} />
         </section>
       </div>
 
@@ -385,8 +386,7 @@ const StockDetailPage = () => {
 
         <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
           <div className="border-b border-edge px-5 py-4">
-            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Instrument index</p>
-            <h2 className="mt-1 text-base font-semibold text-ink">종목 기준값</h2>
+            <h2 className="text-section font-semibold text-ink">종목 기준값</h2>
           </div>
           <dl className="divide-y divide-edge px-5">
             {instrumentFacts.map((fact) => (
@@ -402,14 +402,14 @@ const StockDetailPage = () => {
                 <p className="font-semibold text-ink-secondary">
                   참조 데이터{meta.reference_as_of ? ` · ${formatDate(meta.reference_as_of)}` : " · 기준일 없음"}
                 </p>
-                <p className="mt-1">Type {referenceTypeLabel}</p>
-                {meta.weighted_shares_outstanding != null && <p>Weighted shares {formatShares(meta.weighted_shares_outstanding)}</p>}
-                {sizeSource && <p>Size source {formatReferenceSource(sizeSource)}</p>}
+                <p className="mt-1">유형 {referenceTypeLabel}</p>
+                {meta.weighted_shares_outstanding != null && <p>가중 발행주식수 {formatShares(meta.weighted_shares_outstanding)}</p>}
+                {sizeSource && <p>규모 출처 {formatReferenceSource(sizeSource)}</p>}
                 {meta.fund_size_source === "estimate_close_x_share_class_shares" && (
-                  <p className="mt-2">Fund Size는 최근 종가×발행좌수 추정치이며 운용사 보고 AUM이 아닙니다.{meta.fund_size_as_of ? ` 가격 기준 ${formatDate(meta.fund_size_as_of)}` : ""}</p>
+                  <p className="mt-2">순자산은 최근 종가×발행좌수 추정치이며 운용사가 보고한 순자산(AUM)이 아닙니다.{meta.fund_size_as_of ? ` 가격 기준 ${formatDate(meta.fund_size_as_of)}` : ""}</p>
                 )}
                 {meta.marketcap_source === "massive_close_x_weighted_shares" && (
-                  <p className="mt-2">Market Cap은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.{meta.marketcap_as_of ? ` 가격 기준 ${formatDate(meta.marketcap_as_of)}` : ""}</p>
+                  <p className="mt-2">시가총액은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.{meta.marketcap_as_of ? ` 가격 기준 ${formatDate(meta.marketcap_as_of)}` : ""}</p>
                 )}
               </>
             ) : isEtf || !summary.valuation ? (

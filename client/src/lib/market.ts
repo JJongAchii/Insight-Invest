@@ -1,3 +1,5 @@
+import { fmtKoCount, fmtNumber } from "@/components/info/format";
+
 export type SupportedMarket = "KR" | "US";
 
 export const marketOf = (isoCode?: string | null): SupportedMarket =>
@@ -21,34 +23,29 @@ export const formatMarketCap = (
   isoCode?: string | null
 ): string => {
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
-  if (marketOf(isoCode) === "KR") {
-    if (value >= 1e12) return `${(value / 1e12).toFixed(1)}조원`;
-    if (value >= 1e8) return `${(value / 1e8).toFixed(0)}억원`;
-    return `${Math.round(value).toLocaleString("ko-KR")}원`;
-  }
-  if (value >= 1e12) return `$${(value / 1e12).toFixed(1)}T`;
-  if (value >= 1e9) return `$${(value / 1e9).toFixed(1)}B`;
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  return `$${value.toLocaleString("en-US")}`;
+  // Both markets read in Korean units: 1.2조원, 8,120억원; 3.1조 달러, 350억 달러.
+  const unit = marketOf(isoCode) === "KR" ? "원" : " 달러";
+  if (value >= 1e12) return `${fmtNumber(value / 1e12, 1)}조${unit}`;
+  if (value >= 1e8) return `${fmtNumber(value / 1e8, 0)}억${unit}`;
+  if (value >= 1e4 && unit !== "원") return `${fmtNumber(value / 1e4, 0)}만${unit}`;
+  return `${fmtNumber(value, 0)}${unit.trim()}`;
 };
 
+/** Share counts in 억 and 만: 59억 6,978만. */
 export const formatShares = (value: number | null | undefined): string => {
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 2,
-  }).format(value);
+  return fmtKoCount(value);
 };
 
 const REFERENCE_SOURCE_LABELS: Record<string, string> = {
-  krx_stock_master: "KRX Stock Master",
-  krx_etf_meta: "KRX ETF Meta",
-  krx_reported_aum: "KRX Reported AUM",
+  krx_stock_master: "KRX 종목 기본정보",
+  krx_etf_meta: "KRX ETF 기본정보",
+  krx_reported_aum: "KRX 공시 순자산",
   krx_shares_x_nav: "KRX 상장좌수 × NAV",
-  massive_ticker_details: "Massive Ticker Details",
-  massive_close_x_weighted_shares: "Massive Close × Weighted Shares",
+  massive_ticker_details: "Massive 종목 상세",
+  massive_close_x_weighted_shares: "Massive 종가 × 가중 발행주식수",
   estimate_close_x_share_class_shares:
-    "Massive Close × Share-class Shares (estimate)",
+    "Massive 종가 × 클래스별 발행좌수 (추정)",
 };
 
 export const formatReferenceSource = (value?: string | null): string => {

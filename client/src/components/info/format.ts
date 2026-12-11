@@ -90,6 +90,19 @@ export function fmtKoCount(value: number | null | undefined): string {
   return `${sign}${grouped(eok, 0)}억${man ? ` ${grouped(man, 0)}만` : ""}`;
 }
 
+/**
+ * Dollar amounts in Korean units, the way Korean financial news writes them:
+ * fmtUsdKo(1.21e12) → "1.21조 달러", fmtUsdKo(3.508e10) → "350.8억 달러", fmtUsdKo(4.56e7) → "4,560만 달러".
+ */
+export function fmtUsdKo(value: number | null | undefined): string {
+  if (missing(value)) return DASH;
+  const abs = Math.abs(value);
+  const [scaled, digits, unit] =
+    abs >= 1e12 ? [abs / 1e12, 2, "조 달러"] : abs >= 1e8 ? [abs / 1e8, 1, "억 달러"] : abs >= 1e4 ? [abs / 1e4, 0, "만 달러"] : [abs, 0, "달러"];
+  const text = grouped(scaled, digits);
+  return `${value < 0 && !roundsToZero(text) ? MINUS : ""}${text}${unit}`;
+}
+
 /** The true minus for a number some other formatter wrote ("-1,234" from Intl → "−1,234"). Dates and codes untouched. */
 export const withMinus = (text: string): string => text.replace(/^-(?=\d)/, MINUS).replace(/([\s(~])-(?=\d)/g, `$1${MINUS}`);
 

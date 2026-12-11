@@ -71,7 +71,8 @@ try {
     assert.equal(await bars().count(), count * 2);
     const last = flowSnapshot.rows.at(-1);
     for (const value of [last.frgn_net, last.inst_net]) {
-      assert.ok((await info().innerText()).includes((value / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 1 })));
+      // Amounts read with the true minus (design layer 2 §2).
+      assert.ok((await info().innerText()).includes((value / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 1 }).replace(/^-/, "\u2212")));
     }
     await bars().last().hover({ force: true });
     await page.getByText("기관 순매수", { exact: true }).waitFor();
@@ -80,12 +81,12 @@ try {
     await capture("stock-flows-desktop-dark");
   });
   await check("Period changes refetch flows and disclose the actual displayed coverage", async () => {
-    for (const [label, months] of [["3M",3],["6M",6],["1Y",12],["3Y",36],["ALL",120]]) {
+    for (const [label, months] of [["3개월",3],["6개월",6],["1년",12],["3년",36],["전체",120]]) {
       await page.getByRole("button", { name: label, exact: true }).click(); await ready();
       assert.ok(requests.some(r => r.endsWith(`flows/ticker/000660?months=${months}`)));
       await info().getByText(/수급 표시 구간/).waitFor();
     }
-    await page.getByRole("button", { name: "1Y", exact: true }).click(); await ready();
+    await page.getByRole("button", { name: "1년", exact: true }).click(); await ready();
   });
   await check("Loading and request failures keep the price visible, with a working retry", async () => {
     mode = "loading"; await page.reload();

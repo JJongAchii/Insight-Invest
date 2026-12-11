@@ -17,6 +17,7 @@ import { useFetchCompareDataQuery, useFetchMetaDataQuery } from "@/state/api";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { fmtNumber, fmtRatioPct, fmtSignedRatio } from "@/components/info/format";
 
 interface CompareViewProps {
   selectedIds: number[];
@@ -27,11 +28,11 @@ interface CompareViewProps {
 type Period = "1m" | "3m" | "6m" | "1y" | "all";
 
 const PERIOD_OPTIONS: { value: Period; label: string }[] = [
-  { value: "1m", label: "1M" },
-  { value: "3m", label: "3M" },
-  { value: "6m", label: "6M" },
-  { value: "1y", label: "1Y" },
-  { value: "all", label: "ALL" },
+  { value: "1m", label: "1개월" },
+  { value: "3m", label: "3개월" },
+  { value: "6m", label: "6개월" },
+  { value: "1y", label: "1년" },
+  { value: "all", label: "전체" },
 ];
 
 /** 선택 기간 수익률 행 이름에 붙이는 창 길이 — 서버 창(all은 최근 5년)과 같다. */
@@ -51,11 +52,9 @@ const CHART_COLORS = [
   "var(--chart-5)",
 ];
 
-const formatPercent = (value: number | null): string => {
-  if (value === null) return "—";
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(1)}%`;
-};
+// Returns carry a sign; volatility and drawdown are levels (design layer 2 §2).
+const formatPercent = (value: number | null): string => fmtSignedRatio(value, 1);
+const formatLevel = (value: number | null): string => fmtRatioPct(value, 1);
 
 const CompareView: React.FC<CompareViewProps> = ({
   selectedIds,
@@ -122,8 +121,7 @@ const CompareView: React.FC<CompareViewProps> = ({
             <ArrowLeft size={14} aria-hidden />
             유니버스로 돌아가기
           </button>
-          <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Comparison bench</p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-ink">같은 기준으로 비교</h2>
+          <h2 className="text-page font-semibold tracking-[-0.03em] text-ink">같은 기준으로 비교</h2>
           <p className="mt-1 text-sm text-ink-muted">가격은 100으로 정규화하고 위험·수익 지표의 산출 기간을 통일합니다.</p>
         </div>
         <button
@@ -174,8 +172,7 @@ const CompareView: React.FC<CompareViewProps> = ({
       <div className="card">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">Path comparison</p>
-            <h3 className="mt-1 text-base font-semibold text-ink">정규화 가격 · 시작값 100</h3>
+            <h3 className="text-section font-semibold text-ink">정규화 가격 · 시작값 100</h3>
           </div>
           <div className="segmented-control" aria-label="비교 기간">
             {PERIOD_OPTIONS.map((opt) => (
@@ -230,7 +227,7 @@ const CompareView: React.FC<CompareViewProps> = ({
                     new Date(String(label ?? "")).toLocaleDateString()
                   }
                   formatter={(value) => [
-                    typeof value === "number" ? value.toFixed(1) : String(value ?? "—"),
+                    typeof value === "number" ? fmtNumber(value, 1) : String(value ?? "—"),
                     "",
                   ]}
                 />
@@ -254,8 +251,7 @@ const CompareView: React.FC<CompareViewProps> = ({
       </div>
 
       <div className="card">
-        <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">Risk / return evidence</p>
-        <h3 className="mt-1 text-base font-semibold text-ink">성과 지표 비교</h3>
+        <h3 className="text-section font-semibold text-ink">성과 지표 비교</h3>
         <p className="mb-4 mt-1 text-xs text-ink-muted">선택 기간보다 긴 수익률은 표시하지 않습니다.</p>
 
         {isError ? (
@@ -268,7 +264,7 @@ const CompareView: React.FC<CompareViewProps> = ({
               <thead>
                 <tr className="border-b border-edge">
                   <th className="text-left py-3 px-4 font-medium text-ink-muted">
-                    Metric
+                    지표
                   </th>
                   {compareData.stocks.map((stock, index) => (
                     <th
@@ -316,19 +312,19 @@ const CompareView: React.FC<CompareViewProps> = ({
                 <MetricRow
                   label="변동성"
                   values={compareData.stocks.map((s) => s.metrics.volatility)}
-                  format={formatPercent}
+                  format={formatLevel}
                   highlight="min"
                 />
                 <MetricRow
                   label="샤프 비율"
                   values={compareData.stocks.map((s) => s.metrics.sharpe)}
-                  format={(v) => (v === null ? "—" : v.toFixed(2))}
+                  format={(v) => fmtNumber(v, 2)}
                   highlight="max"
                 />
                 <MetricRow
                   label="최대 낙폭"
                   values={compareData.stocks.map((s) => s.metrics.mdd)}
-                  format={formatPercent}
+                  format={formatLevel}
                   highlight="max" // Less negative is better
                 />
               </tbody>

@@ -6,6 +6,7 @@ import Card from "@/components/ui/Card";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
 import { StockFundamentalFact } from "@/state/api";
+import { fmtSignedPct, fmtUsdKo } from "@/components/info/format";
 
 const LABELS: Record<StockFundamentalFact["key"], string> = {
   revenue: "매출",
@@ -15,14 +16,7 @@ const LABELS: Record<StockFundamentalFact["key"], string> = {
   operating_cash_flow: "영업현금흐름",
 };
 
-const fmtUsd = (value: number): string => {
-  const sign = value < 0 ? "−" : "";
-  const abs = Math.abs(value);
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
-  return `${sign}$${abs.toLocaleString()}`;
-};
+const fmtUsd = (value: number): string => fmtUsdKo(value);
 
 const FundamentalsCard: React.FC<{
   facts?: StockFundamentalFact[];
@@ -51,7 +45,7 @@ const FundamentalsCard: React.FC<{
               <p className="metric-label">{LABELS[fact.key]}</p>
               <p className="mt-2 text-lg font-semibold text-ink num">{fmtUsd(fact.value)}</p>
               <p className={`mt-1 text-xs num ${fact.yoy_pct == null ? "text-ink-muted" : fact.yoy_pct >= 0 ? "text-gains" : "text-losses"}`}>
-                {fact.yoy_pct == null ? "전년 비교 없음" : `전년 대비 ${fact.yoy_pct >= 0 ? "+" : ""}${fact.yoy_pct.toFixed(1)}%`}
+                {fact.yoy_pct == null ? "전년 비교 없음" : `전년 대비 ${fmtSignedPct(fact.yoy_pct, 1)}`}
               </p>
               <p className="mt-2 text-meta text-ink-muted num">기간 {fact.period}</p>
             </div>
@@ -60,7 +54,7 @@ const FundamentalsCard: React.FC<{
         </div>
         <p className="mt-4 border-t border-edge pt-3 text-xs leading-5 text-ink-muted">
           {note} 현재 연간 10-K만 제공하며 분기 10-Q는 포함하지 않습니다. 정정 제출은 현재
-          시점에 공개된 최신 filed 값을 사용합니다.
+          시점에 공개된 최신 제출값을 사용합니다.
         </p>
       </div>
     )}
