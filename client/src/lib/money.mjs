@@ -157,16 +157,28 @@ export function fmtKrwSize(value, unit) {
 }
 
 /**
- * Dollar amounts in Korean units, the way Korean financial news writes them:
- * fmtUsdKo(1.21e12) → "1.21조 달러", fmtUsdKo(3.508e10) → "350.8억 달러", fmtUsdKo(4.56e7) → "4,560만 달러".
+ * Dollar amounts in Korean units, the way Korean financial news writes them, keeping about three significant
+ * digits so an actual and an estimate a few percent apart read apart: fmtUsdKo(1.21e12) → "1.21조 달러",
+ * fmtUsdKo(3.508e10) → "350.8억 달러", fmtUsdKo(4.61e8) → "4.61억 달러", fmtUsdKo(4.56e7) → "4,560만 달러",
+ * fmtUsdKo(45_600) → "45,600달러". A level: the true minus for a loss, never a plus.
  * @param {number | null | undefined} value
  * @returns {string}
  */
 export function fmtUsdKo(value) {
   if (missing(value)) return DASH;
   const abs = Math.abs(value);
-  const [scaled, digits, unit] =
-    abs >= 1e12 ? [abs / 1e12, 2, "조 달러"] : abs >= 1e8 ? [abs / 1e8, 1, "억 달러"] : abs >= 1e4 ? [abs / 1e4, 0, "만 달러"] : [abs, 0, "달러"];
-  const text = grouped(scaled, digits);
-  return `${value < 0 && !roundsToZero(text) ? MINUS : ""}${text}${unit}`;
+  const tenths = Math.round(abs / 1e7) / 10; // 억 with one decimal
+  const hundredths = Math.round(abs / 1e6) / 100; // 억 with two decimals
+  const man = Math.round(abs / 1e4);
+  const text =
+    tenths >= 1e4
+      ? `${grouped(Math.round(abs / 1e10) / 100, 2)}조 달러`
+      : tenths >= 100
+        ? `${grouped(tenths, 1)}억 달러`
+        : hundredths >= 1
+          ? `${grouped(hundredths, 2)}억 달러`
+          : man >= 100
+            ? `${grouped(man, 0)}만 달러`
+            : `${grouped(Math.round(abs), 0)}달러`;
+  return `${value < 0 && Math.round(abs) >= 1 ? MINUS : ""}${text}`;
 }

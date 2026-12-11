@@ -51,10 +51,30 @@ test("axis labels keep the digits of recharts ticks, one unit per axis", () => {
   assert.equal(krwAxis(1e9)(Number.NaN), "—");
 });
 
-test("dollar amounts read in Korean units", () => {
-  assert.equal(fmtUsdKo(1.21e12), "1.21조 달러");
-  assert.equal(fmtUsdKo(3.508e10), "350.8억 달러");
-  assert.equal(fmtUsdKo(4.56e7), "4,560만 달러");
+test("dollar amounts keep about three significant digits", () => {
+  const cases = [
+    [1.21e12, "1.21조 달러"],
+    [3.508e10, "350.8억 달러"],
+    [4.61e8, "4.61억 달러"],
+    [4.56e8, "4.56억 달러"],
+    [4.56e7, "4,560만 달러"],
+    [45_600, "45,600달러"],
+    [-4.61e8, `${M}4.61억 달러`],
+    [9.9996e9, "100.0억 달러"],
+    [9.994e9, "99.94억 달러"],
+    [99.96e6, "1.00억 달러"],
+    [99.4e6, "9,940만 달러"],
+    [999_996, "100만 달러"],
+    [994_000, "994,000달러"],
+    [999.99e9, "9,999.9억 달러"],
+    [999.996e9, "1.00조 달러"],
+    [999.94e9, "9,999.4억 달러"],
+  ];
+  for (const [value, text] of cases) assert.equal(fmtUsdKo(value), text, String(value));
+  // An actual and an estimate 1% apart read apart (the earnings and action-result rows put them side by side).
+  assert.notEqual(fmtUsdKo(461.0e6), fmtUsdKo(456.0e6));
+  assert.equal(fmtUsdKo(0.4), "0달러");
+  assert.equal(fmtUsdKo(-0.4), "0달러");
   assert.equal(fmtUsdKo(null), "—");
 });
 
