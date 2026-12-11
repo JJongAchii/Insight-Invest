@@ -69,7 +69,7 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
                 <p className="mt-1 text-page font-semibold tracking-[-0.03em]" style={{ color: PHASE_COLORS[current.phase] }}>
                   {phaseLabel(current.phase)}
                 </p>
-                <p className="mt-1 text-xs text-ink-secondary">{PHASE_AXES[current.phase]}</p>
+                <p className="mt-1 text-meta text-ink-secondary">{PHASE_AXES[current.phase]}</p>
               </div>
               <p className="num text-meta text-ink-muted">관측 {current.as_of}</p>
             </div>
@@ -148,7 +148,7 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
           </div>
 
           {/* Observation row */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 border-t border-edge text-xs text-ink-secondary">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 border-t border-edge text-meta text-ink-secondary">
             <span>
               CLI{" "}
               <span className="num text-ink">{fmtNum(current?.cli)}</span>{" "}

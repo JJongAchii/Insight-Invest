@@ -48,9 +48,9 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
                   <span className="num font-medium" style={{ color: signColor(r.mean_ret_pct) }}>
                     {fmtPct(r.mean_ret_pct)}
                   </span>
-                  <span className="num text-xs text-ink-muted">{r.n_months}개월</span>
+                  <span className="num text-meta text-ink-muted">{r.n_months}개월</span>
                   {r.bm_mean_ret_pct != null && (
-                    <span className="text-xs text-ink-muted num ml-auto">
+                    <span className="text-meta text-ink-muted num ml-auto">
                       비교 기준 {fmtPct(r.bm_mean_ret_pct)}
                     </span>
                   )}
@@ -72,7 +72,7 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
                     {CRISIS_LABEL[c.key] ?? c.key}
                   </span>
                   {c.ret_pct == null ? (
-                    <span className="text-xs text-ink-muted">{c.note ?? "계산되지 않았습니다"}</span>
+                    <span className="text-meta text-ink-muted">{c.note ?? "계산되지 않았습니다"}</span>
                   ) : (
                     <span className="num font-medium" style={{ color: signColor(c.ret_pct) }}>
                       {fmtPct(c.ret_pct)}
@@ -85,7 +85,7 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
         </div>
       </div>
       {bmNote && (
-        <p className="text-xs mt-4 text-status-warn">
+        <p className="text-meta mt-4 text-status-warn">
           ⚠ {bmNote}
         </p>
       )}

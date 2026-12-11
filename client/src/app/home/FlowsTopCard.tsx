@@ -45,14 +45,14 @@ export default function FlowsTopCard() {
       action={
         <Link
           href="/insight?tab=settled&section=flows"
-          className="text-xs text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
+          className="text-meta text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         >
           시장 수급 전체 →
         </Link>
       }
     >
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-xs text-ink-secondary">
+        <label className="flex items-center gap-2 text-meta text-ink-secondary">
           투자자
           <select
             aria-label="수급 투자자"
@@ -66,7 +66,7 @@ export default function FlowsTopCard() {
             <option value="inst">기관</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-xs text-ink-secondary">
+        <label className="flex items-center gap-2 text-meta text-ink-secondary">
           기간
           <select
             aria-label="수급 기간"
@@ -98,7 +98,7 @@ export default function FlowsTopCard() {
           ))}
         </div>
         {data?.as_of && (
-          <span className="text-xs text-ink-muted sm:ml-auto">
+          <span className="text-meta text-ink-muted sm:ml-auto">
             {fmtAsOf(data.as_of)} 기준 · 상위 5종목
           </span>
         )}

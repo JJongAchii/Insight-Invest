@@ -36,12 +36,12 @@ export default function OfflinePage() {
         <div className="mt-8 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge sm:grid-cols-2">
           <div className="bg-raised p-4">
             <DatabaseZap size={16} className="text-ink-secondary" aria-hidden />
-            <p className="mt-3 text-xs font-semibold text-ink">기존 데이터 보호</p>
+            <p className="mt-3 text-meta font-semibold text-ink">기존 데이터 보호</p>
             <p className="mt-1 text-meta leading-5 text-ink-muted">연결 실패로 포트폴리오나 연구 기록을 덮어쓰지 않습니다.</p>
           </div>
           <div className="bg-raised p-4">
             <RefreshCw size={16} className="text-secondary-400" aria-hidden />
-            <p className="mt-3 text-xs font-semibold text-ink">복구 방법</p>
+            <p className="mt-3 text-meta font-semibold text-ink">복구 방법</p>
             <p className="mt-1 text-meta leading-5 text-ink-muted">Wi‑Fi 또는 모바일 연결을 확인한 뒤 새로 요청합니다.</p>
           </div>
         </div>

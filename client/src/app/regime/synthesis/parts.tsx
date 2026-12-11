@@ -136,7 +136,7 @@ export function StateChip({ question, scale, scaleValue, symbol, label, hatched 
       : "border border-edge bg-raised text-ink-secondary";
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${tone} ${hatched ? "regime-hatch" : ""}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-meta font-semibold ${tone} ${hatched ? "regime-hatch" : ""}`}
       style={look.tint ? { backgroundColor: look.tint } : undefined}
       data-hatched={hatched || undefined}
     >
@@ -166,11 +166,11 @@ const RESULT_STYLE: Record<BoardRow["badge"]["kind"], string> = {
 
 /** 과거 성적 배지 — 백엔드 문구(text_ko) 그대로, 모양만 kind로 가른다(측정 실선·미측정 점선·기록 없음 테두리 없음). */
 export function ResultBadge({ badge }: { badge: BoardRow["badge"] | null | undefined }) {
-  if (!badge?.text_ko) return <span className="text-xs text-ink-muted">—</span>;
+  if (!badge?.text_ko) return <span className="text-meta text-ink-muted">—</span>;
   const kind = Object.hasOwn(RESULT_STYLE, badge.kind) ? badge.kind : "no_record";
   return (
     <span
-      className={`inline-block max-w-[18rem] whitespace-normal rounded-md text-xs leading-5 ${kind === "no_record" ? "" : "px-2 py-0.5"} ${RESULT_STYLE[kind]}`}
+      className={`inline-block max-w-[18rem] whitespace-normal rounded-md text-meta leading-5 ${kind === "no_record" ? "" : "px-2 py-0.5"} ${RESULT_STYLE[kind]}`}
       data-kind={kind}
     >
       {badge.text_ko}

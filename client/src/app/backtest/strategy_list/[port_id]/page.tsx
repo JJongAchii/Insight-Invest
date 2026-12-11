@@ -107,7 +107,7 @@ const PartError = ({ message, onRetry }: { message: string; onRetry: () => void 
 const PartNotice = ({ message, onRetry }: { message: string; onRetry: () => void }) => (
   <div
     role="alert"
-    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-raised px-3 py-2 text-xs"
+    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-raised px-3 py-2 text-meta"
   >
     <span className="text-status-warn"><StatusIcon level="warn" size={12} inline />{message}</span>
     <button type="button" className="btn-secondary" onClick={onRetry}>
@@ -446,7 +446,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
           <ShieldAlert size={18} className="mt-0.5 shrink-0 text-status-warn" aria-hidden />
           <div>
             <p className="text-sm font-semibold text-ink">검증되지 않은 연구 기록</p>
-            <p className="mt-1 text-xs leading-5 text-ink-secondary">
+            <p className="mt-1 text-meta leading-5 text-ink-secondary">
               운영 추적은 저장 이후의 관찰을 시작할 뿐, 전략 승인이나 미래 성과 보장을 의미하지 않습니다.
             </p>
           </div>
@@ -478,7 +478,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
           <a
             key={href}
             href={href}
-            className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+            className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-meta text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
             <span className="num text-meta text-ink-muted">{index}</span>
             {label}

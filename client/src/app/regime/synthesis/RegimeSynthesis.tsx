@@ -115,14 +115,14 @@ function NoDecisionState({
                 <li key={reason} className="rounded-xl border border-edge bg-raised/40 p-3.5">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <UnitStatusBadge status={reason} />
-                    <span className="num text-xs text-ink-muted">모델 {ids.length}개</span>
+                    <span className="num text-meta text-ink-muted">모델 {ids.length}개</span>
                   </p>
                   {note && <p className="mt-1.5 text-sm leading-6 text-ink-secondary">{note}</p>}
                   {pending ? (
-                    <p className="mt-2 text-xs text-ink-muted">모델 이름을 불러오는 중…</p>
+                    <p className="mt-2 text-meta text-ink-muted">모델 이름을 불러오는 중…</p>
                   ) : (
                     <ul
-                      className="mt-2 grid gap-x-4 gap-y-1 text-xs leading-5 text-ink-secondary sm:grid-cols-2 xl:grid-cols-3"
+                      className="mt-2 grid gap-x-4 gap-y-1 text-meta leading-5 text-ink-secondary sm:grid-cols-2 xl:grid-cols-3"
                       aria-label={`${unitStatusLabel(reason) || reason} 모델`}
                     >
                       {names.map(({ id, name }) => (
@@ -137,7 +137,7 @@ function NoDecisionState({
             })}
           </ul>
         )}
-        {built && <p className="num mt-4 text-xs text-ink-muted">보드 {built} KST</p>}
+        {built && <p className="num mt-4 text-meta text-ink-muted">보드 {built} KST</p>}
       </Card>
     </section>
   );
@@ -178,7 +178,7 @@ function SynthesisBody({ board, region }: { board: RegimeBoardData; region: Regi
               )}
             </p>
           )}
-          <p className="mt-0.5 text-xs text-ink-muted">
+          <p className="mt-0.5 text-meta text-ink-muted">
             {REGION_KO[region]} · 질문마다 갱신이 정상인 모델의 마지막 실시간 판정을 셉니다
             {built && <span className="num whitespace-nowrap"> · 보드 {built} KST</span>}
           </p>
@@ -206,7 +206,7 @@ function SynthesisBody({ board, region }: { board: RegimeBoardData; region: Regi
               <div className="md:hidden">
                 <RegimeBoardCards rows={rows} scales={scales} region={region} />
               </div>
-              <p className="mt-4 text-xs leading-5 text-ink-muted">
+              <p className="mt-4 text-meta leading-5 text-ink-muted">
                 판정일은 그 판정을 알 수 있었던 날(KST), 참조는 자료가 가리키는 기간입니다.
                 {lagRuleShown && " 빗금 칸은 당시 공표값이 아니라 최신 수정값으로 재현한 판정입니다."}
               </p>

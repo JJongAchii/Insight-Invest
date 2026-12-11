@@ -85,10 +85,10 @@ export default function PortfolioOnboarding({ onManual }: { onManual: () => void
           <p className="mt-3 font-semibold text-ink">CSV 가져오기</p>
           <p className="mt-1 text-sm text-ink-muted">템플릿으로 여러 개시 포지션을 한 번에 등록</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button onClick={downloadTemplate} className="btn-ghost inline-flex items-center gap-1 px-2 py-1 text-xs">
+            <button onClick={downloadTemplate} className="btn-ghost inline-flex items-center gap-1 px-2 py-1 text-meta">
               <FileDown size={14} aria-hidden /> 템플릿
             </button>
-            <label className="btn-secondary cursor-pointer px-2 py-1 text-xs">
+            <label className="btn-secondary cursor-pointer px-2 py-1 text-meta">
               CSV 선택
               <input type="file" accept=".csv,text/csv" className="sr-only" onChange={importCsv} />
             </label>

@@ -135,7 +135,7 @@ const StockSearchContent = () => {
                   시장 유니버스
                 </h2>
               </div>
-              <p className="text-xs text-ink-muted">행을 열어 요약 확인 · 체크박스로 비교 바구니 추가</p>
+              <p className="text-meta text-ink-muted">행을 열어 요약 확인 · 체크박스로 비교 바구니 추가</p>
             </header>
             <div className="border-b border-edge bg-raised/30 px-5 py-4 md:px-6">
               <StockFilters
@@ -165,7 +165,7 @@ const StockSearchContent = () => {
                   <button
                     type="button"
                     onClick={() => setSelectedIds([])}
-                    className="btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+                    className="btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-meta"
                   >
                     <X size={14} aria-hidden /> 모두 해제
                   </button>

@@ -25,7 +25,7 @@ export default function ForecastCheckLine({
   const note = checkNote(check, { unit, variable, docDate, relativeTo: check.actual?.date ?? null });
   return (
     <span
-      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5"
+      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-5"
       data-testid="forecast-check"
       data-state={check.state}
     >

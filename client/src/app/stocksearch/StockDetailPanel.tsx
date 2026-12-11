@@ -190,7 +190,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
         <div className="flex items-center gap-1">
           <Link
             href={`/stock/${displayedStock.meta_id}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-meta font-medium
                        rounded-lg bg-raised text-ink-secondary hover:bg-overlay
                        hover:text-ink transition-colors"
           >
@@ -461,12 +461,12 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
             )}
           </div>
           {displayedStock.fund_size_source === "estimate_close_x_share_class_shares" && (
-            <p className="mt-3 text-xs leading-5 text-ink-muted">
+            <p className="mt-3 text-meta leading-5 text-ink-muted">
               순자산은 최근 종가×발행좌수 추정치이며, 운용사가 보고한 순자산(AUM)은 아닙니다.
             </p>
           )}
           {displayedStock.marketcap_source === "massive_close_x_weighted_shares" && (
-            <p className="mt-3 text-xs leading-5 text-ink-muted">
+            <p className="mt-3 text-meta leading-5 text-ink-muted">
               시가총액은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.
             </p>
           )}
@@ -501,7 +501,7 @@ const MetricCard: React.FC<MetricCardProps> = ({ label, value, isPositive }) => 
 
   return (
     <div className="bg-raised rounded-lg p-3">
-      <p className="text-xs text-ink-muted mb-1">{label}</p>
+      <p className="text-meta text-ink-muted mb-1">{label}</p>
       <p className={`text-sm font-semibold ${textColor}`}>{value}</p>
     </div>
   );

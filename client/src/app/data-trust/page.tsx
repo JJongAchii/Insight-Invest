@@ -54,7 +54,7 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
         </div>
         <p className="mt-1 truncate font-mono text-meta text-ink-muted">{item.dataset}</p>
       </div>
-      <dl className="contents text-xs">
+      <dl className="contents text-meta">
         <div>
           <dt className="text-meta text-ink-muted">관측</dt>
           <dd className="num mt-1 text-ink">{formatDate(item.as_of)}</dd>
@@ -75,7 +75,7 @@ const DatasetRow = ({ item }: { item: DataHealthItem }) => {
         </div>
       </dl>
       <div>
-        <p className="text-xs leading-5 text-ink-secondary">{item.detail}</p>
+        <p className="text-meta leading-5 text-ink-secondary">{item.detail}</p>
         {item.message && <p className="mt-2 break-words text-meta leading-4 text-ink-muted">빌드 메시지 · {item.message}</p>}
       </div>
     </article>
@@ -176,7 +176,7 @@ export default function DataTrustPage() {
                 <FileCheck2 size={18} className="mt-0.5 text-ink-secondary" aria-hidden />
                 <div>
                   <h2 id="contracts-title" className="text-section font-semibold text-ink">계산 계약</h2>
-                  <p className="mt-1 text-xs text-ink-muted">가격·수익률·밸류에이션 숫자가 포함하는 범위와 실행 시점</p>
+                  <p className="mt-1 text-meta text-ink-muted">가격·수익률·밸류에이션 숫자가 포함하는 범위와 실행 시점</p>
                 </div>
               </header>
               <div>
@@ -187,12 +187,12 @@ export default function DataTrustPage() {
                       <p className="mt-1 font-mono text-meta text-ink-muted">{item.version}</p>
                     </div>
                     <div>
-                      <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                      <dl className="grid gap-2 text-meta sm:grid-cols-2">
                         <div><dt className="text-meta text-ink-muted">기준</dt><dd className="mt-1 text-ink">{item.basis}</dd></div>
                         <div><dt className="text-meta text-ink-muted">범위</dt><dd className="mt-1 text-ink">{item.coverage}</dd></div>
                         {item.execution && <div className="sm:col-span-2"><dt className="text-meta text-ink-muted">체결</dt><dd className="mt-1 text-ink">{item.execution}</dd></div>}
                       </dl>
-                      <p className="mt-3 text-xs leading-5 text-ink-secondary">{item.detail}</p>
+                      <p className="mt-3 text-meta leading-5 text-ink-secondary">{item.detail}</p>
                     </div>
                   </article>
                 ))}
@@ -206,7 +206,7 @@ export default function DataTrustPage() {
                 message="전체 산출물 상태를 불러오지 못해 핵심 6개만 판정했습니다"
                 onRetry={() => void refetchFull()}
               />
-              {fullFetching && <p className="mt-2 text-xs text-ink-muted">다시 불러오는 중…</p>}
+              {fullFetching && <p className="mt-2 text-meta text-ink-muted">다시 불러오는 중…</p>}
             </div>
           )}
           {rows.length === 0 ? (
@@ -217,7 +217,7 @@ export default function DataTrustPage() {
                 <div>
                   <h2 id="source-ledger-title" className="flex items-center gap-2 text-section font-semibold text-ink"><Database size={16} className="text-ink-muted" aria-hidden /> 데이터 경로별 신선도</h2>
                 </div>
-                <p className="flex items-center gap-1.5 text-xs text-ink-muted"><Activity size={13} aria-hidden /> 관측 → 마지막 계산 → 행 수 → 판정 근거</p>
+                <p className="flex items-center gap-1.5 text-meta text-ink-muted"><Activity size={13} aria-hidden /> 관측 → 마지막 계산 → 행 수 → 판정 근거</p>
               </header>
               <div className="hidden grid-cols-[minmax(210px,1.2fr)_130px_190px_110px_minmax(240px,1.4fr)] gap-4 border-b border-edge bg-raised/50 px-6 py-3 text-meta font-semibold text-ink-muted xl:grid">
                 <span>데이터셋</span><span>관측</span><span>마지막 계산</span><span>행 수</span><span>판정 근거</span>
@@ -228,8 +228,8 @@ export default function DataTrustPage() {
           {orphans.length > 0 && (
             <section className="rounded-2xl border border-edge bg-surface px-5 py-5 md:px-6" aria-labelledby="orphan-title">
               <h2 id="orphan-title" className="text-sm font-semibold text-ink">상태표에만 남은 항목 {orphans.length}개</h2>
-              <p className="mt-1 text-xs leading-5 text-ink-muted">지금은 어떤 빌드도 이 항목을 만들지 않습니다. 마지막 판이 &apos;정상&apos;으로 남아 있어도 다시 갱신되지 않습니다.</p>
-              <ul className="mt-3 divide-y divide-edge text-xs">
+              <p className="mt-1 text-meta leading-5 text-ink-muted">지금은 어떤 빌드도 이 항목을 만들지 않습니다. 마지막 판이 &apos;정상&apos;으로 남아 있어도 다시 갱신되지 않습니다.</p>
+              <ul className="mt-3 divide-y divide-edge text-meta">
                 {orphans.map((item) => (
                   <li key={item.dataset} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                     <span className="font-mono text-ink">{item.dataset}</span>

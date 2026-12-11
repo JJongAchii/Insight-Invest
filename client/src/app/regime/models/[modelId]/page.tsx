@@ -246,7 +246,7 @@ function SourceLink({ source }: { source: Spec["sources"][number] }) {
     return (
       <span className="break-words text-ink">
         {title}
-        {source?.url && source.url !== title && <span className="ml-1 break-all font-mono text-xs text-ink-muted">{source.url}</span>}
+        {source?.url && source.url !== title && <span className="ml-1 break-all font-mono text-meta text-ink-muted">{source.url}</span>}
       </span>
     );
   }
@@ -316,10 +316,10 @@ function ModelHeader({ spec, detail, region, onRegion }: {
             </span>
           )}
           <span className="badge border border-edge bg-raised text-ink-secondary">증거 {evidence}</span>
-          {timing.length > 0 && <span className="text-xs text-ink-muted">{timing.join(" · ")}</span>}
+          {timing.length > 0 && <span className="text-meta text-ink-muted">{timing.join(" · ")}</span>}
         </div>
         {originals.length > 0 && (
-          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs leading-5">
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-meta leading-5">
             <span className="shrink-0 text-ink-muted">원문 링크</span>
             {originals.map((source, i) => (
               <span key={`${source.url}-${i}`} className="min-w-0">
@@ -331,7 +331,7 @@ function ModelHeader({ spec, detail, region, onRegion }: {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {regions.length > 0 && (
             <div role="group" aria-label="모델 지역" className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs text-ink-muted">지역</span>
+              <span className="mr-1 text-meta text-ink-muted">지역</span>
               {regions.map((code) => (
                 <button
                   key={code}
@@ -346,7 +346,7 @@ function ModelHeader({ spec, detail, region, onRegion }: {
             </div>
           )}
           {(cadence || asOf.length > 0) && (
-            <p className="text-xs leading-5 text-ink-muted">
+            <p className="text-meta leading-5 text-ink-muted">
               {cadence && `갱신 ${cadence}`}
               {asOf.map((item, i) => (
                 <span key={item.key}>
@@ -357,7 +357,7 @@ function ModelHeader({ spec, detail, region, onRegion }: {
           )}
         </div>
         {substitution && (
-          <p className="text-xs leading-5 text-ink-secondary">
+          <p className="text-meta leading-5 text-ink-secondary">
             <span className="text-ink-muted">대체 · </span>
             {substitution}
           </p>
@@ -372,7 +372,7 @@ function ModelHeader({ spec, detail, region, onRegion }: {
 function Fact({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dt className="text-meta text-ink-muted">{label}</dt>
       <dd className={`mt-0.5 break-words text-sm text-ink ${mono ? "num" : ""}`}>{value}</dd>
     </div>
   );
@@ -386,11 +386,11 @@ function NowCard({ detail, spec }: { detail: RegimeModelDetail; spec: Spec }) {
     return (
       <div className="card space-y-3">
         <p className="text-base font-medium text-ink">아직 판정이 없습니다</p>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
           <UnitStatusBadge status={status} />
           {statusNote && <span>{statusNote}</span>}
         </div>
-        <p className="text-xs leading-5 text-ink-muted">
+        <p className="text-meta leading-5 text-ink-muted">
           {status && Object.hasOwn(NO_DECISION_NOTE, status) ? NO_DECISION_NOTE[status] : NO_DECISION_DEFAULT}
         </p>
       </div>
@@ -415,7 +415,7 @@ function NowCard({ detail, spec }: { detail: RegimeModelDetail; spec: Spec }) {
         </p>
         <UnitStatusBadge status={status} />
       </div>
-      {statusNote && <p className="text-xs leading-5 text-ink-muted">{statusNote}</p>}
+      {statusNote && <p className="text-meta leading-5 text-ink-muted">{statusNote}</p>}
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {current.score && <Fact label={current.score.label_ko || "점수"} value={formatScore(current.score)} mono />}
         {scoreThresholds(spec.score).length > 0 && <Fact label="임계" value={<ThresholdText score={spec.score} />} />}
@@ -437,7 +437,7 @@ function NowCard({ detail, spec }: { detail: RegimeModelDetail; spec: Spec }) {
         )}
         <Fact label="시점 품질" value={QUALITY_NOTE[current.vintage_quality] ?? current.vintage_quality ?? "—"} />
       </dl>
-      <p className="text-xs leading-5 text-ink-muted">
+      <p className="text-meta leading-5 text-ink-muted">
         판정일은 그 판정을 알 수 있었던 날(KST), 참조기간은 자료가 가리키는 기간입니다.
       </p>
     </div>
@@ -475,7 +475,7 @@ function ChangeControls({ mode, onMode, period, onPeriod, sameNote, note }: {
               </button>
             ))}
           </div>
-          {sameNote && <p className="min-w-0 text-xs leading-5 text-ink-muted">{sameNote}</p>}
+          {sameNote && <p className="min-w-0 text-meta leading-5 text-ink-muted">{sameNote}</p>}
         </div>
         <div role="group" aria-label="기간" className="flex flex-wrap items-center gap-1.5">
           {PERIODS.map((item) => (
@@ -491,7 +491,7 @@ function ChangeControls({ mode, onMode, period, onPeriod, sameNote, note }: {
           ))}
         </div>
       </div>
-      <p className="text-xs leading-5 text-ink-secondary">{note}</p>
+      <p className="text-meta leading-5 text-ink-secondary">{note}</p>
     </div>
   );
 }
@@ -566,7 +566,7 @@ function RulesCard({ spec }: { spec: Spec }) {
       <RuleBlock title="규칙">
         <p className="text-sm leading-7 text-ink">{spec.rule_ko || "명세에 규칙 설명이 없습니다."}</p>
         {variants.length > 1 && (
-          <p className="text-xs leading-5 text-ink-muted">
+          <p className="text-meta leading-5 text-ink-muted">
             기본 변형 <span className="num">{variants[0]}</span> · 함께 계산하는 변형{" "}
             <span className="num">{variants.slice(1).join(", ")}</span>
           </p>
@@ -594,7 +594,7 @@ function RulesCard({ spec }: { spec: Spec }) {
             <span className="text-ink-muted"> · 소수 {score.decimals}자리</span>
           </p>
           {scoreThresholds(score).length > 0 && (
-            <p className="text-xs leading-5 text-ink-muted">
+            <p className="text-meta leading-5 text-ink-muted">
               임계 <ThresholdText score={score} />
             </p>
           )}
@@ -750,7 +750,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
             key={id}
             href={`#${id}`}
             onClick={(event) => jumpToSection(event, id)}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+            className="flex items-center gap-2 rounded-xl px-3 py-2 text-meta text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
             <span className="num text-meta text-ink-muted">{index}</span>
             {label}

@@ -54,7 +54,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
   };
 
   return <>
-    <p className="px-5 pb-4 text-xs leading-5 text-ink-muted">
+    <p className="px-5 pb-4 text-meta leading-5 text-ink-muted">
       {asOf ?? "시각 미확인"} 기준 · {detail.members.length}종목 · 지연 시세<br />
       이 스냅샷에 가격이 있는 종목입니다. 거래정지·가격 미형성 종목은 제외됩니다.
       종목명을 누르면 상세 분석으로 이동합니다.
@@ -64,13 +64,13 @@ export default function IntradaySectorMembers({ detail, asOf }: {
         <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-edge bg-surface px-3 py-2 text-ink-muted">
           <Search size={14} className="shrink-0" />
           <input type="search" aria-label="장중 구성 종목 검색" placeholder="종목명·코드·시장 검색" value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none" />
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-meta text-ink outline-none" />
         </label>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-meta">
           <select aria-label="장중 구성 종목 정렬 기준" value={sort} onChange={(e) => { setSort(e.target.value as typeof sort); setPage(1); }} className="rounded-lg border border-edge bg-surface px-2 py-2 text-ink">
             {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
-          <button type="button" className="btn-secondary px-2 py-2 text-xs" aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"} onClick={() => { setAsc(!asc); setPage(1); }}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
+          <button type="button" className="btn-secondary px-2 py-2 text-meta" aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"} onClick={() => { setAsc(!asc); setPage(1); }}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
         </div>
       </div>
       {visible.length === 0 ? <p className="px-5 py-10 text-center text-sm text-ink-muted" role="status">일치하는 종목이 없습니다. 검색어를 바꿔보세요.</p> : <>
@@ -99,7 +99,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
           </dl>
         </article>)}</div>
       </>}
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-xs text-ink-muted">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-meta text-ink-muted">
         <span aria-live="polite">검색 결과 {filtered.length}종목 · {page}/{pages}페이지</span>
         <div className="flex gap-2">
           <button type="button" className="btn-secondary p-2 disabled:opacity-40" aria-label="장중 구성 종목 이전 페이지" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></button>

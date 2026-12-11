@@ -109,7 +109,7 @@ export default function NotificationSettings() {
           <p className="mt-1 text-sm text-ink-secondary">
             중요한 검토 알림, 연구 서재의 새 자료, 긴급으로 분류된 뉴스와 시장 급변을 이 기기로 전송합니다.
           </p>
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-meta text-ink-muted">
             시장 급변은 사이드카·서킷브레이커 보도와 코스피 ±2%·코스닥 ±3% 첫 돌파이며 하루 3번까지입니다. 사이드카는 보도
             후 몇 분 안에, 지수 돌파는 약 20분 늦게 공개되는 KRX 시세를 10분마다 확인하므로 실제보다 25~35분 늦게 알려드립니다.
           </p>
@@ -142,7 +142,7 @@ export default function NotificationSettings() {
             </div>
           )}
           {message && <p className="mt-3 text-sm text-ink-secondary">{message}</p>}
-          <p className="mt-3 text-xs text-ink-muted">
+          <p className="mt-3 text-meta text-ink-muted">
             iPhone에서는 Safari에서 홈 화면에 추가한 Insight Invest 앱을 열고 활성화해야 합니다.
           </p>
         </div>

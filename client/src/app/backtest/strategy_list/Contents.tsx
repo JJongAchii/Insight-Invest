@@ -90,7 +90,7 @@ const Contents = ({
                   미검증
                 </span>
               </div>
-              <p className="truncate text-xs text-ink-muted">
+              <p className="truncate text-meta text-ink-muted">
                 {strategy.strategy_name}
               </p>
               <p className="mt-3 flex items-center gap-1.5 num text-meta text-ink-muted">

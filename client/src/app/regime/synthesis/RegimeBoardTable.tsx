@@ -52,7 +52,7 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
         cell: ({ row }) => (
           <div className="leading-5">
             <p className="text-ink-secondary">{HORIZON_KO[row.original.horizon] ?? row.original.horizon}</p>
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               {CADENCE_KO[row.original.cadence] ?? row.original.cadence} 판정
             </p>
           </div>
@@ -76,7 +76,7 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
               />
               {lagRule && <LagRuleNote />}
               {r.last_change?.decision_date && (
-                <span className="num text-xs text-ink-muted">
+                <span className="num text-meta text-ink-muted">
                   {decisionDay(r.last_change.decision_date)}부터
                 </span>
               )}
@@ -93,7 +93,7 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
           return (
             <div className="leading-5">
               <p className="num text-ink">{formatScore(score)}</p>
-              <p className="max-w-[11rem] whitespace-normal text-xs text-ink-muted">{score.label_ko}</p>
+              <p className="max-w-[11rem] whitespace-normal text-meta text-ink-muted">{score.label_ko}</p>
             </div>
           );
         },
@@ -107,9 +107,9 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
             <div className="flex flex-col items-start gap-1 leading-5">
               <p className="num text-ink">
                 {decisionDay(r.decision_date)}{" "}
-                <span className="text-xs text-ink-muted">{decisionTime(r.decision_date)}</span>
+                <span className="text-meta text-ink-muted">{decisionTime(r.decision_date)}</span>
               </p>
-              <p className="num text-xs text-ink-muted">참조 {r.ref_period}</p>
+              <p className="num text-meta text-ink-muted">참조 {r.ref_period}</p>
               <UnitStatusBadge status={r.unit_status} />
             </div>
           );
@@ -126,7 +126,7 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
         cell: ({ row }) => (
           <span className="whitespace-nowrap">
             <span className="num text-ink-secondary">{row.original.fidelity}</span>{" "}
-            <span className="text-xs text-ink-muted">{row.original.evidence}</span>
+            <span className="text-meta text-ink-muted">{row.original.evidence}</span>
           </span>
         ),
       },
@@ -172,7 +172,7 @@ export default function RegimeBoardTable({ rows, scales, region }: RegimeBoardTa
                     <th
                       colSpan={visibleColumns}
                       scope="colgroup"
-                      className="border-b border-edge px-5 pb-2 pt-5 text-left text-xs font-semibold text-ink-secondary md:px-6"
+                      className="border-b border-edge px-5 pb-2 pt-5 text-left text-meta font-semibold text-ink-secondary md:px-6"
                     >
                       {questionLabel(question)}
                       <span className="ml-1 font-normal text-ink-muted">· {perQuestion[question]}개</span>

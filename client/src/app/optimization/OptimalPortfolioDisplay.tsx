@@ -70,13 +70,13 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
 
       {/* Weights */}
       <div>
-        <p className="text-xs font-medium text-ink-muted mb-3">
+        <p className="text-meta font-medium text-ink-muted mb-3">
           계산 비중
         </p>
         <div className="space-y-2">
           {sortedWeights.map(([ticker, weight]) => (
             <div key={ticker} className="flex items-center gap-3">
-              <span className="w-14 text-xs font-medium text-ink-secondary">
+              <span className="w-14 text-meta font-medium text-ink-secondary">
                 {ticker}
               </span>
               <div className="flex-1 h-5 bg-raised rounded-full overflow-hidden">
@@ -85,7 +85,7 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
                   style={{ width: `${weight * 100}%`, backgroundColor: accentColor }}
                 />
               </div>
-              <span className="num w-14 text-xs text-ink-secondary text-right">
+              <span className="num w-14 text-meta text-ink-secondary text-right">
                 {fmtPct(weight * 100, 1)}
               </span>
             </div>
@@ -95,7 +95,7 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
 
       {/* Backtest handoff */}
       <div className="flex justify-end mt-5">
-        <button onClick={handleBacktest} className="btn-secondary text-xs">
+        <button onClick={handleBacktest} className="btn-secondary text-meta">
           이 비중으로 백테스트
         </button>
       </div>

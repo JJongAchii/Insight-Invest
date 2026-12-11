@@ -31,7 +31,7 @@ const NextRebalCard: React.FC<{ portId: number; isActive: boolean }> = ({ portId
         </p>
       ) : (
         <>
-          <p className="text-xs text-ink-muted mb-2">
+          <p className="text-meta text-ink-muted mb-2">
             {sig.is_stale ? "지난 신호 — " : ""}예상 리밸일 {sig.next_rebal} · {data?.as_of} 데이터
             기준 · 최종 비중은 리밸 전일 저녁 확정
           </p>

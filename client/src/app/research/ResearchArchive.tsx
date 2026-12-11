@@ -228,7 +228,7 @@ function ResearchCard({
           aria-label={item.is_read ? "읽음" : "읽지 않음"}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
             <span className="badge-neutral">{item.publisher || item.source_name}</span>
             <span
               title={relevance || undefined}
@@ -296,9 +296,9 @@ function ResearchCard({
           <h2 className="mt-2 text-base font-semibold leading-6 text-ink sm:text-lg">
             {item.reading_brief?.title_ko || item.title}
           </h2>
-          {hasReviewedBrief(item) && item.reading_brief?.title_ko !== item.title && <p className="mt-1 text-xs leading-5 text-ink-muted" lang="en">{item.title}</p>}
-          {item.duplicate_of && <p className="mt-1 text-xs leading-5 text-ink-muted">동일 자료의 다른 발행처 · 이 카드의 읽음·보관 기록은 유지됩니다.</p>}
-          {authors && <p className="mt-1 text-xs text-ink-muted">{authors}</p>}
+          {hasReviewedBrief(item) && item.reading_brief?.title_ko !== item.title && <p className="mt-1 text-meta leading-5 text-ink-muted" lang="en">{item.title}</p>}
+          {item.duplicate_of && <p className="mt-1 text-meta leading-5 text-ink-muted">동일 자료의 다른 발행처 · 이 카드의 읽음·보관 기록은 유지됩니다.</p>}
+          {authors && <p className="mt-1 text-meta text-ink-muted">{authors}</p>}
           <ResearchBrief item={item} />
 
           {schemaThreeEvidence && !!item.evidence_dimensions?.length && (
@@ -307,10 +307,10 @@ function ResearchCard({
               <div className="mt-3 space-y-4">
                 {item.evidence_dimensions.map((dimension) => (
                   <section key={dimension} aria-label={`${EVIDENCE_LABELS[dimension]} 근거`}>
-                    <h3 className="text-xs font-semibold text-ink">{EVIDENCE_LABELS[dimension]}</h3>
+                    <h3 className="text-meta font-semibold text-ink">{EVIDENCE_LABELS[dimension]}</h3>
                     {item.evidence_excerpts?.[dimension]?.length ? item.evidence_excerpts[dimension]!.map((excerpt, index) => (
                       <blockquote key={index} className="mt-2 whitespace-pre-wrap break-words border-l-2 border-edge-strong pl-3 text-sm leading-6 text-ink-secondary">{excerpt}</blockquote>
-                    )) : <p className="mt-1 text-xs text-ink-muted">등록된 발췌가 없습니다. 원문에서 확인하세요.</p>}
+                    )) : <p className="mt-1 text-meta text-ink-muted">등록된 발췌가 없습니다. 원문에서 확인하세요.</p>}
                   </section>
                 ))}
               </div>
@@ -322,20 +322,20 @@ function ResearchCard({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-edge bg-raised px-3 py-2 text-xs font-semibold text-ink transition-colors hover:bg-overlay"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-edge bg-raised px-3 py-2 text-meta font-semibold text-ink transition-colors hover:bg-overlay"
               onClick={markReadOnOpen}
             >
               원문 열기 <ExternalLink size={15} aria-hidden />
             </a>
             {item.pdf_url && item.pdf_url !== item.url && (
               <a href={item.pdf_url} target="_blank" rel="noopener noreferrer" onClick={markReadOnOpen}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-raised">
+                className="inline-flex items-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-meta font-semibold text-ink-secondary hover:bg-raised">
                 PDF 열기 <ExternalLink size={15} aria-hidden />
               </a>
             )}
             <button
               type="button"
-              className="btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+              className="btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-meta"
               onClick={() => void toggleRead()}
               disabled={isUpdatingRead}
             >
@@ -345,7 +345,7 @@ function ResearchCard({
             <button
               type="button"
               aria-pressed={item.is_saved}
-              className={`btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs ${
+              className={`btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-meta ${
                 item.is_saved ? "text-ink" : ""
               }`}
               onClick={() => void toggleSaved()}
@@ -593,7 +593,7 @@ export default function ResearchPage() {
                   {data?.lane_counts[option.value] ?? 0}
                 </span>
               </span>
-              <span className="mt-2 block text-xs leading-5 text-ink-muted">
+              <span className="mt-2 block text-meta leading-5 text-ink-muted">
                 {option.description}
               </span>
             </button>
@@ -604,7 +604,7 @@ export default function ResearchPage() {
       {data?.editorial_enabled === false ? (
         <div className="rounded-xl border border-edge bg-surface px-4 py-3 text-sm leading-6 text-ink-secondary" role="status">
           <p>한국어 자동 요약 처리가 일시 중지되어 있습니다. 선별된 핵심 원문은 요약 상태와 관계없이 읽을 수 있습니다.</p>
-          <p className="text-xs text-ink-muted">기관의 원문·초록·PDF는 발견함과 전체 기록에서 읽고 보관할 수 있습니다.</p>
+          <p className="text-meta text-ink-muted">기관의 원문·초록·PDF는 발견함과 전체 기록에서 읽고 보관할 수 있습니다.</p>
           {lane === "core" && data.lane_counts.discovery > 0 && (
             <button type="button" className="btn-secondary mt-3" onClick={() => selectLane("discovery")}>
               발견한 원문 보기
@@ -612,7 +612,7 @@ export default function ResearchPage() {
           )}
         </div>
       ) : (
-        <p className="-mt-3 px-1 text-xs leading-5 text-ink-muted">
+        <p className="-mt-3 px-1 text-meta leading-5 text-ink-muted">
           사이드바 배지와 iPhone 알림은 새 핵심 연구에 표시됩니다.
           시장 전망·초록·연구 모음·데이터 업데이트도 별도로 읽고 보관할 수 있습니다.
           초기 자료 채우기와 요약 수정은 다시 알리지 않습니다.
@@ -641,14 +641,14 @@ export default function ResearchPage() {
                   <span className="inline-flex items-center gap-2">
                     <Icon size={16} aria-hidden /> {option.label}
                   </span>
-                  <span className="num text-xs">{counts[option.value]}</span>
+                  <span className="num text-meta">{counts[option.value]}</span>
                 </button>
               );
             })}
           </div>
 
           <div className="mt-4 border-t border-edge pt-4">
-            <label className="block text-xs font-medium text-ink-muted">
+            <label className="block text-meta font-medium text-ink-muted">
               출처
               <select
                 value={sourceId}
@@ -663,7 +663,7 @@ export default function ResearchPage() {
                 ))}
               </select>
             </label>
-            <p className="mt-3 text-xs leading-5 text-ink-muted">
+            <p className="mt-3 text-meta leading-5 text-ink-muted">
               읽음은 삭제가 아닙니다. 다시 사용할 자료는 보관함에 따로 남길 수 있습니다.
             </p>
           </div>
@@ -705,7 +705,7 @@ export default function ResearchPage() {
                 {VIEW_OPTIONS.find((option) => option.value === view)?.label ?? "전체"} 자료
               </h2>
             </div>
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               결과 <strong className="num font-semibold text-ink">{data?.total ?? 0}</strong>건
             </p>
           </div>

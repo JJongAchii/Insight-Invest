@@ -8,7 +8,7 @@ export default function StanceRail({ stances, index }: { stances: string[]; inde
       data-testid="stance-rail"
       role="img"
       aria-label={`${stances[index]} (${stances.join(" · ")} 중)`}
-      className="grid w-full max-w-[15rem] grid-cols-3 overflow-hidden rounded-lg border border-edge text-center text-xs"
+      className="grid w-full max-w-[15rem] grid-cols-3 overflow-hidden rounded-lg border border-edge text-center text-meta"
     >
       {stances.map((name, position) => (
         <span

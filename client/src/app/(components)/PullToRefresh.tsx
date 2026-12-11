@@ -157,7 +157,7 @@ export default function PullToRefresh() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed left-1/2 z-[80] flex items-center gap-2 rounded-full border border-edge-strong bg-overlay/95 px-3 py-2 text-xs font-medium text-ink shadow-xl backdrop-blur"
+      className="pointer-events-none fixed left-1/2 z-[80] flex items-center gap-2 rounded-full border border-edge-strong bg-overlay/95 px-3 py-2 text-meta font-medium text-ink shadow-xl backdrop-blur"
       style={{
         top: "calc(env(safe-area-inset-top) + 0.5rem)",
         transform: `translate(-50%, ${view.distance}px)`,

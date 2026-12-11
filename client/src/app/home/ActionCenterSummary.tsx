@@ -30,7 +30,7 @@ export default function ActionCenterSummary() {
             <BellRing size={18} className="text-ink-secondary" aria-hidden />
             <h2 className="font-semibold text-ink">검토 알림</h2>
             {data && data.counts.actionable > 0 && (
-              <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-canvas num">
+              <span className="rounded-full bg-ink px-2 py-0.5 text-meta font-semibold text-canvas num">
                 {data.counts.actionable}
               </span>
             )}
@@ -50,13 +50,13 @@ export default function ActionCenterSummary() {
         <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
           {items.map((item) => (
             <Link key={item.event_id} href={item.link} className="rounded-xl border border-edge p-3 hover:bg-raised">
-              <div className="flex items-center gap-2 text-xs text-ink-muted">
+              <div className="flex items-center gap-2 text-meta text-ink-muted">
                 <StatusIcon level={item.severity === "high" ? "bad" : "warn"} size={12} />
                 <span>{item.severity === "high" ? "높음" : "보통"} · {categoryLabel(item.category)}</span>
                 {item.ticker && <span className="ml-auto num">{item.ticker}</span>}
               </div>
               <p className="mt-2 text-sm font-semibold text-ink line-clamp-2">{item.title}</p>
-              <p className="mt-1 text-xs text-ink-secondary line-clamp-2">{item.detail}</p>
+              <p className="mt-1 text-meta text-ink-secondary line-clamp-2">{item.detail}</p>
             </Link>
           ))}
         </div>

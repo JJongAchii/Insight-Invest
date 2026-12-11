@@ -599,7 +599,7 @@ function TimelineTooltip({ chart, active, label }: TimelineTooltipProps) {
   if (!active || label == null || !Number.isFinite(t)) return null;
   const price = chart.priceAt.get(t) ?? null;
   return (
-    <div className="min-w-[11rem] rounded-xl border border-edge bg-overlay px-3 py-2 text-xs text-ink shadow-lg">
+    <div className="min-w-[11rem] rounded-xl border border-edge bg-overlay px-3 py-2 text-meta text-ink shadow-lg">
       <p className="num text-ink-secondary">{isoDay(t)}</p>
       <dl className="mt-1.5 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
         <dt className="text-ink-muted">{chart.priceName} 종가</dt>
@@ -629,7 +629,7 @@ function TierHeader({ title, note, aside, selected }: {
       ? "font-semibold text-ink"
       : "font-medium text-ink-muted";
   return (
-    <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-3 text-xs leading-5">
+    <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-3 text-meta leading-5">
       <p className="min-w-0">
         <span className={tone}>{title}</span>
         {selected && (
@@ -816,7 +816,7 @@ function LaneTier({ chart, width, axis, cells, label, dimmed, withAxis }: TierPr
 function ChartLegend({ chart, plotWidth }: { chart: ChartModel; plotWidth: number }) {
   const gapShown = (chart.widestGap / (chart.hi - chart.lo)) * plotWidth >= GAP_MIN_PX;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-secondary">
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-secondary">
       {chart.legend.map((item) => (
         <StateKey key={item.key} look={item.look} fill={item.fill} label={item.label} />
       ))}
@@ -908,7 +908,7 @@ export default function RegimeTimelineChart({
       <div className="relative" style={{ height: priceHeight }}>
         {width > 0 && <PriceTier {...tier} height={priceHeight} />}
         {!chart.hasPrice && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-ink-muted">
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-meta text-ink-muted">
             가격 자료 없음
           </p>
         )}
@@ -954,7 +954,7 @@ export default function RegimeTimelineChart({
       </p>
       <ChartLegend chart={chart} plotWidth={plotWidth} />
       {chart.bearsKnown === false && (
-        <p className="mt-2 text-xs text-ink-muted">약세장 연표를 만들 지수 자료 없음</p>
+        <p className="mt-2 text-meta text-ink-muted">약세장 연표를 만들 지수 자료 없음</p>
       )}
     </div>
   );

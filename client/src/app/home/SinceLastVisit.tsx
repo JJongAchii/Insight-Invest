@@ -39,7 +39,7 @@ export default function SinceLastVisit() {
           <Clock3 size={18} className="text-ink-secondary" aria-hidden />
           <h2 id="since-title" className="text-sm font-semibold text-ink">지난 방문 이후</h2>
         </div>
-        {previousVisit && <span className="text-xs text-ink-muted">이전 방문 {formatDate(previousVisit)}</span>}
+        {previousVisit && <span className="text-meta text-ink-muted">이전 방문 {formatDate(previousVisit)}</span>}
       </div>
       {!previousVisit ? (
         <p className="mt-2 text-sm text-ink-secondary">
@@ -52,7 +52,7 @@ export default function SinceLastVisit() {
           {changes.map((item) => (
             <Link key={item.key} href={item.link} className="min-w-[240px] rounded-xl bg-raised p-3 hover:bg-overlay">
               <p className="text-sm font-medium text-ink">{item.title}</p>
-              <p className="mt-1 text-xs text-ink-secondary">{item.detail}</p>
+              <p className="mt-1 text-meta text-ink-secondary">{item.detail}</p>
             </Link>
           ))}
         </div>

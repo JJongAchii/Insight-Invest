@@ -133,7 +133,7 @@ function MetricBlock({
     surprise == null ? "text-ink-muted" : surprise > 0 ? "text-gains" : surprise < 0 ? "text-losses" : "text-ink-secondary";
   return (
     <div className="grid min-w-[30rem] grid-cols-[5.5rem_repeat(3,minmax(6rem,1fr))] items-end gap-3 border-b border-edge py-3 last:border-b-0">
-      <p className="text-xs font-semibold text-ink-muted">{title}</p>
+      <p className="text-meta font-semibold text-ink-muted">{title}</p>
       <div>
         <p className="text-meta text-ink-muted">실제</p>
         <p className="mt-0.5 text-sm font-semibold text-ink num">{format(actual)}</p>
@@ -220,7 +220,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         <div className="flex items-baseline gap-2 md:block">
           <p className="num text-meta font-semibold text-ink-muted">{releaseDate.month}</p>
           <p className="num text-2xl font-semibold tracking-[-0.04em] text-ink md:mt-1 md:text-3xl">{releaseDate.day}</p>
-          <p className="text-xs text-ink-muted md:mt-1">{releaseDate.weekday} · 미국</p>
+          <p className="text-meta text-ink-muted md:mt-1">{releaseDate.weekday} · 미국</p>
         </div>
       </div>
 
@@ -228,7 +228,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
               {item.is_market_leader && <span className="badge-neutral num">시가총액 {item.marketcap_rank}위</span>}
               {item.scope === "portfolio" && <span className="badge-neutral">보유 종목</span>}
               {item.scope === "watchlist" && <span className="badge-neutral">관심 종목</span>}
@@ -255,7 +255,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
           <Clock3 size={16} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
           <div>
             <p className="font-medium text-ink">{timing.label}</p>
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               {officialFallback
                 ? "SEC 공식 발표 수치를 먼저 반영했습니다. Finnhub 표준 실제치는 도착 후 자동 대조됩니다."
                 : reconciliationDiffers
@@ -280,7 +280,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
 
         <details className="border-t border-edge pt-3">
           <summary className="cursor-pointer text-sm font-medium text-ink">어닝콜 · 데이터 근거</summary>
-          <div className="mt-3 space-y-2 text-xs leading-5 text-ink-secondary">
+          <div className="mt-3 space-y-2 text-meta leading-5 text-ink-secondary">
             {item.call_time || item.webcast_url ? (
               <p>확인된 어닝콜 정보가 있습니다.</p>
             ) : (
@@ -302,25 +302,25 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         </details>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-edge pt-3">
-          <Link href={item.stock_link} className="btn-secondary inline-flex items-center gap-1.5 text-xs">
+          <Link href={item.stock_link} className="btn-secondary inline-flex items-center gap-1.5 text-meta">
             종목 보기 <ChevronRight size={15} aria-hidden />
           </Link>
           {item.official_result_url && (
-            <a href={item.official_result_url} target="_blank" rel="noopener noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-xs">
+            <a href={item.official_result_url} target="_blank" rel="noopener noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-meta">
               공식 공시 <ExternalLink size={14} aria-hidden />
             </a>
           )}
           {item.official_actual_url && item.official_actual_url !== item.official_result_url && (
-            <a href={item.official_actual_url} target="_blank" rel="noopener noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-xs">
+            <a href={item.official_actual_url} target="_blank" rel="noopener noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-meta">
               공식 발표문 <ExternalLink size={14} aria-hidden />
             </a>
           )}
           {item.source_url && (
-            <a href={item.source_url} target="_blank" rel="noopener noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-xs">
+            <a href={item.source_url} target="_blank" rel="noopener noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-meta">
               SEC 제출 목록 <ExternalLink size={14} aria-hidden />
             </a>
           )}
-          <button type="button" onClick={saveToJournal} className="btn-secondary inline-flex items-center gap-1.5 text-xs">
+          <button type="button" onClick={saveToJournal} className="btn-secondary inline-flex items-center gap-1.5 text-meta">
             <BookOpen size={14} aria-hidden /> 저널에 저장
           </button>
           <span className="ml-auto text-meta text-ink-muted">자료 기준 {item.data_as_of}</span>
@@ -490,7 +490,7 @@ export default function EarningsPage() {
               className="metric-tile p-4 text-left transition-colors hover:bg-raised sm:p-5"
               aria-pressed={tab === target}
             >
-              <div className="flex items-center gap-2 text-xs text-ink-muted"><MetricIcon size={15} />{String(label)}</div>
+              <div className="flex items-center gap-2 text-meta text-ink-muted"><MetricIcon size={15} />{String(label)}</div>
               <p className="mt-2 text-2xl font-semibold num text-ink">{Number(value)}</p>
             </button>
           );
@@ -550,7 +550,7 @@ export default function EarningsPage() {
             <button type="button" className="btn-secondary h-11 whitespace-nowrap" onClick={resetFilters}>초기화</button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-muted">
           <span>검색 범위: 시장 대표 + 내 종목</span>
           {debouncedSearch && data && <span className="text-ink-secondary">매칭 이벤트 {data.coverage.filtered_events}건</span>}
           {isFetching && !isLoading && <span className="ml-auto text-ink-muted" role="status">갱신 중…</span>}
@@ -563,16 +563,16 @@ export default function EarningsPage() {
             <StatusIcon level={sourceReady ? "good" : "warn"} size={17} />
             <div className="min-w-0 flex-1">
               <p className="font-medium text-ink">{sourceTitle}</p>
-              <p className="mt-0.5 text-xs leading-5 text-ink-secondary">
+              <p className="mt-0.5 text-meta leading-5 text-ink-secondary">
                 {sourceMessage}
                 {lastUpdated && ` · 마지막 갱신 ${lastUpdated} (한국 시각)`}
               </p>
-              <p className="mt-1 text-xs leading-5 text-ink-muted">
+              <p className="mt-1 text-meta leading-5 text-ink-muted">
                 {sourceStale
                   ? "정기 원본 갱신이 지연됐습니다. 복구 전에는 실제치 결측을 공급자 지연으로 판단하지 않습니다."
                   : "정기 원본 갱신은 한국 시각 09:00·19:00 배치 후 반영됩니다. 공식 SEC 수치는 먼저 표시하고 Finnhub 표준값은 도착 후 자동 대조합니다."}
               </p>
-              <details className="mt-2 text-xs text-ink-muted">
+              <details className="mt-2 text-meta text-ink-muted">
                 <summary className="cursor-pointer">자료 범위</summary>
                 <p className="mt-2 leading-5">
                   현재 유니버스 {data.coverage.universe_total}개 · 시장 대표기업 {data.coverage.market_leaders ?? 0}개 · 선택 범위 {data.coverage.filtered_universe}개 · 이벤트 {data.coverage.filtered_events}/{data.coverage.events_total}건
@@ -589,7 +589,7 @@ export default function EarningsPage() {
       {data && data.summary.awaiting_results > 0 && (
         <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-3 text-sm">
           <p className="font-medium text-ink"><StatusIcon level="warn" inline />결과 대기 · {data.summary.awaiting_results}건</p>
-          <p className="mt-1 text-xs leading-5 text-ink-secondary">
+          <p className="mt-1 text-meta leading-5 text-ink-secondary">
             {sourceStale
               ? awaitingDescription
               : data.summary.official_results_available > 0
@@ -642,7 +642,7 @@ export default function EarningsPage() {
                   <div key={revision.revision_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                     <span className="font-semibold text-ink">{revision.ticker}</span>
                     <span className="text-ink-secondary">{revision.previous_release_date} → {revision.release_date}</span>
-                    <span className="ml-auto text-xs text-ink-muted">확인 {revision.observed_at.slice(0, 10)}</span>
+                    <span className="ml-auto text-meta text-ink-muted">확인 {revision.observed_at.slice(0, 10)}</span>
                   </div>
                 ))}
               </div>

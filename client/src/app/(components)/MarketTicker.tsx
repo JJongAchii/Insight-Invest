@@ -90,7 +90,7 @@ function TickerEmbed({ theme, onRetry }: { theme: "dark" | "light"; onRetry: () 
         <p>{status === "loading" ? "글로벌 시세를 연결하고 있습니다…" : "글로벌 시세에 연결하지 못했습니다"}</p>
         <a href="https://www.tradingview.com/markets/" target="_blank" rel="noopener noreferrer">TradingView에서 시장 보기 ↗</a>
       </div>
-      {status === "error" && <button type="button" onClick={onRetry} className="btn-secondary inline-flex shrink-0 items-center gap-1.5 text-xs">
+      {status === "error" && <button type="button" onClick={onRetry} className="btn-secondary inline-flex shrink-0 items-center gap-1.5 text-meta">
         <RefreshCw size={13} aria-hidden />다시 시도
       </button>}
     </div>}

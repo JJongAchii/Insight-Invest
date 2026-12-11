@@ -170,7 +170,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="num text-xs text-ink-muted">
+      <p className="num text-meta text-ink-muted">
         월말 상태 · {first}~{last} · 모델 {models.length}개
       </p>
       <div className="flex min-w-0 items-start gap-3">
@@ -324,8 +324,8 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
           )}
         </div>
       </div>
-      {scrolls && <p className="text-xs text-ink-muted">지도를 옆으로 밀면 이전 달이 보입니다.</p>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-secondary">
+      {scrolls && <p className="text-meta text-ink-muted">지도를 옆으로 밀면 이전 달이 보입니다.</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-secondary">
         {(scale?.levels ?? []).map((level) => (
           <StateChip key={level.code} question={question} scale={scale} scaleValue={level.code} />
         ))}
@@ -347,7 +347,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
         )}
       </div>
       {!bearKnown && (
-        <p className="text-xs text-ink-muted">약세장 연표를 만들 지수 자료가 없어 음영을 그리지 않았습니다</p>
+        <p className="text-meta text-ink-muted">약세장 연표를 만들 지수 자료가 없어 음영을 그리지 않았습니다</p>
       )}
     </div>
   );

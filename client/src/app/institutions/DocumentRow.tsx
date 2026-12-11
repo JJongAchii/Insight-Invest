@@ -48,7 +48,7 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
           </span>
         )}
       </span>
-      <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
+      <span className="flex shrink-0 items-center gap-2 text-meta text-ink-muted">
         {item.saved && <Bookmark size={14} aria-label="보관" className="text-ink-secondary" />}
         {item.backfill && (
           <span

@@ -169,7 +169,7 @@ function orderedStates(spec: RegimeModelSpecJson, keys: string[]): string[] {
 
 function StateName({ spec, code }: { spec: RegimeModelSpecJson; code: string }) {
   const state = stateRef(spec, code);
-  if (code === "all") return <span className="text-xs font-semibold text-ink">{state.label}</span>;
+  if (code === "all") return <span className="text-meta font-semibold text-ink">{state.label}</span>;
   return (
     <StateChip question={spec.question} scale={spec.scale} scaleValue={state.scaleValue} label={state.label} />
   );
@@ -199,13 +199,13 @@ function E1Block({ e1, spec }: { e1: RegimeE1Summary | null | undefined; spec: R
   const unit = DURATION_KO[e1.duration_unit] ?? "";
   return (
     <div className="space-y-4">
-      <p className="num text-xs text-ink-muted">
+      <p className="num text-meta text-ink-muted">
         판정 {count(e1.n)}개 · 참조 {e1.start ?? "—"}~{e1.end ?? "—"}
       </p>
       <table className="w-full table-fixed border-collapse text-left text-sm">
         <caption className="sr-only">상태별 시간 비중과 평균 지속</caption>
         <thead>
-          <tr className="border-b border-edge text-xs text-ink-muted">
+          <tr className="border-b border-edge text-meta text-ink-muted">
             <th scope="col" className="w-2/5 py-1.5 pr-3 font-medium">상태</th>
             <th scope="col" className="py-1.5 pr-3 text-right font-medium">시간 비중</th>
             <th scope="col" className="py-1.5 text-right font-medium">평균 지속</th>
@@ -225,7 +225,7 @@ function E1Block({ e1, spec }: { e1: RegimeE1Summary | null | undefined; spec: R
           ))}
         </tbody>
       </table>
-      <p className="text-xs leading-5 text-ink-secondary">
+      <p className="text-meta leading-5 text-ink-secondary">
         연간 전환 <span className="num text-ink">{finite(e1.transitions_per_year) ? `${fixed(e1.transitions_per_year, 2)}회` : "—"}</span>
         {e1.duration_unit === "days" && <span className="text-ink-muted"> · 일간 모델의 지속은 판정일(거래일) 수입니다</span>}
         {finite(e1.rcm) && (
@@ -235,11 +235,11 @@ function E1Block({ e1, spec }: { e1: RegimeE1Summary | null | undefined; spec: R
           </>
         )}
       </p>
-      {e1.note === "single_state" && <p className="text-xs text-ink-muted">표본 기간 동안 상태가 하나뿐입니다.</p>}
+      {e1.note === "single_state" && <p className="text-meta text-ink-muted">표본 기간 동안 상태가 하나뿐입니다.</p>}
       {Object.keys(matrix).length > 0 && (
         <div>
-          <p className="text-xs font-medium text-ink-secondary">다음 판정의 상태(전이 확률)</p>
-          <ul className="mt-1.5 space-y-1.5 text-xs leading-5" aria-label="전이 확률">
+          <p className="text-meta font-medium text-ink-secondary">다음 판정의 상태(전이 확률)</p>
+          <ul className="mt-1.5 space-y-1.5 text-meta leading-5" aria-label="전이 확률">
             {codes
               .filter((code) => isObject(matrix[code]))
               .map((code) => {
@@ -269,7 +269,7 @@ function SampleLine({ evaluation }: { evaluation: RegimeEvaluation }) {
   if (!sample) return null;
   const segments = Array.isArray(sample.quality_segments) ? sample.quality_segments : [];
   return (
-    <p className="num text-xs leading-5 text-ink-muted">
+    <p className="num text-meta leading-5 text-ink-muted">
       평가 표본 {sample.start ?? "—"}~{sample.end ?? "—"} · 실시간 판정 {count(sample.n_decisions)}개
       {segments.map((segment, i) => (
         <span key={`${segment.quality}-${segment.start}-${i}`}>
@@ -285,7 +285,7 @@ function E1Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
   return (
     <div className="space-y-5">
       <SampleLine evaluation={evaluation} />
-      <p className="text-xs leading-5 text-ink-muted">
+      <p className="text-meta leading-5 text-ink-muted">
         실제 빈티지·시장 가격 구간의 실시간 판정으로 셉니다.
       </p>
       <E1Block e1={evaluation.e1} spec={spec} />
@@ -298,7 +298,7 @@ function E1Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
             <span aria-hidden className="regime-hatch h-3 w-5 rounded-sm border border-edge" />
             최신 수정값 구간(사후값 기반)
           </h4>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">
+          <p className="mt-1 text-meta leading-5 text-ink-muted">
             당시 공표값이 아니라 최신 수정값으로 재현한 구간이라 따로 셉니다. 보드의 과거 성적 배지에는 섞지 않습니다.
           </p>
           <div className="mt-3">
@@ -313,12 +313,12 @@ function E1Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
 // ---- E2 ---------------------------------------------------------------------------------------------
 
 function E2CellView({ cell }: { cell: RegimeE2Cell | undefined }) {
-  if (!isObject(cell)) return <span className="text-xs text-ink-muted">—</span>;
+  if (!isObject(cell)) return <span className="text-meta text-ink-muted">—</span>;
   const ci = Array.isArray(cell.ci90) && cell.ci90.length === 2 && cell.ci90.every(finite)
     ? `[${signedPct(cell.ci90[0])}, ${signedPct(cell.ci90[1])}]`
     : "—";
   return (
-    <div className="text-xs leading-5" data-insufficient={cell.insufficient || undefined}>
+    <div className="text-meta leading-5" data-insufficient={cell.insufficient || undefined}>
       <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 ${cell.insufficient ? "opacity-60" : ""}`}>
         <dt className="text-ink-muted">평균</dt>
         <dd className="num text-right text-ink">{signedPct(cell.mean)}</dd>
@@ -364,7 +364,7 @@ function E2Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
       <table className="hidden w-full table-fixed border-collapse text-left lg:table">
         <caption className="sr-only">국면별 이후 수익률 — 상태 × 기간</caption>
         <thead>
-          <tr className="border-b border-edge text-xs text-ink-muted">
+          <tr className="border-b border-edge text-meta text-ink-muted">
             <th scope="col" className="w-[18%] py-1.5 pr-3 font-medium">상태</th>
             {HORIZONS.map((horizon) => (
               <th key={horizon.key} scope="col" className="py-1.5 pr-3 font-medium">
@@ -395,7 +395,7 @@ function E2Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
               {HORIZONS.map((horizon) => (
                 <div key={horizon.key}>
-                  <p className="mb-1 text-xs font-medium text-ink-secondary">
+                  <p className="mb-1 text-meta font-medium text-ink-secondary">
                     {horizon.label} <span className="num font-normal text-ink-muted">({horizon.key}세션)</span>
                   </p>
                   <E2CellView cell={row.cells?.[horizon.key]} />
@@ -405,7 +405,7 @@ function E2Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
           </li>
         ))}
       </ul>
-      <div className="space-y-1 text-xs leading-5 text-ink-muted">
+      <div className="space-y-1 text-meta leading-5 text-ink-muted">
         <p className="text-ink-secondary">{E2_ENTRY_NOTE}</p>
         <p>
           평가 자산 {asset} · 수익률은 진입 세션에서 21·63·126·252세션 뒤 종가까지 · 90% 구간은 블록 부트스트랩 ·
@@ -449,12 +449,12 @@ function E3Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 lg:grid-cols-6">
         {facts.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-ink-muted">{label}</dt>
+            <dt className="text-meta text-ink-muted">{label}</dt>
             <dd className="num text-base font-semibold text-ink">{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-xs leading-5 text-ink-muted">
+      <p className="text-meta leading-5 text-ink-muted">
         평가 표본 <span className="num">{result.start}~{result.end}</span> · 신호 에피소드 {count(result.n_episodes)}개 ·
         신호는 {riskOff} 판정이 있는 달의 연속 구간 · 포착은 정점 {count(result.pre_months)}개월 전부터 저점 사이에 신호가
         시작한 경우 · 지연은 첫 신호 달 − 정점 달 · 표본과 겹치지 않아 뺀 사건 {count(result.events_outside_sample)}개
@@ -464,7 +464,7 @@ function E3Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
           <table className="hidden w-full table-fixed border-collapse text-left text-sm md:table">
             <caption className="sr-only">사후 약세장별 포착</caption>
             <thead>
-              <tr className="border-b border-edge text-xs text-ink-muted">
+              <tr className="border-b border-edge text-meta text-ink-muted">
                 {["정점", "저점", "포착", "첫 신호", "지연"].map((label) => (
                   <th key={label} scope="col" className="py-1.5 pr-3 font-medium">{label}</th>
                 ))}
@@ -484,7 +484,7 @@ function E3Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
           </table>
           <ul className="space-y-2 md:hidden" aria-label="사후 약세장별 포착">
             {events.map((event, i) => (
-              <li key={`${event.peak}-${i}`} className="rounded-xl border border-edge bg-raised/40 px-3.5 py-2.5 text-xs leading-5">
+              <li key={`${event.peak}-${i}`} className="rounded-xl border border-edge bg-raised/40 px-3.5 py-2.5 text-meta leading-5">
                 <p className="num font-medium text-ink">
                   정점 {event.peak} → 저점 {event.trough ?? "진행 중"}
                 </p>
@@ -555,7 +555,7 @@ function E6Values({ computed, expected }: { computed: unknown; expected: unknown
   }
   if (rows.size === 0) return null;
   return (
-    <div className="mt-3 text-xs leading-5">
+    <div className="mt-3 text-meta leading-5">
       <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3fr)] gap-x-3 border-b border-edge pb-1 text-ink-muted md:grid">
         <span>항목</span>
         <span>계산값</span>
@@ -608,9 +608,9 @@ function E6Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
               {result.target_id && <span className="font-mono text-meta text-ink-muted">{result.target_id}</span>}
             </div>
             {target?.description_ko && <p className="mt-2 text-sm leading-6 text-ink">{target.description_ko}</p>}
-            {tolerance && <p className="mt-1 text-xs leading-5 text-ink-muted">허용 오차 · {tolerance}</p>}
+            {tolerance && <p className="mt-1 text-meta leading-5 text-ink-muted">허용 오차 · {tolerance}</p>}
             <E6Values computed={result.computed} expected={result.expected} />
-            {note && <p className="mt-3 text-xs leading-5 text-ink-muted">{note}</p>}
+            {note && <p className="mt-3 text-meta leading-5 text-ink-muted">{note}</p>}
           </article>
         );
       })}
@@ -679,7 +679,7 @@ export default function ResultTabs({ modelId, region, spec, badge }: ResultTabsP
 
   return (
     <div className="card space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+      <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
         {/* E3(신호 성적)는 기준 사건이 정해진 시장 국면 모델만 계산한다 — 그 밖의 모델에는 "실시간 기록 없음" 배지 대신 그렇게 적는다(RU17). */}
         {spec.question === "market" ? (
           <>

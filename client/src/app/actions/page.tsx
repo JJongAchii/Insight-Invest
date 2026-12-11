@@ -105,7 +105,7 @@ function ActionCard({ item }: { item: ActionItem }) {
           <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${SEVERITY_STYLE[item.severity]}`} />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
             <span className="badge-neutral">{categoryLabel(item.category)}</span>
             {item.market && <span className="badge-neutral">{item.market}</span>}
             {item.event_status && (
@@ -121,7 +121,7 @@ function ActionCard({ item }: { item: ActionItem }) {
           <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{item.title}</h2>
           <p className="mt-1 text-sm leading-6 text-ink-secondary">{item.detail}</p>
           {item.result_summary ? <ActionResults summary={item.result_summary} /> :
-            item.kind === "event" && ["macro", "earnings"].includes(item.category) && <p className="mt-3 text-xs leading-5 text-ink-muted">
+            item.kind === "event" && ["macro", "earnings"].includes(item.category) && <p className="mt-3 text-meta leading-5 text-ink-muted">
               {item.source === "federal_reserve" ? "정책 결정 내용은 상세 보기의 공식 성명에서 확인할 수 있습니다." : "표시할 발표 수치가 없습니다. 상세 보기에서 원문을 확인할 수 있습니다."}
             </p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -258,7 +258,7 @@ export default function ActionCenterPage() {
           const MetricIcon = Icon as typeof BellRing;
           return (
             <div key={String(label)} className="metric-tile p-4 sm:p-5">
-              <div className="flex items-center gap-2 text-xs text-ink-muted"><MetricIcon size={15} aria-hidden />{String(label)}</div>
+              <div className="flex items-center gap-2 text-meta text-ink-muted"><MetricIcon size={15} aria-hidden />{String(label)}</div>
               <p className="num mt-2 text-2xl font-semibold text-ink">{Number(value)}</p>
             </div>
           );
@@ -311,7 +311,7 @@ export default function ActionCenterPage() {
                 <Database size={17} className="text-ink-secondary" aria-hidden />
                 <h2 className="font-semibold text-ink">일정 데이터 상태</h2>
               </div>
-              <p className="mt-1 text-xs leading-5 text-ink-muted">
+              <p className="mt-1 text-meta leading-5 text-ink-muted">
                 일정 제공 상태를 함께 표시합니다. 공시는 접수된 뒤 ‘발표·공시 확인’으로만 추가됩니다.
               </p>
               <div className="mt-4 flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible xl:grid-cols-3">
@@ -326,7 +326,7 @@ export default function ActionCenterPage() {
                           {status.label}
                         </span>
                       </div>
-                      <p className="mt-2 text-xs text-ink-secondary">
+                      <p className="mt-2 text-meta text-ink-secondary">
                         {source.coverage ?? source.message ?? "상태 정보 없음"}
                       </p>
                       {source.coverage && source.message && (

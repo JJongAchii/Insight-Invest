@@ -114,7 +114,7 @@ const MetricSummary = ({
             백테스트 최종 배분
           </h3>
           {lastDate && (
-            <span className="text-xs text-ink-muted">
+            <span className="text-meta text-ink-muted">
               {lastDate} 기준 — 백테스트 종료 시점의 목표 배분입니다
             </span>
           )}
@@ -131,7 +131,7 @@ const MetricSummary = ({
         {/* Total check */}
         {sortedRebalData.length > 0 && (
           <div className="mt-4 pt-3 border-t border-edge flex items-center justify-between">
-            <span className="text-xs text-ink-muted">배분 합계</span>
+            <span className="text-meta text-ink-muted">배분 합계</span>
             <span className="num text-sm font-semibold text-ink-secondary">
               {fmtPct(sortedRebalData.reduce((sum, item) => sum + item.weight, 0) * 100, 1)}
             </span>

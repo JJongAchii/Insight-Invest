@@ -46,7 +46,7 @@ function GroupFacts({ summary: s }: { summary: MarketGroupSummary }) {
   const concentrated = s.return_pct != null && s.return_pct > 0 && s.advancing_pct != null && s.advancing_pct < 50;
   return <div className="space-y-4 border-t border-edge pt-4">
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-meta">
         <span className="text-ink-secondary">상승 종목 비율 <strong className="num ml-1 text-ink">{plainPct(s.advancing_pct)}</strong></span>
         <span className="text-ink-muted">기간 등락 확인 {total}/{s.member_count}종목</span>
       </div>
@@ -55,8 +55,8 @@ function GroupFacts({ summary: s }: { summary: MarketGroupSummary }) {
       </div>
       <p className="text-meta text-ink-muted">상승 {s.advancing_count} · 보합 {s.unchanged_count} · 하락 {s.declining_count}</p>
     </div>
-    {concentrated && <p className="rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-ink-secondary">그룹 수익률은 올랐지만 상승 종목은 절반 미만입니다. 종목별 기여도를 함께 확인하세요.</p>}
-    <div className="grid grid-cols-2 gap-x-5 gap-y-3 text-xs">
+    {concentrated && <p className="rounded-lg bg-raised px-3 py-2 text-meta leading-5 text-ink-secondary">그룹 수익률은 올랐지만 상승 종목은 절반 미만입니다. 종목별 기여도를 함께 확인하세요.</p>}
+    <div className="grid grid-cols-2 gap-x-5 gap-y-3 text-meta">
       <div><p className="text-ink-muted">종목 수익률 중앙값</p><p className={`mt-1 text-base ${signClass(s.median_return_pct)}`}>{fmtPct(s.median_return_pct)}</p></div>
       <div><p className="text-ink-muted">상위 3종목 시총 비중</p><p className="num mt-1 text-base text-ink">{plainPct(s.top3_weight_pct)}</p></div>
       {(["frgn", "inst"] as const).map((investor) => <div key={investor}>
@@ -123,9 +123,9 @@ export default function SectorSection() {
           <button aria-pressed={kind === "sector"} onClick={() => changeScope({ kind: "sector", market: market === "ALL" ? "KOSPI" : market })}>업종별 섹터</button>
           <button aria-pressed={kind === "theme"} onClick={() => changeScope({ kind: "theme", market: "ALL" })}>대표 테마</button>
         </div>
-        <p className="mt-2 text-xs text-ink-muted">{kind === "theme" ? "공개자료에서 선정한 대표 종목군 · 테마 간 중복 포함" : "KRX 업종 분류 · 같은 시장 안에서 강약과 참여 폭 비교"}</p>
+        <p className="mt-2 text-meta text-ink-muted">{kind === "theme" ? "공개자료에서 선정한 대표 종목군 · 테마 간 중복 포함" : "KRX 업종 분류 · 같은 시장 안에서 강약과 참여 폭 비교"}</p>
       </div>
-      <div className="flex items-center gap-2 text-xs text-ink-muted">
+      <div className="flex items-center gap-2 text-meta text-ink-muted">
         <span>정산 가격 {data?.as_of ?? "미확인"}</span>
         <button className="btn-ghost p-2" aria-label="섹터·테마 새로고침" disabled={isFetching} onClick={() => { void refetch(); if (selected) void refetchDetail(); }}><RefreshCw size={14} /></button>
       </div>
@@ -135,18 +135,18 @@ export default function SectorSection() {
       이 지도는 {data.as_of} 정산 가격 기준입니다. 최신 거래일 {data.market_as_of}의 가격·수급은 아직 반영되지 않았습니다.
     </p>}
     <div className="flex flex-wrap gap-3 rounded-xl border border-edge bg-surface px-4 py-3">
-      <label className="flex items-center gap-2 text-xs text-ink-secondary">시장
+      <label className="flex items-center gap-2 text-meta text-ink-secondary">시장
         <select aria-label="섹터·테마 시장" className="rounded-lg border border-edge bg-raised px-2 py-2 text-ink" value={market} onChange={(e) => changeScope({ market: e.target.value })}>
           {kind === "theme" && <option value="ALL">한국 전체</option>}
           <option value="KOSPI">KOSPI</option><option value="KOSDAQ">KOSDAQ</option>
         </select>
       </label>
-      <label className="flex items-center gap-2 text-xs text-ink-secondary">기간
+      <label className="flex items-center gap-2 text-meta text-ink-secondary">기간
         <select aria-label="섹터·테마 기간" className="rounded-lg border border-edge bg-raised px-2 py-2 text-ink" value={period} onChange={(e) => updateGroupView({ period: e.target.value, group_page: null })}>
           {PERIODS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </label>
-      <label className="flex items-center gap-2 text-xs text-ink-secondary">지도 표시
+      <label className="flex items-center gap-2 text-meta text-ink-secondary">지도 표시
         <select aria-label="지도 표시 지표" className="max-w-[155px] rounded-lg border border-edge bg-raised px-2 py-2 text-ink" value={metric} onChange={(e) => updateGroupView({ metric: e.target.value })}>
           {METRICS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
@@ -159,7 +159,7 @@ export default function SectorSection() {
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <section className="min-w-0 self-start overflow-hidden rounded-2xl border border-edge bg-surface" aria-label="섹터·테마 지도">
             <div className="flex items-center justify-between gap-2 border-b border-edge px-4 py-4">
-              <h3 className="flex items-center gap-2 font-semibold"><Layers3 size={16} className="text-ink-secondary" />{kind === "theme" ? "테마 탐색" : "섹터 탐색"}<span className="num text-xs font-normal text-ink-muted">{rows.length}</span></h3>
+              <h3 className="flex items-center gap-2 font-semibold"><Layers3 size={16} className="text-ink-secondary" />{kind === "theme" ? "테마 탐색" : "섹터 탐색"}<span className="num text-meta font-normal text-ink-muted">{rows.length}</span></h3>
               <div className="flex gap-1">
                 <button className="filter-chip inline-flex items-center gap-1.5" aria-pressed={!list} onClick={() => updateGroupView({ group_view: "map" })}><Grid2X2 size={12} />지도</button>
                 <button className="filter-chip inline-flex items-center gap-1.5" aria-pressed={list} onClick={() => updateGroupView({ group_view: "list" })}><ArrowDownUp size={12} />순위</button>
@@ -173,7 +173,7 @@ export default function SectorSection() {
                 return <button key={row.id} aria-label={`${row.name} 분석 보기`} aria-pressed={selected?.id === row.id} onClick={() => selectGroup(row.id)}
                   className={`min-w-0 rounded-xl border text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-300 ${list ? "flex w-full items-center justify-between gap-3 px-3 py-3" : "flex min-h-[110px] flex-col justify-between gap-3 p-3"} ${selected?.id === row.id ? "border-primary-400 ring-1 ring-primary-400/50" : "border-transparent hover:border-edge-strong"}`}
                   style={{ backgroundColor: `color-mix(in srgb, ${hue} ${intensity}%, var(--surface-raised))` }}>
-                  <span className="min-w-0"><span className="block break-keep text-xs font-semibold leading-5">{list && <span className="num mr-2 text-ink-muted">{index + 1}</span>}{row.name}</span><span className="mt-1 block text-meta text-ink-muted">{row.member_count}종목 · 시총 {plainPct(row.market_weight_pct)}</span></span>
+                  <span className="min-w-0"><span className="block break-keep text-meta font-semibold leading-5">{list && <span className="num mr-2 text-ink-muted">{index + 1}</span>}{row.name}</span><span className="mt-1 block text-meta text-ink-muted">{row.member_count}종목 · 시총 {plainPct(row.market_weight_pct)}</span></span>
                   <span className={list ? "shrink-0 text-right" : "w-full"}>
                     <span className={`block text-base ${signClass(signed)}`}>{metricValue(row[metric], metric)}</span>
                     {metric === "frgn_net" || metric === "inst_net" ? <span className="mt-1 block text-meta text-ink-muted">확인 {metric === "frgn_net" ? row.frgn_covered_count : row.inst_covered_count}/{row.member_count}</span>
@@ -190,9 +190,9 @@ export default function SectorSection() {
               : summary && <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div><p className="text-meta text-ink-muted">{kind === "theme" ? "대표 테마" : market} · {summary.member_count}종목</p><h3 className="mt-1 text-xl font-semibold tracking-tight">{summary.name}</h3></div>
-                  <div className="text-right"><p className={`text-2xl ${signClass(summary.return_pct)}`}>{fmtPct(summary.return_pct)}</p><p className={`mt-1 text-xs ${signClass(summary.excess_pp)}`}>{summary.benchmark_name} 대비 {fmtPp(summary.excess_pp)}</p></div>
+                  <div className="text-right"><p className={`text-2xl ${signClass(summary.return_pct)}`}>{fmtPct(summary.return_pct)}</p><p className={`mt-1 text-meta ${signClass(summary.excess_pp)}`}>{summary.benchmark_name} 대비 {fmtPp(summary.excess_pp)}</p></div>
                 </div>
-                <p className="mt-2 text-xs leading-5 text-ink-secondary">{summary.description}</p>
+                <p className="mt-2 text-meta leading-5 text-ink-secondary">{summary.description}</p>
                 <p className="mt-2 text-meta text-ink-muted">{summary.start_date ?? "시작 가격 미확인"} → {summary.as_of} · 가격수익률{kind === "theme" ? " · 현재 대표종목 재구성" : " · 당시 업종 분류"}</p>
                 <div className="my-4 min-w-0">
                   {detailFetching && !detail ? <div className="flex h-[220px] items-center justify-center"><LoadingState label="추이를 불러오는 중..." /></div>
@@ -200,14 +200,14 @@ export default function SectorSection() {
                       { key: "group_pct", name: summary.name, color: "var(--chart-1)", strokeWidth: 2.5 },
                       { key: "benchmark_pct", name: summary.benchmark_name, color: "var(--secondary)", opacity: .7 },
                     ]} yFormatter={(value) => `${value.toFixed(1)}%`} baseline={0} />
-                      : <div className="py-12 text-center text-xs text-ink-muted">선택 기간의 추이를 계산할 가격이 부족합니다.</div>}
+                      : <div className="py-12 text-center text-meta text-ink-muted">선택 기간의 추이를 계산할 가격이 부족합니다.</div>}
                 </div>
                 <GroupFacts summary={summary} />
               </>}
           </section>
         </div>
         {selected && detail?.summary && !detailError && <GroupMembersTable members={detail.members} summary={detail.summary} />}
-        {summary && <details className="rounded-xl border border-edge bg-surface px-5 py-4 text-xs text-ink-secondary">
+        {summary && <details className="rounded-xl border border-edge bg-surface px-5 py-4 text-meta text-ink-secondary">
           <summary className="cursor-pointer font-medium text-ink">계산 기준 · 구성 근거와 출처</summary>
           <div className="mt-4 grid gap-5 leading-6 md:grid-cols-2">
             <div><p>그룹 수익률은 전일 시총으로 가중한 일별 가격 변화입니다. 현금배당은 포함하지 않습니다. 종목별 기여도는 선택 기간과 별개로 <strong>당일 %p</strong>입니다.</p>

@@ -68,7 +68,7 @@ const PhasePerformance: React.FC = () => {
       }
       action={
         data?.as_of && (
-          <span className="text-xs text-ink-muted">{monthEndText(data.as_of, new Date().toISOString())}</span>
+          <span className="text-meta text-ink-muted">{monthEndText(data.as_of, new Date().toISOString())}</span>
         )
       }
     >
@@ -95,7 +95,7 @@ const PhasePerformance: React.FC = () => {
                   key={phase}
                   onClick={() => setSelected(phase)}
                   aria-pressed={isActive}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+                  className="px-3 py-1.5 rounded-lg text-meta font-medium border transition-colors"
                   style={
                     isActive
                       ? {
@@ -122,7 +122,7 @@ const PhasePerformance: React.FC = () => {
             <EmptyState title="이 국면의 표본이 없습니다" />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[19rem] text-xs sm:text-sm" data-testid="phase-performance-table">
+              <table className="w-full min-w-[19rem] text-meta sm:text-sm" data-testid="phase-performance-table">
                 <thead>
                   {/* 폰: 머리글은 띄어쓰기에서만 줄을 바꾸고 글자·칸 여백을 줄여 390폭에서도 다섯 열이 카드 안에 든다 */}
                   <tr className="table-header break-keep">
@@ -178,11 +178,11 @@ const PhasePerformance: React.FC = () => {
               </table>
             </div>
           )}
-          <p className="break-keep text-xs leading-5 text-ink-secondary" data-testid="phase-performance-limit">
+          <p className="break-keep text-meta leading-5 text-ink-secondary" data-testid="phase-performance-limit">
             {LIMIT_CAPTION}
           </p>
           {Object.keys(baseline).length === 0 && (
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               아무 달 기준선은 다음 정기 회차가 계산하면 표시됩니다.
             </p>
           )}

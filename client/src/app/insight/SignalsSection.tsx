@@ -92,7 +92,7 @@ const TrackRecordStrip: React.FC<{
   return (
     <div className="rounded-xl border border-edge bg-raised p-3 flex flex-col gap-2.5">
       <div className="flex items-center gap-1.5">
-        <span className="text-xs font-semibold text-ink-secondary">
+        <span className="text-meta font-semibold text-ink-secondary">
           과거 성과 ·{" "}
           {b20 ? "동일가중 평균 대비" : "이전 비교 기준 · 집계 갱신 대기"}{" "}
           (2016~)
@@ -154,7 +154,7 @@ const TrackRecordStrip: React.FC<{
 const NameCell: React.FC<{ row: InsightSignalRow }> = ({ row }) => (
   <td className="table-cell">
     <span className="font-medium text-ink">{row.name}</span>
-    <span className="ml-1.5 text-xs text-ink-muted num">{row.ticker}</span>
+    <span className="ml-1.5 text-meta text-ink-muted num">{row.ticker}</span>
   </td>
 );
 
@@ -215,7 +215,7 @@ const SignalsSection: React.FC = () => {
       action={
         <div className="flex flex-wrap items-center gap-3">
           {data?.as_of && (
-            <span className="text-xs text-ink-muted num">
+            <span className="text-meta text-ink-muted num">
               기준 {data.as_of}
             </span>
           )}
@@ -243,12 +243,12 @@ const SignalsSection: React.FC = () => {
             <TrackRecordStrip rows={studyRows} baseline={baselineRows} />
           )}
           {investor === "frgn" && studyData?.execution_rule && (
-            <p className="rounded-lg bg-raised px-3 py-2 text-xs text-ink-secondary">
+            <p className="rounded-lg bg-raised px-3 py-2 text-meta text-ink-secondary">
               <span className="font-semibold text-ink">체결 방식</span> · 신호일 종가 확정 후 다음 거래일 시가에 진입하고, 표시된 거래일 뒤 시가에 청산한 가격수익률입니다.
               {studyData.calculation_version && <span className="ml-2 text-ink-muted num">{studyData.calculation_version}</span>}
             </p>
           )}
-          <p className="text-xs text-ink-muted flex items-center gap-1.5">
+          <p className="text-meta text-ink-muted flex items-center gap-1.5">
             <span>{CAPTIONS[type]}</span>
             <InfoTip helpKey={HELP_KEYS[type]} />
           </p>

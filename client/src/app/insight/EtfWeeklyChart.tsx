@@ -238,10 +238,10 @@ export default function EtfWeeklyChart({ bars, asOf }: EtfWeeklyChartProps) {
           {current ? describe(current, asOf) : ""}
         </p>
       </div>
-      <details className="text-xs text-ink-secondary">
+      <details className="text-meta text-ink-secondary">
         <summary className="cursor-pointer text-ink-secondary hover:text-ink">표로 보기</summary>
         <div className="mt-2 max-h-72 overflow-y-auto rounded-lg border border-edge">
-          <table className="w-full text-xs">
+          <table className="w-full text-meta">
             <caption className="sr-only">주간 순유입, 최근 주부터</caption>
             <thead className="sticky top-0 bg-raised text-meta text-ink-secondary">
               <tr>

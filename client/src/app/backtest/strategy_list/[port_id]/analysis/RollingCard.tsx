@@ -65,7 +65,7 @@ const RollingCard: React.FC<RollingCardProps> = ({ rolling, note, bmNote }) => {
   return (
     <Card
       title="구간별 성과"
-      action={<span className="text-xs text-ink-muted">창 {rolling.window}거래일</span>}
+      action={<span className="text-meta text-ink-muted">창 {rolling.window}거래일</span>}
     >
       <div className="flex flex-col gap-6">
         <div>
@@ -90,7 +90,7 @@ const RollingCard: React.FC<RollingCardProps> = ({ rolling, note, bmNote }) => {
         </div>
       </div>
       {bmNote && (
-        <p className="text-xs mt-4" style={{ color: "var(--chart-4)" }}>
+        <p className="text-meta mt-4" style={{ color: "var(--chart-4)" }}>
           ⚠ {bmNote}
         </p>
       )}

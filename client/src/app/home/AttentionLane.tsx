@@ -37,7 +37,7 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
       </span>
       <span className="badge-neutral">{categoryLabel(item.category)}</span>
       {(item.ticker || item.name) && (
-        <span className="ml-auto text-xs text-ink-muted num truncate">
+        <span className="ml-auto text-meta text-ink-muted num truncate">
           {item.ticker ?? item.name}
         </span>
       )}
@@ -45,7 +45,7 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
     <p className="text-sm font-semibold text-ink group-hover:text-ink line-clamp-2">
       {item.title}
     </p>
-    <p className="text-xs text-ink-secondary mt-1 line-clamp-2">{item.detail}</p>
+    <p className="text-meta text-ink-secondary mt-1 line-clamp-2">{item.detail}</p>
   </Link>
 );
 
@@ -65,7 +65,7 @@ const AttentionLane: React.FC = () => {
     return (
       <div className="rounded-xl border border-edge px-4 py-3 flex items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">내 자산 확인점을 불러오지 못했습니다.</p>
-        <button onClick={refetch} className="text-xs font-semibold text-ink underline underline-offset-4">
+        <button onClick={refetch} className="text-meta font-semibold text-ink underline underline-offset-4">
           다시 시도
         </button>
       </div>

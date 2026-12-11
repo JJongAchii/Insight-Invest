@@ -128,7 +128,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
 
   return (
     <div className="min-w-0 space-y-3">
-      {isKr && <section aria-label="투자자 수급 정보" aria-live="polite" className="space-y-2 text-xs">
+      {isKr && <section aria-label="투자자 수급 정보" aria-live="polite" className="space-y-2 text-meta">
         {flowError ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-raised px-3 py-2">
             <span className="text-status-warn"><StatusIcon level="warn" size={12} inline />수급 데이터를 불러오지 못했습니다.</span>

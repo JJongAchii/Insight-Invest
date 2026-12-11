@@ -34,7 +34,7 @@ const WatchlistSection: React.FC = () => {
           aria-expanded={!collapsed}
           aria-controls="watchlist-content"
           aria-label={collapsed ? "관심종목 펼치기" : "관심종목 접기"}
-          className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-xs"
+          className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-meta"
         >
           {collapsed ? "펼치기" : "접기"}
           {collapsed ? <ChevronDown size={15} aria-hidden /> : <ChevronUp size={15} aria-hidden />}

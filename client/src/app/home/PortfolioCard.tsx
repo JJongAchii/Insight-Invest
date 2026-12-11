@@ -81,13 +81,13 @@ export default function PortfolioCard() {
           >
             내 포트폴리오 영향
           </h2>
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-meta text-ink-muted">
             시장 정보보다 내 노출과 목표 예외를 먼저 봅니다.
           </p>
         </div>
         <Link
           href="/portfolio"
-          className="flex shrink-0 items-center gap-1 text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
+          className="flex shrink-0 items-center gap-1 text-meta font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         >
           포트폴리오 열기 <ArrowUpRight size={13} aria-hidden />
         </Link>
@@ -119,13 +119,13 @@ export default function PortfolioCard() {
                     ? fmtJo(summary.total_value_krw)
                     : "—"}
                 </strong>
-                <span className={`text-xs ${signClassNum(summary.total_pnl_pct)}`}>
+                <span className={`text-meta ${signClassNum(summary.total_pnl_pct)}`}>
                   {summary.priced_positions > 0
                     ? fmtFracPct(summary.total_pnl_pct)
                     : "—"}
                 </span>
               </div>
-              <div className="mt-4 flex gap-6 border-t border-edge pt-3 text-xs">
+              <div className="mt-4 flex gap-6 border-t border-edge pt-3 text-meta">
                 <div>
                   <span className="block text-meta text-ink-muted">누적 손익</span>
                   <strong className={signClassNum(summary.total_pnl_krw)}>
@@ -163,7 +163,7 @@ export default function PortfolioCard() {
                       href={`/stock/${position.meta_id}`}
                       className="grid grid-cols-[minmax(6.5rem,1fr)_minmax(6rem,1.25fr)_auto] items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
                     >
-                      <span className="min-w-0 truncate text-xs text-ink-secondary">
+                      <span className="min-w-0 truncate text-meta text-ink-secondary">
                         <strong className="font-medium text-ink">
                           {position.name ?? position.ticker}
                         </strong>
@@ -202,7 +202,7 @@ export default function PortfolioCard() {
                     <span className="text-meta text-ink-muted">{reviewDate[1]}월</span>
                   </span>
                   <span className="min-w-0">
-                    <strong className="block truncate text-xs font-semibold text-ink">
+                    <strong className="block truncate text-meta font-semibold text-ink">
                       {nextReview.name ?? nextReview.ticker}
                     </strong>
                     <span className="mt-1 block text-meta text-ink-muted">
@@ -213,7 +213,7 @@ export default function PortfolioCard() {
               ) : (
                 <Link
                   href="/portfolio"
-                  className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted hover:text-ink-secondary"
+                  className="mt-4 flex items-start gap-2 text-meta leading-relaxed text-ink-muted hover:text-ink-secondary"
                 >
                   <CalendarClock size={16} className="mt-0.5 shrink-0" aria-hidden />
                   검토일을 등록하면 가장 가까운 일정을 표시합니다.
@@ -223,7 +223,7 @@ export default function PortfolioCard() {
               {largestDrift?.drift_pp != null && (
                 <div className="mt-4 border-t border-edge pt-3">
                   <span className="text-meta text-ink-muted">가장 큰 목표 괴리</span>
-                  <p className="mt-1 text-xs text-ink-secondary">
+                  <p className="mt-1 text-meta text-ink-secondary">
                     <strong className="font-medium text-ink">
                       {largestDrift.name ?? largestDrift.ticker}
                     </strong>{" "}

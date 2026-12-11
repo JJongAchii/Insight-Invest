@@ -49,7 +49,7 @@ const LiveHeadline: React.FC<LiveHeadlineProps> = ({ live }) => {
       title="저장 후 실전 추적"
       action={
         live?.as_of ? (
-          <span className="text-xs text-ink-muted">{live.as_of} 기준</span>
+          <span className="text-meta text-ink-muted">{live.as_of} 기준</span>
         ) : undefined
       }
     >

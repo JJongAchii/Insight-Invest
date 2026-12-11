@@ -78,18 +78,18 @@ export default function GroupMembersTable({ members, summary }: { members: Marke
   return <section className="min-w-0 overflow-hidden rounded-2xl border border-edge bg-surface" aria-label="구성 종목">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-5 py-4">
       <div><h3 className="font-semibold">{summary.name} 구성 종목 <span className="num ml-1 text-sm font-normal text-ink-muted">{summary.member_count}</span></h3>
-        <p className="mt-1 text-xs text-ink-muted">{summary.kind === "theme" ? "공개자료 기반 대표 종목 · " : ""}종목명을 누르면 상세 분석으로 이동합니다.</p></div>
+        <p className="mt-1 text-meta text-ink-muted">{summary.kind === "theme" ? "공개자료 기반 대표 종목 · " : ""}종목명을 누르면 상세 분석으로 이동합니다.</p></div>
       <div className="segmented-control flex flex-wrap" aria-label="종목 비교 항목">
         {VIEWS.map((item) => <button key={item.id} aria-pressed={view === item.id} onClick={() => update({ group_table: item.id })}>{item.label}</button>)}
       </div>
     </header>
     <div className="flex flex-wrap items-center gap-3 border-b border-edge bg-raised/25 px-5 py-3">
       <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-edge bg-surface px-3 py-2 text-ink-muted"><Search size={14} className="shrink-0" />
-        <input type="search" aria-label="구성 종목 검색" placeholder="종목명·코드·업종 검색" value={query} onChange={(event) => update({ group_q: event.target.value || null }, true)} className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none" />
+        <input type="search" aria-label="구성 종목 검색" placeholder="종목명·코드·업종 검색" value={query} onChange={(event) => update({ group_q: event.target.value || null }, true)} className="min-w-0 flex-1 bg-transparent text-meta text-ink outline-none" />
       </label>
-      <div className="flex items-center gap-2 text-xs">
+      <div className="flex items-center gap-2 text-meta">
         <select aria-label="구성 종목 정렬 기준" className="max-w-[145px] rounded-lg border border-edge bg-surface px-2 py-2 text-ink" value={sort} onChange={(e) => update({ group_sort: e.target.value })}>{SORTS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
-        <button className="btn-secondary px-2 py-2 text-xs" onClick={() => update({ group_order: asc ? "desc" : "asc" })} aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
+        <button className="btn-secondary px-2 py-2 text-meta" onClick={() => update({ group_order: asc ? "desc" : "asc" })} aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
       </div>
     </div>
     <p className="px-5 py-3 text-meta leading-5 text-ink-muted">{view === "price" ? `기간 수익률 ${summary.start_date ?? "시작 가격 미확인"} → ${summary.as_of} · 기여도는 ${summary.as_of} 당일 · 평소 거래대금은 직전 20거래일 평균` : view === "flows" ? `${summary.flow_days}거래일의 순매수 합계입니다. 하루라도 자료가 없으면 합계를 표시하지 않고 확인 일수를 보여줍니다.` : "PER·PBR이 산출되지 않은 종목은 —로 표시합니다. 종목별 관측일을 함께 확인하세요."}</p>
@@ -104,17 +104,17 @@ export default function GroupMembersTable({ members, summary }: { members: Marke
           <tbody className="divide-y divide-edge">{visible.map((row) => <tr key={row.ticker} className="hover:bg-raised/35">
             <td className="max-w-[280px] px-5 py-4"><MemberName row={row} /></td><td className="num px-3 py-4 text-right text-ink-secondary">{plainPct(row.weight_pct)}</td>
             {activeColumns.map((column) => <td key={column.key} className="whitespace-nowrap px-3 py-4 text-right">{cell(row, column)}</td>)}
-            {view === "valuation" && <td className="num whitespace-nowrap px-5 py-4 text-right text-xs text-ink-muted">{row.valuation_as_of ?? "미확인"}</td>}
+            {view === "valuation" && <td className="num whitespace-nowrap px-5 py-4 text-right text-meta text-ink-muted">{row.valuation_as_of ?? "미확인"}</td>}
           </tr>)}</tbody>
         </table>
       </div>
       <div className="divide-y divide-edge border-t border-edge md:hidden">{visible.map((row) => <article key={row.ticker} className="px-5 py-4">
-        <div className="flex items-start justify-between gap-3"><MemberName row={row} /><span className="num shrink-0 text-xs text-ink-secondary">비중 {plainPct(row.weight_pct)}</span></div>
+        <div className="flex items-start justify-between gap-3"><MemberName row={row} /><span className="num shrink-0 text-meta text-ink-secondary">비중 {plainPct(row.weight_pct)}</span></div>
         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">{activeColumns.map((column) => <div key={column.key}><dt className="text-meta text-ink-muted">{column.label}</dt><dd className="mt-1 text-sm">{cell(row, column)}</dd></div>)}</dl>
         {view === "valuation" && <p className="mt-3 text-meta text-ink-muted">관측일 {row.valuation_as_of ?? "미확인"}</p>}
       </article>)}</div>
     </>}
-    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-xs text-ink-muted">
+    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-meta text-ink-muted">
       <span>검색 결과 {filtered.length}종목 · {page}/{count}페이지</span>
       <div className="flex gap-2"><button className="btn-secondary p-2 disabled:opacity-40" aria-label="구성 종목 이전 페이지" disabled={page <= 1} onClick={() => updateGroupView({ group_page: String(page - 1) })}><ChevronLeft size={15} /></button><button className="btn-secondary p-2 disabled:opacity-40" aria-label="구성 종목 다음 페이지" disabled={page >= count} onClick={() => updateGroupView({ group_page: String(page + 1) })}><ChevronRight size={15} /></button></div>
     </footer>

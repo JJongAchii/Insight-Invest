@@ -31,7 +31,7 @@ const HoldingsNowCard: React.FC<HoldingsNowCardProps> = ({ weights }) => {
   return (
     <Card
       title="현재 보유 비중 · 전일 종가 기준"
-      action={<span className="text-xs text-ink-muted">{tradeDate}</span>}
+      action={<span className="text-meta text-ink-muted">{tradeDate}</span>}
     >
       <WeightBar
         items={sorted.map((w) => ({ label: w.ticker, value: w.weight }))}

@@ -52,7 +52,7 @@ const BreadthHistory: React.FC<BreadthHistoryProps> = ({
       action={
         <div className="flex items-center gap-3">
           {data?.as_of && (
-            <span className="text-xs text-ink-muted num">
+            <span className="text-meta text-ink-muted num">
               기준 {data.as_of}
             </span>
           )}

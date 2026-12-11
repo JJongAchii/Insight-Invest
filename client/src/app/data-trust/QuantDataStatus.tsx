@@ -42,7 +42,7 @@ function DatasetRow({ item }: { item: LakeStatusDataset }) {
           <p className="mt-1 break-all font-mono text-meta text-ink-muted">{item.dataset}</p>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-[1fr_1.6fr_0.7fr]">
+      <dl className="grid grid-cols-2 gap-3 text-meta sm:grid-cols-[1fr_1.6fr_0.7fr]">
         <div>
           <dt className="text-ink-muted">{item.date_label ?? "데이터 기준일"}</dt>
           <dd className="num mt-1 text-ink">{item.as_of ?? dateFallback[item.date_state]}</dd>
@@ -69,7 +69,7 @@ function DatasetGroup({ group, items }: { group: string; items: LakeStatusDatase
       if (event.currentTarget.open) setRequested(true);
     }}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold text-ink">{group} <span className="ml-1 text-xs font-normal text-ink-muted">{items.length}개</span></span>
+        <span className="font-semibold text-ink">{group} <span className="ml-1 text-meta font-normal text-ink-muted">{items.length}개</span></span>
         <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-muted group-open:rotate-180" />
       </summary>
       {error && <ErrorState message="기준일을 확인하지 못했습니다" onRetry={refetch} />}
@@ -95,7 +95,7 @@ function RadarStatus() {
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
         <span className="grid gap-1">
           <span className="font-semibold text-ink">연구 서재 출처</span>
-          <span className="text-xs text-ink-muted">
+          <span className="text-meta text-ink-muted">
             {radar?.length ? `${radar.length}개 출처 · 확인 필요 ${radarAttention}개` : "출처별 마지막 성공·시도"}
           </span>
         </span>
@@ -110,7 +110,7 @@ function RadarStatus() {
           {radar.map((source) => {
             const state = radarState[source.state];
             return (
-              <li key={source.source_id} className="grid gap-2 border-t border-edge px-5 py-3 text-xs md:grid-cols-2 md:px-6">
+              <li key={source.source_id} className="grid gap-2 border-t border-edge px-5 py-3 text-meta md:grid-cols-2 md:px-6">
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span className="break-all font-mono text-ink">{source.source_id}</span>
                   <span className={`inline-flex items-center gap-1 ${state.color}`}>
@@ -123,7 +123,7 @@ function RadarStatus() {
             );
           })}
         </ul>
-      ) : <p className="border-t border-edge px-5 py-3 text-xs text-ink-muted">게시된 출처가 없습니다.</p>}
+      ) : <p className="border-t border-edge px-5 py-3 text-meta text-ink-muted">게시된 출처가 없습니다.</p>}
     </details>
   );
 }
@@ -154,11 +154,11 @@ export default function QuantDataStatus() {
           <Database size={18} className="mt-1 text-ink-secondary" aria-hidden />
           <div>
             <h2 id="quant-data-title" className="text-section font-semibold text-ink">퀀트 데이터 수집 현황</h2>
-            <p className="mt-1 text-xs leading-5 text-ink-muted">기준일은 데이터별 최근 날짜, 게시 시각은 S3 파일 교체 시각입니다.</p>
+            <p className="mt-1 text-meta leading-5 text-ink-muted">기준일은 데이터별 최근 날짜, 게시 시각은 S3 파일 교체 시각입니다.</p>
           </div>
         </div>
         {data && (
-          <p className="text-xs text-ink-muted">테이블 {data.datasets.length}개 · {formatTime(data.checked_at)} 확인 (KST)</p>
+          <p className="text-meta text-ink-muted">테이블 {data.datasets.length}개 · {formatTime(data.checked_at)} 확인 (KST)</p>
         )}
       </header>
 
@@ -171,11 +171,11 @@ export default function QuantDataStatus() {
           <div className="border-t border-edge px-5 py-4 md:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">기관 리서치 {series ? `· ${series.total}개 시리즈` : ""}</h3>
-              <Link href="/institutions" prefetch={false} className="inline-flex items-center gap-1 text-xs text-ink-secondary underline-offset-4 hover:text-ink hover:underline">기관 리서치 보기 <ArrowRight size={12} aria-hidden /></Link>
+              <Link href="/institutions" prefetch={false} className="inline-flex items-center gap-1 text-meta text-ink-secondary underline-offset-4 hover:text-ink hover:underline">기관 리서치 보기 <ArrowRight size={12} aria-hidden /></Link>
             </div>
             {series ? (
               <>
-                <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+                <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-meta">
                   {counts.map(({ label, count }) => (
                     <div key={label} className="flex items-baseline gap-1">
                       <dt className="text-ink-muted">{label}</dt>
@@ -183,11 +183,11 @@ export default function QuantDataStatus() {
                     </div>
                   ))}
                 </dl>
-                <p className="mt-2 text-xs leading-5 text-ink-muted">
+                <p className="mt-2 text-meta leading-5 text-ink-muted">
                   마지막 수집 {formatTime(institutions?.last_collected_at ?? null)} · 상태 확인 {formatTime(institutions?.checked_at ?? null)}
                 </p>
                 {!!institutions?.attention.length && (
-                  <details className="mt-2 text-xs">
+                  <details className="mt-2 text-meta">
                     <summary className="cursor-pointer text-status-warn"><StatusIcon level="warn" size={12} inline />확인할 시리즈 {institutions.attention.length}개</summary>
                     <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                       {institutions.attention.map(({ series_id, state }) => (
@@ -199,7 +199,7 @@ export default function QuantDataStatus() {
                   </details>
                 )}
               </>
-            ) : <p className="mt-2 text-xs text-ink-muted">수집 상태 미확인</p>}
+            ) : <p className="mt-2 text-meta text-ink-muted">수집 상태 미확인</p>}
           </div>
           <RadarStatus />
           {groups.size === 0 && <p className="border-t border-edge px-5 py-4 text-sm text-ink-muted">게시된 테이블이 없습니다.</p>}

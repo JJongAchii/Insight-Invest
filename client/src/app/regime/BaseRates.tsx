@@ -136,7 +136,7 @@ function HorizonTable({ state }: { state: BaseRateState }) {
 /** 그림의 표 보기 — 툴팁에만 있는 하위 10%·상위 10%와 날 수도 여기서 읽는다. */
 function FiguresTable({ state }: { state: BaseRateState }) {
   return (
-    <details className="group text-xs">
+    <details className="group text-meta">
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">그림 수치 보기</summary>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full min-w-[22rem] whitespace-nowrap text-meta">
@@ -182,7 +182,7 @@ function EpisodeList({ state }: { state: BaseRateState }) {
   const rows: EpisodeRow[] = episodeRows(state);
   if (rows.length === 0) return null;
   return (
-    <details className="group text-xs" data-testid="base-rate-episodes">
+    <details className="group text-meta" data-testid="base-rate-episodes">
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">구간 {rows.length}개 보기</summary>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full min-w-[17rem] text-meta">
@@ -231,7 +231,7 @@ function StateCard({ state, market }: { state: BaseRateState; market: BaseRateMa
         <h3 id={id} className="break-keep text-base font-semibold text-ink">
           {state.title ?? state.name}
         </h3>
-        <p className="mt-0.5 text-xs text-ink-secondary">{sampleLine(state)}</p>
+        <p className="mt-0.5 text-meta text-ink-secondary">{sampleLine(state)}</p>
       </header>
       {state.available && state.horizons.length > 0 ? (
         <>
@@ -356,7 +356,7 @@ function Body({ market, method }: { market: BaseRateMarket; method: RegimeBaseRa
             ))}
           </div>
         </div>
-        <p className="text-xs text-ink-muted">{market.tail}</p>
+        <p className="text-meta text-ink-muted">{market.tail}</p>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {market.states.map((state) => (

@@ -71,7 +71,7 @@ function EditButton({ row, onEdit }: { row: IpoRow; onEdit: (row: IpoRow) => voi
   return (
     <button
       type="button"
-      className="btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs"
+      className="btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-meta"
       onClick={() => onEdit(row)}
       aria-label={`${row.corp_name ?? row.event_id} 체결 입력`}
     >
@@ -87,12 +87,12 @@ function SignalCard({ row, sameDay }: { row: IpoRow; sameDay: number }) {
     <article className="rounded-xl border border-edge-strong bg-raised/40 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Pill className="bg-ink text-canvas">매수</Pill>
-        {kind && <span className="text-xs font-medium text-ink-secondary">{kind}</span>}
+        {kind && <span className="text-meta font-medium text-ink-secondary">{kind}</span>}
       </div>
       <div className="mt-2">
         <RowTitle row={row} />
       </div>
-      {row.explain && <p className="mt-2 text-xs leading-5 text-ink-secondary">{row.explain}</p>}
+      {row.explain && <p className="mt-2 text-meta leading-5 text-ink-secondary">{row.explain}</p>}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <Field label="상장일">{fmtDayLabel(row.listing_date)}</Field>
         <Field label="공모가">
@@ -121,12 +121,12 @@ function PassCard({ row }: { row: IpoRow }) {
     <article className="rounded-xl border border-dashed border-edge bg-surface/40 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Pill className={j.style}>{j.label}</Pill>
-        <span className="text-xs text-ink-muted">{fmtDayLabel(row.listing_date)} 상장 · 주문 없음</span>
+        <span className="text-meta text-ink-muted">{fmtDayLabel(row.listing_date)} 상장 · 주문 없음</span>
       </div>
       <div className="mt-2">
         <RowTitle row={row} />
       </div>
-      {j.reason && <p className="mt-2 text-xs leading-5 text-ink-secondary">{j.reason}</p>}
+      {j.reason && <p className="mt-2 text-meta leading-5 text-ink-secondary">{j.reason}</p>}
     </article>
   );
 }
@@ -164,7 +164,7 @@ function HoldingCard({ row, onEdit }: { row: IpoRow; onEdit: (row: IpoRow) => vo
       </dl>
       <p className="mt-3 text-meta leading-5 text-ink-muted">{SELL_NOTE}</p>
       {row.user?.note && (
-        <p className="mt-2 text-xs leading-5 text-ink-secondary">메모 · {row.user.note}</p>
+        <p className="mt-2 text-meta leading-5 text-ink-secondary">메모 · {row.user.note}</p>
       )}
     </article>
   );
@@ -405,7 +405,7 @@ export default function IpoPage() {
                   <li key={`${index}-${problem}`}>{problem}</li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs leading-5 text-ink-secondary">
+              <p className="mt-2 text-meta leading-5 text-ink-secondary">
                 해결되기 전까지 아래 신호와 보유 현황이 비어 있거나 늦을 수 있습니다.
               </p>
             </section>
@@ -479,7 +479,7 @@ export default function IpoPage() {
 
           <section
             aria-label="규칙 안내"
-            className="rounded-2xl border border-edge bg-surface/60 p-4 text-xs leading-5 text-ink-muted"
+            className="rounded-2xl border border-edge bg-surface/60 p-4 text-meta leading-5 text-ink-muted"
           >
             <h2 className="flex items-center gap-1.5 font-medium text-ink-secondary">
               <Info size={14} aria-hidden /> 규칙 안내

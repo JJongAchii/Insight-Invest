@@ -112,7 +112,7 @@ function PanelTooltip({ unit, digits, active, label, payload }: PanelTooltipProp
   const value = payload?.[0]?.value;
   if (!active || !Number.isFinite(t) || typeof value !== "number") return null;
   return (
-    <div className="rounded-lg border border-edge bg-overlay px-2.5 py-1.5 text-xs text-ink shadow-lg">
+    <div className="rounded-lg border border-edge bg-overlay px-2.5 py-1.5 text-meta text-ink shadow-lg">
       <span className="num text-ink-secondary">{isoDay(t)}</span>{" "}
       <span className="num font-semibold">{formatValue(value, digits, unit)}</span>
     </div>
@@ -233,7 +233,7 @@ export default function IndicatorPanels({ series, from, mode }: IndicatorPanelsP
   }
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col gap-5">
-      <p className="text-xs leading-5 text-ink-muted">
+      <p className="text-meta leading-5 text-ink-muted">
         {domain.from} ~ {domain.to}
         {mode === "revised"
           ? " · 사후 이력을 골랐습니다. 사후 값이 있는 지표만 사후 값으로 바뀝니다."
@@ -244,7 +244,7 @@ export default function IndicatorPanels({ series, from, mode }: IndicatorPanelsP
         const last = panel.rows[panel.rows.length - 1];
         return (
           <section key={panel.id} aria-label={`${panel.name} 지표`} data-indicator={panel.id}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs leading-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-meta leading-5">
               <p className="min-w-0">
                 <span className="font-medium text-ink-secondary">{panel.name}</span>
                 {panel.unit && <span className="ml-1 text-ink-muted">({panel.unit})</span>}
@@ -267,7 +267,7 @@ export default function IndicatorPanels({ series, from, mode }: IndicatorPanelsP
             )}
             <div className="relative mt-1" style={{ height: PANEL_H }}>
               {panel.rows.length === 0 ? (
-                <p className="flex h-full items-center justify-center rounded-lg border border-dashed border-edge text-xs text-ink-muted">
+                <p className="flex h-full items-center justify-center rounded-lg border border-dashed border-edge text-meta text-ink-muted">
                   이 기간에 값이 없습니다
                 </p>
               ) : (

@@ -135,7 +135,7 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
             type="search"
             aria-label="종목 검색"
             placeholder="종목 검색"
-            className="h-9 w-52 rounded-xl border border-edge bg-raised/60 pl-9 pr-12 text-xs text-ink outline-none transition-all placeholder:text-ink-muted focus:w-64 focus:border-primary-400/50 focus:ring-2 focus:ring-primary-400/15 lg:w-64 lg:focus:w-72"
+            className="h-9 w-52 rounded-xl border border-edge bg-raised/60 pl-9 pr-12 text-meta text-ink outline-none transition-all placeholder:text-ink-muted focus:w-64 focus:border-primary-400/50 focus:ring-2 focus:ring-primary-400/15 lg:w-64 lg:focus:w-72"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />

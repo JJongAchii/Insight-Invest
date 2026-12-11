@@ -47,7 +47,7 @@ const SparklineChart: React.FC<SparklineChartProps> = ({
   if (!data || data.length < 2) {
     return (
       <div
-        className="flex items-center justify-center text-ink-muted text-xs"
+        className="flex items-center justify-center text-ink-muted text-meta"
         style={{ width, height }}
       >
         —

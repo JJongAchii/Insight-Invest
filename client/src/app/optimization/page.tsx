@@ -159,7 +159,7 @@ const OptimizationPage = () => {
           </button>
         ))}
       </div>
-      <p className="-mt-3 max-w-3xl text-xs leading-5 text-ink-muted">
+      <p className="-mt-3 max-w-3xl text-meta leading-5 text-ink-muted">
         {METHOD_NOTES[selectedTab]}
       </p>
 
@@ -185,7 +185,7 @@ const OptimizationPage = () => {
                 {RESULT_TITLES[selectedTab]}
               </h2>
             </div>
-            <p className="max-w-lg text-xs leading-5 text-ink-muted sm:text-right">
+            <p className="max-w-lg text-meta leading-5 text-ink-muted sm:text-right">
               입력 표본에 대한 계산 결과입니다. 추천 비중이 아니라 검토할 후보로 다루세요.
             </p>
           </div>
@@ -232,7 +232,7 @@ const OptimizationPage = () => {
             {["자산 선택", "가정 명시", "결과 검토"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
                 <span className="num text-meta text-ink-muted">0{index + 1}</span>
-                <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
+                <span className="mt-1 text-meta font-medium text-ink-secondary">{label}</span>
               </li>
             ))}
           </ol>

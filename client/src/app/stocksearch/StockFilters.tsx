@@ -114,7 +114,7 @@ const StockFilters: React.FC<StockFiltersProps> = ({
         </select>
       </label>
       {filters.cap !== "all" && (
-        <p className="text-xs leading-5 text-ink-muted xl:col-span-4">
+        <p className="text-meta leading-5 text-ink-muted xl:col-span-4">
           규모 기준 · 미국 100억 / 20억 달러 · 한국 10조 / 1조원, 원천 통화 기준
         </p>
       )}

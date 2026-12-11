@@ -47,7 +47,7 @@ const StrategiesCard: React.FC = () => {
       action={
         <Link
           href="/backtest/strategy_list"
-          className="text-xs font-medium text-ink-muted hover:text-ink transition-colors"
+          className="text-meta font-medium text-ink-muted hover:text-ink transition-colors"
         >
           모든 결과 →
         </Link>
@@ -102,7 +102,7 @@ const StrategiesCard: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <span className="ml-0 text-xs text-ink-muted">
+                      <span className="ml-0 text-meta text-ink-muted">
                         {s.strategy_name}
                       </span>
                     </td>

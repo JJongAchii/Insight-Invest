@@ -72,7 +72,7 @@ const MonthlyStatsCard: React.FC<MonthlyStatsCardProps> = ({ monthly, note, bmNo
         </div>
       </div>
       {bmNote && (
-        <p className="text-xs mt-4" style={{ color: "var(--chart-4)" }}>
+        <p className="text-meta mt-4" style={{ color: "var(--chart-4)" }}>
           ⚠ {bmNote}
         </p>
       )}

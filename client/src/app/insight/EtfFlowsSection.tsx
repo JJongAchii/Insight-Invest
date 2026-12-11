@@ -69,7 +69,7 @@ function SectionTitle({ id, children, note }: { id: string; children: React.Reac
       <h3 id={id} className="break-keep text-base font-semibold leading-snug text-ink">
         {children}
       </h3>
-      {note && <p className="break-keep text-xs leading-5 text-ink-secondary">{note}</p>}
+      {note && <p className="break-keep text-meta leading-5 text-ink-secondary">{note}</p>}
     </div>
   );
 }
@@ -156,7 +156,7 @@ function Summary({ report }: { report: InsightEtfFlows }) {
         <EtfWeeklyChart bars={weekly} asOf={report.as_of} />
       </ChartFrame>
       {partial && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-edge bg-surface px-4 py-2.5 text-xs text-ink-secondary sm:px-5">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-edge bg-surface px-4 py-2.5 text-meta text-ink-secondary sm:px-5">
           <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/50 bg-status-warn/10 px-1.5 py-px font-medium text-ink">
             <StatusIcon level="warn" size={12} />
             잠정
@@ -258,7 +258,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                 {bucketSpark(row, 64)}
                 <span className="w-9 shrink-0 text-right">{weeklyStreak(row.streak)}</span>
               </div>
-              <dl className="mt-2 grid grid-cols-4 gap-2 text-xs">
+              <dl className="mt-2 grid grid-cols-4 gap-2 text-meta">
                 {(
                   [
                     [word, row.w1],
@@ -273,7 +273,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                   </div>
                 ))}
               </dl>
-              <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+              <div className="mt-2 flex items-center justify-between gap-2 text-meta">
                 <span className="text-meta text-ink-muted">주간 비율과 백분위</span>
                 {ratioCell(row)}
               </div>
@@ -373,7 +373,7 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
                   </div>
                   <span className="w-9 shrink-0 pt-0.5 text-right">{weeklyStreak(row.streak)}</span>
                 </div>
-                <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-meta">
                   <div>
                     <dt className="text-meta text-ink-muted">{word}</dt>
                     <dd className="mt-0.5 whitespace-nowrap">{amount(row.w1)}</dd>
@@ -491,7 +491,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
                 </div>
                 <Peak report={report} row={row} />
               </div>
-              <dl className="mt-2 grid grid-cols-4 gap-2 text-xs">
+              <dl className="mt-2 grid grid-cols-4 gap-2 text-meta">
                 <div className="min-w-0">
                   <dt className="text-meta text-ink-muted">순자산</dt>
                   <dd className="num mt-0.5 whitespace-nowrap text-ink">{fmtKrwSize(row.aum)}</dd>
@@ -509,7 +509,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
                   </div>
                 ))}
               </dl>
-              <p className="mt-1.5 flex items-center justify-between text-xs">
+              <p className="mt-1.5 flex items-center justify-between text-meta">
                 <span className="text-meta text-ink-muted">연속</span>
                 {weeklyStreak(row.streak)}
               </p>
@@ -547,7 +547,7 @@ function Maturing({ report }: { report: InsightEtfFlows }) {
                   >
                     {row.name}
                   </Link>
-                  <span className="shrink-0 whitespace-nowrap text-xs text-ink-secondary">만기 {monthLabel(row.month, report.as_of)}</span>
+                  <span className="shrink-0 whitespace-nowrap text-meta text-ink-secondary">만기 {monthLabel(row.month, report.as_of)}</span>
                   <span className="num w-20 shrink-0 text-right text-ink">{fmtKrwSize(row.aum)}</span>
                 </li>
               ))}

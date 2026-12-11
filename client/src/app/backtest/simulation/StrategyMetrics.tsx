@@ -84,12 +84,12 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-sm font-semibold text-ink">성과 지표 원장</h4>
-              <p className="mt-1 text-xs text-ink-muted">전략과 비교 기준을 같은 정의로 비교합니다.</p>
+              <p className="mt-1 text-meta text-ink-muted">전략과 비교 기준을 같은 정의로 비교합니다.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 href="/backtest/strategy_list"
-                className="btn-ghost px-3 py-1.5 text-xs"
+                className="btn-ghost px-3 py-1.5 text-meta"
               >
                 저장된 결과
               </Link>
@@ -101,7 +101,7 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
                   !selectedTicker[result.strategy_name] ||
                   currentFeedback?.kind === "success"
                 }
-                className="btn-secondary px-3 py-1.5 text-xs"
+                className="btn-secondary px-3 py-1.5 text-meta"
               >
                 {isSaving
                   ? "저장 중..."
@@ -114,7 +114,7 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
           {currentFeedback && (
             <p
               role={currentFeedback.kind === "error" ? "alert" : "status"}
-              className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
+              className={`mb-4 rounded-lg border px-3 py-2 text-meta ${
                 currentFeedback.kind === "error"
                   ? "border-status-bad/40 bg-status-bad/10 text-ink"
                   : "border-edge bg-raised/40 text-ink-secondary"

@@ -160,7 +160,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
       <div
         className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-raised border border-edge ${className}`.trim()}
       >
-        <span className="text-xs text-ink-secondary">
+        <span className="text-meta text-ink-secondary">
           보유 <span className="num text-ink font-medium">
             {holding.shares.toLocaleString()}
           </span>
@@ -171,7 +171,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
           {pnlPct !== null && pnlPct !== undefined && (
             <>
               {" · 손익 "}
-              <span className={`text-xs ${pnlClass}`}>{fmtPnlPct(pnlPct)}</span>
+              <span className={`text-meta ${pnlClass}`}>{fmtPnlPct(pnlPct)}</span>
             </>
           )}
         </span>
@@ -200,7 +200,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
     <button
       type="button"
       onClick={() => setEditing(true)}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-meta font-medium
                   rounded-lg bg-raised border border-edge text-ink-secondary
                   hover:bg-overlay hover:text-ink transition-colors ${className}`.trim()}
     >

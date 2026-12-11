@@ -22,7 +22,7 @@
 .feature { padding: clamp(28px, 4vw, 56px) 0; display: grid; grid-template-columns: 1.65fr 1fr; gap: clamp(30px, 6vw, 80px); align-items: center; border-bottom: 1px solid var(--rule); }
 .feature h2, .heading h2, .index h3, .arrivals h3 { text-wrap: pretty; }
 .feature h2 { font-size: clamp(26px, 3vw, 43px); font-weight: 660; letter-spacing: -.05em; line-height: 1.43; word-break: keep-all; }
-.meta { display: flex; flex-wrap: wrap; gap: .45em; align-items: center; margin: 0 0 10px; color: var(--text-secondary); font-size: .83rem; font-weight: 600; }
+.meta { display: flex; flex-wrap: wrap; gap: .45em; align-items: center; margin: 0 0 10px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 .meta span, .byline span { color: var(--text-muted); }
 .synopsis, .margin p, .note p, .question div, .takeaway p, .index p, .sources p, .record p, .empty p, .arrivals p {
   line-height: 1.8; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere;
@@ -31,7 +31,7 @@
 .read { margin-top: 20px; color: var(--text-primary); font-weight: 650; }
 .margin { padding: 8px 0 8px 23px; border-left: 2px solid var(--rule); }
 .margin h3, .note h4 { font-size: 1.12rem; line-height: 1.55; font-weight: 650; margin: 8px 0 5px; }
-.folio { font-family: var(--font-data); font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: .83rem; font-weight: 600; }
+.folio { font-family: var(--font-data); font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 .shelf, .collection { margin-top: 30px; }
 .shelf > h2, .sectionHead h2, .empty h2, .empty h3 { font-size: 1.22rem; font-weight: 650; letter-spacing: -.025em; }
 .index { padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(24px, 4vw, 56px); margin-top: 12px; }
@@ -72,7 +72,7 @@
 .sources p { margin-top: 4px; }
 .status { text-align: right; }
 .status strong { display: block; color: var(--status-warn); }
-.status small { display: block; margin-top: .2rem; font-size: .82rem; }
+.status small { display: block; margin-top: .2rem; font-size: 12px; }
 .record { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; margin-top: 25px; }
 .record dd { min-width: 0; }
 .analysis { max-width: 74ch; padding-top: 23px; }

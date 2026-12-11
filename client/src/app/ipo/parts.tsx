@@ -31,7 +31,7 @@ export function Section({
           <Icon size={17} className="text-ink-secondary" aria-hidden />
           {title}
         </h2>
-        {meta && <div className="text-xs text-ink-muted">{meta}</div>}
+        {meta && <div className="text-meta text-ink-muted">{meta}</div>}
       </div>
       {children}
     </section>

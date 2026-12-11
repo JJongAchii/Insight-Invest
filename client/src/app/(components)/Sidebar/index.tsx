@@ -177,7 +177,7 @@ const Sidebar = ({
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-meta transition-colors ${
                     active
                       ? "bg-raised text-[color:var(--primary)]"
                       : "text-ink-muted hover:bg-raised hover:text-ink-secondary"
@@ -197,7 +197,7 @@ const Sidebar = ({
         <Link
           href="/data-trust"
           title={isSidebarCollapsed ? "데이터 상태" : undefined}
-          className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs text-ink-muted transition-colors hover:bg-raised hover:text-ink-secondary ${
+          className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-meta text-ink-muted transition-colors hover:bg-raised hover:text-ink-secondary ${
             isSidebarCollapsed ? "md:justify-center md:px-0" : ""
           }`}
         >

@@ -139,7 +139,7 @@ function InsightContent() {
         </div>
         {showLive ? (
           <section className="space-y-4" aria-label="장중 스냅샷" aria-busy={intradayFetching}>
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-meta text-ink-muted">
               <span>KRX 지연 시세 · 10분 간격 수집</span>
               <button type="button" className="btn-secondary" disabled={intradayFetching}
                 onClick={() => void refetchIntraday()} aria-label="장중 스냅샷 새로고침">
@@ -157,7 +157,7 @@ function InsightContent() {
             ) : (
               <div className="card" role="status">
                 <EmptyState title="현재 표시할 장중 스냅샷이 없습니다" hint={unavailableHint} />
-                {intraday?.as_of && <p className="text-center text-xs text-ink-muted">마지막 관측 {intraday.as_of}</p>}
+                {intraday?.as_of && <p className="text-center text-meta text-ink-muted">마지막 관측 {intraday.as_of}</p>}
                 <div className="mt-4 flex justify-center">
                   <button type="button" className="btn-primary" onClick={() => void refetchIntraday()}>다시 조회</button>
                 </div>

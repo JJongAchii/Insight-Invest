@@ -44,7 +44,7 @@ const WeightBar: React.FC<WeightBarProps> = ({ items }) => {
                   {item.label}
                 </span>
                 {item.sub && (
-                  <span className="text-xs text-ink-muted hidden sm:inline">
+                  <span className="text-meta text-ink-muted hidden sm:inline">
                     {item.sub}
                   </span>
                 )}

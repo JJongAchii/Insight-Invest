@@ -183,7 +183,7 @@ const InputRow: React.FC<{
             style={{ width: `${width}%`, backgroundColor: color, transition: "width 0.6s ease" }}
           />
         </div>
-        <span className="shrink-0 text-xs text-ink-secondary">
+        <span className="shrink-0 text-meta text-ink-secondary">
           하위 점수 <span className="num text-ink">{contributionText(component)}</span>
         </span>
       </div>
@@ -237,7 +237,7 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
       )}
       {bands && <BandScale score={data.score} bands={bands} />}
       {formula.length > 0 && (
-        <div className="space-y-1 rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-ink-secondary" data-testid="gauge-formula">
+        <div className="space-y-1 rounded-lg bg-raised px-3 py-2 text-meta leading-5 text-ink-secondary" data-testid="gauge-formula">
           {formula.map((line) => (
             <p key={line} className="break-keep">
               {line}

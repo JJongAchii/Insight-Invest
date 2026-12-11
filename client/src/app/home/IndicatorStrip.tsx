@@ -36,7 +36,7 @@ const closesOf = (data: InsightIndexResponse | undefined, market: InsightMarket)
   (data?.rows ?? []).filter((row) => row.index === market);
 /** "2026-11-27" → "2026년 11월": the month a rate change took effect, always with its year (spec §4). */
 const monthOf = (date: string) => `${Number(date.slice(0, 4))}년 ${Number(date.slice(5, 7))}월`;
-const unit = (text: string) => <span className="ml-0.5 font-sans text-xs font-normal text-ink-muted">{text}</span>;
+const unit = (text: string) => <span className="ml-0.5 font-sans text-meta font-normal text-ink-muted">{text}</span>;
 
 function Retry({ onRetry }: { onRetry: () => void }) {
   return (

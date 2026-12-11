@@ -47,7 +47,7 @@ const LiveBadge: React.FC<LiveBadgeProps> = ({
         />
       )}
       <span
-        className={`num text-xs font-medium whitespace-nowrap ${
+        className={`num text-meta font-medium whitespace-nowrap ${
           positive ? "text-gains" : "text-losses"
         }`}
       >

@@ -48,7 +48,7 @@ const PhaseTimeline: React.FC = () => {
         <EmptyState title="국면 이력이 없습니다" />
       ) : (
         <div className="space-y-5">
-          <p className="max-w-3xl text-xs leading-5 text-ink-muted">
+          <p className="max-w-3xl text-meta leading-5 text-ink-muted">
             수준 차이가 큰 CLI와 CPI 전년동월비를 별도 축으로 표시합니다. {data.methodology?.release_lag}
           </p>
           <div>
@@ -82,7 +82,7 @@ const PhaseTimeline: React.FC = () => {
               {recentRuns.map((run) => (
                 <div
                   key={`${run.phase}-${run.start}`}
-                  className="flex min-w-10 items-center justify-center px-2 text-center text-xs font-medium"
+                  className="flex min-w-10 items-center justify-center px-2 text-center text-meta font-medium"
                   style={{
                     flexGrow: run.months,
                     color: PHASE_COLORS[run.phase],
@@ -96,7 +96,7 @@ const PhaseTimeline: React.FC = () => {
             </div>
           </div>
           {data.methodology?.warning && (
-            <p className="text-xs text-ink-muted">빈티지 주의: {data.methodology.warning}</p>
+            <p className="text-meta text-ink-muted">빈티지 주의: {data.methodology.warning}</p>
           )}
         </div>
       )}

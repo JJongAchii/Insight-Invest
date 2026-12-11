@@ -309,7 +309,7 @@ const StockDetailPage = () => {
                 href={`https://finance.naver.com/item/main.naver?code=${meta.ticker}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-meta font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
               >
                 네이버 금융 <ExternalLink size={12} aria-hidden />
               </a>
@@ -318,7 +318,7 @@ const StockDetailPage = () => {
               href={`https://www.tradingview.com/symbols/${tradingViewSymbol}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-meta font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
             >
               TradingView <ExternalLink size={12} aria-hidden />
             </a>
@@ -363,7 +363,7 @@ const StockDetailPage = () => {
             <LoadingState label="가격 데이터를 불러오는 중..." />
           ) : priceData?.prices && priceData.prices.length > 0 ? (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-3 text-meta">
                 <span className="font-semibold text-ink">{seriesContract.label}</span>
                 <span className="text-ink-muted num">{seriesContract.calculation_version}</span>
                 {seriesContract.warning && <span className="w-full text-status-warn"><StatusIcon level="warn" size={12} inline />{seriesContract.warning}</span>}
@@ -391,7 +391,7 @@ const StockDetailPage = () => {
           <dl className="divide-y divide-edge px-5">
             {instrumentFacts.map((fact) => (
               <div key={fact.label} className="flex items-baseline justify-between gap-4 py-3">
-                <dt className="text-xs text-ink-muted">{fact.label}</dt>
+                <dt className="text-meta text-ink-muted">{fact.label}</dt>
                 <dd className="num text-sm font-semibold text-ink">{fact.value}</dd>
               </div>
             ))}

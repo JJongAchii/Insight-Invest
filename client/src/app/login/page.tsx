@@ -88,12 +88,12 @@ export default function LoginPage() {
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-edge bg-edge">
             <div className="bg-raised p-4">
               <Database size={16} className="text-ink-secondary" aria-hidden />
-              <p className="mt-3 text-xs font-medium text-ink">출처와 기준일</p>
+              <p className="mt-3 text-meta font-medium text-ink">출처와 기준일</p>
               <p className="mt-1 text-meta leading-5 text-ink-muted">모든 핵심 숫자의 관측 시점을 확인합니다.</p>
             </div>
             <div className="bg-raised p-4">
               <ShieldCheck size={16} className="text-secondary-400" aria-hidden />
-              <p className="mt-3 text-xs font-medium text-ink">개인 접근 전용</p>
+              <p className="mt-3 text-meta font-medium text-ink">개인 접근 전용</p>
               <p className="mt-1 text-meta leading-5 text-ink-muted">접근 코드는 저장하지 않습니다.</p>
             </div>
           </div>
@@ -167,7 +167,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p id="access-privacy" className="mt-5 flex items-start gap-2 text-xs leading-5 text-ink-muted">
+          <p id="access-privacy" className="mt-5 flex items-start gap-2 text-meta leading-5 text-ink-muted">
             <ShieldCheck size={14} className="mt-0.5 shrink-0 text-ink-secondary" aria-hidden />
             로그인은 이 기기의 보안 쿠키로 유지되며 입력한 접근 코드는 저장하지 않습니다.
           </p>

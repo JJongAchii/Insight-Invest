@@ -82,7 +82,7 @@ const LiveMetricsTable = ({
           </span>
         </h4>
         {nav.length > 0 && (
-          <span className="text-xs text-ink-muted">
+          <span className="text-meta text-ink-muted">
             저장 후 {nav.length}일{live?.as_of ? ` · ${live.as_of} 기준` : ""}
           </span>
         )}

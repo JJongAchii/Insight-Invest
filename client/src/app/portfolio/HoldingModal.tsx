@@ -271,7 +271,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
           </div>
 
           {ledgerStarted && (
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               수량과 평단은 불변 거래 원장에서 파생됩니다. 변경하려면 매수·매도 이벤트를 기록하세요.
             </p>
           )}
@@ -297,9 +297,9 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
             </p>
           </div>
 
-          {error && <p className="text-status-bad text-xs">{error}</p>}
+          {error && <p className="text-status-bad text-meta">{error}</p>}
           {!canSubmit && (
-            <p className="text-status-warn text-xs">
+            <p className="text-status-warn text-meta">
               종목과 0보다 큰 수량·평단을 입력하고 목표 비중 범위를 확인하세요.
             </p>
           )}

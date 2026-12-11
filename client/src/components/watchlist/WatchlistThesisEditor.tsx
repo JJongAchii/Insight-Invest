@@ -92,7 +92,7 @@ export default function WatchlistThesisEditor({
             <label className="flex cursor-pointer items-center justify-between gap-4">
               <span>
                 <span className="block text-sm font-semibold text-ink">가격 알림</span>
-                <span className="mt-0.5 block text-xs text-ink-muted">기준을 처음 통과할 때 검토 알림과 기기 알림에 표시합니다.</span>
+                <span className="mt-0.5 block text-meta text-ink-muted">기준을 처음 통과할 때 검토 알림과 기기 알림에 표시합니다.</span>
               </span>
               <input
                 type="checkbox"
@@ -115,7 +115,7 @@ export default function WatchlistThesisEditor({
                 <input type="number" min="0.1" max="100" step="0.1" className="input" value={changePct} onChange={(event) => setChangePct(event.target.value)} placeholder="5.0" />
               </label>
             </div>
-            {item.price_as_of && <p className="mt-3 text-xs text-ink-muted">최근 가격 기준 {item.price_as_of}</p>}
+            {item.price_as_of && <p className="mt-3 text-meta text-ink-muted">최근 가격 기준 {item.price_as_of}</p>}
           </section>
           {error && <p className="text-sm text-status-bad"><StatusIcon level="bad" inline />저장하지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
           <div className="flex justify-end gap-2">

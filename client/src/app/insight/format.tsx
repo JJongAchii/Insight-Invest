@@ -37,7 +37,7 @@ export function Segmented<T extends string>({
   onChange,
   size = "sm",
 }: SegmentedProps<T>) {
-  const pad = size === "sm" ? "px-3 py-1.5 text-xs" : "px-4 py-2 text-sm";
+  const pad = size === "sm" ? "px-3 py-1.5 text-meta" : "px-4 py-2 text-sm";
   return (
     <div className="flex items-center gap-1 p-1 rounded-xl bg-raised border border-edge">
       {options.map((o) => (

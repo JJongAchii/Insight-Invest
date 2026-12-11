@@ -68,7 +68,7 @@ const EfficientFrontierChart: React.FC<EfficientFrontierChartProps> = ({
     <div className="card">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <h3 className="text-section font-semibold text-ink">효율적 투자선</h3>
-        <p className="text-xs text-ink-muted">오른쪽 위일수록 기대수익과 변동성이 함께 큽니다.</p>
+        <p className="text-meta text-ink-muted">오른쪽 위일수록 기대수익과 변동성이 함께 큽니다.</p>
       </div>
       <div style={{ height: 400 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -156,7 +156,7 @@ const EfficientFrontierChart: React.FC<EfficientFrontierChartProps> = ({
           </ScatterChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-ink-muted">
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-meta text-ink-muted">
         <span className="flex items-center gap-2">
           <span
             className="w-3 h-3 rotate-45"

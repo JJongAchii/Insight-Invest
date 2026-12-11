@@ -50,7 +50,7 @@ function ReviewForm({ entry }: { entry: JournalEntry }) {
   if (entry.reviewed_at) {
     return (
       <div className="mt-4 rounded-xl border border-edge bg-raised p-3">
-        <p className="text-xs font-semibold text-ink-secondary">사후 검토 · {formatDate(entry.reviewed_at)}</p>
+        <p className="text-meta font-semibold text-ink-secondary">사후 검토 · {formatDate(entry.reviewed_at)}</p>
         <p className="mt-1 text-sm text-ink">{entry.outcome}</p>
         {entry.lesson && <p className="mt-1 text-sm text-ink-secondary">배운 점: {entry.lesson}</p>}
       </div>
@@ -146,7 +146,7 @@ export default function JournalPage() {
               <div>
                 <p className="num text-meta text-ink-muted">01</p>
                 <h3 id="journal-step-observation" className="mt-1 font-semibold text-ink">사실과 범위</h3>
-                <p className="mt-1 text-xs leading-5 text-ink-muted">해석 전에 관찰과 시간축을 고정합니다.</p>
+                <p className="mt-1 text-meta leading-5 text-ink-muted">해석 전에 관찰과 시간축을 고정합니다.</p>
               </div>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <label className="block lg:col-span-2">
@@ -174,7 +174,7 @@ export default function JournalPage() {
               <div>
                 <p className="num text-meta text-ink-muted">02</p>
                 <h3 id="journal-step-decision" className="mt-1 font-semibold text-ink">해석과 결정</h3>
-                <p className="mt-1 text-xs leading-5 text-ink-muted">의미와 실제 행동을 분리해 적습니다.</p>
+                <p className="mt-1 text-meta leading-5 text-ink-muted">의미와 실제 행동을 분리해 적습니다.</p>
               </div>
               <div className="grid gap-4 lg:grid-cols-2">
                 <label className="block">
@@ -194,7 +194,7 @@ export default function JournalPage() {
               <div>
                 <p className="num text-meta text-ink-muted">03</p>
                 <h3 id="journal-step-review" className="mt-1 font-semibold text-ink">반증 계획</h3>
-                <p className="mt-1 text-xs leading-5 text-ink-muted">틀렸음을 인정할 조건과 날짜를 정합니다.</p>
+                <p className="mt-1 text-meta leading-5 text-ink-muted">틀렸음을 인정할 조건과 날짜를 정합니다.</p>
               </div>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <label>
@@ -214,7 +214,7 @@ export default function JournalPage() {
           </section>
 
           <div className="flex flex-col gap-3 pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs leading-5 text-ink-muted">저장 시점의 시간축별 근거·충돌·데이터 상태가 자동으로 함께 고정됩니다.</p>
+            <p className="text-meta leading-5 text-ink-muted">저장 시점의 시간축별 근거·충돌·데이터 상태가 자동으로 함께 고정됩니다.</p>
             <div className="shrink-0">
               {createError && <p className="mb-2 text-sm text-status-bad"><StatusIcon level="bad" inline />판단을 저장하지 못했습니다.</p>}
               <button className="btn-primary w-full sm:w-auto" disabled={isCreating}>{isCreating ? "근거 스냅샷 저장 중..." : "판단과 근거 저장"}</button>
@@ -238,20 +238,20 @@ export default function JournalPage() {
                   <span className="badge-neutral">{HORIZON_LABEL[entry.horizon]}</span>
                   <h2 className="mt-2 text-lg font-semibold text-ink">{entry.decision}</h2>
                 </div>
-                <div className="text-right text-xs text-ink-muted">
+                <div className="text-right text-meta text-ink-muted">
                   <p>작성 {formatDate(entry.created_at)}</p>
                   <p>검토 {formatDate(entry.review_date)} · 확신도 {entry.confidence}/5</p>
                 </div>
               </div>
               <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-                <div className="rounded-xl bg-raised p-3"><p className="text-xs font-semibold text-ink-secondary">관찰</p><p className="mt-1 text-sm text-ink">{entry.observation}</p></div>
-                <div className="rounded-xl bg-raised p-3"><p className="text-xs font-semibold text-ink-secondary">해석</p><p className="mt-1 text-sm text-ink">{entry.interpretation}</p></div>
-                <div className="rounded-xl bg-raised p-3"><p className="text-xs font-semibold text-ink-secondary">반대 근거</p><p className="mt-1 text-sm text-ink">{entry.counter_evidence || "기록 없음"}</p></div>
-                <div className="rounded-xl bg-raised p-3"><p className="text-xs font-semibold text-ink-secondary">무효화 조건</p><p className="mt-1 text-sm text-ink">{entry.invalidation || "기록 없음"}</p></div>
+                <div className="rounded-xl bg-raised p-3"><p className="text-meta font-semibold text-ink-secondary">관찰</p><p className="mt-1 text-sm text-ink">{entry.observation}</p></div>
+                <div className="rounded-xl bg-raised p-3"><p className="text-meta font-semibold text-ink-secondary">해석</p><p className="mt-1 text-sm text-ink">{entry.interpretation}</p></div>
+                <div className="rounded-xl bg-raised p-3"><p className="text-meta font-semibold text-ink-secondary">반대 근거</p><p className="mt-1 text-sm text-ink">{entry.counter_evidence || "기록 없음"}</p></div>
+                <div className="rounded-xl bg-raised p-3"><p className="text-meta font-semibold text-ink-secondary">무효화 조건</p><p className="mt-1 text-sm text-ink">{entry.invalidation || "기록 없음"}</p></div>
               </div>
               <details className="mt-4 text-sm">
                 <summary className="cursor-pointer text-ink-secondary">작성 당시 데이터 스냅샷</summary>
-                <div className="mt-2 rounded-xl border border-edge p-3 text-xs text-ink-muted">
+                <div className="mt-2 rounded-xl border border-edge p-3 text-meta text-ink-muted">
                   {entry.evidence_snapshot.source_event?.title && (
                     <p className="mb-2 text-ink-secondary">
                       출처: {entry.evidence_snapshot.source_event.link ? (

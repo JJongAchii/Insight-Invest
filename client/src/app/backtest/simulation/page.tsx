@@ -254,7 +254,7 @@ const Simulation = () => {
           </div>
 
       {backtestResult.calculation_contract && (
-        <div className="rounded-xl border border-edge bg-raised px-4 py-3 text-xs text-ink-secondary">
+        <div className="rounded-xl border border-edge bg-raised px-4 py-3 text-meta text-ink-secondary">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">계산·체결 계약</span>
             <span className="text-ink-muted num">
@@ -292,7 +292,7 @@ const Simulation = () => {
         <div className="card">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <h3 className="text-section font-semibold text-ink">누적 성과</h3>
-            <p className="text-xs text-ink-muted">시작 가치 1,000 기준 · 비교 기준과 함께 표시</p>
+            <p className="text-meta text-ink-muted">시작 가치 1,000 기준 · 비교 기준과 함께 표시</p>
           </div>
           <StrategyChart
             strategyName={backtestResult?.strategy_name ?? "전략"}
@@ -561,7 +561,7 @@ const Simulation = () => {
             {["가정 고정", "과거 실행", "결과 반증"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
                 <span className="num text-meta text-ink-muted">0{index + 1}</span>
-                <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
+                <span className="mt-1 text-meta font-medium text-ink-secondary">{label}</span>
               </li>
             ))}
           </ol>

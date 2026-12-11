@@ -83,7 +83,7 @@ const StrategyList = () => {
           <ShieldAlert size={18} className="mt-0.5 shrink-0 text-status-warn" aria-hidden />
           <div>
             <p className="text-sm font-semibold text-ink">현재 저장된 결과는 전부 연구 단계입니다</p>
-            <p className="mt-1 max-w-4xl text-xs leading-5 text-ink-secondary">
+            <p className="mt-1 max-w-4xl text-meta leading-5 text-ink-secondary">
               수익률·변동성·샤프는 연구 구간의 관측치입니다. 표본 외 검증과 데이터 누출 감사를 통과하기 전에는 실전 성과로 해석하지 않습니다.
             </p>
           </div>
@@ -95,7 +95,7 @@ const StrategyList = () => {
           <div>
             <h2 id="strategy-index-title" className="text-section font-semibold tracking-[-0.02em] text-ink">백테스트 결과</h2>
           </div>
-          <p className="text-xs text-ink-muted">선택하면 실행 조건 → 백테스트 결과 → 운영 추적 순서로 열립니다</p>
+          <p className="text-meta text-ink-muted">선택하면 실행 조건 → 백테스트 결과 → 운영 추적 순서로 열립니다</p>
         </div>
         <Searchbar
           search={search}

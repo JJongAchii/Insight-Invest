@@ -170,7 +170,7 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
       n={`${points.length}거래일`}
     >
       {points.length < 2 ? (
-        <p className="py-12 text-center text-xs text-ink-muted">누적 추이를 그릴 거래일이 부족합니다.</p>
+        <p className="py-12 text-center text-meta text-ink-muted">누적 추이를 그릴 거래일이 부족합니다.</p>
       ) : (
         <TimeSeriesChart
           data={points}
@@ -257,7 +257,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
           <h3 ref={headingRef} id={`${tableId}-title`} className="scroll-mt-24 font-semibold text-ink">
             {market} 종목별 {investor} 수급
           </h3>
-          <p className="mt-1 text-xs text-ink-muted">5일 순매수 기준 정렬 · 종목을 누르면 상세 화면으로 이동합니다.</p>
+          <p className="mt-1 text-meta text-ink-muted">5일 순매수 기준 정렬 · 종목을 누르면 상세 화면으로 이동합니다.</p>
         </div>
         <div role="group" aria-label="종목 정렬" className="flex gap-1.5">
           {SORTS.map((option) => (
@@ -320,7 +320,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
                   {spark(row, 64)}
                   <span className="w-9 shrink-0 text-right"><StreakBadge days={row.streak} /></span>
                 </div>
-                <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-meta">
                   <div><dt className="text-meta text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5)}</dd></div>
                   <div><dt className="text-meta text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20)}</dd></div>
                   <div><dt className="text-meta text-ink-muted">20년 위치</dt><dd className="mt-0.5">{position(row)}</dd></div>
@@ -334,7 +334,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
         {rows.length > FIRST_ROWS && (
           <button
             type="button"
-            className="btn-secondary w-full py-2 text-xs sm:w-auto"
+            className="btn-secondary w-full py-2 text-meta sm:w-auto"
             aria-expanded={expanded}
             aria-controls={`${tableId} ${listId}`}
             onClick={toggle}

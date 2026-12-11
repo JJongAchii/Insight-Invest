@@ -116,7 +116,7 @@ const CompareView: React.FC<CompareViewProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="mb-3 inline-flex items-center gap-2 text-xs text-ink-muted transition-colors hover:text-ink"
+            className="mb-3 inline-flex items-center gap-2 text-meta text-ink-muted transition-colors hover:text-ink"
           >
             <ArrowLeft size={14} aria-hidden />
             유니버스로 돌아가기
@@ -252,7 +252,7 @@ const CompareView: React.FC<CompareViewProps> = ({
 
       <div className="card">
         <h3 className="text-section font-semibold text-ink">성과 지표 비교</h3>
-        <p className="mb-4 mt-1 text-xs text-ink-muted">선택 기간보다 긴 수익률은 표시하지 않습니다.</p>
+        <p className="mb-4 mt-1 text-meta text-ink-muted">선택 기간보다 긴 수익률은 표시하지 않습니다.</p>
 
         {isError ? (
           <ErrorState message="비교 지표를 불러오지 못했습니다" onRetry={refetch} />

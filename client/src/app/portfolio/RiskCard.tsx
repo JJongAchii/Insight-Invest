@@ -23,15 +23,15 @@ const Tile: React.FC<{ label: React.ReactNode; value: string; sub?: string }> = 
   sub,
 }) => (
   <div className="flex-1 min-w-[140px] p-3 rounded-xl border border-edge bg-surface">
-    <div className="text-xs text-ink-muted mb-1">{label}</div>
+    <div className="text-meta text-ink-muted mb-1">{label}</div>
     <div className="text-lg font-semibold text-ink num">{value}</div>
-    {sub && <div className="text-xs text-ink-muted mt-0.5">{sub}</div>}
+    {sub && <div className="text-meta text-ink-muted mt-0.5">{sub}</div>}
   </div>
 );
 
 const CorrHeatmap: React.FC<{ corr: RiskCorr }> = ({ corr }) => (
   <div className="overflow-x-auto">
-    <table className="text-xs num">
+    <table className="text-meta num">
       <thead>
         <tr>
           <th />
@@ -98,7 +98,7 @@ const RiskCard: React.FC = () => {
 
   return (
     <Card title="위험 요약">
-      <p className="text-xs text-ink-muted mb-4">
+      <p className="text-meta text-ink-muted mb-4">
         현재 비중 고정 가정 · {data.basis?.window.start} ~ {data.basis?.window.end} · 원화 환산 분할 조정 가격수익률
       </p>
       <div className="flex flex-wrap gap-3">
@@ -123,7 +123,7 @@ const RiskCard: React.FC = () => {
 
       <div className="mt-4">
         <h4 className="text-sm font-medium text-ink mb-2">
-          시나리오 <span className="text-xs text-ink-muted">(현재 비중을 각 구간에 적용했다면)</span>
+          시나리오 <span className="text-meta text-ink-muted">(현재 비중을 각 구간에 적용했다면)</span>
         </h4>
         <div className="flex flex-col gap-1.5">
           {(data.scenarios ?? []).map((s) => (
@@ -132,7 +132,7 @@ const RiskCard: React.FC = () => {
               <span className="num font-medium" style={{ color: signColor(s.ret_pct) }}>
                 {fmtPct(s.ret_pct)}
               </span>
-              <span className="text-xs text-ink-muted truncate">
+              <span className="text-meta text-ink-muted truncate">
                 {s.note ?? (s.start && s.end ? `${s.start} ~ ${s.end}` : "")}
               </span>
             </div>
@@ -150,7 +150,7 @@ const RiskCard: React.FC = () => {
       {(data.warnings ?? []).length > 0 && (
         <div className="mt-4 flex flex-col gap-1">
           {(data.warnings ?? []).map((w, i) => (
-            <p key={i} className="text-xs text-status-warn">
+            <p key={i} className="text-meta text-status-warn">
               ⚠ {w.ticker ? `${w.ticker} — ` : ""}{w.detail}
             </p>
           ))}

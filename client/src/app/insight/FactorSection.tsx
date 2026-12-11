@@ -82,7 +82,7 @@ const FactorSection: React.FC = () => {
       }
       action={
         data?.as_of && (
-              <span className="text-xs text-ink-muted num">기준 {data.as_of}</span>
+              <span className="text-meta text-ink-muted num">기준 {data.as_of}</span>
         )
       }
     >
@@ -95,7 +95,7 @@ const FactorSection: React.FC = () => {
       ) : (
         <div className="flex flex-col gap-6">
           {data.execution_rule && (
-            <div className="rounded-xl border border-edge bg-raised p-3 text-xs text-ink-secondary">
+            <div className="rounded-xl border border-edge bg-raised p-3 text-meta text-ink-secondary">
               <span className="font-semibold text-ink">체결 방식</span> · 신호일 종가 확정 후 다음 거래일 시가에 진입해 측정합니다.
               {data.calculation_version && <span className="ml-2 text-ink-muted num">{data.calculation_version}</span>}
             </div>
@@ -165,7 +165,7 @@ const FactorSection: React.FC = () => {
           )}
 
           {captions.length > 0 && (
-            <p className="text-xs text-ink-muted">{captions.join(" · ")}</p>
+            <p className="text-meta text-ink-muted">{captions.join(" · ")}</p>
           )}
 
           {/* Factor rotation: rebased cumulative spread index */}
@@ -175,7 +175,7 @@ const FactorSection: React.FC = () => {
                 팩터 순환
                 <InfoTip helpKey="factor.rotation" />
               </p>
-              <span className="text-xs text-ink-muted">3년 · 시작값 100</span>
+              <span className="text-meta text-ink-muted">3년 · 시작값 100</span>
             </div>
             {chartData.length === 0 ? (
               <EmptyState title="팩터 이력이 없습니다" />

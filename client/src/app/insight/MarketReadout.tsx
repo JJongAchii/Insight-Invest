@@ -60,14 +60,14 @@ const MarketReadout: React.FC = () => {
             {kr.map((item) => (
               <article key={item.key} className="grid gap-2 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] sm:items-start sm:gap-4">
                 <div>
-                  <p className="text-xs font-semibold text-ink">{item.key === "breadth" ? "시장폭" : "수급"}</p>
+                  <p className="text-meta font-semibold text-ink">{item.key === "breadth" ? "시장폭" : "수급"}</p>
                   <p className="num mt-1 text-meta text-ink-muted">{item.as_of}</p>
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-ink">{item.title}</p>
-                  <p className="mt-1 text-xs leading-5 text-ink-secondary">{item.detail}</p>
+                  <p className="mt-1 text-meta leading-5 text-ink-secondary">{item.detail}</p>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs sm:justify-end" style={{ color: toneColor[item.tone] }}>
+                <div className="flex items-center gap-1.5 text-meta sm:justify-end" style={{ color: toneColor[item.tone] }}>
                   {item.tone === "positive" ? (
                     <StatusIcon level="good" size={12} />
                   ) : item.tone === "negative" ? (
@@ -87,9 +87,9 @@ const MarketReadout: React.FC = () => {
             지수가 올라도 상승 종목이 줄거나 수급이 약하면 시장 전체의 회복으로 해석하지 않습니다.
           </p>
           {conflict && (
-            <p className="mt-3 text-xs leading-5 text-status-warn"><StatusIcon level="warn" size={12} inline />현재 관측이 엇갈립니다. 각 데이터의 기준일을 함께 확인하세요.</p>
+            <p className="mt-3 text-meta leading-5 text-status-warn"><StatusIcon level="warn" size={12} inline />현재 관측이 엇갈립니다. 각 데이터의 기준일을 함께 확인하세요.</p>
           )}
-          <Link href="/regime?section=phase" className="mt-5 inline-flex text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline">
+          <Link href="/regime?section=phase" className="mt-5 inline-flex text-meta font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline">
             글로벌 국면과 비교하기 →
           </Link>
         </aside>

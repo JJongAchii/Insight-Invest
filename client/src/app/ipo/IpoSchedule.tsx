@@ -125,7 +125,7 @@ function Timeline({ item }: { item: IpoCalendarItem }) {
                 {label}
               </span>
               <span
-                className={`num block text-xs ${state === "next" ? "text-ink-secondary" : "text-ink"}`}
+                className={`num block text-meta ${state === "next" ? "text-ink-secondary" : "text-ink"}`}
               >
                 {date}
               </span>
@@ -140,7 +140,7 @@ function Timeline({ item }: { item: IpoCalendarItem }) {
 function TradePlan({ item }: { item: IpoCalendarItem }) {
   if (!item.planned_listing_date) {
     return (
-      <p className="mt-4 text-xs leading-5 text-ink-muted">상장일 공시 전(보통 상장 약 6일 전 공시)</p>
+      <p className="mt-4 text-meta leading-5 text-ink-muted">상장일 공시 전(보통 상장 약 6일 전 공시)</p>
     );
   }
   return (
@@ -168,7 +168,7 @@ function DecisionLine({ item }: { item: IpoCalendarItem }) {
       <div className="mt-3 rounded-xl border border-edge-strong bg-raised/40 px-3 py-2.5 text-sm text-ink">
         <span className="inline-flex flex-wrap items-center gap-2">
           <Pill className="bg-ink text-canvas">매수</Pill>
-          {orderKind(item) && <span className="text-xs text-ink-secondary">{orderKind(item)}</span>}
+          {orderKind(item) && <span className="text-meta text-ink-secondary">{orderKind(item)}</span>}
           <span className="num font-semibold">{fmtWon(item.limit_price)}</span>
         </span>
         {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{item.explain}</p>}
@@ -196,7 +196,7 @@ function ScheduleCard({ item }: { item: IpoCalendarItem }) {
         <StageBadge item={item} />
         {item.decision_missing && <Pill className="gap-1 border border-status-warn/50 bg-status-warn/10 text-ink"><StatusIcon level="warn" size={11} />결정 없음 · 확인 필요</Pill>}
       </div>
-      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary">
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-secondary">
         <span>
           희망 밴드 <span className="num text-ink">{band ?? "—"}</span>
         </span>
@@ -332,7 +332,7 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
                           <span className="min-w-0 truncate text-sm text-ink">
                             {event.corp_name ?? event.event_id}
                             {event.label && (
-                              <span className="ml-1.5 text-xs text-ink-muted">{event.label}</span>
+                              <span className="ml-1.5 text-meta text-ink-muted">{event.label}</span>
                             )}
                           </span>
                         </li>

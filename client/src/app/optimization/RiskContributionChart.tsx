@@ -52,11 +52,11 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
                   className="h-full rounded-lg bg-secondary-400/70 transition-all duration-500"
                   style={{ width: `${barWidth}%` }}
                 />
-                <span className="num absolute inset-0 flex items-center justify-center text-xs font-medium text-ink-secondary">
+                <span className="num absolute inset-0 flex items-center justify-center text-meta font-medium text-ink-secondary">
                   {fmtPct(percentage, 1)}
                 </span>
               </div>
-              <span className="num w-20 text-xs text-ink-muted text-right">
+              <span className="num w-20 text-meta text-ink-muted text-right">
                 {fmtPct(value * 100, 3)}
               </span>
             </div>
@@ -66,7 +66,7 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
 
       {/* Equal distribution indicator for Risk Parity */}
       <div className="mt-4 pt-4 border-t border-edge">
-        <div className="flex items-center justify-between text-xs text-ink-muted">
+        <div className="flex items-center justify-between text-meta text-ink-muted">
           <span>균등 기여 목표:</span>
           <span className="font-medium">
             자산당 {fmtPct((total / sortedData.length) * 100, 3)}

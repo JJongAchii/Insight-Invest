@@ -88,7 +88,7 @@ function PolicyTable({ points }: { points: PolicyChartPoint[] }) {
   const rows = useMemo(() => (open ? policyTableRows(points) : []), [open, points]);
   const head = "sticky top-0 whitespace-nowrap bg-surface py-1.5 font-medium";
   return (
-    <details className="mt-3 text-xs" data-testid="policy-rate-table" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="mt-3 text-meta" data-testid="policy-rate-table" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">표로 보기</summary>
       {open && (
         <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-edge">
@@ -154,7 +154,7 @@ const PolicyRateChart: React.FC<PolicyRateChartProps> = ({ policy, relativeTo })
           <div className="mt-1">
             <IndicatorCaption caption={INDICATOR_CAPTIONS.fed_target} />
           </div>
-          <p className="mt-0.5 text-xs text-ink-muted" data-testid="policy-rate-reading">
+          <p className="mt-0.5 text-meta text-ink-muted" data-testid="policy-rate-reading">
             띠는 연준 목표 범위, 선은 실제 거래된 실효금리입니다. 최근 5년을 주마다(금요일) 찍었습니다.
           </p>
         </div>

@@ -133,7 +133,7 @@ export default function PwaManager() {
             <RefreshCw size={19} className="text-ink-secondary" aria-hidden />
             <div>
               <h2 className="text-sm font-semibold text-ink">업데이트 준비 완료</h2>
-              <p className="text-xs text-ink-muted" role="status" aria-live="polite">새 버전을 다시 불러올 수 있습니다.</p>
+              <p className="text-meta text-ink-muted" role="status" aria-live="polite">새 버전을 다시 불러올 수 있습니다.</p>
             </div>
           </div>
           <button

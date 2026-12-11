@@ -108,7 +108,7 @@ const MacroChart: React.FC<MacroChartProps> = ({
               <IndicatorCaption caption={caption} />
             </div>
           )}
-          <p className="text-xs text-ink-muted mt-0.5">
+          <p className="text-meta text-ink-muted mt-0.5">
             {subtitle ?? `${primaryLabel} · ${CADENCE_WORDS[cadence]} · 음영: ${recessionLabel}`}
           </p>
         </div>

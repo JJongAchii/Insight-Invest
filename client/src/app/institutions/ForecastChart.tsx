@@ -55,7 +55,7 @@ function Legend({ chart }: { chart: Chart }) {
   const points = new Set(chart.marks.filter((mark) => mark.point).map((mark) => mark.firm));
   const ranges = new Set(chart.marks.filter((mark) => !mark.point).map((mark) => mark.firm));
   return (
-    <ul className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary" data-testid="forecast-legend">
+    <ul className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-secondary" data-testid="forecast-legend">
       <li className="inline-flex items-center gap-1.5">
         <svg width="16" height="8" aria-hidden>
           <line x1="1" x2="15" y1="4" y2="4" stroke="var(--text-secondary)" strokeWidth="2" strokeLinecap="round" />
@@ -83,7 +83,7 @@ function Table({ chart, unit, id }: { chart: Chart; unit: string; id: string }) 
   return (
     <div id={id} className="mt-3 space-y-3" data-testid="forecast-table">
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-meta">
           <caption className="sr-only">기관 전망</caption>
           <thead className="text-ink-muted">
             <tr className="border-b border-edge">
@@ -111,7 +111,7 @@ function Table({ chart, unit, id }: { chart: Chart; unit: string; id: string }) 
         role="region"
         aria-label="우리 자료 주간 값"
       >
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-meta">
           <caption className="sr-only">우리 자료 주간 값</caption>
           <thead className="sticky top-0 bg-surface text-ink-muted">
             <tr className="border-b border-edge">
@@ -370,7 +370,7 @@ export default function ForecastChart({
         {tip && (
           <div
             aria-hidden
-            className="pointer-events-none absolute z-10 max-w-[15rem] rounded-lg border border-edge-strong bg-raised px-2.5 py-1.5 text-xs shadow-lg"
+            className="pointer-events-none absolute z-10 max-w-[15rem] rounded-lg border border-edge-strong bg-raised px-2.5 py-1.5 text-meta shadow-lg"
             style={{
               top: Math.max(0, tip.y - 44),
               ...(tip.x > width / 2 ? { right: Math.max(0, width - tip.x + 10) } : { left: tip.x + 10 }),
@@ -384,7 +384,7 @@ export default function ForecastChart({
       </div>
       <button
         type="button"
-        className="mt-2 text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
+        className="mt-2 text-meta font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         aria-expanded={table}
         aria-controls={tableId}
         onClick={() => setTable((open) => !open)}
