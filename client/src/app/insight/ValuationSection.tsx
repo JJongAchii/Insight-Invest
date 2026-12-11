@@ -10,6 +10,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
+import { fmtNumber, fmtPct as fmtLevelPct } from "@/components/info/format";
 import { Segmented } from "./format";
 
 const MARKET_OPTIONS: { id: InsightMarket; label: string }[] = [
@@ -24,11 +25,9 @@ const METRIC_OPTIONS: { id: ValuationMetric; label: string }[] = [
   { id: "per", label: "PER" },
 ];
 
-const fmtRatio = (v: number | null | undefined): string =>
-  v === null || v === undefined || Number.isNaN(v) ? "—" : v.toFixed(2);
+const fmtRatio = (v: number | null | undefined): string => fmtNumber(v, 2);
 
-const fmtCoverage = (v: number | null | undefined): string =>
-  v === null || v === undefined || Number.isNaN(v) ? "—" : `${v.toFixed(1)}%`;
+const fmtCoverage = (v: number | null | undefined): string => fmtLevelPct(v, 1);
 
 /** Market-level cap-weighted PER/PBR/dividend valuation card. */
 const ValuationSection: React.FC = () => {
@@ -88,13 +87,11 @@ const ValuationSection: React.FC = () => {
             <StatTile label="PER" value={fmtRatio(current.per)} />
             <StatTile label="PBR" value={fmtRatio(current.pbr)} />
             <StatTile
-              label="Dividend Yield"
-              value={
-                current.div === null ? "—" : `${current.div.toFixed(2)}%`
-              }
+              label="배당수익률"
+              value={fmtLevelPct(current.div, 2)}
             />
             <StatTile
-              label="PBR Percentile"
+              label="PBR 백분위"
               value={
                 pctRankPbr === null
                   ? "—"
@@ -111,7 +108,7 @@ const ValuationSection: React.FC = () => {
           <div className="rounded-xl border border-edge bg-raised p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-ink">Coverage</p>
+                <p className="text-sm font-semibold text-ink">포함 범위</p>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   양수 PER/PBR만 시장 배수에 포함하며, 빠진 적자·결측 종목의 비중을 함께 표시합니다.
                 </p>
@@ -128,7 +125,7 @@ const ValuationSection: React.FC = () => {
             </dl>
             {current.aggregate_earnings_yield_pct != null && (
               <p className="mt-3 text-xs text-ink-secondary">
-                Aggregate Earnings Yield <span className="num font-semibold text-ink">{current.aggregate_earnings_yield_pct.toFixed(2)}%</span>
+                합산 이익수익률 <span className="num font-semibold text-ink">{fmtLevelPct(current.aggregate_earnings_yield_pct, 2)}</span>
                 <span className="text-ink-muted"> · EPS가 있는 종목의 적자까지 포함 · 종목 {fmtCoverage(current.earnings_name_coverage_pct)} / 시총 {fmtCoverage(current.earnings_mktcap_coverage_pct)}</span>
               </p>
             )}
@@ -138,7 +135,7 @@ const ValuationSection: React.FC = () => {
             <div className="flex items-center justify-between mb-2">
               <div>
                 <p className="text-sm font-medium text-ink-secondary">
-                  {metric === "pbr" ? "PBR History" : "PER History"}
+                  {metric === "pbr" ? "PBR 이력" : "PER 이력"}
                 </p>
                 {pctRankPbr !== null && (
                   <p className="text-xs text-ink-muted mt-0.5">
@@ -163,7 +160,7 @@ const ValuationSection: React.FC = () => {
                     : { key: "PER", color: "var(--chart-2)" },
                 ]}
                 height={280}
-                yFormatter={(v) => v.toFixed(metric === "pbr" ? 2 : 1)}
+                yFormatter={(v) => fmtNumber(v, metric === "pbr" ? 2 : 1)}
               />
             )}
           </div>

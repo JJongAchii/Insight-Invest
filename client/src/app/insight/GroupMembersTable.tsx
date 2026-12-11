@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import StatusIcon from "@/components/info/StatusIcon";
+import { fmtNumber } from "@/components/info/format";
 import { MarketGroupMember, MarketGroupSummary } from "@/state/api";
 import { fmtEok, fmtJo, fmtPct, signClass } from "./format";
 import { fmtPp, plainPct, updateGroupView } from "./groupView";
@@ -19,7 +20,7 @@ const SORTS = [
   { id: "frgn_net", label: "외국인 순매수" }, { id: "inst_net", label: "기관 순매수" },
   { id: "per", label: "PER" }, { id: "pbr", label: "PBR" }, { id: "div", label: "배당수익률" },
 ] as const;
-const number = (value: number | null, suffix = "") => value == null ? "—" : `${value.toFixed(2)}${suffix}`;
+const number = (value: number | null, suffix = "") => value == null ? "—" : `${fmtNumber(value, 2)}${suffix}`;
 const columns: Record<View, { key: keyof MarketGroupMember; label: string; format: (n: number | null) => string; signed?: boolean }[]> = {
   price: [
     { key: "close", label: "정산 종가", format: (n) => n == null ? "—" : `${n.toLocaleString("ko-KR")}원` },

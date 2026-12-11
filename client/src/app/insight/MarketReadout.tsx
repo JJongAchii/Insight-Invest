@@ -48,8 +48,8 @@ const MarketReadout: React.FC = () => {
         <div className="p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Market participation</p>
-              <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-ink">{reading}</h2>
+              <p className="text-meta font-medium text-ink-muted">시장 참여</p>
+              <h2 className="mt-1 text-section font-semibold tracking-[-0.02em] text-ink">{reading}</h2>
             </div>
             <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-meta font-medium ${conflict ? "border-status-warn/50 bg-status-warn/10 text-ink" : "border-edge text-ink-secondary"}`}>
               <StatusIcon level={conflict ? "warn" : "good"} size={12} />
@@ -82,7 +82,7 @@ const MarketReadout: React.FC = () => {
           </div>
         </div>
         <aside className="border-t border-edge bg-raised/30 p-5 lg:border-l lg:border-t-0">
-          <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Reading rule</p>
+          <p className="text-meta font-medium text-ink-muted">읽는 법</p>
           <p className="mt-3 text-sm leading-6 text-ink-secondary">
             지수가 올라도 상승 종목이 줄거나 수급이 약하면 시장 전체의 회복으로 해석하지 않습니다.
           </p>

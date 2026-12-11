@@ -8,6 +8,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
+import { fmtNumber } from "@/components/info/format";
 import { Segmented } from "./format";
 
 interface BreadthHistoryProps {
@@ -73,7 +74,7 @@ const BreadthHistory: React.FC<BreadthHistoryProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div>
             <p className="text-sm font-medium text-ink-secondary mb-2 flex items-center gap-1.5">
-              <span>% Above MA20</span>
+              <span>20일 이동평균 위 종목 비율</span>
               <InfoTip helpKey="breadth.ma20" />
             </p>
             <TimeSeriesChart
@@ -81,28 +82,28 @@ const BreadthHistory: React.FC<BreadthHistoryProps> = ({
               series={[
                 {
                   key: "pct_above_ma20",
-                  name: "% above MA20",
+                  name: "20일 이동평균 위 비율",
                   color: "var(--chart-1)",
                 },
               ]}
               height={240}
-              yFormatter={(v) => `${v.toFixed(0)}%`}
+              yFormatter={(v) => `${fmtNumber(v, 0)}%`}
               baseline={50}
             />
           </div>
           <div>
             <p className="text-sm font-medium text-ink-secondary mb-2 flex items-center gap-1.5">
-              <span>52w New Highs / New Lows</span>
+              <span>52주 신고가·신저가 종목 수</span>
               <InfoTip helpKey="breadth.high_low" />
             </p>
             <TimeSeriesChart
               data={hlData}
               series={[
-                { key: "New Highs", color: "var(--gains)" },
-                { key: "New Lows", color: "var(--losses)" },
+                { key: "New Highs", name: "신고가", color: "var(--gains)" },
+                { key: "New Lows", name: "신저가", color: "var(--losses)" },
               ]}
               height={240}
-              yFormatter={(v) => v.toFixed(0)}
+              yFormatter={(v) => fmtNumber(v, 0)}
             />
           </div>
         </div>

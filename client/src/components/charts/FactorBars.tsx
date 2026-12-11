@@ -41,8 +41,8 @@ const FactorBars: React.FC<FactorBarsProps> = ({ exposures, compact = false }) =
                   compact ? "text-xs" : "text-sm"
                 }`}
               >
+                <span className="text-ink-muted text-meta mr-1">백분위</span>
                 {Math.round(pct)}
-                <span className="text-ink-muted text-meta ml-0.5">%ile</span>
               </span>
             </div>
             <div
