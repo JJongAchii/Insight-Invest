@@ -457,6 +457,12 @@ try {
     await waitForReport(phone);
     await phone.setViewportSize({ width: 320, height: 740 });
     await noOverflow(phone);
+    // Amounts in one unit run long (+241,000억); on a 320 phone every card value still fits its own cell.
+    for (const name of ["자산군별 흐름", "레버리지·인버스 묶음"]) {
+      const spill = await section(phone).getByRole("list", { name }).locator("dd").evaluateAll((cells) =>
+        cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
+      assert.deepEqual(spill, [], `${name}: card values fit at 320`);
+    }
     await shot(phone, "etf-mobile-320-light");
     await setTheme(phone, "dark");
     await noOverflow(phone);

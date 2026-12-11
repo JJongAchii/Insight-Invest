@@ -262,7 +262,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                 {bucketSpark(row, 64)}
                 <span className="w-9 shrink-0 text-right">{weeklyStreak(row.streak)}</span>
               </div>
-              <dl className="mt-2 grid grid-cols-4 gap-2 text-meta">
+              <dl className="mt-2 grid grid-cols-2 gap-2 text-meta min-[380px]:grid-cols-4">
                 {(
                   [
                     [word, row.w1, unit.w1],
@@ -497,7 +497,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
                 </div>
                 <Peak report={report} row={row} />
               </div>
-              <dl className="mt-2 grid grid-cols-4 gap-2 text-meta">
+              <dl className="mt-2 grid grid-cols-2 gap-2 text-meta min-[380px]:grid-cols-4">
                 <div className="min-w-0">
                   <dt className="text-meta text-ink-muted">순자산</dt>
                   <dd className="num mt-0.5 whitespace-nowrap text-ink">{fmtKrwSize(row.aum, unit.aum)}</dd>
