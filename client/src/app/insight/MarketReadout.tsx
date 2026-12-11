@@ -5,6 +5,7 @@ import React from "react";
 
 import ErrorState from "@/components/ui/ErrorState";
 import StatusIcon from "@/components/info/StatusIcon";
+import { withMinus } from "@/components/info/format";
 import { useFetchOverviewQuery } from "@/state/api";
 
 /** KR insight page's compact interpretation layer; raw sections remain the evidence drill-down. */
@@ -64,8 +65,8 @@ const MarketReadout: React.FC = () => {
                   <p className="num mt-1 text-meta text-ink-muted">{item.as_of}</p>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-ink">{item.title}</p>
-                  <p className="mt-1 text-meta leading-5 text-ink-secondary">{item.detail}</p>
+                  <p className="text-sm font-semibold text-ink">{withMinus(item.title)}</p>
+                  <p className="mt-1 text-meta leading-5 text-ink-secondary">{withMinus(item.detail)}</p>
                 </div>
                 <div className="flex items-center gap-1.5 text-meta sm:justify-end" style={{ color: toneColor[item.tone] }}>
                   {item.tone === "positive" ? (
