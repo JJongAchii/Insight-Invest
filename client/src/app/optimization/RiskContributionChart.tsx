@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { fmtPct } from "@/components/info/format";
 
 interface RiskContributionChartProps {
   data: Record<string, number>;
@@ -21,19 +22,17 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
 
   return (
     <div className="card">
-      <h3 className="text-base font-semibold text-ink mb-4">{title}</h3>
+      <h3 className="text-section font-semibold text-ink mb-4">{title}</h3>
 
       {/* Summary */}
       <div className="flex gap-4 mb-5 text-sm">
         <div className="px-3 py-2 bg-raised rounded-lg">
           <span className="text-ink-muted">총 위험: </span>
-          <span className="font-medium text-ink">
-            {(total * 100).toFixed(2)}%
-          </span>
+          <span className="num font-medium text-ink">{fmtPct(total * 100, 2)}</span>
         </div>
         <div className="px-3 py-2 bg-raised rounded-lg">
           <span className="text-ink-muted">자산 수: </span>
-          <span className="font-medium text-ink">{sortedData.length}</span>
+          <span className="num font-medium text-ink">{sortedData.length}</span>
         </div>
       </div>
 
@@ -53,12 +52,12 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
                   className="h-full rounded-lg bg-secondary-400/70 transition-all duration-500"
                   style={{ width: `${barWidth}%` }}
                 />
-                <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-ink-secondary">
-                  {percentage.toFixed(1)}%
+                <span className="num absolute inset-0 flex items-center justify-center text-meta font-medium text-ink-secondary">
+                  {fmtPct(percentage, 1)}
                 </span>
               </div>
-              <span className="w-20 text-xs text-ink-muted text-right">
-                {(value * 100).toFixed(3)}%
+              <span className="num w-20 text-meta text-ink-muted text-right">
+                {fmtPct(value * 100, 3)}
               </span>
             </div>
           );
@@ -67,10 +66,10 @@ const RiskContributionChart: React.FC<RiskContributionChartProps> = ({
 
       {/* Equal distribution indicator for Risk Parity */}
       <div className="mt-4 pt-4 border-t border-edge">
-        <div className="flex items-center justify-between text-xs text-ink-muted">
+        <div className="flex items-center justify-between text-meta text-ink-muted">
           <span>균등 기여 목표:</span>
           <span className="font-medium">
-            자산당 {((total / sortedData.length) * 100).toFixed(3)}%
+            자산당 {fmtPct((total / sortedData.length) * 100, 3)}
           </span>
         </div>
       </div>

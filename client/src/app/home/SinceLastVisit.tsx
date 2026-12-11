@@ -6,6 +6,7 @@ import { Clock3 } from "lucide-react";
 
 import { useFetchOverviewQuery } from "@/state/api";
 import { formatDate } from "@/lib/market";
+import { withMinus } from "@/components/info/format";
 
 const STORAGE_KEY = "insight-invest:last-overview-visit";
 
@@ -37,9 +38,9 @@ export default function SinceLastVisit() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Clock3 size={18} className="text-ink-secondary" aria-hidden />
-          <h2 id="since-title" className="text-sm font-semibold text-ink">Since Last Visit</h2>
+          <h2 id="since-title" className="text-sm font-semibold text-ink">지난 방문 이후</h2>
         </div>
-        {previousVisit && <span className="text-xs text-ink-muted">이전 방문 {formatDate(previousVisit)}</span>}
+        {previousVisit && <span className="text-meta text-ink-muted">이전 방문 {formatDate(previousVisit)}</span>}
       </div>
       {!previousVisit ? (
         <p className="mt-2 text-sm text-ink-secondary">
@@ -51,8 +52,8 @@ export default function SinceLastVisit() {
         <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
           {changes.map((item) => (
             <Link key={item.key} href={item.link} className="min-w-[240px] rounded-xl bg-raised p-3 hover:bg-overlay">
-              <p className="text-sm font-medium text-ink">{item.title}</p>
-              <p className="mt-1 text-xs text-ink-secondary">{item.detail}</p>
+              <p className="text-sm font-medium text-ink">{withMinus(item.title)}</p>
+              <p className="mt-1 text-meta text-ink-secondary">{withMinus(item.detail)}</p>
             </Link>
           ))}
         </div>

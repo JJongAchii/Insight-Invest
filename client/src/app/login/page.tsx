@@ -70,8 +70,8 @@ export default function LoginPage() {
                 className="rounded-xl"
               />
               <div>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-ink-muted">Private decision system</p>
-                <p className="mt-0.5 text-sm font-semibold text-ink">INSIGHT / INVEST</p>
+                <p className="text-meta font-semibold text-ink-muted">개인 투자 판단 도구</p>
+                <p className="mt-0.5 text-sm font-semibold text-ink">Insight Invest</p>
               </div>
             </div>
 
@@ -88,13 +88,13 @@ export default function LoginPage() {
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-edge bg-edge">
             <div className="bg-raised p-4">
               <Database size={16} className="text-ink-secondary" aria-hidden />
-              <p className="mt-3 text-xs font-medium text-ink">출처와 기준일</p>
-              <p className="mt-1 text-[11px] leading-5 text-ink-muted">모든 핵심 숫자의 관측 시점을 확인합니다.</p>
+              <p className="mt-3 text-meta font-medium text-ink">출처와 기준일</p>
+              <p className="mt-1 text-meta leading-5 text-ink-muted">모든 핵심 숫자의 관측 시점을 확인합니다.</p>
             </div>
             <div className="bg-raised p-4">
               <ShieldCheck size={16} className="text-secondary-400" aria-hidden />
-              <p className="mt-3 text-xs font-medium text-ink">개인 접근 전용</p>
-              <p className="mt-1 text-[11px] leading-5 text-ink-muted">접근 코드는 저장하지 않습니다.</p>
+              <p className="mt-3 text-meta font-medium text-ink">개인 접근 전용</p>
+              <p className="mt-1 text-meta leading-5 text-ink-muted">접근 코드는 저장하지 않습니다.</p>
             </div>
           </div>
         </div>
@@ -110,14 +110,13 @@ export default function LoginPage() {
               className="rounded-xl"
             />
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-ink-muted">Private decision system</p>
+              <p className="text-meta font-semibold text-ink-muted">개인 투자 판단 도구</p>
               <p className="mt-0.5 font-semibold text-ink">Insight Invest</p>
             </div>
           </div>
 
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Secure access</p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink">워크스페이스 열기</h1>
+            <h1 className="text-page font-semibold tracking-[-0.035em] text-ink">워크스페이스 열기</h1>
             <p className="mt-2 text-sm leading-6 text-ink-muted">
               개인 투자 데이터 보호를 위해 접근 코드를 입력해 주세요.
             </p>
@@ -126,7 +125,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="mt-8 space-y-4" aria-busy={submitting}>
             <div>
               <label htmlFor="access-code" className="input-label">
-                Access code
+                접근 코드
               </label>
               <div className="relative">
                 <LockKeyhole
@@ -168,7 +167,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p id="access-privacy" className="mt-5 flex items-start gap-2 text-xs leading-5 text-ink-muted">
+          <p id="access-privacy" className="mt-5 flex items-start gap-2 text-meta leading-5 text-ink-muted">
             <ShieldCheck size={14} className="mt-0.5 shrink-0 text-ink-secondary" aria-hidden />
             로그인은 이 기기의 보안 쿠키로 유지되며 입력한 접근 코드는 저장하지 않습니다.
           </p>

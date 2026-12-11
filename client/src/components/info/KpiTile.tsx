@@ -52,7 +52,7 @@ export default function KpiTile({
 }: KpiTileProps) {
   let body: React.ReactNode;
   if (placeholder !== undefined && placeholder !== null) {
-    body = <div className="mt-2 break-keep text-sm leading-6 text-ink-muted">{placeholder}</div>;
+    body = <div className="mt-2 break-keep text-body text-ink-muted">{placeholder}</div>;
   } else if (insufficient) {
     body = <p className="mt-2 text-lg font-semibold leading-7 text-ink-muted sm:text-xl sm:leading-8">{insufficientLabel}</p>;
   } else {
@@ -66,9 +66,9 @@ export default function KpiTile({
         <div className="min-w-0">
           {number}
           {change !== undefined && (
-            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs">
+            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-table">
               <span className="num font-medium" style={{ color: CHANGE_COLOR[changeTone] }}>{change}</span>
-              {changeLabel && <span className="text-[11px] text-ink-muted">{changeLabel}</span>}
+              {changeLabel && <span className="text-meta text-ink-muted">{changeLabel}</span>}
             </p>
           )}
         </div>
@@ -81,17 +81,17 @@ export default function KpiTile({
       {href ? (
         <Link
           href={href}
-          className="flex items-center justify-between gap-2 break-keep text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
+          className="flex items-center justify-between gap-2 break-keep text-table font-medium text-ink-secondary transition-colors hover:text-ink"
         >
           {label}
           <ArrowUpRight aria-hidden size={14} className="shrink-0" />
         </Link>
       ) : (
-        <p className="break-keep text-xs font-medium text-ink-secondary">{label}</p>
+        <p className="break-keep text-table font-medium text-ink-secondary">{label}</p>
       )}
       {body}
       {baselines.length > 0 && (
-        <ul className="mt-2 space-y-1 border-t border-edge pt-2 text-[11px] leading-5 text-ink-secondary">
+        <ul className="mt-2 space-y-1 border-t border-edge pt-2 text-table text-ink-secondary">
           {baselines.map((line, index) => (
             <li key={index} className="break-keep">{line}</li>
           ))}

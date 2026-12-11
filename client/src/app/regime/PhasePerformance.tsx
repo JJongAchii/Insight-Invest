@@ -12,7 +12,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import { monthEndText } from "@/lib/baseRates.mjs";
-import { PHASE_COLORS, PHASE_ORDER, phaseTint } from "./phases";
+import { PHASE_COLORS, PHASE_ORDER, phaseLabel, phaseTint } from "./phases";
 
 const MIN_MONTHS = 30; // 달 수 30 미만은 회색 + "N<30"(도움말 규칙)
 
@@ -68,7 +68,7 @@ const PhasePerformance: React.FC = () => {
       }
       action={
         data?.as_of && (
-          <span className="text-xs text-ink-muted">{monthEndText(data.as_of, new Date().toISOString())}</span>
+          <span className="text-meta text-ink-muted">{monthEndText(data.as_of, new Date().toISOString())}</span>
         )
       }
     >
@@ -95,7 +95,7 @@ const PhasePerformance: React.FC = () => {
                   key={phase}
                   onClick={() => setSelected(phase)}
                   aria-pressed={isActive}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+                  className="px-3 py-1.5 rounded-lg text-meta font-medium border transition-colors"
                   style={
                     isActive
                       ? {
@@ -109,7 +109,7 @@ const PhasePerformance: React.FC = () => {
                         }
                   }
                 >
-                  {phase}
+                  {phaseLabel(phase)}
                   {phase === currentPhase && (
                     <span className="ml-1.5 opacity-80">· 현재</span>
                   )}
@@ -122,18 +122,18 @@ const PhasePerformance: React.FC = () => {
             <EmptyState title="이 국면의 표본이 없습니다" />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[19rem] text-xs sm:text-sm" data-testid="phase-performance-table">
+              <table className="w-full min-w-[19rem] text-meta sm:text-sm" data-testid="phase-performance-table">
                 <thead>
                   {/* 폰: 머리글은 띄어쓰기에서만 줄을 바꾸고 글자·칸 여백을 줄여 390폭에서도 다섯 열이 카드 안에 든다 */}
                   <tr className="table-header break-keep">
                     <th className="rounded-l-lg px-2 py-2.5 text-left sm:px-4">자산</th>
                     <th className="px-2 py-2.5 text-right sm:px-4">
                       이 국면 평균 월수익
-                      <span className="block text-[11px] font-normal">(오른 달 비율)</span>
+                      <span className="block text-meta font-normal">(오른 달 비율)</span>
                     </th>
                     <th className="px-2 py-2.5 text-right sm:px-4">
                       아무 달 평균 월수익
-                      <span className="block text-[11px] font-normal">(오른 달 비율)</span>
+                      <span className="block text-meta font-normal">(오른 달 비율)</span>
                     </th>
                     <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">차이</th>
                     <th className="whitespace-nowrap rounded-r-lg px-2 py-2.5 text-right sm:px-4">달 수</th>
@@ -152,11 +152,11 @@ const PhasePerformance: React.FC = () => {
                         <td className="table-cell px-2 font-medium sm:px-4">{row.ticker}</td>
                         <td className="table-cell px-2 text-right sm:px-4">
                           <span className={retClass(row.mean_monthly_ret, thin)}>{pct(row.mean_monthly_ret)}</span>
-                          <span className="num block text-[11px] text-ink-muted">({pct(row.hit_rate, 1)})</span>
+                          <span className="num block text-meta text-ink-muted">({pct(row.hit_rate, 1)})</span>
                         </td>
                         <td className="table-cell px-2 text-right sm:px-4">
                           <span className={retClass(base?.mean_monthly_ret)}>{pct(base?.mean_monthly_ret)}</span>
-                          <span className="num block text-[11px] text-ink-muted">
+                          <span className="num block text-meta text-ink-muted">
                             ({pct(base?.hit_rate, 1)})
                           </span>
                         </td>
@@ -166,7 +166,7 @@ const PhasePerformance: React.FC = () => {
                         <td className="table-cell whitespace-nowrap px-2 text-right sm:px-4">
                           <span className="num text-ink-muted">{row.n_months}</span>
                           {thin && (
-                            <span className="ml-1.5 rounded border border-edge-strong px-1 text-[10px] text-ink-muted">
+                            <span className="ml-1.5 rounded border border-edge-strong px-1 text-meta text-ink-muted">
                               N&lt;30
                             </span>
                           )}
@@ -178,11 +178,11 @@ const PhasePerformance: React.FC = () => {
               </table>
             </div>
           )}
-          <p className="break-keep text-xs leading-5 text-ink-secondary" data-testid="phase-performance-limit">
+          <p className="break-keep text-meta leading-5 text-ink-secondary" data-testid="phase-performance-limit">
             {LIMIT_CAPTION}
           </p>
           {Object.keys(baseline).length === 0 && (
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               아무 달 기준선은 다음 정기 회차가 계산하면 표시됩니다.
             </p>
           )}

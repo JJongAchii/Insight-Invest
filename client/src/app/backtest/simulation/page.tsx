@@ -12,6 +12,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import StatusIcon from "@/components/info/StatusIcon";
+import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
 import {
   useRunBacktestMutation,
   BacktestPayload,
@@ -30,7 +31,7 @@ type TabKey =
 const TABS: { key: TabKey; label: string }[] = [
   { key: "performance", label: "성과" },
   { key: "drawdown", label: "낙폭" },
-  { key: "rolling", label: "롤링 샤프" },
+  { key: "rolling", label: "구간별 샤프" },
   { key: "returns", label: "기간 수익" },
   { key: "contribution", label: "기여도" },
   { key: "stress", label: "위기 구간" },
@@ -52,11 +53,10 @@ const loadStoredResult = (): BacktestRunResult | null => {
   return null;
 };
 
-const formatPct = (v: number | null | undefined) =>
-  typeof v === "number" ? `${v.toFixed(2)}%` : "—";
+// Levels: no plus, the true minus (design layer 2 §2). The return tile is a change and takes its sign.
+const formatPct = (v: number | null | undefined) => fmtPct(v, 2);
 
-const formatNumber = (v: number | null | undefined) =>
-  typeof v === "number" ? v.toFixed(2) : "—";
+const formatNumber = (v: number | null | undefined) => fmtNumber(v, 2);
 
 const apiErrorMessage = (error: unknown): string => {
   if (typeof error === "object" && error !== null && "data" in error) {
@@ -186,7 +186,6 @@ const Simulation = () => {
       )}
 
       <PageHeader
-        eyebrow="Backtest"
         title="새 백테스트"
         description="전략 조건을 정하고 과거 성과와 위험을 검증합니다. 저장한 결과는 결과 목록에서 다시 확인할 수 있습니다."
         actions={
@@ -217,18 +216,17 @@ const Simulation = () => {
         <section className="relative space-y-6 border-t border-edge pt-8" aria-labelledby="backtest-output">
           <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Historical output</p>
-              <h2 id="backtest-output" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">
+              <h2 id="backtest-output" className="text-panel font-semibold tracking-[-0.025em] text-ink">
                 {backtestResult.strategy_name}
               </h2>
               <p className="mt-1 text-sm text-ink-muted">과거 시뮬레이션 결과 · 실전 성과가 아닙니다.</p>
             </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 num text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>관측 {backtestResult.nav.length}</span>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 num text-meta text-ink-muted">
+              <span>관측 {backtestResult.nav.length.toLocaleString("ko-KR")}일</span>
               <span>·</span>
-              <span>리밸런스 기록 {rebalanceCount}</span>
+              <span>리밸런싱 기록 {rebalanceCount}회</span>
               <span>·</span>
-              <span>BM {backtestResult.benchmark.name}</span>
+              <span>비교 기준 {backtestResult.benchmark.name}</span>
             </div>
           </header>
 
@@ -240,10 +238,10 @@ const Simulation = () => {
           >
             <dl className="metric-strip min-w-[38rem] grid-cols-4 sm:min-w-0" aria-label="전략 핵심 지표">
               {[
-                ["연환산 수익", formatPct(backtestResult.metrics.strategy.ann_ret), backtestResult.metrics.strategy.ann_ret],
+                ["연환산 수익률", fmtSignedPct(backtestResult.metrics.strategy.ann_ret, 2), backtestResult.metrics.strategy.ann_ret],
                 ["연환산 변동성", formatPct(backtestResult.metrics.strategy.ann_vol), null],
                 ["샤프 비율", formatNumber(backtestResult.metrics.strategy.sharpe), null],
-                ["최대 낙폭", formatPct(backtestResult.metrics.strategy.mdd), backtestResult.metrics.strategy.mdd],
+                ["최대 낙폭(MDD)", formatPct(backtestResult.metrics.strategy.mdd), backtestResult.metrics.strategy.mdd],
               ].map(([label, value, signed]) => (
                 <div key={String(label)} className="metric-tile p-4 sm:p-5">
                   <dt className="metric-label">{String(label)}</dt>
@@ -256,7 +254,7 @@ const Simulation = () => {
           </div>
 
       {backtestResult.calculation_contract && (
-        <div className="rounded-xl border border-edge bg-raised px-4 py-3 text-xs text-ink-secondary">
+        <div className="rounded-xl border border-edge bg-raised px-4 py-3 text-meta text-ink-secondary">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">계산·체결 계약</span>
             <span className="text-ink-muted num">
@@ -269,7 +267,7 @@ const Simulation = () => {
           {backtestResult.calculation_contract.cash_distributions !== "included" && (
             <p className="mt-1 text-status-warn">
               <StatusIcon level="warn" size={12} inline />
-              정확한 현금분배 이벤트를 합성한 Total Return이 아닙니다. 서로 다른 수익률 기준의 자산은 한 실행에서 혼합하지 않습니다.
+              정확한 현금분배 이벤트를 합성한 총수익률이 아닙니다. 서로 다른 수익률 기준의 자산은 한 실행에서 혼합하지 않습니다.
             </p>
           )}
         </div>
@@ -293,11 +291,11 @@ const Simulation = () => {
       {activeTab === "performance" && (
         <div className="card">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-            <h3 className="text-base font-semibold text-ink">누적 성과</h3>
-            <p className="text-xs text-ink-muted">초기 NAV 1,000 기준 · 벤치마크 동시 비교</p>
+            <h3 className="text-section font-semibold text-ink">누적 성과</h3>
+            <p className="text-meta text-ink-muted">시작 가치 1,000 기준 · 비교 기준과 함께 표시</p>
           </div>
           <StrategyChart
-            strategyName={backtestResult?.strategy_name ?? "Strategy"}
+            strategyName={backtestResult?.strategy_name ?? "전략"}
             nav={backtestResult?.nav ?? null}
             benchmark={backtestResult?.benchmark ?? null}
           />
@@ -319,7 +317,7 @@ const Simulation = () => {
             <TimeSeriesChart
               data={toSeriesData(analytics.drawdown)}
               series={[
-                { key: "value", name: "Drawdown", color: "var(--losses)" },
+                { key: "value", name: "낙폭", color: "var(--losses)" },
               ]}
               height={360}
               yFormatter={(v) => `${v.toFixed(0)}%`}
@@ -338,7 +336,7 @@ const Simulation = () => {
       {activeTab === "rolling" && (
         <div className="card">
           <div className="flex items-start justify-between">
-            <h3 className="section-header">롤링 샤프</h3>
+            <h3 className="section-header">구간별 샤프 비율</h3>
             <InfoTip helpKey="bt.rolling" />
           </div>
           {analytics && analytics.rolling_sharpe.length > 0 ? (
@@ -347,7 +345,7 @@ const Simulation = () => {
               series={[
                 {
                   key: "value",
-                  name: "Rolling Sharpe",
+                  name: "구간별 샤프 비율",
                   color: "var(--chart-1)",
                 },
               ]}
@@ -357,7 +355,7 @@ const Simulation = () => {
             />
           ) : (
             <EmptyState
-              title="롤링 샤프 데이터가 없습니다"
+              title="구간별 샤프 비율 데이터가 없습니다"
               hint="백테스트를 실행하면 시간에 따른 위험 조정 성과가 표시됩니다"
             />
           )}
@@ -368,19 +366,19 @@ const Simulation = () => {
       {activeTab === "returns" && (
         <div className="flex flex-col gap-6">
           <div className="card">
-            <h3 className="section-header">연도별 수익</h3>
+            <h3 className="section-header">연도별 수익률</h3>
             {analytics && analytics.yearly_returns.length > 0 ? (
               <PeriodBarChart
                 data={toPeriodData(analytics.yearly_returns)}
                 series={[
                   {
                     key: "strategy",
-                    name: backtestResult?.strategy_name ?? "Strategy",
+                    name: backtestResult?.strategy_name ?? "전략",
                     color: "var(--chart-1)",
                   },
                   {
                     key: "benchmark",
-                    name: backtestResult?.benchmark.name ?? "Benchmark",
+                    name: backtestResult?.benchmark.name ?? "비교 기준",
                     color: "var(--text-muted)",
                   },
                 ]}
@@ -395,19 +393,19 @@ const Simulation = () => {
             )}
           </div>
           <div className="card">
-            <h3 className="section-header">월별 수익 · 최근 36개월</h3>
+            <h3 className="section-header">월별 수익률 · 최근 36개월</h3>
             {monthlyReturns.length > 0 ? (
               <PeriodBarChart
                 data={toPeriodData(monthlyReturns)}
                 series={[
                   {
                     key: "strategy",
-                    name: backtestResult?.strategy_name ?? "Strategy",
+                    name: backtestResult?.strategy_name ?? "전략",
                     color: "var(--chart-1)",
                   },
                   {
                     key: "benchmark",
-                    name: backtestResult?.benchmark.name ?? "Benchmark",
+                    name: backtestResult?.benchmark.name ?? "비교 기준",
                     color: "var(--text-muted)",
                   },
                 ]}
@@ -458,8 +456,7 @@ const Simulation = () => {
                           className="num text-sm font-semibold"
                           style={{ color }}
                         >
-                          {item.value >= 0 ? "+" : ""}
-                          {item.value.toFixed(2)}%
+                          {fmtSignedPct(item.value, 2)}
                         </span>
                       </div>
                       <div className="h-2.5 bg-raised rounded-full overflow-hidden">
@@ -555,17 +552,16 @@ const Simulation = () => {
       ) : (
         <div className="grid overflow-hidden rounded-2xl border border-dashed border-edge bg-surface/50 md:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
           <div className="px-5 py-8 md:px-7 md:py-10">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Output pending</p>
-            <h2 className="mt-2 text-lg font-semibold text-ink">첫 백테스트 결과를 기다리고 있습니다</h2>
+            <h2 className="text-section font-semibold text-ink">첫 백테스트 결과를 기다리고 있습니다</h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-ink-muted">
-              위 가정표를 채우고 백테스트를 실행하면 성과·낙폭·롤링 지표·기여도·위기 구간이 이곳에 기록됩니다.
+              위 가정표를 채우고 백테스트를 실행하면 성과·낙폭·구간별 지표·기여도·위기 구간이 이곳에 기록됩니다.
             </p>
           </div>
           <ol className="grid grid-cols-3 border-t border-edge bg-raised/40 md:border-l md:border-t-0">
             {["가정 고정", "과거 실행", "결과 반증"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
-                <span className="num text-[10px] text-ink-muted">0{index + 1}</span>
-                <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
+                <span className="num text-meta text-ink-muted">0{index + 1}</span>
+                <span className="mt-1 text-meta font-medium text-ink-secondary">{label}</span>
               </li>
             ))}
           </ol>

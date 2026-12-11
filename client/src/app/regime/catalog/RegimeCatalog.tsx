@@ -78,7 +78,7 @@ interface ChipGroupProps<T extends string> {
 function ChipGroup<T extends string>({ label, options, selected, onSelect }: ChipGroupProps<T>) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-xs font-medium text-ink-muted">{label}</span>
+      <span className="mr-1 text-meta font-medium text-ink-muted">{label}</span>
       <button type="button" className="filter-chip" aria-pressed={selected === null} onClick={() => onSelect(null)}>
         전체
       </button>
@@ -108,7 +108,7 @@ function ModelCard({ entry, region }: { entry: Implemented; region: RegimeRegion
         className="block h-full rounded-xl border border-edge bg-raised/40 p-3.5 transition-colors hover:border-edge-strong hover:bg-raised"
       >
         <span className="block font-medium leading-5 text-ink">{spec.name_ko}</span>
-        <span className="mt-0.5 block text-xs leading-5 text-ink-muted">
+        <span className="mt-0.5 block text-meta leading-5 text-ink-muted">
           {spec.institution}
           {String(spec.institution).includes(String(spec.year)) ? null : (
             <>
@@ -117,13 +117,13 @@ function ModelCard({ entry, region }: { entry: Implemented; region: RegimeRegion
             </>
           )}
         </span>
-        <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+        <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-muted">
           <span className="badge border border-edge bg-raised text-ink-secondary">{questionLabel(spec.question)}</span>
           <span>
             {HORIZON_KO[spec.horizon] ?? spec.horizon} · {CADENCE_KO[spec.cadence] ?? spec.cadence} 판정
           </span>
         </span>
-        <span className="mt-1.5 block text-xs leading-5 text-ink-muted">
+        <span className="mt-1.5 block text-meta leading-5 text-ink-muted">
           충실도 <span className="num text-ink">{spec.fidelity}</span> · 증거 <span className="text-ink">{evidence}</span>
         </span>
         <span className="mt-2.5 flex flex-col gap-1.5 border-t border-edge pt-2.5">
@@ -131,7 +131,7 @@ function ModelCard({ entry, region }: { entry: Implemented; region: RegimeRegion
             const code = String(item.region).toLowerCase() as RegimeRegionParam;
             const regionName = REGION_LABEL[code] ?? String(item.region);
             return (
-              <span key={item.region} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5">
+              <span key={item.region} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-5">
                 <span className="w-8 shrink-0 font-medium text-ink-secondary">{regionName}</span>
                 {item.state ? (
                   <StateChip
@@ -176,7 +176,7 @@ function NotImplementedTables({ rows }: { rows: RegimeCatalogData["not_implement
               <col />
             </colgroup>
             <thead>
-              <tr className="border-b border-edge text-xs text-ink-muted">
+              <tr className="border-b border-edge text-meta text-ink-muted">
                 <th scope="col" className="py-1.5 pr-3 font-medium">모델</th>
                 <th scope="col" className="py-1.5 font-medium">구현하지 않는 이유</th>
               </tr>
@@ -209,7 +209,7 @@ function SecondaryOnly({ rows }: { rows: RegimeCatalogData["secondary_only"] }) 
       <table className="hidden w-full table-fixed border-collapse text-left text-sm md:table">
         <caption className="sr-only">2차 자료로만 확인된 규칙</caption>
         <thead>
-          <tr className="border-b border-edge text-xs text-ink-muted">
+          <tr className="border-b border-edge text-meta text-ink-muted">
             <th scope="col" className="w-[18%] py-1.5 pr-3 font-medium">이름 · 기관</th>
             {SECONDARY_COLUMNS.map((column) => (
               <th key={column.key} scope="col" className="py-1.5 pr-3 font-medium">{column.label}</th>
@@ -221,10 +221,10 @@ function SecondaryOnly({ rows }: { rows: RegimeCatalogData["secondary_only"] }) 
             <tr key={row.name} className="border-b border-edge align-top">
               <th scope="row" className="break-words py-2 pr-3 font-medium leading-5 text-ink">
                 {row.name}
-                <span className="mt-0.5 block text-xs font-normal text-ink-muted">{row.institution}</span>
+                <span className="mt-0.5 block text-meta font-normal text-ink-muted">{row.institution}</span>
               </th>
               {SECONDARY_COLUMNS.map((column) => (
-                <td key={column.key} className="break-words py-2 pr-3 text-xs leading-5 text-ink-secondary">
+                <td key={column.key} className="break-words py-2 pr-3 text-meta leading-5 text-ink-secondary">
                   {row[column.key]}
                 </td>
               ))}
@@ -236,8 +236,8 @@ function SecondaryOnly({ rows }: { rows: RegimeCatalogData["secondary_only"] }) 
         {rows.map((row) => (
           <li key={row.name} className="rounded-xl border border-edge bg-raised/40 p-3.5">
             <p className="break-words font-medium leading-5 text-ink">{row.name}</p>
-            <p className="mt-0.5 break-words text-xs text-ink-muted">{row.institution}</p>
-            <dl className="mt-2 space-y-1.5 text-xs leading-5">
+            <p className="mt-0.5 break-words text-meta text-ink-muted">{row.institution}</p>
+            <dl className="mt-2 space-y-1.5 text-meta leading-5">
               {SECONDARY_COLUMNS.map((column) => (
                 <div key={column.key}>
                   <dt className="font-medium text-ink-muted">{column.label}</dt>
@@ -288,7 +288,7 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
       <section aria-labelledby="catalog-implemented" className="space-y-3">
         <div>
           <h2 id="catalog-implemented" className="text-lg font-semibold">구현된 모델</h2>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">
+          <p className="mt-1 text-meta leading-5 text-ink-muted">
             증거는 출처 가운데 가장 강한 표기입니다. 카드를 열면 규칙·입력·한계를 볼 수 있습니다.
           </p>
         </div>
@@ -313,7 +313,7 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
           />
         </div>
         {implemented.length > 0 && (
-          <p className="text-xs text-ink-muted" role="status">
+          <p className="text-meta text-ink-muted" role="status">
             {regionName}을 다루는 모델 <span className="num">{regional.length}개</span>
             {filtered && (
               <>
@@ -346,7 +346,7 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
       <section aria-labelledby="catalog-not-implemented" className="space-y-3">
         <div>
           <h2 id="catalog-not-implemented" className="text-lg font-semibold">구현하지 않는 모델</h2>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">
+          <p className="mt-1 text-meta leading-5 text-ink-muted">
             규칙이 공개되지 않았거나 모형이 아니거나 입력이 유료인 경우를 이유와 함께 적어 둡니다.
           </p>
         </div>
@@ -362,7 +362,7 @@ function CatalogBody({ catalog, region }: { catalog: RegimeCatalogData; region: 
       <section aria-labelledby="catalog-secondary" className="space-y-3">
         <div>
           <h2 id="catalog-secondary" className="text-lg font-semibold">2차 자료로만 확인된 규칙</h2>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">
+          <p className="mt-1 text-meta leading-5 text-ink-muted">
             원문을 확인하기 전이라 구현하지 않았습니다. 막힌 것을 확인하면 구현 대상이 됩니다.
           </p>
         </div>

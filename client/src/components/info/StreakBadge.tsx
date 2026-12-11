@@ -23,7 +23,7 @@ export default function StreakBadge({ days, upLabel = "순매수", downLabel = "
   const up = days > 0;
   const count = Math.abs(days);
   return (
-    <span className={`num inline-flex items-center whitespace-nowrap text-[13px] font-medium ${up ? "text-gains" : "text-losses"}`}>
+    <span className={`num inline-flex items-center whitespace-nowrap text-table font-medium ${up ? "text-gains" : "text-losses"}`}>
       <span aria-hidden>{up ? "▲" : "▼"}{count}</span>
       <span className="sr-only">{count}{unit} 연속 {up ? upLabel : downLabel}</span>
     </span>

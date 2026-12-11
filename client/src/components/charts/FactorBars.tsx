@@ -31,18 +31,18 @@ const FactorBars: React.FC<FactorBarsProps> = ({ exposures, compact = false }) =
             <div className="flex items-center justify-between mb-1">
               <span
                 className={`font-medium text-ink ${
-                  compact ? "text-xs" : "text-sm"
+                  compact ? "text-meta" : "text-sm"
                 }`}
               >
                 {FACTOR_NAMES_KR[factor]}
               </span>
               <span
                 className={`num font-semibold text-ink-secondary ${
-                  compact ? "text-xs" : "text-sm"
+                  compact ? "text-meta" : "text-sm"
                 }`}
               >
+                <span className="text-ink-muted text-meta mr-1">백분위</span>
                 {Math.round(pct)}
-                <span className="text-ink-muted text-[10px] ml-0.5">%ile</span>
               </span>
             </div>
             <div

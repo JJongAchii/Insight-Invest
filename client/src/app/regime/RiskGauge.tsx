@@ -80,13 +80,6 @@ const GaugeArc: React.FC<{ score: number; color: string }> = ({ score, color }) 
       />
       {/* Needle */}
       <line data-testid="gauge-needle" x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--text-primary)" strokeWidth="2.5" strokeLinecap="round" />
-      {/* Scale labels */}
-      <text x={ARC_CX - ARC_R} y={ARC_CY + 11} fontSize="9" fill="var(--text-muted)" textAnchor="middle">
-        0
-      </text>
-      <text x={ARC_CX + ARC_R} y={ARC_CY + 11} fontSize="9" fill="var(--text-muted)" textAnchor="middle">
-        100
-      </text>
     </svg>
   );
 };
@@ -121,7 +114,7 @@ const BandScale: React.FC<{ score: number; bands: [number, number] }> = ({ score
           style={{ left: `${at}%`, backgroundColor: "var(--text-primary)", boxShadow: "0 0 0 2px var(--surface)" }}
         />
       </div>
-      <div className="relative mt-1 h-4 text-[10px] leading-4 text-ink-muted num" aria-hidden>
+      <div className="relative mt-1 h-4 text-meta leading-4 text-ink-muted num" aria-hidden>
         {ticks.map((tick, index) => (
           <span
             key={tick}
@@ -136,7 +129,7 @@ const BandScale: React.FC<{ score: number; bands: [number, number] }> = ({ score
         ))}
       </div>
       <div
-        className="grid text-center text-[11px] leading-5"
+        className="grid text-center text-meta leading-5"
         style={{ gridTemplateColumns: segments.map((segment) => `${segment.to - segment.from}fr`).join(" ") }}
         aria-hidden
       >
@@ -171,7 +164,7 @@ const InputRow: React.FC<{
           <span className="break-keep text-sm font-medium text-ink">{meta?.name ?? component.value_label ?? component.name}</span>
           {meta?.helpKey && <InfoTip helpKey={meta.helpKey} />}
           {stale && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/50 bg-status-warn/10 px-1.5 text-[11px] leading-5 text-ink">
+            <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/50 bg-status-warn/10 px-1.5 text-meta leading-5 text-ink">
               <TriangleAlert aria-hidden size={12} className="shrink-0 text-status-warn" />
               {stale}
             </span>
@@ -179,7 +172,7 @@ const InputRow: React.FC<{
         </span>
         <span className="num shrink-0 text-right text-sm text-ink">{inputValueText(component)}</span>
       </div>
-      <p className="mt-0.5 break-keep text-[11px] leading-5 text-ink-muted">
+      <p className="mt-0.5 break-keep text-meta leading-5 text-ink-muted">
         {basisText(component, reference)}
         {direction && ` · ${direction}`}
       </p>
@@ -190,12 +183,12 @@ const InputRow: React.FC<{
             style={{ width: `${width}%`, backgroundColor: color, transition: "width 0.6s ease" }}
           />
         </div>
-        <span className="shrink-0 text-xs text-ink-secondary">
+        <span className="shrink-0 text-meta text-ink-secondary">
           하위 점수 <span className="num text-ink">{contributionText(component)}</span>
         </span>
       </div>
-      {history && <p className="mt-1 break-keep text-[11px] leading-5 text-ink-secondary">{history}</p>}
-      {tie && <p className="break-keep text-[11px] leading-5 text-ink-secondary">{tie}</p>}
+      {history && <p className="mt-1 break-keep text-meta leading-5 text-ink-secondary">{history}</p>}
+      {tie && <p className="break-keep text-meta leading-5 text-ink-secondary">{tie}</p>}
     </li>
   );
 };
@@ -228,7 +221,11 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
             {Math.round(data.score)}
           </p>
         </div>
-        <p className="mt-0.5 text-center text-[9px] uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
+        {/* Scale ends under the arc ends (x 20 and 180 of 200), in HTML so they keep the 12px floor at any gauge width. */}
+        <div aria-hidden className="num relative mx-auto h-4 w-full max-w-[280px] text-meta text-ink-muted">
+          <span className="absolute left-[10%] top-0 -translate-x-1/2">0</span>
+          <span className="absolute left-[90%] top-0 -translate-x-1/2">100</span>
+        </div>
       </div>
       {data.label && (
         <div className="-mt-1 flex items-center justify-center">
@@ -240,7 +237,7 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
       )}
       {bands && <BandScale score={data.score} bands={bands} />}
       {formula.length > 0 && (
-        <div className="space-y-1 rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-ink-secondary" data-testid="gauge-formula">
+        <div className="space-y-1 rounded-lg bg-raised px-3 py-2 text-meta leading-5 text-ink-secondary" data-testid="gauge-formula">
           {formula.map((line) => (
             <p key={line} className="break-keep">
               {line}

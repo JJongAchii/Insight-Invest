@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import { HEADLINE, LEVERAGE_SENTENCE, PARTIAL, REVERSALS, STREAKS, reportFor } from "./etfFlows.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, krwIn, krwSizeIn, krwUnitOf, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3145");
 const output = await outputDir("/tmp/insight-etf-flows-review");
@@ -92,6 +92,7 @@ const size = (value) => {
   const eok = Math.round(Math.abs(value) / 1e8);
   return eok >= 1e4 ? `${(Math.round(Math.abs(value) / 1e11) / 10).toFixed(1)}조` : `${eok.toLocaleString("ko-KR")}억`;
 };
+const unitsOf = (rows, keys) => Object.fromEntries(keys.map((key) => [key, krwUnitOf(rows.map((row) => row[key]))]));
 const BUCKET_LABELS = REPORT.buckets.map((row) => row.label);
 const GROUP_LABELS = REPORT.leverage.map((row) => row.label);
 const SECTION_TITLES = (word) => [
@@ -260,15 +261,17 @@ try {
     assert.equal(await rows.count(), 12);
     const names = await rows.locator("th").evaluateAll((cells) => cells.map((cell) => cell.firstElementChild.textContent));
     assert.deepEqual(names, BUCKET_LABELS, "Rows keep the fixed reading order");
+    const unit = unitsOf(REPORT.buckets, ["w1", "w4", "w13", "w52", "aum"]);
+    assert.ok(Object.values(unit).includes("조") && Object.values(unit).includes("억"), "The fixture exercises both units");
     for (const [index, row] of REPORT.buckets.entries()) {
       const cells = rows.nth(index).locator("td");
       assert.equal(flat(await rows.nth(index).locator("th").innerText()), `${row.label} ETF ${row.etfs.toLocaleString("ko-KR")}개`);
       const sums = (await cells.allInnerTexts()).slice(0, 4).map(flat);
-      assert.deepEqual(sums, [row.w1, row.w4, row.w13, row.w52].map(amount), `${row.label} sums`);
+      assert.deepEqual(sums, ["w1", "w4", "w13", "w52"].map((key) => krwIn(row[key], unit[key])), `${row.label} sums`);
       assert.match(await seen(cells.nth(4)), /^([+−]?\d+\.\d{2}%|—) (상위 \d+%|하위 \d+%|중간|—)$/, `${row.label} ratio`);
       const arrow = `${row.streak > 0 ? "▲" : "▼"}${Math.abs(row.streak)}`;
       assert.equal(await seen(cells.nth(5)), row.streak === 0 ? "—" : arrow, `${row.label} streak`);
-      assert.equal(await seen(cells.nth(7)), size(row.aum));
+      assert.equal(await seen(cells.nth(7)), krwSizeIn(row.aum, unit.aum));
     }
     await rows.nth(0).getByText("4주 연속 유출", { exact: true }).waitFor({ state: "attached" });
     assert.equal(await seen(rows.nth(2).locator("td").nth(4)), "+0.16% 상위 38%");
@@ -288,13 +291,14 @@ try {
       assert.deepEqual(await table.locator("thead th").allInnerTexts(), ["ETF", "지난주", "순자산 대비", "4주", "연속"]);
       const rows = table.locator("tbody tr");
       assert.equal(await rows.count(), REPORT.top[side].length);
+      const unit = unitsOf(REPORT.top[side], ["w1", "w4"]);
       for (const [index, row] of REPORT.top[side].entries()) {
         const link = rows.nth(index).getByRole("link");
         assert.equal(await link.innerText(), row.name);
         assert.equal(await link.getAttribute("href"), `/stocksearch?q=${row.ticker}`);
         const cells = (await rows.nth(index).locator("td").allInnerTexts()).map(flat);
-        assert.equal(cells[1], amount(row.w1));
-        assert.equal(cells[3], amount(row.w4));
+        assert.equal(cells[1], krwIn(row.w1, unit.w1));
+        assert.equal(cells[3], krwIn(row.w4, unit.w4));
       }
       await fits(table);
     }
@@ -316,7 +320,8 @@ try {
     assert.deepEqual(names, GROUP_LABELS);
     assert.equal(await seen(rows.nth(0)),
       "코스피200 레버리지 KODEX 레버리지 · TIGER 레버리지 4.2조 −1,040억 +2,200억 +9,100억 −14.2% 고점 2025년 12월 19일 ▼2");
-    assert.equal(await seen(rows.nth(2)), "단일종목 레버리지 상장 ETF 없음 0억 0억 0억 0억 — —");
+    // 순자산 reads in 조 down the column, so the empty group's zero does too; the flows stay in 억.
+    assert.equal(await seen(rows.nth(2)), "단일종목 레버리지 상장 ETF 없음 0조 0억 0억 0억 — —");
     await fits(table);
     const reading = flat(await region(page, "④ 레버리지·인버스 청산 진행도").innerText());
     assert.ok(reading.includes("고점 대비는 좌수를 오늘 NAV로 환산한 규모의 52주 고점과 비교한 값입니다(12월 9일 기준). 가격이 아니라 설정·환매만 반영합니다."));
@@ -346,6 +351,11 @@ try {
     await noOverflow(page);
     await shot(page, "etf-desktop-dark");
     await details.locator("summary").click();
+  });
+
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await noSmallText(page);
+    await noAsciiMinus(page);
   });
 
   await check("Light theme keeps the same reading", async () => {
@@ -421,7 +431,8 @@ try {
       await buckets.evaluateAll((items) => items.map((item) => item.querySelector("p").textContent)),
       BUCKET_LABELS,
     );
-    assert.match(await seen(buckets.first()), /^국내 주식 · 시장 대표 ETF 89개 · 순자산 74\.2조 ▼4 지난주 −3,870억 4주 [+−][\d,.]+[억조] 13주 [+−][\d,.]+[억조] 52주 \+24\.1조 주간 비율과 백분위 −0\.52% 하위 18%$/);
+    // Cards keep the table's column units: the flows in 억, 순자산 in 조.
+    assert.match(await seen(buckets.first()), /^국내 주식 · 시장 대표 ETF 89개 · 순자산 74\.2조 ▼4 지난주 −3,870억 4주 [+−][\d,]+억 13주 [+−][\d,]+억 52주 \+241,000억 주간 비율과 백분위 −0\.52% 하위 18%$/);
     assert.equal(await section(phone).getByRole("list", { name: "레버리지·인버스 묶음" }).getByRole("listitem").count(), 8);
     assert.equal(await section(phone).getByRole("list", { name: "지난주 순유입 상위 10개" }).getByRole("listitem").count(), 10);
     const column = chart(phone).locator(`rect[data-week="${REPORT.weekly[20].end}"]`);
@@ -446,6 +457,12 @@ try {
     await waitForReport(phone);
     await phone.setViewportSize({ width: 320, height: 740 });
     await noOverflow(phone);
+    // Amounts in one unit run long (+241,000억); on a 320 phone every card value still fits its own cell.
+    for (const name of ["자산군별 흐름", "레버리지·인버스 묶음"]) {
+      const spill = await section(phone).getByRole("list", { name }).locator("dd").evaluateAll((cells) =>
+        cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
+      assert.deepEqual(spill, [], `${name}: card values fit at 320`);
+    }
     await shot(phone, "etf-mobile-320-light");
     await setTheme(phone, "dark");
     await noOverflow(phone);

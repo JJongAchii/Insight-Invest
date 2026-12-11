@@ -31,6 +31,7 @@ test("forecast words keep their old form", () => {
   assert.equal(forecastValue(4.25, null, "pct"), "4.25%");
   assert.equal(forecastValue(1.14, 1.18, "usd"), "$1.14–1.18");
   assert.equal(forecastValue(80, undefined, "usd_per_bbl"), "$80/배럴");
+  assert.equal(forecastValue(-0.5, 1.25, "pct"), "\u22120.5–1.25%");
   assert.equal(forecastWhen("2027", "year_end"), "2027년 말");
   assert.equal(forecastWhen("2027-H1", "annual_average"), "2027년 상반기 평균");
   assert.equal(forecastWhen("2026", "q4_over_q4"), "2026년 4분기 · 전년 4분기 대비");

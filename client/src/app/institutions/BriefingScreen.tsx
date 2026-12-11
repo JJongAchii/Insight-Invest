@@ -141,7 +141,7 @@ function Overview({ filters, href }: { filters: BriefingFilters; href: Href }) {
                   <ul className="divide-y divide-edge">
                     {data.korea.map((item, index) => (
                       <li key={`${item.doc.doc_id}:${index}`} className="space-y-1 px-4 py-3 sm:px-5">
-                        <p className="text-xs text-ink-secondary">{item.doc.firm} · {formatKst(item.doc.date, "monthday")}</p>
+                        <p className="text-meta text-ink-secondary">{item.doc.firm} · {formatKst(item.doc.date, "monthday")}</p>
                         <p className="text-sm leading-6 text-ink">{item.text}</p>
                         <EvidenceBlock doc={item.doc} evidence={item.evidence} />
                       </li>
@@ -190,7 +190,7 @@ function Topics({ filters, href, topic }: { filters: BriefingFilters; href: Href
                   const views = data.views.filter((view) => view.stance_index === index);
                   return views.length ? (
                     <section key={stance} className="border-b border-edge last:border-b-0">
-                      <h3 className="bg-raised/60 px-4 py-2 text-xs font-medium text-ink-secondary sm:px-5">{stance}</h3>
+                      <h3 className="bg-raised/60 px-4 py-2 text-meta font-medium text-ink-secondary sm:px-5">{stance}</h3>
                       <ViewRows views={views} />
                     </section>
                   ) : null;
@@ -226,9 +226,9 @@ function Firms({ filters, href, firm }: { filters: BriefingFilters; href: Href; 
                   <li key={entry.name}>
                     <Link href={href("firms", { firm: entry.name })} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3.5 hover:bg-raised sm:px-5">
                       <span className="mr-auto text-sm font-semibold text-ink">{entry.name}</span>
-                      <span className="text-xs text-ink-secondary">입장 {entry.view_count}건</span>
-                      {entry.issue_count > 0 && <span className="text-xs text-ink-secondary">수집 확인 {entry.issue_count}개</span>}
-                      <time dateTime={entry.latest} className="num text-xs text-ink-muted">{formatKst(entry.latest, "date")}</time>
+                      <span className="text-meta text-ink-secondary">입장 {entry.view_count}건</span>
+                      {entry.issue_count > 0 && <span className="text-meta text-ink-secondary">수집 확인 {entry.issue_count}개</span>}
+                      <time dateTime={entry.latest} className="num text-meta text-ink-muted">{formatKst(entry.latest, "date")}</time>
                       <ChevronRight size={15} aria-hidden className="text-ink-muted" />
                     </Link>
                   </li>
@@ -265,7 +265,7 @@ function Firms({ filters, href, firm }: { filters: BriefingFilters; href: Href; 
                       >
                         {series.title}
                       </Link>
-                      <p className="text-xs text-ink-secondary">
+                      <p className="text-meta text-ink-secondary">
                         {[
                           series.division,
                           series.channel && (CHANNEL[series.channel] ?? series.channel),
@@ -324,7 +324,7 @@ function Forecasts({
   return (
     <>
       {query.data && (
-          <label className="grid w-full gap-1.5 text-xs font-medium text-ink-secondary sm:max-w-xs">
+          <label className="grid w-full gap-1.5 text-meta font-medium text-ink-secondary sm:max-w-xs">
             전망 변수
             <select className="input w-full" value={variable || query.data.variable || ""} onChange={(event) => choose(event.target.value)}>
               {!variable && !query.data.variable && <option value="">변수 선택</option>}

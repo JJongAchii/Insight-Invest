@@ -14,7 +14,7 @@ interface StatTileProps {
   className?: string;
 }
 
-/** Metric tile: uppercase label + tabular mono value, optional colored delta and sub line. */
+/** Metric tile: a 12px label, a tabular value, optional coloured delta and a 13px sub line. */
 const StatTile: React.FC<StatTileProps> = ({
   label,
   value,
@@ -46,16 +46,16 @@ const StatTile: React.FC<StatTileProps> = ({
       style={tint ? { backgroundColor: tint } : undefined}
     >
       <p className="metric-label mb-1 flex items-center gap-1">
-        <span>{label}</span>
+        <span className="break-keep">{label}</span>
         {helpKey && <InfoTip helpKey={helpKey} />}
       </p>
       <div className="flex items-baseline gap-2">
         <p className={valueClass}>{value}</p>
         {delta !== undefined && delta !== null && (
-          <span className={`text-sm ${deltaClass}`}>{delta}</span>
+          <span className={`text-body ${deltaClass}`}>{delta}</span>
         )}
       </div>
-      {sub && <p className="text-xs text-ink-muted mt-1">{sub}</p>}
+      {sub && <p className="mt-1 break-keep text-table text-ink-muted">{sub}</p>}
     </div>
   );
 };

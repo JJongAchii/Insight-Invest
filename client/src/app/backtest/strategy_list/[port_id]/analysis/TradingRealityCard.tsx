@@ -6,6 +6,7 @@ import { AnalyticsTrading } from "@/state/api";
 import Card from "@/components/ui/Card";
 import StatTile from "@/components/ui/StatTile";
 import InfoTip from "@/components/ui/InfoTip";
+import { fmtNumber } from "@/components/info/format";
 
 interface TradingRealityCardProps {
   trading: AnalyticsTrading | null;
@@ -20,19 +21,19 @@ const fmtCostDrag = (v: number | null): string => (v == null ? "—" : `−${Mat
 const TradingRealityCard: React.FC<TradingRealityCardProps> = ({ trading, note }) => {
   if (!trading) {
     return (
-      <Card title="Trading Reality">
+      <Card title="거래 현실">
         <p className="text-sm text-ink-muted">{note ?? "계산되지 않았습니다"}</p>
       </Card>
     );
   }
 
   return (
-    <Card title="Trading Reality">
+    <Card title="거래 현실">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatTile label="리밸 횟수" value={`${trading.n_rebals}회`} />
         <StatTile
           label="연평균 리밸"
-          value={trading.rebals_per_year == null ? "—" : `${trading.rebals_per_year.toFixed(2)}회`}
+          value={trading.rebals_per_year == null ? "—" : `${fmtNumber(trading.rebals_per_year, 2)}회`}
         />
         <StatTile
           label={
@@ -41,7 +42,7 @@ const TradingRealityCard: React.FC<TradingRealityCardProps> = ({ trading, note }
               <InfoTip>편도 합산 — 전량 교체=2.0</InfoTip>
             </span>
           }
-          value={trading.avg_turnover == null ? "—" : trading.avg_turnover.toFixed(2)}
+          value={trading.avg_turnover == null ? "—" : fmtNumber(trading.avg_turnover, 2)}
         />
         <StatTile
           label={

@@ -5,6 +5,7 @@ import React from "react";
 import { AnalyticsDrawdowns } from "@/state/api";
 import Card from "@/components/ui/Card";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
+import { fmtPct as fmtLevelPct } from "@/components/info/format";
 
 interface DrawdownCardProps {
   drawdowns: AnalyticsDrawdowns | null;
@@ -12,7 +13,7 @@ interface DrawdownCardProps {
   note?: string | null;
 }
 
-const fmtPct = (v: number): string => `${v.toFixed(2)}%`;
+const fmtPct = (v: number): string => fmtLevelPct(v, 2);
 const signColor = (v: number): string => (v >= 0 ? "var(--gains)" : "var(--losses)");
 
 /** 낙폭 — 수중곡선(underwater curve)과 상위 에피소드(깊이·회복). 회복 미확인은 "진행 중".
@@ -20,7 +21,7 @@ const signColor = (v: number): string => (v >= 0 ? "var(--gains)" : "var(--losse
 const DrawdownCard: React.FC<DrawdownCardProps> = ({ drawdowns, note }) => {
   if (!drawdowns) {
     return (
-      <Card title="Drawdown">
+      <Card title="낙폭">
         <p className="text-sm text-ink-muted">{note ?? "계산되지 않았습니다"}</p>
       </Card>
     );
@@ -29,7 +30,7 @@ const DrawdownCard: React.FC<DrawdownCardProps> = ({ drawdowns, note }) => {
   const chartData = drawdowns.underwater.map((p) => ({ date: p.date, dd: p.dd_pct }));
 
   return (
-    <Card title="Drawdown">
+    <Card title="낙폭">
       <TimeSeriesChart
         data={chartData}
         series={[{ key: "dd", name: "낙폭", color: "var(--losses)" }]}

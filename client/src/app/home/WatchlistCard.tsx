@@ -42,7 +42,7 @@ const WatchlistCard: React.FC = () => {
       action={
         <Link
           href="/stocksearch"
-          className="text-xs font-medium text-ink-muted hover:text-ink transition-colors"
+          className="text-meta font-medium text-ink-muted hover:text-ink transition-colors"
         >
           종목 찾기 →
         </Link>

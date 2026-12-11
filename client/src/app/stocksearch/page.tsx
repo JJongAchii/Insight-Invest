@@ -96,16 +96,15 @@ const StockSearchContent = () => {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <PageHeader
-        eyebrow="Security registry"
         title="종목 탐색"
         description="관심종목을 출발점으로 유니버스를 좁히고, 최대 5개 종목의 가격 경로와 위험 지표를 같은 기준으로 비교합니다."
         meta={
           <>
-            <span>{data.length.toLocaleString()} securities</span>
+            <span className="num">{data.length.toLocaleString("ko-KR")}개 종목</span>
             <span>·</span>
-            <span>US {universeMeta.us.toLocaleString()}</span>
+            <span className="num">미국 {universeMeta.us.toLocaleString("ko-KR")}</span>
             <span>·</span>
-            <span>KR {universeMeta.kr.toLocaleString()}</span>
+            <span className="num">한국 {universeMeta.kr.toLocaleString("ko-KR")}</span>
           </>
         }
         actions={
@@ -131,13 +130,12 @@ const StockSearchContent = () => {
           <section aria-labelledby="universe-title" className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper">
             <header className="grid gap-3 border-b border-edge px-5 py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:px-6">
               <div>
-                <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-                  <SlidersHorizontal size={12} aria-hidden />
-                  Universe controls
-                </p>
-                <h2 id="universe-title" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">시장 유니버스</h2>
+                <h2 id="universe-title" className="flex items-center gap-2 text-panel font-semibold tracking-[-0.025em] text-ink">
+                  <SlidersHorizontal size={16} className="text-ink-muted" aria-hidden />
+                  시장 유니버스
+                </h2>
               </div>
-              <p className="text-xs text-ink-muted">행을 열어 요약 확인 · 체크박스로 비교 바구니 추가</p>
+              <p className="text-meta text-ink-muted">행을 열어 요약 확인 · 체크박스로 비교 바구니 추가</p>
             </header>
             <div className="border-b border-edge bg-raised/30 px-5 py-4 md:px-6">
               <StockFilters
@@ -167,7 +165,7 @@ const StockSearchContent = () => {
                   <button
                     type="button"
                     onClick={() => setSelectedIds([])}
-                    className="btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+                    className="btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-meta"
                   >
                     <X size={14} aria-hidden /> 모두 해제
                   </button>
@@ -217,7 +215,6 @@ const StockSearch = () => {
       fallback={
         <div className="flex flex-col gap-6 pb-16">
           <PageHeader
-            eyebrow="Security registry"
             title="종목 탐색"
             description="관심종목을 출발점으로 유니버스를 좁히고, 가격 경로와 위험 지표를 같은 기준으로 비교합니다."
           />

@@ -7,14 +7,14 @@ export default function NotFound() {
   return (
     <div className="space-y-7 py-2">
       <PageHeader
-        eyebrow="Unknown coordinate · 404"
+        eyebrow="찾을 수 없는 주소 · 404"
         title="요청한 경로를 찾지 못했습니다."
         description="주소가 바뀌었거나 더 이상 제공되지 않는 화면입니다. 투자 판단 대시보드에서 다시 탐색해 주세요."
         meta={
           <>
-            <span>ROUTE · UNRESOLVED</span>
+            <span>경로 확인 불가</span>
             <span aria-hidden>·</span>
-            <span>STATE · SAFE</span>
+            <span>데이터 변경 없음</span>
           </>
         }
       />
@@ -28,10 +28,7 @@ export default function NotFound() {
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-edge bg-raised text-ink-secondary">
             <Compass size={20} aria-hidden />
           </span>
-          <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-            Navigation recovery
-          </p>
-          <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+          <h2 className="mt-7 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
             판단의 흐름이 끊기지 않도록 안전한 시작점으로 돌아가세요.
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-6 text-ink-secondary">

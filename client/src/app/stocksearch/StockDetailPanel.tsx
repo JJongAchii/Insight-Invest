@@ -17,6 +17,7 @@ import { MetaRow } from "./types";
 import InfoTip from "@/components/ui/InfoTip";
 import WatchlistStar from "@/components/ui/WatchlistStar";
 import { fmtEok, fmtJo } from "../insight/format";
+import { fmtNumber, fmtPct, fmtRatioPct, fmtSignedRatio } from "@/components/info/format";
 import {
   formatChartDate,
   formatDate,
@@ -24,6 +25,7 @@ import {
   formatPrice,
   formatReferenceSource,
   formatShares,
+  securityTypeLabel,
 } from "@/lib/market";
 
 interface StockDetailPanelProps {
@@ -35,18 +37,17 @@ interface StockDetailPanelProps {
 type Period = "1m" | "3m" | "6m" | "1y" | "all";
 
 const PERIOD_OPTIONS: { value: Period; label: string; days: number }[] = [
-  { value: "1m", label: "1M", days: 30 },
-  { value: "3m", label: "3M", days: 90 },
-  { value: "6m", label: "6M", days: 180 },
-  { value: "1y", label: "1Y", days: 365 },
-  { value: "all", label: "ALL", days: 365 * 5 },
+  { value: "1m", label: "1개월", days: 30 },
+  { value: "3m", label: "3개월", days: 90 },
+  { value: "6m", label: "6개월", days: 180 },
+  { value: "1y", label: "1년", days: 365 },
+  { value: "all", label: "전체", days: 365 * 5 },
 ];
 
-const formatPercent = (value: number | null): string => {
-  if (value === null) return "—";
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(1)}%`;
-};
+// Returns are changes and carry a sign; volatility and drawdown are levels (design layer 2 §2).
+const formatPercent = (value: number | null): string => fmtSignedRatio(value, 1);
+const formatLevel = (value: number | null): string => fmtRatioPct(value, 1);
+const MARKET_NAME: Record<string, string> = { KR: "한국", US: "미국" };
 
 const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
   stock,
@@ -148,12 +149,12 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
   const hasFundSizeContract = displayedStock.fund_size !== undefined;
   const size =
     isEtf && hasFundSizeContract ? (displayedStock.fund_size ?? null) : mktcap;
-  let sizeLabel = "Market Cap";
+  let sizeLabel = "시가총액";
   if (isEtf && hasFundSizeContract) {
     sizeLabel =
       displayedStock.fund_size_source === "estimate_close_x_share_class_shares"
-        ? "Fund Size (est.)"
-        : "Fund Size";
+        ? "순자산 (추정)"
+        : "순자산";
   }
   const sizeSource = isEtf
     ? displayedStock.fund_size_source
@@ -162,8 +163,8 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
     displayedStock.security_subtype &&
     displayedStock.security_subtype.toUpperCase() !==
       displayedStock.security_type.toUpperCase()
-      ? `${displayedStock.security_type} · ${displayedStock.security_subtype}`
-      : displayedStock.security_type;
+      ? `${securityTypeLabel(displayedStock.security_type)} · ${displayedStock.security_subtype}`
+      : securityTypeLabel(displayedStock.security_type);
   const flows = summaryData?.flows_recent ?? null;
 
   return (
@@ -179,8 +180,8 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
         <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
         <div className="flex items-center gap-1">
           <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Security brief</p>
-            <h2 id="stock-panel-title" className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-ink">
+            <p className="text-meta font-medium text-ink-muted">종목 요약</p>
+            <h2 id="stock-panel-title" className="mt-0.5 text-panel font-semibold tracking-[-0.02em] text-ink">
               {displayedStock.ticker}
             </h2>
             <p className="text-sm text-ink-muted">{displayedStock.name}</p>
@@ -190,7 +191,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
         <div className="flex items-center gap-1">
           <Link
             href={`/stock/${displayedStock.meta_id}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-meta font-medium
                        rounded-lg bg-raised text-ink-secondary hover:bg-overlay
                        hover:text-ink transition-colors"
           >
@@ -218,7 +219,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
             value={isKr ? fmtJo(size) : formatMarketCap(size, displayedStock.iso_code)}
           />
           <MetricCard
-            label={isKr ? "Trading Value" : "Latest Price"}
+            label={isKr ? "거래대금" : "최근 가격"}
             value={isKr
               ? summaryData?.value != null
                 ? fmtJo(summaryData.value)
@@ -230,10 +231,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
         {/* Price Chart */}
         <div>
           <div className="mb-3 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-medium text-ink-secondary">가격 경로</h3>
-              <span className="text-[9px] uppercase tracking-wider text-ink-muted">Price history</span>
-            </div>
+            <h3 className="text-sm font-medium text-ink-secondary">가격 경로</h3>
             <div className="segmented-control" aria-label="가격 조회 기간">
               {PERIOD_OPTIONS.map((opt) => (
                 <button
@@ -258,7 +256,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
                 <LineChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fontSize: 10, fill: "var(--text-muted)" }}
+                    tick={{ fontSize: 12, fill: "var(--text-muted)" }}
                     axisLine={{ stroke: "var(--border)" }}
                     tickLine={{ stroke: "var(--border)" }}
                     tickFormatter={formatChartDate}
@@ -266,12 +264,12 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
                   />
                   <YAxis
                     domain={["auto", "auto"]}
-                    tick={{ fontSize: 10, fill: "var(--text-muted)" }}
+                    tick={{ fontSize: 12, fill: "var(--text-muted)" }}
                     axisLine={{ stroke: "var(--border)" }}
                     tickLine={{ stroke: "var(--border)" }}
                     width={50}
                     tickFormatter={(val) =>
-                      isKr ? `${Math.round(val).toLocaleString("ko-KR")}` : `$${val.toFixed(0)}`
+                      isKr ? fmtNumber(val, 0) : `$${fmtNumber(val, 0)}`
                     }
                   />
                   <Tooltip
@@ -314,7 +312,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
           </h3>
           <div className="grid grid-cols-3 gap-3">
             <MetricCard
-              label="YTD"
+              label="올해 수익률"
               value={formatPercent(metrics?.ytd_return ?? null)}
               isPositive={metrics?.ytd_return != null ? metrics.ytd_return >= 0 : null}
             />
@@ -330,15 +328,15 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
             />
             <MetricCard
               label="변동성"
-              value={formatPercent(metrics?.volatility ?? null)}
+              value={formatLevel(metrics?.volatility ?? null)}
             />
             <MetricCard
-              label="샤프"
-              value={metrics?.sharpe?.toFixed(2) ?? "—"}
+              label="샤프 비율"
+              value={fmtNumber(metrics?.sharpe, 2)}
             />
             <MetricCard
               label="최대 낙폭"
-              value={formatPercent(metrics?.mdd ?? null)}
+              value={formatLevel(metrics?.mdd ?? null)}
               isPositive={false}
             />
           </div>
@@ -352,19 +350,15 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
           <div className="grid grid-cols-3 gap-3">
             <MetricCard
               label="PER"
-              value={summaryData?.per != null ? summaryData.per.toFixed(2) : "—"}
+              value={fmtNumber(summaryData?.per, 2)}
             />
             <MetricCard
               label="PBR"
-              value={summaryData?.pbr != null ? summaryData.pbr.toFixed(2) : "—"}
+              value={fmtNumber(summaryData?.pbr, 2)}
             />
             <MetricCard
               label="배당수익률"
-              value={
-                summaryData?.div != null
-                  ? `${summaryData.div.toFixed(2)}%`
-                  : "—"
-              }
+              value={fmtPct(summaryData?.div, 2)}
             />
           </div>
         </div>}
@@ -412,13 +406,13 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
         {/* Reference data */}
         <div>
           <h3 className="text-sm font-medium text-ink-secondary mb-3">
-            Reference Data
+            기준 정보
           </h3>
           <div className="space-y-2 text-sm">
-            <InfoRow label="Sector" value={displayedStock.sector || "—"} />
-            <InfoRow label="Market" value={displayedStock.iso_code} />
+            <InfoRow label="섹터" value={displayedStock.sector || "—"} />
+            <InfoRow label="시장" value={MARKET_NAME[displayedStock.iso_code] ?? displayedStock.iso_code} />
             <InfoRow
-              label="Type"
+              label="유형"
               value={typeLabel}
             />
             <InfoRow
@@ -426,24 +420,24 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
               value={formatMarketCap(size, displayedStock.iso_code)}
             />
             <InfoRow
-              label="Shares Outstanding"
+              label="발행주식수"
               value={formatShares(displayedStock.shares_outstanding)}
             />
             {displayedStock.weighted_shares_outstanding != null && (
               <InfoRow
-                label="Weighted Shares"
+                label="가중 발행주식수"
                 value={formatShares(displayedStock.weighted_shares_outstanding)}
               />
             )}
             {sizeSource && (
               <InfoRow
-                label="Size Source"
+                label="규모 출처"
                 value={formatReferenceSource(sizeSource)}
               />
             )}
             {(displayedStock.marketcap_as_of || displayedStock.fund_size_as_of) && (
               <InfoRow
-                label="Size as of"
+                label="규모 기준일"
                 value={formatDate(
                   isEtf
                     ? displayedStock.fund_size_as_of
@@ -453,28 +447,28 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
             )}
             {displayedStock.reference_as_of && (
               <InfoRow
-                label="Reference as of"
+                label="정보 기준일"
                 value={formatDate(displayedStock.reference_as_of)}
               />
             )}
             {summaryData?.latest_price && (
               <InfoRow
-                label="Latest Price"
+                label="최근 가격"
                 value={formatPrice(summaryData.latest_price, displayedStock.iso_code)}
               />
             )}
             {summaryData?.latest_date && (
-              <InfoRow label="Price as of" value={formatDate(summaryData.latest_date)} />
+              <InfoRow label="가격 기준일" value={formatDate(summaryData.latest_date)} />
             )}
           </div>
           {displayedStock.fund_size_source === "estimate_close_x_share_class_shares" && (
-            <p className="mt-3 text-xs leading-5 text-ink-muted">
-              Fund Size는 최근 종가×발행좌수 추정치이며, 운용사가 보고한 AUM은 아닙니다.
+            <p className="mt-3 text-meta leading-5 text-ink-muted">
+              순자산은 최근 종가×발행좌수 추정치이며, 운용사가 보고한 순자산(AUM)은 아닙니다.
             </p>
           )}
           {displayedStock.marketcap_source === "massive_close_x_weighted_shares" && (
-            <p className="mt-3 text-xs leading-5 text-ink-muted">
-              Market Cap은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.
+            <p className="mt-3 text-meta leading-5 text-ink-muted">
+              시가총액은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.
             </p>
           )}
         </div>
@@ -508,7 +502,7 @@ const MetricCard: React.FC<MetricCardProps> = ({ label, value, isPositive }) => 
 
   return (
     <div className="bg-raised rounded-lg p-3">
-      <p className="text-xs text-ink-muted mb-1">{label}</p>
+      <p className="text-meta text-ink-muted mb-1">{label}</p>
       <p className={`text-sm font-semibold ${textColor}`}>{value}</p>
     </div>
   );

@@ -38,7 +38,7 @@ const IntradayTab = ({ data, selectedSector, onSelectSector, isFetching, onRetry
   }, [selectedSector, isFetching, detail]);
   return (
   <div className="flex flex-col gap-6">
-    <div className="flex items-center gap-2 text-xs text-ink-muted">
+    <div className="flex items-center gap-2 text-meta text-ink-muted">
       {/* 장중 라이브 표시는 강조색이 사는 자리다(디자인 층 1 §2). 마감 스냅샷은 무채. */}
       <span
         className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold ${
@@ -63,7 +63,7 @@ const IntradayTab = ({ data, selectedSector, onSelectSector, isFetching, onRetry
         <h3 ref={heading} tabIndex={-1} className="scroll-mt-28 text-base font-semibold focus-visible:outline-2 focus-visible:outline-primary-400">
           {selectedSector} 구성 종목
         </h3>
-        <button type="button" className="text-xs text-ink-secondary hover:text-ink" onClick={() => {
+        <button type="button" className="text-meta text-ink-secondary hover:text-ink" onClick={() => {
           const map = document.getElementById("intraday-sector-map");
           map?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
           map?.scrollIntoView({ block: "start", behavior: "instant" });

@@ -5,6 +5,7 @@ import React from "react";
 import { AnalyticsMonthly } from "@/state/api";
 import Card from "@/components/ui/Card";
 import StatTile from "@/components/ui/StatTile";
+import { fmtPct as fmtLevelPct, fmtSignedPct } from "@/components/info/format";
 
 interface MonthlyStatsCardProps {
   monthly: AnalyticsMonthly | null;
@@ -14,14 +15,14 @@ interface MonthlyStatsCardProps {
   bmNote?: string | null;
 }
 
-const fmtPct = (v: number | null, digits = 1): string => (v == null ? "—" : `${v.toFixed(digits)}%`);
+const fmtPct = (v: number | null, digits = 1): string => fmtLevelPct(v, digits);
 const signColor = (v: number): string => (v >= 0 ? "var(--gains)" : "var(--losses)");
 
 const MonthRow: React.FC<{ month: string; ret_pct: number }> = ({ month, ret_pct }) => (
   <div className="flex items-baseline justify-between text-sm">
     <span className="text-ink-secondary num">{month}</span>
     <span className="num font-medium" style={{ color: signColor(ret_pct) }}>
-      {fmtPct(ret_pct, 2)}
+      {fmtSignedPct(ret_pct, 2)}
     </span>
   </div>
 );
@@ -31,22 +32,22 @@ const MonthRow: React.FC<{ month: string; ret_pct: number }> = ({ month, ret_pct
 const MonthlyStatsCard: React.FC<MonthlyStatsCardProps> = ({ monthly, note, bmNote }) => {
   if (!monthly) {
     return (
-      <Card title="Monthly Statistics">
+      <Card title="월별 통계">
         <p className="text-sm text-ink-muted">{note ?? "계산되지 않았습니다"}</p>
       </Card>
     );
   }
 
   return (
-    <Card title="Monthly Statistics">
+    <Card title="월별 통계">
       <div className="grid grid-cols-2 gap-3 mb-6">
         <StatTile label="승률" value={fmtPct(monthly.win_rate)} />
-        <StatTile label="승률 (BM 대비)" value={fmtPct(monthly.win_rate_vs_bm)} />
+        <StatTile label="승률 (비교 기준 대비)" value={fmtPct(monthly.win_rate_vs_bm)} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
-          <h4 className="text-sm font-medium text-ink mb-2">Best Months</h4>
+          <h4 className="text-sm font-medium text-ink mb-2">가장 좋았던 달</h4>
           {monthly.best.length === 0 ? (
             <p className="text-sm text-ink-muted">계산되지 않았습니다</p>
           ) : (
@@ -58,7 +59,7 @@ const MonthlyStatsCard: React.FC<MonthlyStatsCardProps> = ({ monthly, note, bmNo
           )}
         </div>
         <div>
-          <h4 className="text-sm font-medium text-ink mb-2">Worst Months</h4>
+          <h4 className="text-sm font-medium text-ink mb-2">가장 나빴던 달</h4>
           {monthly.worst.length === 0 ? (
             <p className="text-sm text-ink-muted">계산되지 않았습니다</p>
           ) : (
@@ -71,7 +72,7 @@ const MonthlyStatsCard: React.FC<MonthlyStatsCardProps> = ({ monthly, note, bmNo
         </div>
       </div>
       {bmNote && (
-        <p className="text-xs mt-4" style={{ color: "var(--chart-4)" }}>
+        <p className="text-meta mt-4" style={{ color: "var(--chart-4)" }}>
           ⚠ {bmNote}
         </p>
       )}

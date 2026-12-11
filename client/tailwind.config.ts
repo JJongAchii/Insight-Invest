@@ -83,6 +83,21 @@ const config: Config = {
           950: "#0A0A0A",
         },
       },
+      // Type steps (design layer 2 §1). Nothing on screen goes below 12px. text-xs and text-sm keep their values.
+      fontSize: {
+        // As-of dates, sources, chips, legends, axis ticks.
+        meta: ["12px", { lineHeight: "16px" }],
+        // Table cells, the second line of a list row, tile subtitles.
+        table: ["13px", { lineHeight: "20px" }],
+        // Sentences on screen, card descriptions, buttons, inputs.
+        body: ["14px", { lineHeight: "22px" }],
+        // Paragraphs read as prose: notes, briefings, reading aids, research notes.
+        read: ["15px", { lineHeight: "26px" }],
+        // Titles: a section in a page, a panel, the page.
+        section: ["17px", { lineHeight: "24px" }],
+        panel: ["20px", { lineHeight: "28px" }],
+        page: ["24px", { lineHeight: "32px" }],
+      },
       fontFamily: {
         // Pretendard Variable (layout.tsx loads it) carries Hangul and Latin with one set of metrics.
         sans: [

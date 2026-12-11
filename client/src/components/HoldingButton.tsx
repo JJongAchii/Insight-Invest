@@ -8,6 +8,7 @@ import {
   useAddHoldingMutation,
   useRemoveHoldingMutation,
 } from "@/state/api";
+import { fmtSignedPct } from "@/components/info/format";
 
 interface HoldingButtonProps {
   metaId: number;
@@ -32,12 +33,9 @@ const fmtNative = (value: number, currency: string): string => {
   })}`;
 };
 
-/** Fraction (0.12) → "+12.0%". */
-const fmtPnlPct = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(1)}%`;
-};
+/** Fraction (0.12) → "+12.0%", with the true minus below zero. */
+const fmtPnlPct = (value: number | null | undefined): string =>
+  value === null || value === undefined ? "—" : fmtSignedPct(value * 100, 1);
 
 /**
  * Shared holding-entry control for a single known stock.
@@ -98,7 +96,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
         className={`inline-flex flex-wrap items-end gap-2 p-2 rounded-xl bg-raised border border-edge ${className}`.trim()}
       >
         <div>
-          <label className="block text-[10px] uppercase tracking-wider text-ink-muted mb-1">
+          <label className="block text-meta text-ink-muted mb-1">
             수량 (주)
           </label>
           <input
@@ -114,7 +112,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[10px] uppercase tracking-wider text-ink-muted mb-1">
+          <label className="block text-meta text-ink-muted mb-1">
             평단 ({currency})
           </label>
           <input
@@ -162,7 +160,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
       <div
         className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-raised border border-edge ${className}`.trim()}
       >
-        <span className="text-xs text-ink-secondary">
+        <span className="text-meta text-ink-secondary">
           보유 <span className="num text-ink font-medium">
             {holding.shares.toLocaleString()}
           </span>
@@ -173,7 +171,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
           {pnlPct !== null && pnlPct !== undefined && (
             <>
               {" · 손익 "}
-              <span className={`text-xs ${pnlClass}`}>{fmtPnlPct(pnlPct)}</span>
+              <span className={`text-meta ${pnlClass}`}>{fmtPnlPct(pnlPct)}</span>
             </>
           )}
         </span>
@@ -202,7 +200,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
     <button
       type="button"
       onClick={() => setEditing(true)}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-meta font-medium
                   rounded-lg bg-raised border border-edge text-ink-secondary
                   hover:bg-overlay hover:text-ink transition-colors ${className}`.trim()}
     >

@@ -21,6 +21,7 @@ import {
   signClassNum,
 } from "./format";
 import { fmtJo } from "@/app/insight/format";
+import { fmtSignedPp } from "@/components/info/format";
 
 interface PortfolioTableProps {
   positions: HoldingPosition[];
@@ -30,7 +31,7 @@ interface PortfolioTableProps {
 }
 
 const SortIcon: React.FC<{ dir: false | "asc" | "desc" }> = ({ dir }) => (
-  <span className="text-[10px] text-ink-muted w-3 inline-block">
+  <span className="text-meta text-ink-muted w-3 inline-block">
     {dir === "asc" ? "▲" : dir === "desc" ? "▼" : ""}
   </span>
 );
@@ -66,13 +67,13 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
           return (
             <div>
               <span className="font-medium text-ink">{p.name ?? p.ticker}</span>
-              <span className="ml-1.5 text-xs text-ink-muted num">
+              <span className="ml-1.5 text-meta text-ink-muted num">
                 {p.ticker}
               </span>
-              <p className="mt-1 max-w-[220px] truncate text-xs text-ink-secondary">
+              <p className="mt-1 max-w-[220px] truncate text-meta text-ink-secondary">
                 {p.thesis || "투자 논거 미기록"}
               </p>
-              {p.review_date && <p className="text-xs text-ink-muted">검토 {p.review_date}</p>}
+              {p.review_date && <p className="text-meta text-ink-muted">검토 {p.review_date}</p>}
             </div>
           );
         },
@@ -115,7 +116,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
                 {fmtNative(p.latest_price, p.currency)}
               </span>
               {p.day_chg_pct !== null && (
-                <span className={`text-xs ${signClassNum(p.day_chg_pct)}`}>
+                <span className={`text-meta ${signClassNum(p.day_chg_pct)}`}>
                   {fmtPctVal(p.day_chg_pct)}
                 </span>
               )}
@@ -134,7 +135,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
               <span className="num text-ink">
                 {fmtNative(p.market_value_native, p.currency)}
               </span>
-              <span className="num text-xs text-ink-muted">
+              <span className="num text-meta text-ink-muted">
                 {fmtJo(p.market_value_krw)}
               </span>
             </div>
@@ -155,7 +156,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
                   ? fmtNative(0, p.currency)
                   : `${sign}${fmtNative(p.unrealized_pnl_native, p.currency)}`}
               </span>
-              <span className={`text-xs ${signClassNum(p.unrealized_pnl_pct)}`}>
+              <span className={`text-meta ${signClassNum(p.unrealized_pnl_pct)}`}>
                 {fmtFracPct(p.unrealized_pnl_pct)}
               </span>
             </div>
@@ -169,7 +170,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
         cell: ({ row }) => {
           const pct = row.original.weight == null ? null : row.original.weight * 100;
           if (pct == null) {
-            return <span className="text-xs text-ink-muted">가격 확인 필요</span>;
+            return <span className="text-meta text-ink-muted">가격 확인 필요</span>;
           }
           return (
             <div className="flex flex-col items-end gap-1 min-w-[64px]">
@@ -197,7 +198,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
         cell: ({ row }) => {
           const p = row.original;
           if (p.target_weight == null || p.drift_pp == null) {
-            return <span className="text-xs text-ink-muted">미설정</span>;
+            return <span className="text-meta text-ink-muted">미설정</span>;
           }
           return (
             <div className="flex flex-col items-end">
@@ -205,10 +206,10 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
                 {(p.target_weight * 100).toFixed(1)}%
               </span>
               <span
-                className="num text-xs"
+                className="num text-meta"
                 style={{ color: Math.abs(p.drift_pp) >= 5 ? "var(--chart-4)" : undefined }}
               >
-                괴리 {p.drift_pp >= 0 ? "+" : ""}{p.drift_pp.toFixed(1)}%p
+                괴리 {fmtSignedPp(p.drift_pp, 1)}
               </span>
             </div>
           );

@@ -23,7 +23,7 @@ export default function MobileBottomNav({ newsUnseenCount }: { newsUnseenCount: 
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
+            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-meta font-medium transition-colors ${
               active ? "text-ink" : "text-ink-muted"
             }`}
           >
@@ -36,7 +36,7 @@ export default function MobileBottomNav({ newsUnseenCount }: { newsUnseenCount: 
               <span
                 aria-label={`새 뉴스 ${unseen}건`}
                 title={`새 뉴스 ${unseen}건`}
-                className="absolute left-1/2 top-1.5 ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 text-[9px] font-bold leading-none text-canvas ring-2 ring-surface"
+                className="absolute left-1/2 top-1.5 ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 text-meta font-bold leading-none text-canvas ring-2 ring-surface"
               >
                 <span aria-hidden>{unseen > 99 ? "99+" : unseen}</span>
               </span>

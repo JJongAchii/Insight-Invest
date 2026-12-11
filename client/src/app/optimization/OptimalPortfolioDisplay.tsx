@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { OptimizedPortfolio } from "@/state/api";
+import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
 
 interface OptimalPortfolioDisplayProps {
   maxSharpe?: OptimizedPortfolio;
@@ -48,34 +49,34 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
       {/* Metrics */}
       <div className="mb-5 grid grid-cols-3 divide-x divide-edge border-y border-edge">
         <div className="px-2 py-3">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-ink-muted">기대수익</p>
+          <p className="mb-1 text-meta text-ink-muted">기대수익률</p>
           <p className="num text-lg font-semibold text-ink">
-            {(portfolio.expected_return * 100).toFixed(2)}%
+            {fmtSignedPct(portfolio.expected_return * 100, 2)}
           </p>
         </div>
         <div className="px-3 py-3">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-ink-muted">변동성</p>
+          <p className="mb-1 text-meta text-ink-muted">변동성</p>
           <p className="num text-lg font-semibold text-ink">
-            {(portfolio.volatility * 100).toFixed(2)}%
+            {fmtPct(portfolio.volatility * 100, 2)}
           </p>
         </div>
         <div className="px-3 py-3">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-ink-muted">샤프</p>
+          <p className="mb-1 text-meta text-ink-muted">샤프 비율</p>
           <p className="num text-lg font-semibold text-ink">
-            {portfolio.sharpe_ratio.toFixed(2)}
+            {fmtNumber(portfolio.sharpe_ratio, 2)}
           </p>
         </div>
       </div>
 
       {/* Weights */}
       <div>
-        <p className="text-xs font-medium text-ink-muted mb-3">
+        <p className="text-meta font-medium text-ink-muted mb-3">
           계산 비중
         </p>
         <div className="space-y-2">
           {sortedWeights.map(([ticker, weight]) => (
             <div key={ticker} className="flex items-center gap-3">
-              <span className="w-14 text-xs font-medium text-ink-secondary">
+              <span className="w-14 text-meta font-medium text-ink-secondary">
                 {ticker}
               </span>
               <div className="flex-1 h-5 bg-raised rounded-full overflow-hidden">
@@ -84,8 +85,8 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
                   style={{ width: `${weight * 100}%`, backgroundColor: accentColor }}
                 />
               </div>
-              <span className="w-14 text-xs text-ink-secondary text-right">
-                {(weight * 100).toFixed(1)}%
+              <span className="num w-14 text-meta text-ink-secondary text-right">
+                {fmtPct(weight * 100, 1)}
               </span>
             </div>
           ))}
@@ -94,7 +95,7 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
 
       {/* Backtest handoff */}
       <div className="flex justify-end mt-5">
-        <button onClick={handleBacktest} className="btn-secondary text-xs">
+        <button onClick={handleBacktest} className="btn-secondary text-meta">
           이 비중으로 백테스트
         </button>
       </div>

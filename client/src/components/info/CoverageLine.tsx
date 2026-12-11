@@ -21,7 +21,7 @@ export interface CoverageLineProps {
 /** Device ⑦ in one line: how much of the universe a table or figure covers. */
 export default function CoverageLine({ covered, total, unit, label, share, shareLabel = "전체", extra, warning }: CoverageLineProps) {
   return (
-    <div className="space-y-1 text-[11px] leading-5 text-ink-muted">
+    <div className="space-y-1 text-meta leading-5 text-ink-muted">
       <p className="break-keep">
         {label && `${label} `}
         <span className="num text-ink-secondary">

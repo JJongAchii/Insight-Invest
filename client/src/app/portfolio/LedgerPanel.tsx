@@ -17,6 +17,7 @@ import {
 import { MetaRow } from "@/app/stocksearch/types";
 import { formatDate } from "@/lib/market";
 import { fmtNative } from "./format";
+import { fmtSignedRatio } from "@/components/info/format";
 
 const EVENT_LABEL: Record<LedgerEventType, string> = {
   BUY: "매수",
@@ -34,7 +35,12 @@ interface TickerOption {
   currency: "KRW" | "USD";
 }
 
-export default function LedgerPanel() {
+interface LedgerPanelProps {
+  /** Tells the page when the entry form opens or closes, so the page keeps one primary button. */
+  onFormOpenChange?: (open: boolean) => void;
+}
+
+export default function LedgerPanel({ onFormOpenChange }: LedgerPanelProps = {}) {
   const {
     data,
     isLoading,
@@ -44,7 +50,11 @@ export default function LedgerPanel() {
   const { data: rawMeta } = useFetchMetaDataQuery({});
   const [addEvent, { isLoading: saving, error }] =
     useAddPortfolioLedgerEventMutation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onFormOpenChange?.(next);
+  };
   const [type, setType] = useState<LedgerEventType>("BUY");
   const [selected, setSelected] = useState<TickerOption | null>(null);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -114,7 +124,7 @@ export default function LedgerPanel() {
       action={
         <button
           className="btn-secondary"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => setOpen(!open)}
         >
           {open ? "입력 닫기" : "이벤트 기록"}
         </button>
@@ -150,13 +160,13 @@ export default function LedgerPanel() {
               <p className="mt-1 text-sm font-semibold text-ink">
                 {data.summary.twr == null
                   ? "계산 보류"
-                  : `${(data.summary.twr * 100).toFixed(2)}%`}
+                  : fmtSignedRatio(data.summary.twr, 2)}
               </p>
-              <p className="mt-1 text-xs text-ink-muted">
+              <p className="mt-1 text-meta text-ink-muted">
                 {data.summary.twr_note}
               </p>
               {data.summary.twr_as_of && (
-                <p className="mt-1 text-[11px] text-ink-muted">
+                <p className="mt-1 text-meta text-ink-muted">
                   기준 {formatDate(data.summary.twr_as_of)} · {data.summary.twr_periods.toLocaleString()}개 일별 구간
                 </p>
               )}
@@ -314,7 +324,7 @@ export default function LedgerPanel() {
                 </p>
               )}
               <div className="flex items-center justify-between gap-3">
-                <div className="text-xs text-ink-muted">
+                <div className="text-meta text-ink-muted">
                   <p>처음 기록할 때 현재 보유 종목이 개시 스냅샷으로 고정됩니다. 이후 수량은 매수·매도 이벤트에서만 바뀝니다.</p>
                   {!canSubmit && <p className="mt-1 text-status-warn">종목과 0보다 큰 필수 값을 모두 입력하세요.</p>}
                 </div>

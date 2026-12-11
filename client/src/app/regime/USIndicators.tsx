@@ -23,6 +23,15 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import { INDICATOR_CAPTIONS } from "@/content/indicatorCaptions";
 import IndicatorCaption from "./IndicatorCaption";
+import { fmtAxis, fmtKoCount, fmtNumber, fmtPct } from "@/components/info/format";
+
+// FRED PAYEMS counts thousands of people: 159,209 → "1억 5,921만 명" (design layer 2 §2), ticks in 억 ("1.5억").
+const payrolls = (thousands: number) => `${fmtKoCount(thousands * 1000)} 명`;
+const payrollsAxis = (thousands: number) => `${fmtAxis((thousands * 1000) / 1e8, 2)}억`;
+const pp = (value: number) => `${fmtNumber(value, 2)}%p`;
+const pct2 = (value: number) => fmtPct(value, 2);
+/** The unemployment rate is published to one decimal; the chart says it as the tile does (4.0%, not 4.00%). */
+const pct1 = (value: number) => fmtPct(value, 1);
 
 interface MacroInfo {
   macro_id: string;
@@ -147,11 +156,12 @@ const USIndicators: React.FC = () => {
         <div className="mb-4">
           <IndicatorCaption caption={INDICATOR_CAPTIONS.usrecd} label="침체 표시(USRECD)" />
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {/* 320 폭의 두 칸 타일에는 '−0.34%p'가 들어가지 않는다: 360 미만에서는 한 줄에 하나씩 둔다. */}
+        <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 md:grid-cols-4">
           <StatTile
             label="장단기 금리차 (10년−2년)"
             helpKey="macro.t10y2y"
-            value={latestT10Y2Y ? `${latestT10Y2Y.value.toFixed(2)}%p` : "—"}
+            value={latestT10Y2Y ? pp(latestT10Y2Y.value) : "—"}
             sub={`${latestT10Y2Y ? observedText(latestT10Y2Y.base_date, FRED_CADENCE.T10Y2Y, relativeTo) : "기준일 미확인"} · FRED`}
             // 금리차의 부호는 좋고 나쁨이 아니다(디자인 층 1 §3.5): 잉크로 쓰고, 0 아래면 '역전'을 말로 단다.
             delta={latestT10Y2Y && latestT10Y2Y.value < 0 ? "역전" : undefined}
@@ -159,7 +169,7 @@ const USIndicators: React.FC = () => {
           <StatTile
             label="실업률"
             helpKey="macro.unrate"
-            value={latestUnemployment ? `${latestUnemployment.value.toFixed(1)}%` : "—"}
+            value={latestUnemployment ? fmtPct(latestUnemployment.value, 1) : "—"}
             sub={`${latestUnemployment ? observedText(latestUnemployment.base_date, FRED_CADENCE.UNRATE, relativeTo) : "기준월 미확인"} · FRED`}
           />
           {/* 정책 결정은 목표 범위다. 범위가 없을 때 보이는 FEDFUNDS는 다음 달 초에 나오는 월평균이라 이름을 그대로 쓴다 */}
@@ -190,6 +200,7 @@ const USIndicators: React.FC = () => {
           helpKey="macro.t10y2y"
           caption={INDICATOR_CAPTIONS.t10y2y}
           baseline={0}
+          formatValue={pp}
         />
 
         <MacroChart
@@ -203,6 +214,7 @@ const USIndicators: React.FC = () => {
           helpKey="macro.unrate"
           caption={INDICATOR_CAPTIONS.unrate}
           baseline={5}
+          formatValue={pct1}
         />
 
         <MacroChart
@@ -212,10 +224,12 @@ const USIndicators: React.FC = () => {
           recessionLabel={recessionName}
           cadence={FRED_CADENCE.PAYEMS}
           relativeTo={relativeTo}
-          title="비농업 고용 (천 명)"
+          title="비농업 고용 (명)"
           helpKey="macro.payems"
           caption={INDICATOR_CAPTIONS.payems}
           baseline={150000}
+          formatValue={payrolls}
+          formatAxis={payrollsAxis}
         />
 
         {hasTarget && policy ? (
@@ -231,6 +245,7 @@ const USIndicators: React.FC = () => {
             title="실효 연방기금금리 월평균 (%)"
             helpKey="macro.fedfunds"
             caption={INDICATOR_CAPTIONS.fedfunds}
+            formatValue={pct2}
           />
         )}
 
@@ -245,6 +260,7 @@ const USIndicators: React.FC = () => {
           helpKey="macro.cpi"
           caption={INDICATOR_CAPTIONS.cpi}
           baseline={2}
+          formatValue={pct2}
         />
       </div>
     </div>

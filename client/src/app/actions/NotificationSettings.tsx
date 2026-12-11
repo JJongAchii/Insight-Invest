@@ -63,7 +63,7 @@ export default function NotificationSettings() {
         user_agent: navigator.userAgent,
       }).unwrap();
       setSubscription(current);
-      setMessage("이 기기로 Action, Research 업데이트와 긴급 뉴스·시장 급변을 알려드립니다.");
+      setMessage("이 기기로 검토 알림, 연구 서재 소식과 긴급 뉴스·시장 급변을 알려드립니다.");
     } catch {
       setMessage("알림을 활성화하지 못했습니다. 홈 화면 앱에서 다시 시도해 주세요.");
     }
@@ -89,7 +89,7 @@ export default function NotificationSettings() {
       } else if (result.subscriptions === 0) {
         setMessage("서버에 활성 구독이 없습니다. 이 기기의 알림을 다시 활성화해 주세요.");
       } else if (result.failed > 0) {
-        setMessage("Push 제공자가 전송을 거절했습니다. 잠시 후 다시 시도해 주세요.");
+        setMessage("푸시 제공자가 전송을 거절했습니다. 잠시 후 다시 시도해 주세요.");
       } else {
         setMessage("전송할 테스트 알림이 없습니다.");
       }
@@ -105,44 +105,44 @@ export default function NotificationSettings() {
           {subscription ? <Bell size={20} /> : <BellOff size={20} />}
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-ink">Device Notifications</h2>
+          <h2 className="text-section font-semibold text-ink">기기 알림</h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            중요한 Action, 새로운 Research Radar 자료, 긴급으로 분류된 뉴스와 시장 급변을 이 기기로 전송합니다.
+            중요한 검토 알림, 연구 서재의 새 자료, 긴급으로 분류된 뉴스와 시장 급변을 이 기기로 전송합니다.
           </p>
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-meta text-ink-muted">
             시장 급변은 사이드카·서킷브레이커 보도와 코스피 ±2%·코스닥 ±3% 첫 돌파이며 하루 3번까지입니다. 사이드카는 보도
             후 몇 분 안에, 지수 돌파는 약 20분 늦게 공개되는 KRX 시세를 10분마다 확인하므로 실제보다 25~35분 늦게 알려드립니다.
           </p>
 
           {!supported ? (
-            <p className="mt-3 text-sm text-status-warn"><StatusIcon level="warn" inline />이 브라우저는 Web Push를 지원하지 않습니다.</p>
+            <p className="mt-3 text-sm text-status-warn"><StatusIcon level="warn" inline />이 브라우저는 웹 푸시 알림을 지원하지 않습니다.</p>
           ) : isLoading ? (
             <p className="mt-3 text-sm text-ink-muted">알림 설정을 확인하는 중...</p>
           ) : !config?.enabled ? (
             <p className="mt-3 text-sm text-status-warn">
               <StatusIcon level="warn" inline />
-              서버 Push Key 설정이 완료되지 않아 아직 활성화할 수 없습니다.
+              서버의 푸시 키 설정이 끝나지 않아 아직 활성화할 수 없습니다.
             </p>
           ) : (
             <div className="mt-4 flex flex-wrap gap-2">
               {subscription ? (
                 <>
                   <button type="button" className="btn-secondary inline-flex items-center gap-1.5" onClick={test} disabled={isTesting}>
-                    <Send size={15} aria-hidden /> {isTesting ? "Sending..." : "Send Test"}
+                    <Send size={15} aria-hidden /> {isTesting ? "보내는 중..." : "테스트 알림 보내기"}
                   </button>
                   <button type="button" className="btn-secondary" onClick={disable} disabled={isUnsubscribing}>
-                    {isUnsubscribing ? "Disabling..." : "Disable on This Device"}
+                    {isUnsubscribing ? "해제하는 중..." : "이 기기에서 끄기"}
                   </button>
                 </>
               ) : (
                 <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={enable} disabled={isSubscribing}>
-                  <Bell size={15} aria-hidden /> {isSubscribing ? "Enabling..." : "Enable Notifications"}
+                  <Bell size={15} aria-hidden /> {isSubscribing ? "켜는 중..." : "알림 켜기"}
                 </button>
               )}
             </div>
           )}
           {message && <p className="mt-3 text-sm text-ink-secondary">{message}</p>}
-          <p className="mt-3 text-xs text-ink-muted">
+          <p className="mt-3 text-meta text-ink-muted">
             iPhone에서는 Safari에서 홈 화면에 추가한 Insight Invest 앱을 열고 활성화해야 합니다.
           </p>
         </div>

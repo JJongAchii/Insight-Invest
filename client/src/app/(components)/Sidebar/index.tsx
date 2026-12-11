@@ -21,7 +21,7 @@ const CountBadge = ({ count, label }: { count: number; label: string }) => {
     <span
       aria-label={`${label} ${count}개`}
       title={`${label} ${count}개`}
-      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[10px] font-bold leading-none text-canvas md:group-data-[collapsed=true]:absolute md:group-data-[collapsed=true]:right-1 md:group-data-[collapsed=true]:top-1 md:group-data-[collapsed=true]:h-2.5 md:group-data-[collapsed=true]:min-w-2.5 md:group-data-[collapsed=true]:w-2.5 md:group-data-[collapsed=true]:p-0 md:group-data-[collapsed=true]:text-transparent md:group-data-[collapsed=true]:ring-2 md:group-data-[collapsed=true]:ring-surface"
+      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-meta font-bold leading-none text-canvas md:group-data-[collapsed=true]:absolute md:group-data-[collapsed=true]:right-1 md:group-data-[collapsed=true]:top-1 md:group-data-[collapsed=true]:h-2.5 md:group-data-[collapsed=true]:min-w-2.5 md:group-data-[collapsed=true]:w-2.5 md:group-data-[collapsed=true]:p-0 md:group-data-[collapsed=true]:text-transparent md:group-data-[collapsed=true]:ring-2 md:group-data-[collapsed=true]:ring-surface"
     >
       <span aria-hidden>{display}</span>
     </span>
@@ -84,8 +84,8 @@ const Sidebar = ({
             <strong className="block truncate text-[15px] font-semibold tracking-[0.01em] text-ink">
               Insight Invest
             </strong>
-            <span className="mt-0.5 block text-[9px] uppercase tracking-[0.12em] text-ink-muted">
-              Market & research
+            <span className="mt-0.5 block text-meta text-ink-muted">
+              시장과 리서치
             </span>
           </span>
         </Link>
@@ -103,7 +103,7 @@ const Sidebar = ({
         {groups.map(({ title, items }) => (
           <section key={title} aria-label={title} className="mb-5">
             <p
-              className={`${isSidebarCollapsed ? "md:hidden" : ""} mb-2 px-3 text-[11px] font-medium text-ink-muted`}
+              className={`${isSidebarCollapsed ? "md:hidden" : ""} mb-2 px-3 text-meta font-medium text-ink-muted`}
             >
               {title}
             </p>
@@ -149,7 +149,7 @@ const Sidebar = ({
                     />
                     <span className={`${isSidebarCollapsed ? "md:hidden" : ""} min-w-0`}>
                       <span className="block text-[13px] font-semibold">{item.label}</span>
-                      <span className="mt-0.5 block text-[10px] text-ink-muted">
+                      <span className="mt-0.5 block text-meta text-ink-muted">
                         {item.hint}
                       </span>
                     </span>
@@ -165,7 +165,7 @@ const Sidebar = ({
           className={`${isSidebarCollapsed ? "md:hidden" : ""} mt-6 border-t border-edge pt-3`}
           open={utilityRouteActive || undefined}
         >
-          <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 text-meta font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink [&::-webkit-details-marker]:hidden">
             개인 투자 도구
             <ChevronDown size={14} aria-hidden />
           </summary>
@@ -177,7 +177,7 @@ const Sidebar = ({
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-meta transition-colors ${
                     active
                       ? "bg-raised text-[color:var(--primary)]"
                       : "text-ink-muted hover:bg-raised hover:text-ink-secondary"
@@ -197,7 +197,7 @@ const Sidebar = ({
         <Link
           href="/data-trust"
           title={isSidebarCollapsed ? "데이터 상태" : undefined}
-          className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs text-ink-muted transition-colors hover:bg-raised hover:text-ink-secondary ${
+          className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-meta text-ink-muted transition-colors hover:bg-raised hover:text-ink-secondary ${
             isSidebarCollapsed ? "md:justify-center md:px-0" : ""
           }`}
         >

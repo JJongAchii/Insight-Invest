@@ -81,7 +81,7 @@ export default function InstitutionsStatusLine() {
 /** The status line on its own, set like the page header's meta row (document and reader screens). */
 export function InstitutionsStatusStrip() {
   return (
-    <p className="text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+    <p className="text-meta text-ink-muted">
       <InstitutionsStatusLine />
     </p>
   );

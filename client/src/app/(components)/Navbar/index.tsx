@@ -109,7 +109,7 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
           <strong className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink sm:text-[15px]">
             {isBriefing ? todayLabel : routeContext?.title ?? "Insight Invest"}
           </strong>
-          <span className="hidden text-[10px] text-ink-muted sm:block">
+          <span className="hidden text-meta text-ink-muted sm:block">
             {isBriefing ? "시장 · 경제 · 리서치" : routeContext?.detail ?? "작업공간"}
           </span>
         </div>
@@ -118,7 +118,7 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <Link
           href="/data-trust"
-          className="hidden items-center gap-2 border-r border-edge pr-4 text-[11px] text-ink-muted transition-colors hover:text-ink-secondary xl:flex"
+          className="hidden items-center gap-2 border-r border-edge pr-4 text-meta text-ink-muted transition-colors hover:text-ink-secondary xl:flex"
         >
           <ShieldCheck size={14} strokeWidth={1.7} aria-hidden />
           데이터 상태
@@ -135,11 +135,11 @@ const Navbar = ({ onMobileMenuOpen }: { onMobileMenuOpen: () => void }) => {
             type="search"
             aria-label="종목 검색"
             placeholder="종목 검색"
-            className="h-9 w-52 rounded-xl border border-edge bg-raised/60 pl-9 pr-12 text-xs text-ink outline-none transition-all placeholder:text-ink-muted focus:w-64 focus:border-primary-400/50 focus:ring-2 focus:ring-primary-400/15 lg:w-64 lg:focus:w-72"
+            className="h-9 w-52 rounded-xl border border-edge bg-raised/60 pl-9 pr-12 text-meta text-ink outline-none transition-all placeholder:text-ink-muted focus:w-64 focus:border-primary-400/50 focus:ring-2 focus:ring-primary-400/15 lg:w-64 lg:focus:w-72"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-edge px-1.5 py-1 font-mono text-[8px] leading-none text-ink-muted">
+          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-edge px-1.5 py-1 font-mono text-meta leading-none text-ink-muted">
             ⌘ K
           </kbd>
         </form>

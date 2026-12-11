@@ -12,13 +12,15 @@ import {
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
+  type Row,
   useReactTable,
 } from "@tanstack/react-table";
 
 import { useFetchSparklinesQuery } from "@/state/api";
 import { MetaRow, FilterState, CAP_THRESHOLDS } from "./types";
 import SparklineChart from "@/components/charts/SparklineChart";
-import { formatMarketCap } from "@/lib/market";
+import { formatMarketCap, marketOf, securityTypeLabel } from "@/lib/market";
+import { krwUnitFor } from "@/components/info/format";
 import { Search } from "lucide-react";
 
 interface MetaTableProps {
@@ -42,6 +44,12 @@ const sizeOf = (row: MetaRow): number | null => {
   return row.fund_size === undefined ? (row.marketcap ?? null) : row.fund_size;
 };
 
+/** One 조/억 unit for the size column on the page shown, per currency (design layer 2 §2). */
+const sizeUnitOn = (rows: Row<MetaRow>[], isoCode?: string | null) =>
+  krwUnitFor(
+    rows.filter((row) => marketOf(row.original.iso_code) === marketOf(isoCode)).map((row) => sizeOf(row.original))
+  );
+
 /** AND across whitespace-separated terms; a term matches ticker/name/sector/market. */
 const matchesQuickFilter = (row: MetaRow, query: string): boolean => {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -60,7 +68,7 @@ const matchesQuickFilter = (row: MetaRow, query: string): boolean => {
 
 /** Sort direction indicator for clickable headers. */
 const SortIcon: React.FC<{ dir: false | "asc" | "desc" }> = ({ dir }) => (
-  <span className="text-[10px] text-ink-muted w-3 inline-block">
+  <span className="text-meta text-ink-muted w-3 inline-block">
     {dir === "asc" ? "▲" : dir === "desc" ? "▼" : ""}
   </span>
 );
@@ -150,7 +158,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         accessorKey: "ticker",
-        header: "Ticker",
+        header: "티커",
         cell: ({ getValue, row }) => (
           <button
             type="button"
@@ -167,32 +175,40 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         accessorKey: "name",
-        header: "Name",
+        header: "종목명",
         cell: ({ getValue }) => getValue<string>() || "—",
       },
       {
         accessorKey: "sector",
-        header: "Sector",
+        header: "섹터",
         cell: ({ getValue }) => getValue<string | null>() || "—",
       },
       {
         accessorKey: "iso_code",
-        header: "Market",
+        header: "시장",
+        cell: ({ getValue }) => {
+          const code = getValue<string>();
+          return code === "KR" ? "한국" : code === "US" ? "미국" : code;
+        },
       },
       {
         id: "size",
         accessorFn: sizeOf,
-        header: "Size",
+        header: "규모",
         sortUndefined: "last",
-        cell: ({ getValue, row }) => (
+        cell: ({ getValue, row, table }) => (
           <span className="num">
-            {formatMarketCap(getValue<number | null>(), row.original.iso_code)}
+            {formatMarketCap(
+              getValue<number | null>(),
+              row.original.iso_code,
+              sizeUnitOn(table.getRowModel().rows, row.original.iso_code)
+            )}
           </span>
         ),
       },
       {
         id: "sparkline",
-        header: "30D Trend",
+        header: "30일 추이",
         enableSorting: false,
         cell: ({ row }) => {
           const sparkline =
@@ -202,7 +218,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
       },
       {
         accessorKey: "security_type",
-        header: "Type",
+        header: "유형",
         cell: ({ getValue, row }) => {
           const type = getValue<string>() ?? "";
           const subtype = row.original.security_subtype;
@@ -223,8 +239,8 @@ const MetaTable: React.FC<MetaTableProps> = ({
           return (
             <span className="text-ink-secondary">
               {subtype && subtype.toUpperCase() !== type.toUpperCase()
-                ? `${type} · ${subtype}`
-                : type || "—"}
+                ? `${securityTypeLabel(type)} · ${subtype}`
+                : securityTypeLabel(type)}
             </span>
           );
         },
@@ -296,7 +312,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-5 md:px-6">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Registry result</p>
+          <p className="text-meta font-semibold text-ink-muted">검색 결과</p>
           <p className="mt-1 text-sm text-ink-secondary">
             {totalRows.toLocaleString()}개 종목
             {totalRows !== data.length &&

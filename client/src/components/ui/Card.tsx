@@ -23,7 +23,7 @@ const Card: React.FC<CardProps> = ({
       {(title || action) && (
         <div className="mb-4 flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
           {title && (
-            <Heading className="min-w-0 text-base font-semibold text-ink">{title}</Heading>
+            <Heading className="min-w-0 break-keep text-section font-semibold text-ink">{title}</Heading>
           )}
           {action && <div className="flex min-w-0 flex-wrap items-center gap-2">{action}</div>}
         </div>

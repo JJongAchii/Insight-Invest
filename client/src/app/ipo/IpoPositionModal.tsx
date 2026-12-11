@@ -118,7 +118,7 @@ function PositionForm({ row, onClose }: { row: IpoRow; onClose: () => void }) {
             <h2 id={titleId} className="text-base font-semibold text-ink">
               체결 입력 · {row.corp_name ?? row.event_id}
             </h2>
-            <p className="num mt-1 text-xs text-ink-muted">
+            <p className="num mt-1 text-meta text-ink-muted">
               상장 {fmtDay(row.listing_date)} · 주문 가격 {fmtWon(row.limit_price)}
             </p>
           </div>
@@ -245,13 +245,13 @@ function PositionForm({ row, onClose }: { row: IpoRow; onClose: () => void }) {
             />
           </div>
 
-          <p className="text-xs leading-5 text-ink-muted">
+          <p className="text-meta leading-5 text-ink-muted">
             저장한 값은 바로 이 화면에 표시되고, 다음 저녁 배치부터 체결·매도·수익 계산에 반영됩니다.
             모든 칸을 비우고 저장하면 입력이 지워지고 추정값으로 돌아갑니다.
           </p>
 
           {error && (
-            <p role="alert" className="text-status-bad text-xs">
+            <p role="alert" className="text-status-bad text-meta">
               {error}
             </p>
           )}

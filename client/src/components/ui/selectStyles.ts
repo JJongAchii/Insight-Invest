@@ -61,7 +61,7 @@ export const tokenSelectStyles: StylesConfig<
   multiValueLabel: (base) => ({
     ...base,
     color: "var(--text-primary)",
-    fontSize: "0.75rem",
+    fontSize: "12px",
     padding: "0.125rem 0.25rem",
   }),
   multiValueRemove: (base) => ({

@@ -171,16 +171,16 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={editing ? "Edit Holding" : "Add Holding"}
+        aria-label={editing ? "보유 종목 수정" : "보유 종목 추가"}
         className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto card"
       >
         <div className="flex items-center justify-between mb-5">
-          <h3 className="text-base font-semibold text-ink">
+          <h3 className="text-section font-semibold text-ink">
             {ledgerStarted && editing
-              ? "Edit Holding Notes"
+              ? "보유 종목 메모 수정"
               : editing
-                ? "Edit Holding"
-                : "Add Holding"}
+                ? "보유 종목 수정"
+                : "보유 종목 추가"}
           </h3>
           <button
             onClick={onClose}
@@ -271,7 +271,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
           </div>
 
           {ledgerStarted && (
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               수량과 평단은 불변 거래 원장에서 파생됩니다. 변경하려면 매수·매도 이벤트를 기록하세요.
             </p>
           )}
@@ -292,14 +292,14 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
               className="input num"
               aria-label="목표 비중"
             />
-            <p className="text-[11px] text-ink-muted mt-1">
+            <p className="text-meta text-ink-muted mt-1">
               현금은 포함하지 않습니다. 입력한 종목만 실제 비중과 괴리를 계산합니다.
             </p>
           </div>
 
-          {error && <p className="text-status-bad text-xs">{error}</p>}
+          {error && <p className="text-status-bad text-meta">{error}</p>}
           {!canSubmit && (
-            <p className="text-status-warn text-xs">
+            <p className="text-status-warn text-meta">
               종목과 0보다 큰 수량·평단을 입력하고 목표 비중 범위를 확인하세요.
             </p>
           )}
@@ -310,7 +310,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
               onClick={onClose}
               className="btn-secondary px-4 py-2 text-sm"
             >
-              Cancel
+              취소
             </button>
             <button
               type="button"
@@ -318,7 +318,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
               disabled={saving || metadataSaving || !canSubmit}
               className="btn-primary px-4 py-2 text-sm"
             >
-              {saving || metadataSaving ? "저장 중..." : editing ? "Save Changes" : "Add Holding"}
+              {saving || metadataSaving ? "저장 중..." : editing ? "변경 저장" : "추가"}
             </button>
           </div>
         </div>

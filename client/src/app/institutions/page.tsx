@@ -219,7 +219,7 @@ export default function InstitutionsPage() {
             )}
           </div>
           {query && currentData?.body_search_ready === false && (
-            <p className="mt-2 text-xs text-ink-muted" role="status">
+            <p className="mt-2 text-meta text-ink-muted" role="status">
               본문 검색을 준비 중입니다. 제목과 기관으로 검색할 수 있습니다.
             </p>
           )}
@@ -232,7 +232,7 @@ export default function InstitutionsPage() {
             onClick={() => setFiltersOpen(!filtersOpen)}
             className="flex w-full items-center justify-between gap-2 rounded text-sm font-medium text-ink lg:hidden"
           >
-            <span>필터·알림{activeFilters > 0 && <span className="ml-2 text-xs text-ink-muted">{activeFilters}개 적용</span>}</span>
+            <span>필터·알림{activeFilters > 0 && <span className="ml-2 text-meta text-ink-muted">{activeFilters}개 적용</span>}</span>
             <ChevronDown size={16} className={filtersOpen ? "rotate-180" : ""} aria-hidden />
           </button>
           <div
@@ -251,7 +251,7 @@ export default function InstitutionsPage() {
                 </button>
               ))}
             </div>
-            <label className="block text-xs font-medium text-ink-muted">
+            <label className="block text-meta font-medium text-ink-muted">
               기관
               <select
                 value={firm}
@@ -267,7 +267,7 @@ export default function InstitutionsPage() {
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-medium text-ink-muted">
+            <label className="block text-meta font-medium text-ink-muted">
               시리즈
               <select
                 value={series}
@@ -283,7 +283,7 @@ export default function InstitutionsPage() {
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
-              <label className="block min-w-0 text-xs font-medium text-ink-muted">
+              <label className="block min-w-0 text-meta font-medium text-ink-muted">
                 주제
                 <select
                   value={topic}
@@ -300,7 +300,7 @@ export default function InstitutionsPage() {
                   ))}
                 </select>
               </label>
-              <label className="block min-w-0 text-xs font-medium text-ink-muted">
+              <label className="block min-w-0 text-meta font-medium text-ink-muted">
                 한국 언급
                 <select
                   value={korea}
@@ -324,7 +324,7 @@ export default function InstitutionsPage() {
               >
                 데이터 파일 포함
               </button>
-              <p className="mt-2 text-xs leading-5 text-ink-muted">
+              <p className="mt-2 text-meta leading-5 text-ink-muted">
                 CSV·JSON 같은 데이터 파일은 매일 새 판이 쌓여 기본 목록에서 뺍니다.
               </p>
             </div>
@@ -336,7 +336,7 @@ export default function InstitutionsPage() {
             <h2 id="institutions-results-title" className="text-base font-semibold text-ink">
               자료
             </h2>
-            <p className="text-xs text-ink-muted">
+            <p className="text-meta text-ink-muted">
               결과 <strong className="num font-semibold text-ink">{total}</strong>건
             </p>
           </div>
@@ -387,7 +387,7 @@ export default function InstitutionsPage() {
                   >
                     이전 50건
                   </button>
-                  <span className="num text-xs text-ink-muted">
+                  <span className="num text-meta text-ink-muted">
                     {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} / {total}
                   </span>
                   <button

@@ -67,7 +67,7 @@ const SHADE = {
   bear: "rgb(var(--secondary-rgb) / 0.14)",
 } as const;
 const CURSOR = { stroke: "var(--text-secondary)", strokeWidth: 1 };
-const TICK = { fill: "var(--text-muted)", fontSize: 11 };
+const TICK = { fill: "var(--text-muted)", fontSize: 12 };
 const ACTIVE_DOT = { r: 3.5, fill: "var(--chart-1)", stroke: "var(--surface)", strokeWidth: 2 };
 
 export interface RegimeTimelineChartProps {
@@ -534,7 +534,7 @@ function LaneShape({ x = 0, y = 0, width = 0, height = 0, clipPath, cells, lo, h
                 x={cx + 4}
                 y={mid}
                 dominantBaseline="central"
-                fontSize={11}
+                fontSize={12}
                 fontWeight={600}
                 fill={inkOn(cell.look)}
                 pointerEvents="none"
@@ -560,7 +560,7 @@ function StateKey({ look, fill, label, hatched = false }: {
     <span className="inline-flex items-center gap-1.5">
       <span
         aria-hidden
-        className={`inline-flex h-4 min-w-[1.25rem] items-center justify-center rounded-sm px-1 text-[11px] font-semibold leading-none ${hatched ? "regime-hatch" : ""}`}
+        className={`inline-flex h-4 min-w-[1.25rem] items-center justify-center rounded-sm px-1 text-meta font-semibold leading-none ${hatched ? "regime-hatch" : ""}`}
         style={{ backgroundColor: fill, color: inkOn(look) }}
       >
         {look.symbol}
@@ -578,10 +578,10 @@ function TooltipLane({ name, cell }: { name: string; cell: LaneCell | null }) {
         {cell ? <StateKey look={cell.look} fill={cell.fill} label={cell.label} hatched={cell.hatched} /> : (
           <span className="font-normal text-ink-muted">상태 없음</span>
         )}
-        {cell?.hatched && <span className="text-[10px] font-normal text-ink-muted">최신 수정값 재현</span>}
+        {cell?.hatched && <span className="text-meta font-normal text-ink-muted">최신 수정값 재현</span>}
       </dd>
       {/* 두 열에 걸친 줄 — 값 열을 넓히지 않아 좁은 화면에서도 툴팁이 차트 안에 든다. */}
-      {cell?.unconfirmed && <dd className="col-span-2 -mt-0.5 text-right text-[10px] text-status-warn">{UNCONFIRMED_NOTE}</dd>}
+      {cell?.unconfirmed && <dd className="col-span-2 -mt-0.5 text-right text-meta text-status-warn">{UNCONFIRMED_NOTE}</dd>}
     </>
   );
 }
@@ -599,7 +599,7 @@ function TimelineTooltip({ chart, active, label }: TimelineTooltipProps) {
   if (!active || label == null || !Number.isFinite(t)) return null;
   const price = chart.priceAt.get(t) ?? null;
   return (
-    <div className="min-w-[11rem] rounded-xl border border-edge bg-overlay px-3 py-2 text-xs text-ink shadow-lg">
+    <div className="min-w-[11rem] rounded-xl border border-edge bg-overlay px-3 py-2 text-meta text-ink shadow-lg">
       <p className="num text-ink-secondary">{isoDay(t)}</p>
       <dl className="mt-1.5 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
         <dt className="text-ink-muted">{chart.priceName} 종가</dt>
@@ -629,18 +629,18 @@ function TierHeader({ title, note, aside, selected }: {
       ? "font-semibold text-ink"
       : "font-medium text-ink-muted";
   return (
-    <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-3 text-xs leading-5">
+    <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-3 text-meta leading-5">
       <p className="min-w-0">
         <span className={tone}>{title}</span>
         {selected && (
-          <span className="ml-1.5 inline-flex items-center gap-1 rounded border border-primary-300/50 px-1 text-[10px] font-semibold leading-4 text-primary-300">
+          <span className="ml-1.5 inline-flex items-center gap-1 rounded border border-primary-300/50 px-1 text-meta font-semibold leading-4 text-primary-300">
             <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary-300" />
             선택
           </span>
         )}
         {note && <span className="ml-2 text-ink-muted">{note}</span>}
       </p>
-      {aside && <span className="num text-[11px] text-ink-muted">{aside}</span>}
+      {aside && <span className="num text-meta text-ink-muted">{aside}</span>}
     </div>
   );
 }
@@ -715,7 +715,7 @@ function PriceTier({ chart, width, plotWidth, axis, height }: TierProps & { heig
       stroke="var(--text-muted)"
       strokeDasharray="3 3"
       ifOverflow="hidden"
-      label={labelled[i] ? { value: "발표", position: "top", offset: 4, fill: "var(--text-muted)", fontSize: 10 } : undefined}
+      label={labelled[i] ? { value: "발표", position: "top", offset: 4, fill: "var(--text-muted)", fontSize: 12 } : undefined}
     />
   ));
   return (
@@ -816,7 +816,7 @@ function LaneTier({ chart, width, axis, cells, label, dimmed, withAxis }: TierPr
 function ChartLegend({ chart, plotWidth }: { chart: ChartModel; plotWidth: number }) {
   const gapShown = (chart.widestGap / (chart.hi - chart.lo)) * plotWidth >= GAP_MIN_PX;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-secondary">
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-secondary">
       {chart.legend.map((item) => (
         <StateKey key={item.key} look={item.look} fill={item.fill} label={item.label} />
       ))}
@@ -908,7 +908,7 @@ export default function RegimeTimelineChart({
       <div className="relative" style={{ height: priceHeight }}>
         {width > 0 && <PriceTier {...tier} height={priceHeight} />}
         {!chart.hasPrice && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-ink-muted">
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-meta text-ink-muted">
             가격 자료 없음
           </p>
         )}
@@ -949,12 +949,12 @@ export default function RegimeTimelineChart({
           )}
         </div>
       </div>
-      <p className="text-[11px] leading-5 text-ink-muted" style={{ paddingLeft: AXIS_W }}>
+      <p className="text-meta leading-5 text-ink-muted" style={{ paddingLeft: AXIS_W }}>
         레인은 판정일 기준{chart.weekly ? " · 5년 초과 구간은 주간 값" : ""}
       </p>
       <ChartLegend chart={chart} plotWidth={plotWidth} />
       {chart.bearsKnown === false && (
-        <p className="mt-2 text-xs text-ink-muted">약세장 연표를 만들 지수 자료 없음</p>
+        <p className="mt-2 text-meta text-ink-muted">약세장 연표를 만들 지수 자료 없음</p>
       )}
     </div>
   );

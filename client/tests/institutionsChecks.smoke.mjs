@@ -24,7 +24,7 @@ import {
   textFixture,
 } from "./institutionsChecks.fixtures.mjs";
 import { fixtureFor as shellFixture } from "./marketExperience.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3147");
 const output = await outputDir("/tmp/insight-institutions-checks-review");
@@ -410,6 +410,17 @@ const SCREENS = [
   ["library-note", "/research/library?paper=synthetic-factor-rates", "library-finding"],
   ["library-list", "/research/library?section=new", "library-finding-line"],
 ];
+await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 844 });
+    for (const [, path, testId] of SCREENS) {
+      await page.goto(path);
+      await page.getByTestId(testId).first().waitFor();
+      await noSmallText(page);
+      await noAsciiMinus(page);
+    }
+  }
+});
 for (const theme of ["dark", "light"]) {
   await check(`No horizontal overflow at 1440, 390 and 320 in ${theme} mode`, async () => {
     await page.setViewportSize({ width: 1440, height: 1000 });

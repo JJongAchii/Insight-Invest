@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import InfoTip from "@/components/ui/InfoTip";
 import StatusIcon from "@/components/info/StatusIcon";
+import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
 import {
   useSaveStrategyMutation,
   BacktestRunResult,
@@ -31,19 +32,21 @@ interface MetricColumn {
 }
 
 const METRIC_COLUMNS: MetricColumn[] = [
-  { key: "ann_ret", label: "연환산 수익", format: "pct", signed: true },
+  { key: "ann_ret", label: "연환산 수익률", format: "pct", signed: true },
   { key: "ann_vol", label: "연환산 변동성", format: "pct" },
-  { key: "sharpe", label: "샤프", helpKey: "bt.sharpe", format: "num" },
-  { key: "sortino", label: "소르티노", helpKey: "bt.sortino", format: "num" },
-  { key: "calmar", label: "칼마", helpKey: "bt.calmar", format: "num" },
-  { key: "mdd", label: "최대 낙폭", helpKey: "bt.mdd", format: "pct" },
+  { key: "sharpe", label: "샤프 비율", helpKey: "bt.sharpe", format: "num" },
+  { key: "sortino", label: "소르티노 비율", helpKey: "bt.sortino", format: "num" },
+  { key: "calmar", label: "칼마 비율", helpKey: "bt.calmar", format: "num" },
+  { key: "mdd", label: "최대 낙폭(MDD)", helpKey: "bt.mdd", format: "pct" },
   { key: "var", label: "VaR", helpKey: "bt.var", format: "pct" },
   { key: "cvar", label: "CVaR", helpKey: "bt.cvar", format: "pct" },
 ];
 
-const formatValue = (value: unknown, format: "pct" | "num"): string => {
+// A signed metric (a return) shows its sign; levels show only the true minus (design layer 2 §2).
+const formatValue = (value: unknown, format: "pct" | "num", signed?: boolean): string => {
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
-  return format === "pct" ? `${value.toFixed(2)}%` : value.toFixed(2);
+  if (format === "pct") return signed ? fmtSignedPct(value, 2) : fmtPct(value, 2);
+  return fmtNumber(value, 2);
 };
 
 const valueClass = (value: unknown, signed?: boolean): string => {
@@ -81,12 +84,12 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-sm font-semibold text-ink">성과 지표 원장</h4>
-              <p className="mt-1 text-xs text-ink-muted">전략과 벤치마크를 같은 정의로 비교합니다.</p>
+              <p className="mt-1 text-meta text-ink-muted">전략과 비교 기준을 같은 정의로 비교합니다.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 href="/backtest/strategy_list"
-                className="btn-ghost px-3 py-1.5 text-xs"
+                className="btn-ghost px-3 py-1.5 text-meta"
               >
                 저장된 결과
               </Link>
@@ -98,7 +101,7 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
                   !selectedTicker[result.strategy_name] ||
                   currentFeedback?.kind === "success"
                 }
-                className="btn-secondary px-3 py-1.5 text-xs"
+                className="btn-secondary px-3 py-1.5 text-meta"
               >
                 {isSaving
                   ? "저장 중..."
@@ -111,7 +114,7 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
           {currentFeedback && (
             <p
               role={currentFeedback.kind === "error" ? "alert" : "status"}
-              className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
+              className={`mb-4 rounded-lg border px-3 py-2 text-meta ${
                 currentFeedback.kind === "error"
                   ? "border-status-bad/40 bg-status-bad/10 text-ink"
                   : "border-edge bg-raised/40 text-ink-secondary"
@@ -153,12 +156,12 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
                   </td>
                   <td className="table-cell text-right">
                     <span className={valueClass(result.metrics.strategy[metric.key], metric.signed)}>
-                      {formatValue(result.metrics.strategy[metric.key], metric.format)}
+                      {formatValue(result.metrics.strategy[metric.key], metric.format, metric.signed)}
                     </span>
                   </td>
                   <td className="table-cell text-right">
                     <span className={valueClass(result.metrics.benchmark[metric.key], metric.signed)}>
-                      {formatValue(result.metrics.benchmark[metric.key], metric.format)}
+                      {formatValue(result.metrics.benchmark[metric.key], metric.format, metric.signed)}
                     </span>
                   </td>
                 </tr>

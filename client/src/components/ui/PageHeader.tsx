@@ -28,14 +28,12 @@ const PageHeader: React.FC<PageHeaderProps> = ({
       />
       <div className="min-w-0 pl-5">
         {eyebrow && (
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-muted">
-            {eyebrow}
-          </p>
+          <p className="mb-2 text-meta font-medium text-ink-muted">{eyebrow}</p>
         )}
         <h1 className="page-title">{title}</h1>
         {description && <p className="page-description max-w-3xl">{description}</p>}
         {meta && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-muted">
             {meta}
           </div>
         )}

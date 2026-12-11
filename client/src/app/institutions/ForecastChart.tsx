@@ -30,7 +30,7 @@ const STEP = BAR_W + 5;
 const POINT_R = 4.5;
 const LABEL_GAP = 13;
 const HIT = 24;
-const TICK = { fill: "var(--text-muted)", fontSize: 11 } as const;
+const TICK = { fill: "var(--text-muted)", fontSize: 12 } as const;
 
 const colorOf = (slot: number | null) => (slot ? `var(--chart-${slot})` : "var(--text-muted)");
 /** Rough width of 11px text: Hangul is about a full em, Latin and digits about 0.58 em. */
@@ -55,7 +55,7 @@ function Legend({ chart }: { chart: Chart }) {
   const points = new Set(chart.marks.filter((mark) => mark.point).map((mark) => mark.firm));
   const ranges = new Set(chart.marks.filter((mark) => !mark.point).map((mark) => mark.firm));
   return (
-    <ul className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary" data-testid="forecast-legend">
+    <ul className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-secondary" data-testid="forecast-legend">
       <li className="inline-flex items-center gap-1.5">
         <svg width="16" height="8" aria-hidden>
           <line x1="1" x2="15" y1="4" y2="4" stroke="var(--text-secondary)" strokeWidth="2" strokeLinecap="round" />
@@ -83,7 +83,7 @@ function Table({ chart, unit, id }: { chart: Chart; unit: string; id: string }) 
   return (
     <div id={id} className="mt-3 space-y-3" data-testid="forecast-table">
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-meta">
           <caption className="sr-only">기관 전망</caption>
           <thead className="text-ink-muted">
             <tr className="border-b border-edge">
@@ -111,7 +111,7 @@ function Table({ chart, unit, id }: { chart: Chart; unit: string; id: string }) 
         role="region"
         aria-label="우리 자료 주간 값"
       >
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-meta">
           <caption className="sr-only">우리 자료 주간 값</caption>
           <thead className="sticky top-0 bg-surface text-ink-muted">
             <tr className="border-b border-edge">
@@ -303,7 +303,7 @@ export default function ForecastChart({
               <line x1={tip.x} x2={tip.x} y1={PLOT_TOP} y2={PLOT_TOP + plotH} stroke="var(--text-muted)" strokeWidth="1" aria-hidden />
             )}
             <circle cx={now.x} cy={now.y} r="4" fill="var(--text-secondary)" stroke="var(--surface)" strokeWidth="2" />
-            <text x={nowLabel.x} y={nowLabel.y} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--text-primary)" data-testid="forecast-now">
+            <text x={nowLabel.x} y={nowLabel.y} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--text-primary)" data-testid="forecast-now">
               {nowText}
             </text>
             {active?.kind === "line" && tip && (
@@ -357,7 +357,7 @@ export default function ForecastChart({
                   x={label.x}
                   y={label.y}
                   textAnchor={label.anchor as "start" | "end"}
-                  fontSize="11"
+                  fontSize="12"
                   fill="var(--text-secondary)"
                   data-testid="forecast-mark-label"
                   aria-hidden
@@ -370,7 +370,7 @@ export default function ForecastChart({
         {tip && (
           <div
             aria-hidden
-            className="pointer-events-none absolute z-10 max-w-[15rem] rounded-lg border border-edge-strong bg-raised px-2.5 py-1.5 text-xs shadow-lg"
+            className="pointer-events-none absolute z-10 max-w-[15rem] rounded-lg border border-edge-strong bg-raised px-2.5 py-1.5 text-meta shadow-lg"
             style={{
               top: Math.max(0, tip.y - 44),
               ...(tip.x > width / 2 ? { right: Math.max(0, width - tip.x + 10) } : { left: tip.x + 10 }),
@@ -384,7 +384,7 @@ export default function ForecastChart({
       </div>
       <button
         type="button"
-        className="mt-2 text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
+        className="mt-2 text-meta font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         aria-expanded={table}
         aria-controls={tableId}
         onClick={() => setTable((open) => !open)}

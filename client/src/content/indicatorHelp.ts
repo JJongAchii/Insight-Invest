@@ -11,10 +11,10 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     title: "경기 4국면",
     what: "OECD 미국 경기선행지수(CLI)의 3개월 추세(성장)와 CPI 전년비의 3개월 추세(물가)로 국면을 분류. CLI는 발표 시차 1개월 반영.",
     how: [
-      "Goldilocks(성장↑물가↓)=주식 최적",
-      "Reflation(↑↑)=주식·원자재 우호/채권 불리",
-      "Stagflation(↓↑)=주식·채권 동반 부진",
-      "Deflation(↓↓)=국채 우위·방어적",
+      "골디락스(성장↑물가↓)=주식 최적",
+      "리플레이션(↑↑)=주식·원자재 우호/채권 불리",
+      "스태그플레이션(↓↑)=주식·채권 동반 부진",
+      "디플레이션(↓↓)=국채 우위·방어적",
       "현재 위치보다 Δ값의 방향(국면 이동)이 더 중요",
     ],
     caution:
@@ -167,7 +167,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     caution: "이익 급변기엔 PER이 왜곡될 수 있음.",
   },
   "signal.streak": {
-    title: "연속 순매수 (Streak)",
+    title: "연속 순매수",
     what: "같은 방향 순매수/순매도가 이어진 거래일 수.",
     how: [
       "하루 대량 매수보다 10일+ 연속 매수가 의도적 포지션 구축일 확률이 높음",
@@ -175,7 +175,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     ],
   },
   "signal.intensity": {
-    title: "수급 강도 (Intensity)",
+    title: "수급 강도",
     what: "20일 누적 순매수 ÷ 시가총액 (%). 대형주 착시를 제거한 진짜 강도.",
     how: [
       "±1% 이상이면 시총 대비 매우 공격적인 수급",
@@ -195,7 +195,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     title: "신호 이벤트 스터디",
     what: "2016년 이후 이 신호가 발생한 뒤 5·20·60일 초과수익과 히트율을 집계. 비교 대상은 KOSPI 지수가 아니라 같은 날 유동성 종목 전체의 동일가중 평균.",
     how: [
-      "중앙값·히트율의 절대치는 읽지 말 것 — 벤치마크가 평균이라 조건 없는 기준선조차 중앙값이 마이너스, 히트율이 50% 미만이다",
+      "중앙값·히트율의 절대치는 읽지 말 것 — 비교 기준이 평균이라 조건 없는 기준선조차 중앙값이 마이너스, 히트율이 50% 미만이다",
       "기준선 대비 %p가 유일하게 읽을 값. 0 근처면 이 신호에 우위가 없다는 뜻",
       "N은 신호 간 비교 불가 — 신호 종류에 따라 중복 제거 방식이 다르다",
       "한국 수급 추종은 평균회귀 경향이 강해 단기 신호가 약함",
@@ -281,7 +281,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     how: ["낙폭의 깊이뿐 아니라 물밑에 있는 기간(회복 속도)을 볼 것"],
   },
   "bt.rolling": {
-    title: "롤링 샤프 (252일)",
+    title: "구간별 샤프 비율 (252일)",
     what: "1년 창을 굴리며 계산한 샤프의 시계열. 전략의 일관성.",
     how: [
       "평균 샤프가 좋아도 특정 구간에만 좋았다면 그 구간 과적합 의심",
@@ -304,7 +304,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     ],
   },
   "bt.live": {
-    title: "실전 추적 (Live)",
+    title: "저장 후 실전 추적",
     what: "전략 저장일 이후 구간을 저장된 규칙 그대로 매일 연장해 계산한 아웃오브샘플 성적.",
     how: [
       "백테스트 지표와 격차가 크면 과최적화 신호",
@@ -354,7 +354,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     caution: "목표 범위 자료가 아직 없을 때 이 화면은 월평균만 보여 줍니다. 그 숫자는 지난달의 평균이지 지금의 정책 금리가 아닙니다.",
   },
   "macro.cpi": {
-    title: "CPI (YoY)",
+    title: "CPI 전년 대비",
     what: "미국 소비자물가의 전년 대비 상승률. 인플레 추세.",
     how: [
       "연준 목표 2% 대비 위치와 추세 방향이 핵심",
@@ -381,7 +381,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
       "위기 시 상관이 급등(동조화)하는 경향 — 평시 상관만 믿고 분산을 과신하지 말 것.",
   },
   "opt.rolling_corr": {
-    title: "롤링 상관",
+    title: "구간별 상관",
     what: "두 자산의 상관계수를 이동 윈도우(60일)로 계산한 시계열. 상관은 고정값이 아니라 국면 따라 변한다.",
     how: [
       "주식-채권 상관이 양전환하면 60/40 포트폴리오의 헤지력 약화 신호",

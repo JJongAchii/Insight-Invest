@@ -9,9 +9,9 @@ import { fmtJo } from "@/app/insight/format";
 import {
   fmtFracPct,
   fmtPctVal,
-  fmtSignedJo,
   signClassNum,
 } from "@/app/portfolio/format";
+import { fmtKrwChange, fmtSignedPp } from "@/components/info/format";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
@@ -80,13 +80,13 @@ export default function PortfolioCard() {
           >
             내 포트폴리오 영향
           </h2>
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-meta text-ink-muted">
             시장 정보보다 내 노출과 목표 예외를 먼저 봅니다.
           </p>
         </div>
         <Link
           href="/portfolio"
-          className="flex shrink-0 items-center gap-1 text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
+          className="flex shrink-0 items-center gap-1 text-meta font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline"
         >
           포트폴리오 열기 <ArrowUpRight size={13} aria-hidden />
         </Link>
@@ -109,7 +109,7 @@ export default function PortfolioCard() {
         ) : (
           <div className="grid lg:grid-cols-[0.82fr_1.35fr_0.78fr]">
             <div className="p-5 lg:p-6">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta text-ink-muted">
                 {summary.valuation_complete ? "확인된 평가액" : "가격 확인분"}
               </p>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -118,28 +118,28 @@ export default function PortfolioCard() {
                     ? fmtJo(summary.total_value_krw)
                     : "—"}
                 </strong>
-                <span className={`text-xs ${signClassNum(summary.total_pnl_pct)}`}>
+                <span className={`text-meta ${signClassNum(summary.total_pnl_pct)}`}>
                   {summary.priced_positions > 0
                     ? fmtFracPct(summary.total_pnl_pct)
                     : "—"}
                 </span>
               </div>
-              <div className="mt-4 flex gap-6 border-t border-edge pt-3 text-xs">
+              <div className="mt-4 flex gap-6 border-t border-edge pt-3 text-meta">
                 <div>
-                  <span className="block text-[10px] text-ink-muted">누적 손익</span>
+                  <span className="block text-meta text-ink-muted">누적 손익</span>
                   <strong className={signClassNum(summary.total_pnl_krw)}>
-                    {fmtSignedJo(summary.total_pnl_krw)}
+                    {fmtKrwChange(summary.total_pnl_krw)}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-ink-muted">일간 손익</span>
+                  <span className="block text-meta text-ink-muted">일간 손익</span>
                   <strong className={signClassNum(summary.day_pnl_krw)}>
-                    {fmtSignedJo(summary.day_pnl_krw)}
+                    {fmtKrwChange(summary.day_pnl_krw)}
                   </strong>
                 </div>
               </div>
               {!summary.valuation_complete && (
-                <p className="mt-3 text-[10px] leading-relaxed text-status-warn">
+                <p className="mt-3 text-meta leading-relaxed text-status-warn">
                   <StatusIcon level="warn" size={11} inline />
                   가격 미확인 {summary.unpriced_positions}개는 합계에서 제외했습니다.
                 </p>
@@ -147,7 +147,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta text-ink-muted">
                 상위 노출
               </p>
               <div className="mt-4 space-y-3">
@@ -162,11 +162,11 @@ export default function PortfolioCard() {
                       href={`/stock/${position.meta_id}`}
                       className="grid grid-cols-[minmax(6.5rem,1fr)_minmax(6rem,1.25fr)_auto] items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
                     >
-                      <span className="min-w-0 truncate text-xs text-ink-secondary">
+                      <span className="min-w-0 truncate text-meta text-ink-secondary">
                         <strong className="font-medium text-ink">
                           {position.name ?? position.ticker}
                         </strong>
-                        <span className={`ml-2 text-[10px] ${signClassNum(dayChange)}`}>
+                        <span className={`ml-2 text-meta ${signClassNum(dayChange)}`}>
                           {fmtPctVal(dayChange)}
                         </span>
                       </span>
@@ -176,7 +176,7 @@ export default function PortfolioCard() {
                           style={{ width: `${Math.min(Math.max(weight, 0), 100)}%` }}
                         />
                       </span>
-                      <strong className="num text-[10px] font-medium text-ink-secondary">
+                      <strong className="num text-meta font-medium text-ink-secondary">
                         {weight.toFixed(1)}%
                       </strong>
                     </Link>
@@ -186,7 +186,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta text-ink-muted">
                 다음 점검
               </p>
               {nextReview && reviewDate ? (
@@ -198,13 +198,13 @@ export default function PortfolioCard() {
                     <strong className="block text-xl font-medium text-ink">
                       {reviewDate[2]}
                     </strong>
-                    <span className="text-[9px] text-ink-muted">{reviewDate[1]}월</span>
+                    <span className="text-meta text-ink-muted">{reviewDate[1]}월</span>
                   </span>
                   <span className="min-w-0">
-                    <strong className="block truncate text-xs font-semibold text-ink">
+                    <strong className="block truncate text-meta font-semibold text-ink">
                       {nextReview.name ?? nextReview.ticker}
                     </strong>
-                    <span className="mt-1 block text-[10px] text-ink-muted">
+                    <span className="mt-1 block text-meta text-ink-muted">
                       논거와 무효화 조건 재검토
                     </span>
                   </span>
@@ -212,7 +212,7 @@ export default function PortfolioCard() {
               ) : (
                 <Link
                   href="/portfolio"
-                  className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted hover:text-ink-secondary"
+                  className="mt-4 flex items-start gap-2 text-meta leading-relaxed text-ink-muted hover:text-ink-secondary"
                 >
                   <CalendarClock size={16} className="mt-0.5 shrink-0" aria-hidden />
                   검토일을 등록하면 가장 가까운 일정을 표시합니다.
@@ -221,14 +221,13 @@ export default function PortfolioCard() {
 
               {largestDrift?.drift_pp != null && (
                 <div className="mt-4 border-t border-edge pt-3">
-                  <span className="text-[10px] text-ink-muted">가장 큰 목표 괴리</span>
-                  <p className="mt-1 text-xs text-ink-secondary">
+                  <span className="text-meta text-ink-muted">가장 큰 목표 괴리</span>
+                  <p className="mt-1 text-meta text-ink-secondary">
                     <strong className="font-medium text-ink">
                       {largestDrift.name ?? largestDrift.ticker}
                     </strong>{" "}
                     <span className={signClassNum(largestDrift.drift_pp)}>
-                      {largestDrift.drift_pp > 0 ? "+" : ""}
-                      {largestDrift.drift_pp.toFixed(1)}%p
+                      {fmtSignedPp(largestDrift.drift_pp, 1)}
                     </span>
                   </p>
                 </div>

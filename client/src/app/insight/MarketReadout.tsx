@@ -5,6 +5,7 @@ import React from "react";
 
 import ErrorState from "@/components/ui/ErrorState";
 import StatusIcon from "@/components/info/StatusIcon";
+import { withMinus } from "@/components/info/format";
 import { useFetchOverviewQuery } from "@/state/api";
 
 /** KR insight page's compact interpretation layer; raw sections remain the evidence drill-down. */
@@ -48,10 +49,10 @@ const MarketReadout: React.FC = () => {
         <div className="p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Market participation</p>
-              <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-ink">{reading}</h2>
+              <p className="text-meta font-medium text-ink-muted">시장 참여</p>
+              <h2 className="mt-1 text-section font-semibold tracking-[-0.02em] text-ink">{reading}</h2>
             </div>
-            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${conflict ? "border-status-warn/50 bg-status-warn/10 text-ink" : "border-edge text-ink-secondary"}`}>
+            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-meta font-medium ${conflict ? "border-status-warn/50 bg-status-warn/10 text-ink" : "border-edge text-ink-secondary"}`}>
               <StatusIcon level={conflict ? "warn" : "good"} size={12} />
               {conflict ? "근거 재확인" : "근거 일치"}
             </span>
@@ -60,14 +61,14 @@ const MarketReadout: React.FC = () => {
             {kr.map((item) => (
               <article key={item.key} className="grid gap-2 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] sm:items-start sm:gap-4">
                 <div>
-                  <p className="text-xs font-semibold text-ink">{item.key === "breadth" ? "시장폭" : "수급"}</p>
-                  <p className="num mt-1 text-[10px] text-ink-muted">{item.as_of}</p>
+                  <p className="text-meta font-semibold text-ink">{item.key === "breadth" ? "시장폭" : "수급"}</p>
+                  <p className="num mt-1 text-meta text-ink-muted">{item.as_of}</p>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-ink">{item.title}</p>
-                  <p className="mt-1 text-xs leading-5 text-ink-secondary">{item.detail}</p>
+                  <p className="text-sm font-semibold text-ink">{withMinus(item.title)}</p>
+                  <p className="mt-1 text-meta leading-5 text-ink-secondary">{withMinus(item.detail)}</p>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs sm:justify-end" style={{ color: toneColor[item.tone] }}>
+                <div className="flex items-center gap-1.5 text-meta sm:justify-end" style={{ color: toneColor[item.tone] }}>
                   {item.tone === "positive" ? (
                     <StatusIcon level="good" size={12} />
                   ) : item.tone === "negative" ? (
@@ -82,14 +83,14 @@ const MarketReadout: React.FC = () => {
           </div>
         </div>
         <aside className="border-t border-edge bg-raised/30 p-5 lg:border-l lg:border-t-0">
-          <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Reading rule</p>
+          <p className="text-meta font-medium text-ink-muted">읽는 법</p>
           <p className="mt-3 text-sm leading-6 text-ink-secondary">
             지수가 올라도 상승 종목이 줄거나 수급이 약하면 시장 전체의 회복으로 해석하지 않습니다.
           </p>
           {conflict && (
-            <p className="mt-3 text-xs leading-5 text-status-warn"><StatusIcon level="warn" size={12} inline />현재 관측이 엇갈립니다. 각 데이터의 기준일을 함께 확인하세요.</p>
+            <p className="mt-3 text-meta leading-5 text-status-warn"><StatusIcon level="warn" size={12} inline />현재 관측이 엇갈립니다. 각 데이터의 기준일을 함께 확인하세요.</p>
           )}
-          <Link href="/regime?section=phase" className="mt-5 inline-flex text-xs font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline">
+          <Link href="/regime?section=phase" className="mt-5 inline-flex text-meta font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline">
             글로벌 국면과 비교하기 →
           </Link>
         </aside>

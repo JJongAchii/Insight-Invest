@@ -9,6 +9,7 @@ import {
   useFetchSpotlightQuery,
 } from "@/state/api";
 import ErrorState from "@/components/ui/ErrorState";
+import { fmtSignedPct } from "@/components/info/format";
 
 const MINE_LABEL: Record<string, string> = {
   holding: "보유",
@@ -20,7 +21,7 @@ const metricLine = (signalType: string, item: SpotlightItem): string => {
   if (signalType === "near_52w_high_hold") {
     return [
       item.hold_days != null ? `${item.hold_days}일째 유지` : "",
-      item.dist_pct != null ? `고점 대비 ${item.dist_pct.toFixed(1)}%` : "",
+      item.dist_pct != null ? `고점 대비 ${fmtSignedPct(item.dist_pct, 1)}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -28,14 +29,14 @@ const metricLine = (signalType: string, item: SpotlightItem): string => {
   if (signalType === "frgn_streak10") {
     return [
       item.streak != null ? `${item.streak}일 연속 순매수` : "",
-      item.intensity_20d != null ? `강도 ${item.intensity_20d.toFixed(1)}%` : "",
+      item.intensity_20d != null ? `강도 ${fmtSignedPct(item.intensity_20d, 1)}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
   }
   return [
-    item.intensity_20d != null ? `강도 ${item.intensity_20d.toFixed(1)}%` : "",
-    item.ret_20d != null ? `20일 ${item.ret_20d.toFixed(1)}%` : "",
+    item.intensity_20d != null ? `강도 ${fmtSignedPct(item.intensity_20d, 1)}` : "",
+    item.ret_20d != null ? `20일 ${fmtSignedPct(item.ret_20d, 1)}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -52,17 +53,15 @@ const SpotlightCard: React.FC<{ group: SpotlightGroup; item: SpotlightItem }> = 
         {item.mine && <span className="badge-neutral">{MINE_LABEL[item.mine]}</span>}
         {item.also_in.length > 0 && <span className="badge-neutral">복합</span>}
         <span
-          className="ml-auto text-xs num shrink-0"
+          className="ml-auto text-meta num shrink-0"
           style={{
             color: (item.chg_pct ?? 0) >= 0 ? "var(--gains)" : "var(--losses)",
           }}
         >
-          {item.chg_pct != null
-            ? `${item.chg_pct > 0 ? "+" : ""}${item.chg_pct.toFixed(1)}%`
-            : ""}
+          {item.chg_pct != null ? fmtSignedPct(item.chg_pct, 1) : ""}
         </span>
       </div>
-      <p className="text-xs text-ink-secondary">{metricLine(group.signal_type, item)}</p>
+      <p className="text-meta text-ink-secondary">{metricLine(group.signal_type, item)}</p>
     </>
   );
   const cls =
@@ -82,7 +81,7 @@ const SpotlightGroupBlock: React.FC<{ group: SpotlightGroup }> = ({ group }) => 
     <div className="flex flex-wrap items-baseline gap-x-2 mb-2">
       <span className="text-sm font-medium text-ink">{group.title}</span>
       {group.evidence && (
-        <span className="text-xs text-ink-muted">{group.evidence}</span>
+        <span className="text-meta text-ink-muted">{group.evidence}</span>
       )}
     </div>
     <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
@@ -134,7 +133,7 @@ const SpotlightLane: React.FC = () => {
           <h2 className="text-sm font-semibold text-ink-secondary">
             오늘의 신호 후보
           </h2>
-          <p className="mt-1 mb-3 text-xs text-ink-muted">{HOW_TO_READ}</p>
+          <p className="mt-1 mb-3 text-meta text-ink-muted">{HOW_TO_READ}</p>
           <div className="flex flex-col gap-4">
             {candidates.map((g) => (
               <SpotlightGroupBlock key={g.signal_type} group={g} />
@@ -144,10 +143,10 @@ const SpotlightLane: React.FC = () => {
       )}
       {watchOnly.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-xs font-medium text-ink-muted hover:text-ink-secondary">
+          <summary className="cursor-pointer text-meta font-medium text-ink-muted hover:text-ink-secondary">
             관찰만 · 과거 성적이 기준선보다 낮은 신호
           </summary>
-          <p className="mt-2 mb-3 text-xs text-ink-muted">
+          <p className="mt-2 mb-3 text-meta text-ink-muted">
             과거 20거래일 뒤 초과수익 중앙값이 기준선보다 낮아 후보에서 뺐습니다.
             {candidates.length === 0 && ` ${HOW_TO_READ}`}
           </p>

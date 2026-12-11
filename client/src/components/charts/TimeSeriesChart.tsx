@@ -14,6 +14,7 @@ import {
   ReferenceLine,
   Brush,
 } from "recharts";
+import { fmtAxis, withMinus } from "@/components/info/format";
 
 export interface TimeSeriesSeries {
   key: string;
@@ -43,6 +44,8 @@ export interface TimeSeriesChartProps {
   series: TimeSeriesSeries[];
   height?: number;
   yFormatter?: (value: number) => string;
+  /** Formats tooltip values when they need more than the axis ticks show; defaults to yFormatter. */
+  valueFormatter?: (value: number) => string;
   /** Formats the date category on the x-axis ticks (and the tooltip title unless xLabelFormatter is given). */
   xFormatter?: (date: string) => string;
   /** Formats the date in the tooltip title, e.g. with the year the ticks leave out. */
@@ -76,6 +79,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
   series,
   height = 320,
   yFormatter,
+  valueFormatter,
   xFormatter,
   xLabelFormatter = xFormatter,
   showBrush = false,
@@ -83,23 +87,25 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
   referenceLinesX,
   baseline,
 }) => {
+  // Ticks and tooltip numbers always carry the true minus (design layer 2 §2), whatever the caller's formatter wrote.
+  const formatY = (value: number) => withMinus(yFormatter ? yFormatter(value) : fmtAxis(value));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
         <XAxis
           dataKey="date"
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           minTickGap={40}
           tickFormatter={xFormatter ? (value) => xFormatter(String(value)) : undefined}
         />
         <YAxis
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
-          tickFormatter={yFormatter}
+          tickFormatter={formatY}
           domain={["auto", "auto"]}
           width={56}
         />
@@ -109,9 +115,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
           labelFormatter={xLabelFormatter ? (label) => xLabelFormatter(String(label)) : undefined}
           formatter={(value) =>
             typeof value === "number"
-              ? yFormatter
-                ? yFormatter(value)
-                : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+              ? valueFormatter ? withMinus(valueFormatter(value)) : formatY(value)
               : Array.isArray(value)
                 ? value.join(" – ")
                 : String(value ?? "—")
@@ -146,7 +150,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
                     value: line.label,
                     position: "insideTopRight",
                     fill: line.color ?? "var(--text-muted)",
-                    fontSize: 11,
+                    fontSize: 12,
                   }
                 : undefined
             }

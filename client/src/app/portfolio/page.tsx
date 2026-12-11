@@ -15,9 +15,9 @@ import StatTile from "@/components/ui/StatTile";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import { fmtJo } from "@/app/insight/format";
+import { fmtKrwChange, fmtNumber, fmtPct } from "@/components/info/format";
 import {
   fmtFracPct,
-  fmtSignedJo,
   pnlDeltaType,
   signClassNum,
 } from "./format";
@@ -37,6 +37,8 @@ const PortfolioPage = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<HoldingPosition | null>(null);
+  // While the ledger form is open its submit is the screen's one primary button.
+  const [ledgerFormOpen, setLedgerFormOpen] = useState(false);
 
   const openAdd = () => {
     setEditing(null);
@@ -57,7 +59,6 @@ const PortfolioPage = () => {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <PageHeader
-        eyebrow="Portfolio ledger"
         title="내 포트폴리오"
         description="평가액보다 먼저 쏠림과 목표 괴리를 확인하고, 거래 원장과 투자 논거를 한 흐름에서 관리합니다."
         meta={
@@ -68,7 +69,7 @@ const PortfolioPage = () => {
           </>
         }
         actions={
-          (ledger?.summary.events_count ?? 0) === 0 ? <button onClick={openAdd} className="btn-primary inline-flex items-center gap-1.5">
+          (ledger?.summary.events_count ?? 0) === 0 ? <button onClick={openAdd} className={`${ledgerFormOpen ? "btn-secondary" : "btn-primary"} inline-flex items-center gap-1.5`}>
             <Plus size={16} aria-hidden />
             기초 보유 추가
           </button> : undefined
@@ -115,7 +116,7 @@ const PortfolioPage = () => {
               helpKey="portfolio.pnl"
               value={
                 <span className={signClassNum(summary.total_pnl_krw)}>
-                  {summary.priced_positions > 0 ? fmtSignedJo(summary.total_pnl_krw) : "—"}
+                  {summary.priced_positions > 0 ? fmtKrwChange(summary.total_pnl_krw) : "—"}
                 </span>
               }
               delta={summary.priced_positions > 0 ? fmtFracPct(summary.total_pnl_pct) : "—"}
@@ -123,22 +124,22 @@ const PortfolioPage = () => {
             />
             <StatTile
               label="오늘 손익"
-              value={summary.priced_positions > 0 ? fmtSignedJo(summary.day_pnl_krw) : "—"}
+              value={summary.priced_positions > 0 ? fmtKrwChange(summary.day_pnl_krw) : "—"}
               deltaType={pnlDeltaType(summary.day_pnl_krw)}
             />
             <StatTile label="보유 종목" value={`${summary.n_positions}개`} />
             <StatTile
               label="최대 단일 비중"
               helpKey="portfolio.hhi"
-              value={summary.top_weight == null ? "—" : `${(summary.top_weight * 100).toFixed(1)}%`}
-              sub={summary.hhi == null ? undefined : <span className="num">HHI {summary.hhi.toFixed(2)}</span>}
+              value={summary.top_weight == null ? "—" : fmtPct(summary.top_weight * 100, 1)}
+              sub={summary.hhi == null ? undefined : <span className="num">HHI {fmtNumber(summary.hhi, 2)}</span>}
             />
             </section>
           </div>
 
           {summary.target_total != null && Math.abs(summary.target_total - 1) > 0.005 && (
             <div className="rounded-xl border border-edge px-4 py-3 text-sm text-ink-secondary">
-              설정된 목표 비중 합계가 {(summary.target_total * 100).toFixed(1)}%입니다.
+              설정된 목표 비중 합계가 {fmtPct(summary.target_total * 100, 1)}입니다.
               투자자산 기준 100%가 되도록 확인하세요.
             </div>
           )}
@@ -147,7 +148,7 @@ const PortfolioPage = () => {
 
           <Card
             title="보유 포지션"
-            action={<span className="text-[10px] uppercase tracking-wider text-ink-muted">비중순 · 행을 눌러 종목 보기</span>}
+            action={<span className="text-meta text-ink-muted">비중순 · 행을 눌러 종목 보기</span>}
           >
             <PortfolioTable
               positions={positions}
@@ -165,7 +166,7 @@ const PortfolioPage = () => {
         </>
       )}
 
-      <LedgerPanel />
+      <LedgerPanel onFormOpenChange={setLedgerFormOpen} />
 
       <HoldingModal
         open={modalOpen}

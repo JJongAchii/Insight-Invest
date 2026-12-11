@@ -1,7 +1,8 @@
-export const fmtPp = (value: number | null, digits = 2) => value == null
-  ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(digits)}%p`;
+import { fmtPct, fmtSignedPp } from "@/components/info/format";
 
-export const plainPct = (value: number | null) => value == null ? "—" : `${value.toFixed(1)}%`;
+export const fmtPp = (value: number | null, digits = 2) => fmtSignedPp(value, digits);
+
+export const plainPct = (value: number | null) => fmtPct(value, 1);
 
 export function updateGroupView(values: Record<string, string | null>, replace = false) {
   const url = new URL(window.location.href);

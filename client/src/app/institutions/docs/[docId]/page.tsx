@@ -144,7 +144,7 @@ export default function InstitutionDocumentPage({
             {doc.title}
           </h1>
           <p className="text-sm text-ink-secondary">{documentByline(doc)}</p>
-          <p className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
+          <p className="flex flex-wrap gap-x-2 text-meta text-ink-muted">
             <span>
               처음 본 시각{" "}
               <time className="num" dateTime={doc.first_seen_at}>
@@ -278,7 +278,7 @@ export default function InstitutionDocumentPage({
             {following && (
               <span
                 aria-hidden
-                className="rounded-md border border-edge-strong px-1.5 py-0.5 text-[11px] font-semibold text-ink"
+                className="rounded-md border border-edge-strong px-1.5 py-0.5 text-meta font-semibold text-ink"
               >
                 켜짐
               </span>
@@ -286,7 +286,7 @@ export default function InstitutionDocumentPage({
           </button>
         </div>
         {readable && doc.text_status !== "ok" && (
-          <p className="text-xs leading-5 text-ink-muted">
+          <p className="text-meta leading-5 text-ink-muted">
             {textStatusMessage(doc.text_status, doc.text_error, doc.format)}
           </p>
         )}
@@ -316,7 +316,7 @@ export default function InstitutionDocumentPage({
               <time className="num" dateTime={revision.seen_at}>
                 {formatKst(revision.seen_at, "full")}
               </time>
-              <span className="num text-xs text-ink-muted">
+              <span className="num text-meta text-ink-muted">
                 {formatBytes(revision.bytes)}
               </span>
             </li>

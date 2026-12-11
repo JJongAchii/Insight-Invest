@@ -25,6 +25,8 @@ import {
   useFetchActionsQuery,
   useUpdateActionStateMutation,
 } from "@/state/api";
+import { categoryLabel } from "@/lib/categoryLabel";
+import { withMinus } from "@/components/info/format";
 import NotificationSettings from "./NotificationSettings";
 import ActionResults from "./ActionResults";
 
@@ -104,23 +106,23 @@ function ActionCard({ item }: { item: ActionItem }) {
           <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${SEVERITY_STYLE[item.severity]}`} />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-            <span className="badge-neutral">{item.category}</span>
+          <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
+            <span className="badge-neutral">{categoryLabel(item.category)}</span>
             {item.market && <span className="badge-neutral">{item.market}</span>}
             {item.event_status && (
               <span className="badge-neutral">{{ confirmed: "일정 확정", projected: "예정 일정", observed: "발표·공시 확인" }[item.event_status]}</span>
             )}
             {(item.ticker || item.name) && <span>{item.ticker ?? item.name}</span>}
             {item.scheduled_for && <span>{dateLabel(item.scheduled_for)}</span>}
-            <span className="text-[10px] uppercase tracking-wider">
+            <span className="text-meta">
               우선순위 {SEVERITY_LABEL[item.severity]}
             </span>
-            {item.data_as_of && <span className="ml-auto num text-[10px]">기준 {item.data_as_of.slice(0, 10)}</span>}
+            {item.data_as_of && <span className="ml-auto num text-meta">기준 {item.data_as_of.slice(0, 10)}</span>}
           </div>
-          <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{item.title}</h2>
-          <p className="mt-1 text-sm leading-6 text-ink-secondary">{item.detail}</p>
+          <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{withMinus(item.title)}</h2>
+          <p className="mt-1 text-sm leading-6 text-ink-secondary">{withMinus(item.detail)}</p>
           {item.result_summary ? <ActionResults summary={item.result_summary} /> :
-            item.kind === "event" && ["macro", "earnings"].includes(item.category) && <p className="mt-3 text-xs leading-5 text-ink-muted">
+            item.kind === "event" && ["macro", "earnings"].includes(item.category) && <p className="mt-3 text-meta leading-5 text-ink-muted">
               {item.source === "federal_reserve" ? "정책 결정 내용은 상세 보기의 공식 성명에서 확인할 수 있습니다." : "표시할 발표 수치가 없습니다. 상세 보기에서 원문을 확인할 수 있습니다."}
             </p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -230,7 +232,6 @@ export default function ActionCenterPage() {
   return (
     <div className="flex flex-col gap-6 pb-20">
       <PageHeader
-        eyebrow="Review desk"
         title="검토할 일"
         description="시장 변화와 내 투자 판단에서 지금 확인할 항목을 중요도와 시점 순으로 정리합니다."
         meta={
@@ -258,7 +259,7 @@ export default function ActionCenterPage() {
           const MetricIcon = Icon as typeof BellRing;
           return (
             <div key={String(label)} className="metric-tile p-4 sm:p-5">
-              <div className="flex items-center gap-2 text-xs text-ink-muted"><MetricIcon size={15} aria-hidden />{String(label)}</div>
+              <div className="flex items-center gap-2 text-meta text-ink-muted"><MetricIcon size={15} aria-hidden />{String(label)}</div>
               <p className="num mt-2 text-2xl font-semibold text-ink">{Number(value)}</p>
             </div>
           );
@@ -287,8 +288,7 @@ export default function ActionCenterPage() {
         <div className="space-y-4">
           <NotificationSettings />
           <section className="card">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Watchlist rules</p>
-            <h2 className="mt-2 font-semibold text-ink">관심종목 알림 조건</h2>
+            <h2 className="text-section font-semibold text-ink">관심종목 알림 조건</h2>
             <p className="mt-1 text-sm text-ink-secondary">
               종목별 상단·하단 가격과 일간 변동 기준은 관심종목의 투자 논거 편집에서 설정합니다.
             </p>
@@ -312,8 +312,8 @@ export default function ActionCenterPage() {
                 <Database size={17} className="text-ink-secondary" aria-hidden />
                 <h2 className="font-semibold text-ink">일정 데이터 상태</h2>
               </div>
-              <p className="mt-1 text-xs leading-5 text-ink-muted">
-                일정 제공 상태를 함께 표시합니다. 공시는 접수 후 Observed로만 추가됩니다.
+              <p className="mt-1 text-meta leading-5 text-ink-muted">
+                일정 제공 상태를 함께 표시합니다. 공시는 접수된 뒤 ‘발표·공시 확인’으로만 추가됩니다.
               </p>
               <div className="mt-4 flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible xl:grid-cols-3">
                 {data.sources.map((source) => {
@@ -322,16 +322,16 @@ export default function ActionCenterPage() {
                     <div key={source.provider} className="min-w-64 rounded-xl border border-edge bg-raised/50 p-3 sm:min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium text-ink">{source.label}</span>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${status.style}`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta font-medium ${status.style}`}>
                           <StatusIcon level={status.level} size={11} />
                           {status.label}
                         </span>
                       </div>
-                      <p className="mt-2 text-xs text-ink-secondary">
+                      <p className="mt-2 text-meta text-ink-secondary">
                         {source.coverage ?? source.message ?? "상태 정보 없음"}
                       </p>
                       {source.coverage && source.message && (
-                        <p className="mt-1 text-[11px] leading-4 text-ink-muted">{source.message}</p>
+                        <p className="mt-1 text-meta leading-4 text-ink-muted">{source.message}</p>
                       )}
                     </div>
                   );
@@ -380,7 +380,7 @@ export default function ActionCenterPage() {
             <div className="space-y-3">{items.map((item) => <ActionCard key={item.event_id} item={item} />)}</div>
           )}
 
-          <p className="text-[10px] uppercase tracking-wider text-ink-muted">
+          <p className="text-meta text-ink-muted">
             생성 {data?.generated_at ? new Date(data.generated_at).toLocaleString("ko-KR") : "-"}
             {data?.data_as_of ? ` · 시장 데이터 ${data.data_as_of}` : ""}
           </p>

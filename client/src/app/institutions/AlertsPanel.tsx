@@ -22,7 +22,7 @@ export default function AlertsPanel() {
       aria-labelledby="institutions-alerts-title"
       data-testid="institutions-alerts"
     >
-      <h3 id="institutions-alerts-title" className="text-xs font-medium text-ink-muted">
+      <h3 id="institutions-alerts-title" className="text-meta font-medium text-ink-muted">
         알림
       </h3>
       <button
@@ -45,16 +45,16 @@ export default function AlertsPanel() {
         <BellRing size={13} aria-hidden />
         새 연간 전망이 나오면 알림
       </button>
-      <p className="text-xs leading-5 text-ink-muted">
+      <p className="text-meta leading-5 text-ink-muted">
         새 호 알림 <span className="num">{alerts?.series.length ?? 0}</span>개 시리즈
         <span className="block">문서 화면에서 시리즈마다 켭니다.</span>
       </p>
-      <p className="text-xs leading-5 text-ink-muted">
+      <p className="text-meta leading-5 text-ink-muted">
         입장 변화 알림 <span className="num">{alerts?.topics?.length ?? 0}</span>개 주제
         <span className="block">주제 화면에서 주제마다 켭니다.</span>
       </p>
       {alerts && !alerts.push_ready && (
-        <p className="text-xs leading-5 text-ink-muted">
+        <p className="text-meta leading-5 text-ink-muted">
           이 기기에서 알림을 받으려면{" "}
           <Link href="/actions" className="text-ink underline underline-offset-4">
             알림 설정
@@ -63,7 +63,7 @@ export default function AlertsPanel() {
         </p>
       )}
       {isError && (
-        <p className="text-xs leading-5 text-status-warn">
+        <p className="text-meta leading-5 text-status-warn">
           <StatusIcon level="warn" size={12} inline />
           알림 설정을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.
         </p>

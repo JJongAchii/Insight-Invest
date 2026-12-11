@@ -49,7 +49,7 @@ function PageNotes({ evidence, source }: { evidence?: InstitutionEvidence[]; sou
         const name = `원문 ${isWebFormat(source.format) ? `부분 ${page}` : `${page}쪽`} 보기`;
         const href = pageHref(page, source);
         const look =
-          "num text-[11px] font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
+          "num text-meta font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
         if (!href) return <span key={page} className={look}>{label}</span>;
         return source.reader ? (
           <Link key={page} href={href} aria-label={name} className={look}>{label}</Link>
@@ -69,7 +69,7 @@ function Dot() {
 
 function Tag({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-md bg-ink/5 px-1.5 py-0.5 text-[11px] font-normal text-ink-secondary">
+    <span className="rounded-md bg-ink/5 px-1.5 py-0.5 text-meta font-normal text-ink-secondary">
       {children}
     </span>
   );
@@ -91,7 +91,7 @@ function Section({
       <h3 className="flex items-baseline gap-1.5 text-sm font-semibold text-ink">
         {title}
         {count !== undefined && (
-          <span className="num text-xs font-normal text-ink-muted">{count}</span>
+          <span className="num text-meta font-normal text-ink-muted">{count}</span>
         )}
       </h3>
       {children}
@@ -166,7 +166,7 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
       {data.status === "ok" && !data.verified && (
         <span
           data-testid="analysis-unverified"
-          className="rounded-md border border-edge px-1.5 py-0.5 text-[11px] text-ink-secondary"
+          className="rounded-md border border-edge px-1.5 py-0.5 text-meta text-ink-secondary"
         >
           검증 중
         </span>
@@ -206,12 +206,12 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
       <div className="space-y-2">
         {title}
         {!data.verified && (
-          <p className="text-xs leading-5 text-ink-muted">
+          <p className="text-meta leading-5 text-ink-muted">
             품질 확인 전이라 입장·숫자가 틀릴 수 있습니다. 중요한 내용은 원문으로 확인하세요.
           </p>
         )}
         {data.scope === "excerpt" ? (
-          <p className="flex items-center gap-2.5 text-xs text-ink-secondary">
+          <p className="flex items-center gap-2.5 text-meta text-ink-secondary">
             <span
               aria-hidden
               className="relative h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-ink/10"
@@ -225,7 +225,7 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
             <span data-testid="analysis-scope">원문의 {percent}%를 골라 읽고 정리</span>
           </p>
         ) : (
-          <p data-testid="analysis-scope" className="text-xs text-ink-secondary">
+          <p data-testid="analysis-scope" className="text-meta text-ink-secondary">
             원문 전체를 읽고 정리
           </p>
         )}
@@ -269,7 +269,7 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
                     {forecast.variable_name}
                   </span>
                   <span
-                    className={`block text-xs ${
+                    className={`block text-meta ${
                       forecast.comparable ? "text-ink-secondary" : "text-ink-muted"
                     }`}
                   >
@@ -290,7 +290,7 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
             ))}
           </ul>
           {data.forecasts.some((forecast) => forecast.check?.state === "no_data") && (
-            <p className="mt-2 max-w-lg break-keep text-xs leading-5 text-ink-muted" data-testid="forecast-unchecked-note">
+            <p className="mt-2 max-w-lg break-keep text-meta leading-5 text-ink-muted" data-testid="forecast-unchecked-note">
               판정 표시가 없는 숫자는 우리 자료에 없는 변수라 지금 값과 비교하지 않았습니다.
             </p>
           )}
@@ -316,13 +316,13 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
       {mentions.length > 0 && (
         <p
           data-testid="analysis-mentions"
-          className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted"
+          className="flex flex-wrap items-center gap-1.5 text-meta text-ink-muted"
         >
           <span className="mr-1">다룬 주제</span>
           {mentions.map((mention) => (
             <span
               key={mention.topic}
-              className="rounded-full border border-edge px-2.5 py-0.5 text-xs text-ink-secondary"
+              className="rounded-full border border-edge px-2.5 py-0.5 text-meta text-ink-secondary"
             >
               {mention.topic_name}
             </span>

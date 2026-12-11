@@ -76,7 +76,7 @@ const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
         headingLevel={2}
         title="KOSPI와 KOSDAQ 흐름"
         action={
-          <span className="text-[10px] uppercase tracking-wider text-ink-muted">1년 · 시작값 100</span>
+          <span className="text-meta text-ink-muted">1년 · 시작값 100</span>
         }
       >
         {indexError ? (
@@ -105,7 +105,7 @@ const IndexBreadthStrip: React.FC<IndexBreadthStripProps> = ({
         action={
           <div className="flex items-center gap-3">
             {breadthData?.as_of && (
-              <span className="text-xs text-ink-muted num">
+              <span className="text-meta text-ink-muted num">
                 기준 {breadthData.as_of}
               </span>
             )}

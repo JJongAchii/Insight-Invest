@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
+import { noAsciiMinus, noSmallText } from "./smokeKit.mjs";
 
 const baseURL = process.env.UI_BASE_URL || "http://127.0.0.1:3142";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname));
@@ -75,6 +76,11 @@ try {
     await page.screenshot({ path: `${output}/actions-desktop-dark.png` });
     await page.getByRole("button", { name: "전체", exact: true }).click();
     await card("고용 발표 예정").waitFor();
+  });
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await card("US CPI").getByText("\u22120.2%", { exact: true }).first().waitFor();
+    await noSmallText(page);
+    await noAsciiMinus(page);
   });
   await check("Upcoming, pending and failed results remain distinct; earnings comparison is safe", async () => {
     await card("고용 발표 예정").getByText("발표 전", { exact: true }).waitFor();

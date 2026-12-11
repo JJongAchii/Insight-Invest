@@ -24,16 +24,16 @@ export default function ChartFrame({ title, reading, source, n, level = 3, surfa
   return (
     <figure aria-labelledby={titleId} className={`${surface === "card" ? "card " : ""}m-0 min-w-0`}>
       <figcaption className="mb-4 space-y-2">
-        <Heading id={titleId} className="break-keep text-base font-semibold leading-snug text-ink">
+        <Heading id={titleId} className="break-keep text-section font-semibold text-ink">
           {title}
         </Heading>
-        <p className="max-w-3xl break-keep text-xs leading-5 text-ink-secondary">
-          <span className="mr-1.5 rounded bg-raised px-1.5 py-px text-[10px] font-medium text-ink-muted">읽는 법</span>
+        <p className="max-w-3xl break-keep text-body text-ink-secondary">
+          <span className="mr-1.5 rounded bg-raised px-1.5 py-px text-meta font-medium text-ink-muted">읽는 법</span>
           {reading}
         </p>
       </figcaption>
       <div className="min-w-0">{children}</div>
-      <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-edge pt-3 text-[11px] leading-5 text-ink-muted">
+      <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-edge pt-3 text-meta leading-5 text-ink-muted">
         <span className="break-keep">{source}</span>
         {n !== undefined && n !== null && <span>표본 <span className="num">{n}</span></span>}
       </p>

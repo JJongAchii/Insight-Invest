@@ -13,7 +13,7 @@ interface SearchbarProps {
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "name", label: "이름" },
   { key: "return", label: "수익률" },
-  { key: "sharpe", label: "샤프" },
+  { key: "sharpe", label: "샤프 비율" },
 ];
 
 const Searchbar: React.FC<SearchbarProps> = ({
@@ -25,9 +25,7 @@ const Searchbar: React.FC<SearchbarProps> = ({
   return (
     <div className="grid gap-5 border-b border-edge px-5 py-5 md:grid-cols-[minmax(260px,1fr)_auto] md:items-end md:px-6">
       <label className="block min-w-0">
-        <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
-          Registry query
-        </span>
+        <span className="mb-2 block text-meta font-semibold text-ink-muted">검색</span>
         <span className="relative block">
           <input
             type="search"
@@ -42,9 +40,9 @@ const Searchbar: React.FC<SearchbarProps> = ({
         </span>
       </label>
       <div>
-        <span className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+        <span className="mb-2 flex items-center gap-1.5 text-meta font-semibold text-ink-muted">
           <ArrowDownWideNarrow size={12} aria-hidden />
-          Sort evidence
+          정렬
         </span>
         <div className="segmented-control" aria-label="전략 정렬 기준">
           {SORT_OPTIONS.map((option) => (

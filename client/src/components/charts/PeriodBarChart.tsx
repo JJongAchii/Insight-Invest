@@ -11,6 +11,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { fmtAxis, withMinus } from "@/components/info/format";
 
 export interface PeriodBarSeries {
   key: string;
@@ -41,22 +42,24 @@ const PeriodBarChart: React.FC<PeriodBarChartProps> = ({
   height = 320,
   yFormatter,
 }) => {
+  // Ticks and tooltip numbers always carry the true minus (design layer 2 §2), whatever the caller's formatter wrote.
+  const formatY = (value: number) => withMinus(yFormatter ? yFormatter(value) : fmtAxis(value));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
         <XAxis
           dataKey="label"
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           minTickGap={20}
         />
         <YAxis
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
-          tickFormatter={yFormatter}
+          tickFormatter={formatY}
           width={56}
         />
         <Tooltip
@@ -70,9 +73,7 @@ const PeriodBarChart: React.FC<PeriodBarChartProps> = ({
           labelStyle={{ color: "var(--text-secondary)" }}
           formatter={(value) =>
             typeof value === "number"
-              ? yFormatter
-                ? yFormatter(value)
-                : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+              ? formatY(value)
               : Array.isArray(value)
                 ? value.join(" – ")
                 : String(value ?? "—")

@@ -29,7 +29,7 @@ export function Panel({
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-edge px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
-          {note && <p className="mt-1 text-xs leading-5 text-ink-secondary">{note}</p>}
+          {note && <p className="mt-1 text-meta leading-5 text-ink-secondary">{note}</p>}
         </div>
         {action}
       </header>
@@ -44,7 +44,7 @@ export function Quiet({ children }: { children: ReactNode }) {
 
 function FirmLine({ doc }: { doc: BriefingDoc }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-ink-secondary">
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-meta text-ink-secondary">
       <span>{doc.firm}{doc.division && doc.division !== doc.firm ? ` · ${doc.division}` : ""}</span>
       <time dateTime={doc.date} className="num text-ink-muted">{formatKst(doc.date, "date")}</time>
     </div>
@@ -72,10 +72,10 @@ export function DocList({ docs }: { docs: BriefingDoc[] }) {
 export function EvidenceBlock({ doc, evidence }: { doc: BriefingDoc; evidence: Evidence[] }) {
   return (
     <details className="group mt-2 rounded-lg border border-edge bg-canvas/40">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink-secondary hover:text-ink">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-meta font-medium text-ink-secondary hover:text-ink">
         <ChevronDown size={14} aria-hidden className="group-open:rotate-180" /> 근거와 원문
       </summary>
-      <div className="space-y-2.5 border-t border-edge px-3 py-2.5 text-xs leading-5">
+      <div className="space-y-2.5 border-t border-edge px-3 py-2.5 text-meta leading-5">
         {evidence.map((line, index) => (
           <blockquote key={index} lang="en" className="break-words border-l border-edge-strong pl-2.5 text-ink-secondary">
             <span className="mr-1.5 num text-ink-muted">{partLabel(doc.format)} {line.page}</span>
@@ -93,7 +93,7 @@ function PointLabel({ view }: { view: BriefingView }) {
   return (
     <div className="min-w-0 space-y-0.5">
       <p className="break-words text-sm font-semibold text-ink">{view.doc.firm}</p>
-      <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-secondary">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-meta text-ink-secondary">
         <span>{view.stance}</span>
         <time dateTime={view.doc.date} className="num">{formatKst(view.doc.date, "date")}</time>
       </p>
@@ -145,7 +145,7 @@ export function TopicDistribution({ topic }: { topic: BriefingTopic }) {
       <div className="grid grid-cols-3 gap-2">
         {topic.stances.map((stance, index) => (
           <div key={stance} className="min-w-0 border-l border-edge pl-2.5">
-            <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-4 text-ink-secondary">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 text-meta leading-4 text-ink-secondary">
               <span aria-hidden className="text-ink">{MARKS[index]}</span>
               <span>{stance}</span>
               <span className="num font-semibold text-ink">{topic.counts[index]}</span>
@@ -203,7 +203,7 @@ export function TopicDistribution({ topic }: { topic: BriefingTopic }) {
               }
             }}
             href={`/institutions/docs/${selected.doc.doc_id}`}
-            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-ink underline-offset-4 hover:underline focus-visible:underline"
+            className="inline-flex min-h-8 items-center gap-1 text-meta font-medium text-ink underline-offset-4 hover:underline focus-visible:underline"
           >
             자료 열기 <ArrowRight size={13} aria-hidden />
           </Link>
@@ -226,7 +226,7 @@ export function TopicRows({
             <Link href={topicHref(topic.id)} className="inline-flex items-baseline gap-1 text-sm font-semibold leading-5 text-ink hover:underline">
               <span>{topic.name}</span><ChevronRight size={14} className="shrink-0 self-center text-ink-muted" aria-hidden />
             </Link>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-secondary">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-ink-secondary">
               <span>{topic.points.length ? `최신 입장 ${topic.points.length}곳` : "최근 입장 없음"}</span>
               {showMentions && <span>다룬 기관 {topic.firm_count}곳</span>}
               {topic.agreement && <span className="font-semibold text-ink">{topic.agreement === "consensus" ? "합의" : "이견 큼"}</span>}
@@ -254,7 +254,7 @@ export function ViewRows({
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             {showTopic && <span className="text-sm font-medium text-ink">{view.topic_name}</span>}
             <span className="text-sm font-semibold text-ink">{MARKS[view.stance_index]} {view.stance}</span>
-            {view.stale && <span className="text-xs text-ink-muted">최근 집계 기간 경과</span>}
+            {view.stale && <span className="text-meta text-ink-muted">최근 집계 기간 경과</span>}
           </div>
           <FirmLine doc={view.doc} />
           {view.reason && <p className="mt-1 text-sm leading-6 text-ink-secondary">{view.reason}</p>}
@@ -277,7 +277,7 @@ export function ForecastRows({ forecasts }: { forecasts: BriefingForecast[] }) {
               {forecastValue(forecast.value, forecast.value_high, forecast.unit)}
             </span>
           </div>
-          <div className="mt-0.5 text-xs text-ink-secondary">
+          <div className="mt-0.5 text-meta text-ink-secondary">
             {[forecast.variable_name, forecastWhen(forecast.period, forecast.basis), forecast.doc.division !== forecast.doc.firm && forecast.doc.division, !forecast.house && "개별 의견"].filter(Boolean).join(" · ")}
           </div>
           <ForecastCheckLine
@@ -303,17 +303,17 @@ export function ChangeRows<T extends BriefingView | BriefingForecast>({
     <ul className="divide-y divide-edge">
       {events.map(({ before, after }, index) => (
         <li key={`${after.doc.doc_id}:${index}`} className="px-4 py-3 sm:px-5">
-          <p className="text-xs text-ink-secondary">{after.doc.firm} · {label(after)}</p>
+          <p className="text-meta text-ink-secondary">{after.doc.firm} · {label(after)}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm font-medium">
-            {before ? <><span className="text-ink-secondary">{value(before)}</span><ArrowRight size={13} aria-label="에서" /></> : <span className="text-xs text-ink-muted">새 입장</span>}
+            {before ? <><span className="text-ink-secondary">{value(before)}</span><ArrowRight size={13} aria-label="에서" /></> : <span className="text-meta text-ink-muted">새 입장</span>}
             <span className="font-semibold text-ink">{value(after)}</span>
-            <time dateTime={after.doc.first_seen_at} className="ml-auto num text-xs text-ink-muted">
+            <time dateTime={after.doc.first_seen_at} className="ml-auto num text-meta text-ink-muted">
               {formatKst(after.doc.first_seen_at, "monthday")}
             </time>
           </div>
           <EvidenceBlock doc={after.doc} evidence={after.evidence} />
           {before && (
-            <p className="mt-1.5 text-xs text-ink-secondary">
+            <p className="mt-1.5 text-meta text-ink-secondary">
               이전 자료 <DocLink doc={before.doc} />
             </p>
           )}

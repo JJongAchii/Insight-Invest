@@ -6,7 +6,8 @@ import Card from "@/components/ui/Card";
 import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
-import { PHASE_AXES, PHASE_COLORS, phaseTint } from "./phases";
+import { PHASE_AXES, PHASE_COLORS, phaseLabel, phaseTint } from "./phases";
+import { fmtNumber, fmtSigned } from "@/components/info/format";
 
 /** Quadrant grid position: [row, col] with growth↑ on top, inflation→ up rightwards. */
 const QUADRANT_LAYOUT: RegimePhaseName[][] = [
@@ -14,14 +15,9 @@ const QUADRANT_LAYOUT: RegimePhaseName[][] = [
   ["Deflation", "Stagflation"],
 ];
 
-const fmtNum = (v: number | undefined | null, digits = 2) =>
-  v === undefined || v === null ? "—" : v.toFixed(digits);
+const fmtNum = (v: number | undefined | null, digits = 2) => fmtNumber(v, digits);
 
-const fmtDelta = (v: number | undefined | null, digits = 2) => {
-  if (v === undefined || v === null) return "—";
-  const sign = v > 0 ? "+" : "";
-  return `${sign}${v.toFixed(digits)}`;
-};
+const fmtDelta = (v: number | undefined | null, digits = 2) => fmtSigned(v, digits);
 
 // A change reads in the up/down colours by its sign alone; a falling CPI is not painted as good news.
 const deltaClass = (v: number | undefined | null) =>
@@ -55,42 +51,39 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
               backgroundColor: phaseTint(current.phase, 12),
             }}
           >
-            {current.phase}
+            {phaseLabel(current.phase)}
           </span>
         )
       }
     >
       {error ? (
-        <ErrorState message="Failed to load regime phase" onRetry={refetch} />
+        <ErrorState message="국면을 불러오지 못했습니다" onRetry={refetch} />
       ) : isLoading || !data ? (
-        <LoadingState label="Loading regime phase..." />
+        <LoadingState label="국면을 불러오는 중..." />
       ) : (
         <div className="flex flex-col gap-4">
           {current && (
             <div className="grid gap-3 rounded-xl border border-edge bg-raised/55 p-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.16em] text-ink-muted">Current coordinate</p>
-                <p className="mt-1 text-2xl font-semibold tracking-[-0.03em]" style={{ color: PHASE_COLORS[current.phase] }}>
-                  {current.phase}
+                <p className="text-meta font-medium text-ink-muted">현재 좌표</p>
+                <p className="mt-1 text-page font-semibold tracking-[-0.03em]" style={{ color: PHASE_COLORS[current.phase] }}>
+                  {phaseLabel(current.phase)}
                 </p>
-                <p className="mt-1 text-xs text-ink-secondary">{PHASE_AXES[current.phase]}</p>
+                <p className="mt-1 text-meta text-ink-secondary">{PHASE_AXES[current.phase]}</p>
               </div>
-              <p className="num text-[10px] text-ink-muted">OBS {current.as_of}</p>
+              <p className="num text-meta text-ink-muted">관측 {current.as_of}</p>
             </div>
           )}
           <div
             className="flex gap-3"
             role="img"
-            aria-label={current ? `현재 시장 국면은 ${current.phase}, ${PHASE_AXES[current.phase]}` : "성장과 물가 방향에 따른 4개 시장 국면"}
+            aria-label={current ? `현재 시장 국면은 ${phaseLabel(current.phase)}, ${PHASE_AXES[current.phase]}` : "성장과 물가 방향에 따른 4개 시장 국면"}
           >
             {/* Y axis label */}
-            <div className="flex flex-col items-center justify-between py-6 text-[11px] text-ink-muted shrink-0">
+            <div className="flex flex-col items-center justify-between py-6 text-meta text-ink-muted shrink-0">
               <span>성장 ↑</span>
-              <span
-                className="uppercase tracking-wider"
-                style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
-              >
-                Growth
+              <span style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
+                성장
               </span>
               <span>성장 ↓</span>
             </div>
@@ -118,9 +111,9 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
                           className="text-sm font-semibold"
                           style={{ color: PHASE_COLORS[phase] }}
                         >
-                          {phase}
+                          {phaseLabel(phase)}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-ink-secondary">
+                        <p className="mt-0.5 text-meta text-ink-secondary">
                           {PHASE_AXES[phase]}
                         </p>
                       </div>
@@ -134,10 +127,10 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
                             }}
                           />
                           <span
-                            className="text-[10px] font-semibold uppercase tracking-wider"
+                            className="text-meta font-semibold"
                             style={{ color: PHASE_COLORS[phase] }}
                           >
-                            observed
+                            현재 관측
                           </span>
                         </div>
                       )}
@@ -146,16 +139,16 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
                 })}
               </div>
               {/* X axis label */}
-              <div className="flex items-center justify-between text-[11px] text-ink-muted px-1">
+              <div className="flex items-center justify-between text-meta text-ink-muted px-1">
                 <span>물가 ↓</span>
-                <span className="uppercase tracking-wider">Inflation</span>
+                <span>물가</span>
                 <span>물가 ↑</span>
               </div>
             </div>
           </div>
 
           {/* Observation row */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 border-t border-edge text-xs text-ink-secondary">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 border-t border-edge text-meta text-ink-secondary">
             <span>
               CLI{" "}
               <span className="num text-ink">{fmtNum(current?.cli)}</span>{" "}
@@ -164,7 +157,7 @@ const PhaseQuadrant: React.FC<PhaseQuadrantProps> = ({ className = "" }) => {
               </span>
             </span>
             <span>
-              CPI YoY{" "}
+              CPI 전년동월비{" "}
               <span className="num text-ink">{fmtNum(current?.cpi_yoy)}%</span>{" "}
               <span className={deltaClass(current?.cpi_yoy_delta)}>
                 (Δ{fmtDelta(current?.cpi_yoy_delta)})

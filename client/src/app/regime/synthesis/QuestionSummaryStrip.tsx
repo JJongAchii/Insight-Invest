@@ -58,7 +58,7 @@ function PhaseCounts({
           <span key={level.code} className="inline-flex min-w-0 items-center gap-1.5">
             <span
               aria-hidden
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px] font-semibold text-ink"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-meta font-semibold text-ink"
               style={look.tint ? { backgroundColor: look.tint } : undefined}
             >
               {level.symbol}

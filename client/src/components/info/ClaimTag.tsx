@@ -27,7 +27,7 @@ const BORDER: Record<ClaimKind, string> = {
 export default function ClaimTag({ kind, verified }: ClaimTagProps) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded border border-edge-strong bg-raised px-1.5 text-[10px] font-medium leading-[18px] text-ink-secondary ${BORDER[kind]}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded border border-edge-strong bg-raised px-1.5 text-meta font-medium leading-[18px] text-ink-secondary ${BORDER[kind]}`}
       title={MEANING[kind]}
       data-claim={kind}
     >

@@ -60,7 +60,7 @@ export default function BaseRateChart({ state }: ChartProps) {
 
   return (
     <div className="min-w-0" data-testid="base-rate-chart">
-      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] leading-5 text-ink-secondary" aria-label="범례">
+      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-meta leading-5 text-ink-secondary" aria-label="범례">
         <li className="inline-flex items-center gap-1.5">
           <Key color={COND} />
           {NAMES.cond}
@@ -81,7 +81,7 @@ export default function BaseRateChart({ state }: ChartProps) {
           {horizons.map((horizon, index) => (
             <div
               key={horizon.h}
-              className="flex items-center text-[11px] text-ink-secondary"
+              className="flex items-center text-meta text-ink-secondary"
               style={{ height: 2 * ROW, marginTop: index ? GROUP_GAP : 0 }}
             >
               {horizon.label}
@@ -114,7 +114,7 @@ export default function BaseRateChart({ state }: ChartProps) {
               ))}
             </div>
           ))}
-          <div className="relative mt-1 h-4 text-[10px] leading-4 text-ink-muted num" aria-hidden>
+          <div className="relative mt-1 h-4 text-meta leading-4 text-ink-muted num" aria-hidden>
             {scale.ticks.map((tick, index) => (
               <span
                 key={tick}
@@ -206,7 +206,7 @@ function Row({ horizon, which, scale, labelled, highlighted, onShow, onHide }: R
       {label && (
         <span
           aria-hidden
-          className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[10px] leading-none text-ink-muted"
+          className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-meta leading-none text-ink-muted"
           style={label.style}
         >
           {SHORT[which]}
@@ -223,7 +223,7 @@ function Tooltip({ horizon, which, top, left }: { horizon: BaseRateHorizon; whic
   return (
     <div
       role="tooltip"
-      className="pointer-events-none absolute z-20 rounded-lg border border-edge bg-overlay px-3 py-2 text-[11px] leading-5 shadow-lg"
+      className="pointer-events-none absolute z-20 rounded-lg border border-edge bg-overlay px-3 py-2 text-meta leading-5 shadow-lg"
       style={{ top, left, width: `min(${TOOLTIP_WIDTH}px, 100%)` }}
     >
       <p className="text-sm font-semibold text-ink">

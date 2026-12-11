@@ -1,4 +1,5 @@
 import type { IpoPosition, IpoRow } from "@/state/api";
+import { fmtSignedRatio } from "@/components/info/format";
 
 const wonFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
 const countFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 4 });
@@ -13,12 +14,8 @@ export const fmtWon = (v: number | null | undefined): string =>
 export const fmtShares = (v: number | null | undefined): string =>
   isNum(v) ? `${countFormat.format(v)}주` : "—";
 
-/** 분수(0.052) → "+5.20%". */
-export const fmtReturn = (v: number | null | undefined): string => {
-  if (!isNum(v)) return "—";
-  const pct = v * 100;
-  return `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`;
-};
+/** 분수(0.052) → "+5.20%", (−0.031) → "−3.10%". */
+export const fmtReturn = (v: number | null | undefined): string => (isNum(v) ? fmtSignedRatio(v, 2) : "—");
 
 export const returnTone = (v: number | null | undefined): string =>
   !isNum(v) || v === 0 ? "text-ink-secondary" : v > 0 ? "text-gains" : "text-losses";

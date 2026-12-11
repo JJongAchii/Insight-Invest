@@ -3,6 +3,8 @@
 import React, { useMemo } from "react";
 import Link from "next/link";
 import StatusIcon from "@/components/info/StatusIcon";
+import { categoryLabel } from "@/lib/categoryLabel";
+import { withMinus } from "@/components/info/format";
 
 import {
   AttentionItem,
@@ -26,7 +28,7 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
                hover:border-edge-strong hover:bg-raised transition-all duration-200"
   >
     <div className="flex items-center gap-2 mb-2">
-      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-secondary">
+      <span className="inline-flex shrink-0 items-center gap-1 text-meta text-ink-secondary">
         {item.severity === "high" ? (
           <StatusIcon level="bad" size={12} />
         ) : item.severity === "medium" ? (
@@ -34,17 +36,17 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
         ) : null}
         {SEVERITY_LABEL[item.severity]}
       </span>
-      <span className="badge-neutral">{item.category}</span>
+      <span className="badge-neutral">{categoryLabel(item.category)}</span>
       {(item.ticker || item.name) && (
-        <span className="ml-auto text-xs text-ink-muted num truncate">
+        <span className="ml-auto text-meta text-ink-muted num truncate">
           {item.ticker ?? item.name}
         </span>
       )}
     </div>
     <p className="text-sm font-semibold text-ink group-hover:text-ink line-clamp-2">
-      {item.title}
+      {withMinus(item.title)}
     </p>
-    <p className="text-xs text-ink-secondary mt-1 line-clamp-2">{item.detail}</p>
+    <p className="text-meta text-ink-secondary mt-1 line-clamp-2">{withMinus(item.detail)}</p>
   </Link>
 );
 
@@ -64,7 +66,7 @@ const AttentionLane: React.FC = () => {
     return (
       <div className="rounded-xl border border-edge px-4 py-3 flex items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">내 자산 확인점을 불러오지 못했습니다.</p>
-        <button onClick={refetch} className="text-xs font-semibold text-ink underline underline-offset-4">
+        <button onClick={refetch} className="text-meta font-semibold text-ink underline underline-offset-4">
           다시 시도
         </button>
       </div>
@@ -90,7 +92,7 @@ const AttentionLane: React.FC = () => {
   return (
     <div>
       <h2 className="text-sm font-semibold text-ink-secondary mb-3">
-        Portfolio Attention
+        내 자산에서 볼 것
       </h2>
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">

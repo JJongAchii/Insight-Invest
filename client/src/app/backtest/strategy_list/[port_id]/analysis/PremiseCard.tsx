@@ -23,7 +23,7 @@ interface Item {
 const PremiseCard: React.FC<PremiseCardProps> = ({ premise, note }) => {
   if (!premise) {
     return (
-      <Card title="Research Premise">
+      <Card title="연구 전제">
         <p className="text-sm text-ink-muted">{note ?? "계산되지 않았습니다"}</p>
       </Card>
     );
@@ -38,13 +38,13 @@ const PremiseCard: React.FC<PremiseCardProps> = ({ premise, note }) => {
     },
     { label: "통화", value: dash(premise.currency) },
     ...(premise.return_basis
-      ? [{ label: "Return Basis", value: premise.return_basis }]
+      ? [{ label: "수익률 기준", value: premise.return_basis }]
       : []),
     ...(premise.execution_rule
-      ? [{ label: "Execution", value: premise.execution_rule }]
+      ? [{ label: "체결 방식", value: premise.execution_rule }]
       : []),
     ...(premise.calculation_version
-      ? [{ label: "Version", value: premise.calculation_version }]
+      ? [{ label: "계산 버전", value: premise.calculation_version }]
       : []),
     { label: "유니버스", value: `${premise.universe_n}종목` },
     {
@@ -59,7 +59,7 @@ const PremiseCard: React.FC<PremiseCardProps> = ({ premise, note }) => {
   ];
 
   return (
-    <Card title="Research Premise">
+    <Card title="연구 전제">
       {premise.cost_warning && (
         <div
           className="mb-4 px-3 py-2 rounded-lg text-sm"

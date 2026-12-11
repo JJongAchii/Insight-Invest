@@ -78,10 +78,10 @@ function Verdict({ verdict }: { verdict: BaseRateVerdict }) {
 function HorizonTable({ state }: { state: BaseRateState }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[15rem] text-[11px] sm:text-xs" data-testid="base-rate-table">
+      <table className="w-full min-w-[15rem] text-meta" data-testid="base-rate-table">
         <caption className="sr-only">{state.title} — 기간별 중앙값과 판정</caption>
         <thead>
-          <tr className="border-b border-edge text-[11px] text-ink-muted">
+          <tr className="border-b border-edge text-meta text-ink-muted">
             <th scope="col" className="py-1.5 pr-1.5 text-left font-medium sm:pr-2">기간</th>
             <th scope="col" className="px-1 py-1.5 text-right font-medium sm:px-1.5">
               <span className="block whitespace-nowrap">같은 상태</span>
@@ -102,17 +102,17 @@ function HorizonTable({ state }: { state: BaseRateState }) {
               <tr key={horizon.h} className="border-b border-edge last:border-0 align-top">
                 <th scope="row" className="whitespace-nowrap py-2 pr-1.5 text-left font-medium text-ink sm:pr-2">
                   {horizon.label}
-                  <span className="block whitespace-normal break-keep text-[10px] font-normal leading-4 text-ink-muted">
+                  <span className="block whitespace-normal break-keep text-meta font-normal leading-4 text-ink-muted">
                     {horizonSample(horizon)}
                   </span>
                 </th>
                 <td className="px-1 py-2 text-right sm:px-1.5">
                   <span className={`num ${toneClass(horizon.cond.median, thin)}`}>{signedPct(horizon.cond.median)}</span>
-                  <span className="num block text-[10px] text-ink-muted">({upText(horizon.cond.up)})</span>
+                  <span className="num block text-meta text-ink-muted">({upText(horizon.cond.up)})</span>
                 </td>
                 <td className="px-1 py-2 text-right sm:px-1.5">
                   <span className={`num ${toneClass(horizon.all.median)}`}>{signedPct(horizon.all.median)}</span>
-                  <span className="num block text-[10px] text-ink-muted">({upText(horizon.all.up)})</span>
+                  <span className="num block text-meta text-ink-muted">({upText(horizon.all.up)})</span>
                 </td>
                 <td className={`num whitespace-nowrap px-1 py-2 text-right sm:px-1.5 ${thin ? "text-ink-muted" : "text-ink"}`}>
                   {diffText(horizon.diff)}
@@ -136,10 +136,10 @@ function HorizonTable({ state }: { state: BaseRateState }) {
 /** 그림의 표 보기 — 툴팁에만 있는 하위 10%·상위 10%와 날 수도 여기서 읽는다. */
 function FiguresTable({ state }: { state: BaseRateState }) {
   return (
-    <details className="group text-xs">
+    <details className="group text-meta">
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">그림 수치 보기</summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[22rem] whitespace-nowrap text-[11px]">
+        <table className="w-full min-w-[22rem] whitespace-nowrap text-meta">
           <caption className="sr-only">{state.title} — 그림의 점과 선 수치</caption>
           <thead>
             <tr className="whitespace-nowrap border-b border-edge text-ink-muted">
@@ -182,10 +182,10 @@ function EpisodeList({ state }: { state: BaseRateState }) {
   const rows: EpisodeRow[] = episodeRows(state);
   if (rows.length === 0) return null;
   return (
-    <details className="group text-xs" data-testid="base-rate-episodes">
+    <details className="group text-meta" data-testid="base-rate-episodes">
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">구간 {rows.length}개 보기</summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[17rem] text-[11px]">
+        <table className="w-full min-w-[17rem] text-meta">
           <caption className="sr-only">{state.title} — 같은 상태였던 구간</caption>
           <thead>
             <tr className="break-keep border-b border-edge text-ink-muted">
@@ -202,7 +202,7 @@ function EpisodeList({ state }: { state: BaseRateState }) {
                   <wbr />
                   <span className="whitespace-nowrap">{row.to}</span>
                   {row.ongoing && (
-                    <span className="ml-1.5 inline-block rounded border border-edge-strong px-1 text-[10px] leading-4 text-ink">
+                    <span className="ml-1.5 inline-block rounded border border-edge-strong px-1 text-meta leading-4 text-ink">
                       진행 중
                     </span>
                   )}
@@ -212,7 +212,7 @@ function EpisodeList({ state }: { state: BaseRateState }) {
                   <span className={`num ${row.tone === "gain" ? "text-gains" : row.tone === "loss" ? "text-losses" : "text-ink-muted"}`}>
                     {row.median}
                   </span>
-                  {row.note && <span className="block break-keep text-[10px] text-ink-muted">{row.note}</span>}
+                  {row.note && <span className="block break-keep text-meta text-ink-muted">{row.note}</span>}
                 </td>
               </tr>
             ))}
@@ -231,7 +231,7 @@ function StateCard({ state, market }: { state: BaseRateState; market: BaseRateMa
         <h3 id={id} className="break-keep text-base font-semibold text-ink">
           {state.title ?? state.name}
         </h3>
-        <p className="mt-0.5 text-xs text-ink-secondary">{sampleLine(state)}</p>
+        <p className="mt-0.5 text-meta text-ink-secondary">{sampleLine(state)}</p>
       </header>
       {state.available && state.horizons.length > 0 ? (
         <>
@@ -356,7 +356,7 @@ function Body({ market, method }: { market: BaseRateMarket; method: RegimeBaseRa
             ))}
           </div>
         </div>
-        <p className="text-xs text-ink-muted">{market.tail}</p>
+        <p className="text-meta text-ink-muted">{market.tail}</p>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {market.states.map((state) => (

@@ -20,7 +20,7 @@ import { StateChip, questionLabel, stateLook } from "./parts";
 
 const MIN_CELL = 2; // 이보다 좁아지면 지도 안에서 가로로 민다
 const MAX_CELL = 24;
-const SYMBOL_MIN = 12; // 칸이 이만큼 넓을 때만 기호를 적는다
+const SYMBOL_MIN = 14; // 칸이 이만큼 넓을 때만 기호를 적는다(12px 기호가 칸 안에 들게)
 const AXIS_H = 16;
 const BAND_H = 10;
 const BAND_GAP = 3;
@@ -111,7 +111,7 @@ function yearTicks(months: string[], cell: number): { index: number; label: stri
   const ticks = months
     .map((month, index) => ({ month, index }))
     .filter(({ month, index }) =>
-      month.endsWith("-01") && Number(month.slice(0, 4)) % step === 0 && index * cell + 26 <= width,
+      month.endsWith("-01") && Number(month.slice(0, 4)) % step === 0 && index * cell + 32 <= width,
     )
     .map(({ month, index }) => ({ index, label: month.slice(0, 4) }));
   return ticks.length > 0 ? ticks : [{ index: 0, label: months[0] }];
@@ -170,7 +170,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="num text-xs text-ink-muted">
+      <p className="num text-meta text-ink-muted">
         월말 상태 · {first}~{last} · 모델 {models.length}개
       </p>
       <div className="flex min-w-0 items-start gap-3">
@@ -178,7 +178,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
           {bands.map((band) => (
             <div
               key={band.key}
-              className="flex items-center text-[10px] leading-none text-ink-muted"
+              className="flex items-center text-meta leading-none text-ink-muted"
               style={{ height: BAND_H, marginBottom: BAND_GAP }}
             >
               {band.label}
@@ -190,7 +190,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
             return (
               <div
                 key={model.model_id}
-                className={`truncate text-[11px] leading-4 ${empty ? "text-ink-muted" : "text-ink-secondary"}`}
+                className={`truncate text-meta leading-4 ${empty ? "text-ink-muted" : "text-ink-secondary"}`}
                 style={{ height: ROW_H, marginBottom: ROW_GAP }}
                 title={empty ? `${model.name_ko} — 이 지도에 월말 상태가 없습니다` : model.name_ko}
               >
@@ -243,7 +243,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
                   <text
                     x={tick.index * cell + 2}
                     y={AXIS_H - 6}
-                    fontSize={10}
+                    fontSize={12}
                     fill="var(--text-muted)"
                     className="num"
                   >
@@ -307,7 +307,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
                               y={y + ROW_H / 2}
                               textAnchor="middle"
                               dominantBaseline="central"
-                              fontSize={10}
+                              fontSize={12}
                               fill={look.level === 2 ? "var(--surface)" : "var(--text-primary)"}
                               pointerEvents="none"
                             >
@@ -324,8 +324,8 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
           )}
         </div>
       </div>
-      {scrolls && <p className="text-xs text-ink-muted">지도를 옆으로 밀면 이전 달이 보입니다.</p>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-secondary">
+      {scrolls && <p className="text-meta text-ink-muted">지도를 옆으로 밀면 이전 달이 보입니다.</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-secondary">
         {(scale?.levels ?? []).map((level) => (
           <StateChip key={level.code} question={question} scale={scale} scaleValue={level.code} />
         ))}
@@ -347,7 +347,7 @@ function MapGrid({ map, question, scale, region }: MapGridProps) {
         )}
       </div>
       {!bearKnown && (
-        <p className="text-xs text-ink-muted">약세장 연표를 만들 지수 자료가 없어 음영을 그리지 않았습니다</p>
+        <p className="text-meta text-ink-muted">약세장 연표를 만들 지수 자료가 없어 음영을 그리지 않았습니다</p>
       )}
     </div>
   );

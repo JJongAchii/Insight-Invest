@@ -77,14 +77,14 @@ const WatchlistTable: React.FC<WatchlistTableProps> = ({
                   >
                     {item.name ?? item.ticker}
                   </Link>
-                  <span className="ml-1.5 text-xs text-ink-muted num">
+                  <span className="ml-1.5 text-meta text-ink-muted num">
                     {item.ticker}
                   </span>
-                  <p className="mt-1 max-w-[260px] truncate text-xs text-ink-secondary">
+                  <p className="mt-1 max-w-[260px] truncate text-meta text-ink-secondary">
                     {item.thesis || "관심 논거를 기록해 두세요"}
                   </p>
                   {item.review_date && (
-                    <p className="mt-1 text-xs text-ink-muted">검토 {formatDate(item.review_date)}</p>
+                    <p className="mt-1 text-meta text-ink-muted">검토 {formatDate(item.review_date)}</p>
                   )}
                 </td>
                 <td className="table-cell text-right">
@@ -115,7 +115,7 @@ const WatchlistTable: React.FC<WatchlistTableProps> = ({
                 </td>
                 {showAdded && (
                   <td className="table-cell text-right">
-                    <span className="num text-ink-muted text-xs">
+                    <span className="num text-ink-muted text-meta">
                       {formatDate(item.added_at)}
                     </span>
                   </td>

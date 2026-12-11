@@ -23,6 +23,7 @@ import HoldingButton from "@/components/HoldingButton";
 import FactorBars from "@/components/charts/FactorBars";
 import PageHeader from "@/components/ui/PageHeader";
 import { fmtEok, fmtJo, Segmented } from "../../insight/format";
+import { fmtNumber, fmtPct, fmtRatioPct, fmtSignedRatio } from "@/components/info/format";
 import StockPriceFlowsChart from "./StockPriceFlowsChart";
 import FundamentalsCard from "./FundamentalsCard";
 import {
@@ -31,17 +32,18 @@ import {
   formatPrice,
   formatReferenceSource,
   formatShares,
+  securityTypeLabel,
 } from "@/lib/market";
 
 type Period = "3m" | "6m" | "1y" | "3y" | "all";
 type FlowMode = "frgn" | "inst" | "both";
 
 const PERIOD_OPTIONS: { value: Period; label: string; days: number; months: number }[] = [
-  { value: "3m", label: "3M", days: 91, months: 3 },
-  { value: "6m", label: "6M", days: 182, months: 6 },
-  { value: "1y", label: "1Y", days: 365, months: 12 },
-  { value: "3y", label: "3Y", days: 365 * 3, months: 36 },
-  { value: "all", label: "ALL", days: 365 * 10, months: 120 },
+  { value: "3m", label: "3개월", days: 91, months: 3 },
+  { value: "6m", label: "6개월", days: 182, months: 6 },
+  { value: "1y", label: "1년", days: 365, months: 12 },
+  { value: "3y", label: "3년", days: 365 * 3, months: 36 },
+  { value: "all", label: "전체", days: 365 * 10, months: 120 },
 ];
 
 const FLOW_OPTIONS: { id: FlowMode; label: string }[] = [
@@ -51,11 +53,12 @@ const FLOW_OPTIONS: { id: FlowMode; label: string }[] = [
 ];
 
 /** Fractional return (0.12) → "+12.0%". */
-const fmtReturn = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(1)}%`;
-};
+const fmtReturn = (value: number | null | undefined): string => fmtSignedRatio(value, 1);
+
+/** Fractional level (volatility 0.771 → "77.1%", drawdown −0.25 → "−25.0%"); no plus. */
+const fmtLevel = (value: number | null | undefined): string => fmtRatioPct(value, 1);
+
+const MARKET_NAME: Record<string, string> = { KR: "한국", US: "미국" };
 
 const returnDelta = (
   value: number | null | undefined
@@ -171,19 +174,19 @@ const StockDetailPage = () => {
   const mktcap = summary.mktcap ?? meta.marketcap;
   const hasFundSizeContract = meta.fund_size !== undefined;
   const size = isEtf && hasFundSizeContract ? (meta.fund_size ?? null) : mktcap;
-  let sizeLabel = "Market Cap";
+  let sizeLabel = "시가총액";
   if (isEtf && hasFundSizeContract) {
     sizeLabel =
       meta.fund_size_source === "estimate_close_x_share_class_shares"
-        ? "Fund Size (est.)"
-        : "Fund Size";
+        ? "순자산 (추정)"
+        : "순자산";
   }
   const sizeSource = isEtf ? meta.fund_size_source : meta.marketcap_source;
   const referenceTypeLabel =
     meta.security_subtype &&
     meta.security_subtype.toUpperCase() !== meta.security_type?.toUpperCase()
-      ? `${meta.security_type ?? "—"} · ${meta.security_subtype}`
-      : (meta.security_type ?? "—");
+      ? `${securityTypeLabel(meta.security_type)} · ${meta.security_subtype}`
+      : securityTypeLabel(meta.security_type);
   const tradingViewSymbol = isKr ? `KRX-${meta.ticker}` : meta.ticker;
   const showFrgn = flowMode === "frgn" || flowMode === "both";
   const showInst = flowMode === "inst" || flowMode === "both";
@@ -216,15 +219,15 @@ const StockDetailPage = () => {
           },
           {
             label: "PER",
-            value: summary.per != null ? summary.per.toFixed(2) : "—",
+            value: fmtNumber(summary.per, 2),
           },
           {
             label: "PBR",
-            value: summary.pbr != null ? summary.pbr.toFixed(2) : "—",
+            value: fmtNumber(summary.pbr, 2),
           },
           {
             label: "배당수익률",
-            value: summary.div != null ? `${summary.div.toFixed(2)}%` : "—",
+            value: fmtPct(summary.div, 2),
           },
         ]
       : []),
@@ -242,7 +245,6 @@ const StockDetailPage = () => {
         </button>
         <div className="min-w-0 flex-1">
           <PageHeader
-            eyebrow="Security dossier"
             title={meta.name ?? meta.ticker}
             description={
               <>
@@ -253,7 +255,7 @@ const StockDetailPage = () => {
             }
             meta={
               <>
-                <span>{meta.iso_code}</span>
+                <span>{MARKET_NAME[meta.iso_code] ?? meta.iso_code}</span>
                 <span>·</span>
                 <span>{seriesContract.label}</span>
                 <span>·</span>
@@ -271,7 +273,7 @@ const StockDetailPage = () => {
                 <p className="num text-3xl font-semibold tracking-[-0.04em] text-ink">
                   {formatPrice(summary.latest_price, meta.iso_code)}
                 </p>
-                <p className="mt-1 text-[11px] text-ink-muted num">
+                <p className="mt-1 text-meta text-ink-muted num">
                   {summary.latest_date
                     ? `가격 기준 ${formatDate(summary.latest_date)}`
                     : "가격 기준일 없음"}
@@ -308,7 +310,7 @@ const StockDetailPage = () => {
                 href={`https://finance.naver.com/item/main.naver?code=${meta.ticker}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-meta font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
               >
                 네이버 금융 <ExternalLink size={12} aria-hidden />
               </a>
@@ -317,7 +319,7 @@ const StockDetailPage = () => {
               href={`https://www.tradingview.com/symbols/${tradingViewSymbol}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-meta font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
             >
               TradingView <ExternalLink size={12} aria-hidden />
             </a>
@@ -335,8 +337,8 @@ const StockDetailPage = () => {
           <StatTile label="3개월" value={fmtReturn(metrics.return_3m)} deltaType={returnDelta(metrics.return_3m)} />
           <StatTile label="연초 이후" value={fmtReturn(metrics.ytd_return)} deltaType={returnDelta(metrics.ytd_return)} />
           <StatTile label="1년" value={fmtReturn(metrics.return_1y)} deltaType={returnDelta(metrics.return_1y)} />
-          <StatTile label="변동성" value={fmtReturn(metrics.volatility)} />
-          <StatTile label="최대 낙폭" value={fmtReturn(metrics.mdd)} deltaType={metrics.mdd != null && metrics.mdd < 0 ? "loss" : "neutral"} />
+          <StatTile label="변동성" value={fmtLevel(metrics.volatility)} />
+          <StatTile label="최대 낙폭" value={fmtLevel(metrics.mdd)} deltaType={metrics.mdd != null && metrics.mdd < 0 ? "loss" : "neutral"} />
         </section>
       </div>
 
@@ -362,7 +364,7 @@ const StockDetailPage = () => {
             <LoadingState label="가격 데이터를 불러오는 중..." />
           ) : priceData?.prices && priceData.prices.length > 0 ? (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-3 text-meta">
                 <span className="font-semibold text-ink">{seriesContract.label}</span>
                 <span className="text-ink-muted num">{seriesContract.calculation_version}</span>
                 {seriesContract.warning && <span className="w-full text-status-warn"><StatusIcon level="warn" size={12} inline />{seriesContract.warning}</span>}
@@ -385,31 +387,30 @@ const StockDetailPage = () => {
 
         <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
           <div className="border-b border-edge px-5 py-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Instrument index</p>
-            <h2 className="mt-1 text-base font-semibold text-ink">종목 기준값</h2>
+            <h2 className="text-section font-semibold text-ink">종목 기준값</h2>
           </div>
           <dl className="divide-y divide-edge px-5">
             {instrumentFacts.map((fact) => (
               <div key={fact.label} className="flex items-baseline justify-between gap-4 py-3">
-                <dt className="text-xs text-ink-muted">{fact.label}</dt>
+                <dt className="text-meta text-ink-muted">{fact.label}</dt>
                 <dd className="num text-sm font-semibold text-ink">{fact.value}</dd>
               </div>
             ))}
           </dl>
-          <div className="border-t border-edge bg-raised/50 px-5 py-4 text-[11px] leading-5 text-ink-muted">
+          <div className="border-t border-edge bg-raised/50 px-5 py-4 text-meta leading-5 text-ink-muted">
             {!isKr ? (
               <>
                 <p className="font-semibold text-ink-secondary">
                   참조 데이터{meta.reference_as_of ? ` · ${formatDate(meta.reference_as_of)}` : " · 기준일 없음"}
                 </p>
-                <p className="mt-1">Type {referenceTypeLabel}</p>
-                {meta.weighted_shares_outstanding != null && <p>Weighted shares {formatShares(meta.weighted_shares_outstanding)}</p>}
-                {sizeSource && <p>Size source {formatReferenceSource(sizeSource)}</p>}
+                <p className="mt-1">유형 {referenceTypeLabel}</p>
+                {meta.weighted_shares_outstanding != null && <p>가중 발행주식수 {formatShares(meta.weighted_shares_outstanding)}</p>}
+                {sizeSource && <p>규모 출처 {formatReferenceSource(sizeSource)}</p>}
                 {meta.fund_size_source === "estimate_close_x_share_class_shares" && (
-                  <p className="mt-2">Fund Size는 최근 종가×발행좌수 추정치이며 운용사 보고 AUM이 아닙니다.{meta.fund_size_as_of ? ` 가격 기준 ${formatDate(meta.fund_size_as_of)}` : ""}</p>
+                  <p className="mt-2">순자산은 최근 종가×발행좌수 추정치이며 운용사가 보고한 순자산(AUM)이 아닙니다.{meta.fund_size_as_of ? ` 가격 기준 ${formatDate(meta.fund_size_as_of)}` : ""}</p>
                 )}
                 {meta.marketcap_source === "massive_close_x_weighted_shares" && (
-                  <p className="mt-2">Market Cap은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.{meta.marketcap_as_of ? ` 가격 기준 ${formatDate(meta.marketcap_as_of)}` : ""}</p>
+                  <p className="mt-2">시가총액은 최근 종가와 Massive 가중 발행주식수로 계산했습니다.{meta.marketcap_as_of ? ` 가격 기준 ${formatDate(meta.marketcap_as_of)}` : ""}</p>
                 )}
               </>
             ) : isEtf || !summary.valuation ? (

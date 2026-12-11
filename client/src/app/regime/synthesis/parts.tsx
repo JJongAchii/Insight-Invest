@@ -13,6 +13,7 @@ import type {
 import { levelIndex, stateStyle, unitStatusLabel } from "@/lib/regimeScale.mjs";
 import { PHASE_COLORS } from "../phases";
 import StatusIcon from "@/components/info/StatusIcon";
+import { fmtNumber } from "@/components/info/format";
 
 /** 질문 Q1~Q6 순서(백엔드 Question 선언 순서). */
 export const QUESTION_ORDER: RegimeQuestion[] = [
@@ -72,11 +73,7 @@ export function decisionTime(iso: string | null | undefined): string {
 export function formatScore(score: BoardRow["score"] | undefined): string {
   if (!score || typeof score.value !== "number" || !Number.isFinite(score.value)) return "—";
   const digits = Math.min(6, Math.max(0, Math.trunc(score.decimals ?? 2)));
-  const text = score.value.toLocaleString("ko-KR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  return `${text}${score.unit ?? ""}`;
+  return `${fmtNumber(score.value, digits)}${score.unit ?? ""}`;
 }
 
 /** 성장·물가 사분면을 칠할 때의 색 농도(표면과 섞는 비율). 글자는 기본 잉크색이 읽히는 농도다. */
@@ -139,7 +136,7 @@ export function StateChip({ question, scale, scaleValue, symbol, label, hatched 
       : "border border-edge bg-raised text-ink-secondary";
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${tone} ${hatched ? "regime-hatch" : ""}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-meta font-semibold ${tone} ${hatched ? "regime-hatch" : ""}`}
       style={look.tint ? { backgroundColor: look.tint } : undefined}
       data-hatched={hatched || undefined}
     >
@@ -169,11 +166,11 @@ const RESULT_STYLE: Record<BoardRow["badge"]["kind"], string> = {
 
 /** 과거 성적 배지 — 백엔드 문구(text_ko) 그대로, 모양만 kind로 가른다(측정 실선·미측정 점선·기록 없음 테두리 없음). */
 export function ResultBadge({ badge }: { badge: BoardRow["badge"] | null | undefined }) {
-  if (!badge?.text_ko) return <span className="text-xs text-ink-muted">—</span>;
+  if (!badge?.text_ko) return <span className="text-meta text-ink-muted">—</span>;
   const kind = Object.hasOwn(RESULT_STYLE, badge.kind) ? badge.kind : "no_record";
   return (
     <span
-      className={`inline-block max-w-[18rem] whitespace-normal rounded-md text-xs leading-5 ${kind === "no_record" ? "" : "px-2 py-0.5"} ${RESULT_STYLE[kind]}`}
+      className={`inline-block max-w-[18rem] whitespace-normal rounded-md text-meta leading-5 ${kind === "no_record" ? "" : "px-2 py-0.5"} ${RESULT_STYLE[kind]}`}
       data-kind={kind}
     >
       {badge.text_ko}
@@ -184,7 +181,7 @@ export function ResultBadge({ badge }: { badge: BoardRow["badge"] | null | undef
 /** lag_rule 판정 표시 — 짧은 문구와 전체 설명(title). */
 export function LagRuleNote() {
   return (
-    <span className="text-[11px] text-ink-muted" title="당시 공표값이 아니라 최신 수정값으로 재현">
+    <span className="text-meta text-ink-muted" title="당시 공표값이 아니라 최신 수정값으로 재현">
       최신 수정값 재현
     </span>
   );

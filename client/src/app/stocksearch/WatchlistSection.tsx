@@ -24,8 +24,8 @@ const WatchlistSection: React.FC = () => {
             <Star size={15} fill="currentColor" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register{data ? ` · ${items.length}` : ""}</p>
-            <h2 id="watchlist-title" className="mt-0.5 truncate text-base font-semibold text-ink">관심 논거가 있는 종목</h2>
+            <p className="text-meta font-semibold text-ink-muted">관심종목{data ? ` · ${items.length}개` : ""}</p>
+            <h2 id="watchlist-title" className="mt-0.5 truncate text-section font-semibold text-ink">관심 논거가 있는 종목</h2>
           </div>
         </div>
         <button
@@ -34,7 +34,7 @@ const WatchlistSection: React.FC = () => {
           aria-expanded={!collapsed}
           aria-controls="watchlist-content"
           aria-label={collapsed ? "관심종목 펼치기" : "관심종목 접기"}
-          className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-xs"
+          className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-meta"
         >
           {collapsed ? "펼치기" : "접기"}
           {collapsed ? <ChevronDown size={15} aria-hidden /> : <ChevronUp size={15} aria-hidden />}

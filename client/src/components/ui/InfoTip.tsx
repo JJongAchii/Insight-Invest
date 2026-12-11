@@ -62,7 +62,7 @@ const InfoTip: React.FC<InfoTipProps> = ({
 
   const body = entry ? (
     <>
-      <span className="block font-semibold text-ink text-[13px] mb-1">
+      <span className="mb-1 block text-body font-semibold text-ink">
         {entry.title}
       </span>
       <span className="block text-ink-secondary">{entry.what}</span>
@@ -133,7 +133,7 @@ const InfoTip: React.FC<InfoTipProps> = ({
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          <span className="block w-72 max-w-[80vw] bg-overlay border border-edge rounded-xl shadow-xl p-3.5 text-left text-xs leading-relaxed font-normal normal-case tracking-normal whitespace-normal cursor-auto">
+          <span className="block w-72 max-w-[80vw] cursor-auto whitespace-normal break-keep rounded-xl border border-edge bg-overlay p-3.5 text-left text-table font-normal normal-case tracking-normal shadow-xl">
             {body}
           </span>
         </span>

@@ -8,6 +8,7 @@ import Card from "@/components/ui/Card";
 import InfoTip from "@/components/ui/InfoTip";
 import EmptyState from "@/components/ui/EmptyState";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
+import { fmtNumber } from "@/components/info/format";
 import { tokenSelectStyles } from "@/components/ui/selectStyles";
 
 export interface CorrelationAsset {
@@ -92,12 +93,12 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
         }
         action={
           data.as_of && (
-            <span className="text-xs text-ink-muted num">as of {data.as_of}</span>
+            <span className="text-meta text-ink-muted num">{data.as_of} 기준</span>
           )
         }
       >
         {n === 0 ? (
-          <EmptyState title="No correlation data" />
+          <EmptyState title="상관 데이터가 없습니다" />
         ) : (
           <div className="overflow-x-auto">
             <div
@@ -111,7 +112,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
               {tickers.map((t) => (
                 <div
                   key={`col-${t}`}
-                  className="px-2 py-1.5 text-xs font-medium text-ink-secondary text-center truncate"
+                  className="px-2 py-1.5 text-meta font-medium text-ink-secondary text-center truncate"
                   title={t}
                 >
                   {t}
@@ -121,7 +122,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
               {matrix.map((row, i) => (
                 <React.Fragment key={`row-${tickers[i]}`}>
                   <div
-                    className="px-2 py-1.5 text-xs font-medium text-ink-secondary text-right truncate"
+                    className="px-2 py-1.5 text-meta font-medium text-ink-secondary text-right truncate"
                     title={tickers[i]}
                   >
                     {tickers[i]}
@@ -131,7 +132,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
                     return (
                       <div
                         key={`cell-${i}-${j}`}
-                        className={`px-2 py-1.5 rounded-sm text-center num text-xs ${
+                        className={`px-2 py-1.5 rounded-sm text-center num text-meta ${
                           isDiag ? "bg-raised text-ink-muted" : "text-ink"
                         }`}
                         style={
@@ -141,11 +142,11 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
                         }
                         title={
                           v !== null
-                            ? `${tickers[i]}–${tickers[j]}: ${v.toFixed(2)}`
-                            : `${tickers[i]}–${tickers[j]}: n/a`
+                            ? `${tickers[i]}–${tickers[j]}: ${fmtNumber(v, 2)}`
+                            : `${tickers[i]}–${tickers[j]}: 자료 없음`
                         }
                       >
-                        {v === null ? "—" : v.toFixed(2)}
+                        {v === null ? "—" : fmtNumber(v, 2)}
                       </div>
                     );
                   })}
@@ -154,7 +155,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
             </div>
 
             {/* Diverging legend */}
-            <div className="flex items-center gap-2 mt-4 text-xs text-ink-muted">
+            <div className="flex items-center gap-2 mt-4 text-meta text-ink-muted">
               <span className="num">−1</span>
               <span
                 className="h-2 w-40 rounded-full"
@@ -174,7 +175,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
       <Card
         title={
           <span className="inline-flex items-center gap-1.5">
-            롤링 상관
+            구간별 상관
             <InfoTip helpKey="opt.rolling_corr" />
           </span>
         }
@@ -187,10 +188,10 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
                 onChange={(opt) => handlePairSelect(0, opt)}
                 styles={tokenSelectStyles}
                 isDisabled={isRollingLoading}
-                aria-label="Rolling pair asset A"
+                aria-label="구간별 상관 첫째 자산"
               />
             </div>
-            <span className="text-xs text-ink-muted">vs</span>
+            <span className="text-meta text-ink-muted">대</span>
             <div className="w-32">
               <Select<PairOption>
                 options={pairOptions.filter((o) => o.value !== pairA?.value)}
@@ -198,7 +199,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
                 onChange={(opt) => handlePairSelect(1, opt)}
                 styles={tokenSelectStyles}
                 isDisabled={isRollingLoading}
-                aria-label="Rolling pair asset B"
+                aria-label="구간별 상관 둘째 자산"
               />
             </div>
           </div>
@@ -206,8 +207,8 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
       >
         {!rolling || rollingData.length === 0 ? (
           <EmptyState
-            title="롤링 상관 데이터가 없습니다"
-            hint="두 자산을 선택하면 롤링 상관이 표시됩니다"
+            title="구간별 상관 데이터가 없습니다"
+            hint="두 자산을 선택하면 구간별 상관이 표시됩니다"
           />
         ) : (
           <TimeSeriesChart
@@ -217,7 +218,7 @@ const CorrelationSection: React.FC<CorrelationSectionProps> = ({
             ]}
             height={280}
             baseline={0}
-            yFormatter={(v) => v.toFixed(2)}
+            yFormatter={(v) => fmtNumber(v, 2)}
           />
         )}
       </Card>

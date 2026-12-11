@@ -110,14 +110,14 @@ export default function DataState({
   );
   if (compact) {
     return (
-      <section aria-label="데이터 상태" className="px-1 text-[11px] leading-5 text-ink-secondary">
+      <section aria-label="데이터 상태" className="px-1 text-meta leading-5 text-ink-secondary">
         {line}
       </section>
     );
   }
 
   return (
-    <section aria-label="데이터 상태" className="rounded-xl border border-edge bg-surface px-4 py-3 text-xs leading-5 text-ink-secondary">
+    <section aria-label="데이터 상태" className="rounded-xl border border-edge bg-surface px-4 py-3 text-meta leading-5 text-ink-secondary">
       {line}
       {coverage && (
         <div className="mt-1.5 space-y-1">

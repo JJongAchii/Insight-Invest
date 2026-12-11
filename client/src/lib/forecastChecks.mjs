@@ -49,8 +49,11 @@ const QUARTERLY = new Set(["us_real_gdp"]);
  * }} ForecastActual
  */
 
-const number = (/** @type {number} */ value, /** @type {number} */ digits) =>
-  value.toLocaleString("en-US", { maximumFractionDigits: digits });
+/** Digits with separators and the true minus: number(−0.5, 2) → "−0.5". */
+const number = (/** @type {number} */ value, /** @type {number} */ digits) => {
+  const text = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: digits });
+  return value < 0 && Number(text.replace(/,/g, "")) !== 0 ? `${MINUS}${text}` : text;
+};
 
 /** @param {string} body @param {string} unit */
 const withUnit = (body, unit) => `${UNIT_PREFIX[unit] ?? ""}${body}${UNIT_SUFFIX[unit] ?? ""}`;

@@ -4,7 +4,7 @@ import React from "react";
 export function Pill({ className, children }: { className: string; children: React.ReactNode }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${className}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-meta font-medium ${className}`}
     >
       {children}
     </span>
@@ -31,7 +31,7 @@ export function Section({
           <Icon size={17} className="text-ink-secondary" aria-hidden />
           {title}
         </h2>
-        {meta && <div className="text-xs text-ink-muted">{meta}</div>}
+        {meta && <div className="text-meta text-ink-muted">{meta}</div>}
       </div>
       {children}
     </section>
@@ -49,7 +49,7 @@ export function EmptyLine({ children }: { children: React.ReactNode }) {
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-ink-muted">{label}</dt>
+      <dt className="text-meta text-ink-muted">{label}</dt>
       <dd className="mt-1 text-sm text-ink">{children}</dd>
     </div>
   );

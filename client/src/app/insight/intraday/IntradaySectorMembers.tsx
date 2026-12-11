@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { IntradaySectorDetail, useFetchMetaDataQuery } from "@/state/api";
+import { krwUnitFor } from "@/components/info/format";
 import { fmtJo, fmtPct, signClass } from "../format";
 
 const SORTS = [
@@ -42,6 +43,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
   const pages = Math.max(1, Math.ceil(filtered.length / 25));
   const page = Math.min(requestedPage, pages);
   const visible = filtered.slice((page - 1) * 25, page * 25);
+  const valueUnit = krwUnitFor(visible.map((row) => row.value));
   const name = (row: Member) => {
     const metaId = tickerToMetaId.get(row.ticker);
     const href = metaId == null ? `/stocksearch?q=${encodeURIComponent(row.name || row.ticker)}` : `/stock/${metaId}`;
@@ -49,12 +51,12 @@ export default function IntradaySectorMembers({ detail, asOf }: {
       <Link prefetch={false} href={href} className="inline-flex max-w-full items-center gap-1 font-medium text-ink underline-offset-4 hover:underline">
         <span className="break-words">{row.name || row.ticker}</span><ArrowUpRight size={12} className="shrink-0 text-ink-muted" />
       </Link>
-      <p className="mt-1 text-[10px] text-ink-muted"><span className="num">{row.ticker}</span> · {row.market}</p>
+      <p className="mt-1 text-meta text-ink-muted"><span className="num">{row.ticker}</span> · {row.market}</p>
     </div>;
   };
 
   return <>
-    <p className="px-5 pb-4 text-xs leading-5 text-ink-muted">
+    <p className="px-5 pb-4 text-meta leading-5 text-ink-muted">
       {asOf ?? "시각 미확인"} 기준 · {detail.members.length}종목 · 지연 시세<br />
       이 스냅샷에 가격이 있는 종목입니다. 거래정지·가격 미형성 종목은 제외됩니다.
       종목명을 누르면 상세 분석으로 이동합니다.
@@ -64,19 +66,19 @@ export default function IntradaySectorMembers({ detail, asOf }: {
         <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-edge bg-surface px-3 py-2 text-ink-muted">
           <Search size={14} className="shrink-0" />
           <input type="search" aria-label="장중 구성 종목 검색" placeholder="종목명·코드·시장 검색" value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none" />
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="min-w-0 flex-1 bg-transparent text-meta text-ink outline-none" />
         </label>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-meta">
           <select aria-label="장중 구성 종목 정렬 기준" value={sort} onChange={(e) => { setSort(e.target.value as typeof sort); setPage(1); }} className="rounded-lg border border-edge bg-surface px-2 py-2 text-ink">
             {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
-          <button type="button" className="btn-secondary px-2 py-2 text-xs" aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"} onClick={() => { setAsc(!asc); setPage(1); }}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
+          <button type="button" className="btn-secondary px-2 py-2 text-meta" aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"} onClick={() => { setAsc(!asc); setPage(1); }}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
         </div>
       </div>
       {visible.length === 0 ? <p className="px-5 py-10 text-center text-sm text-ink-muted" role="status">일치하는 종목이 없습니다. 검색어를 바꿔보세요.</p> : <>
         <div className="hidden md:block">
           <table className="w-full text-sm" aria-label={`${detail.name} 장중 구성 종목`}>
-            <thead className="border-b border-edge text-[11px] text-ink-secondary"><tr>
+            <thead className="border-b border-edge text-meta text-ink-secondary"><tr>
               <th scope="col" className="px-5 py-3 text-left font-medium">종목</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">스냅샷 가격</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">전일 대비</th>
@@ -86,20 +88,20 @@ export default function IntradaySectorMembers({ detail, asOf }: {
               <td className="max-w-[280px] px-5 py-4">{name(row)}</td>
               <td className="num whitespace-nowrap px-5 py-4 text-right">{price(row.close)}</td>
               <td className={`whitespace-nowrap px-5 py-4 text-right ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</td>
-              <td className="num whitespace-nowrap px-5 py-4 text-right text-ink-secondary">{fmtJo(row.value)}</td>
+              <td className="num whitespace-nowrap px-5 py-4 text-right text-ink-secondary">{fmtJo(row.value, valueUnit)}</td>
             </tr>)}</tbody>
           </table>
         </div>
         <div className="divide-y divide-edge md:hidden">{visible.map((row) => <article key={row.ticker} className="px-5 py-4">
           {name(row)}
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div><dt className="text-[10px] text-ink-muted">스냅샷 가격</dt><dd className="num mt-1">{price(row.close)}</dd></div>
-            <div><dt className="text-[10px] text-ink-muted">전일 대비</dt><dd className={`mt-1 ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</dd></div>
-            <div className="col-span-2 flex items-center justify-between gap-2"><dt className="text-[10px] text-ink-muted">누적 거래대금</dt><dd className="num text-ink-secondary">{fmtJo(row.value)}</dd></div>
+            <div><dt className="text-meta text-ink-muted">스냅샷 가격</dt><dd className="num mt-1">{price(row.close)}</dd></div>
+            <div><dt className="text-meta text-ink-muted">전일 대비</dt><dd className={`mt-1 ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</dd></div>
+            <div className="col-span-2 flex items-center justify-between gap-2"><dt className="text-meta text-ink-muted">누적 거래대금</dt><dd className="num text-ink-secondary">{fmtJo(row.value, valueUnit)}</dd></div>
           </dl>
         </article>)}</div>
       </>}
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-xs text-ink-muted">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-meta text-ink-muted">
         <span aria-live="polite">검색 결과 {filtered.length}종목 · {page}/{pages}페이지</span>
         <div className="flex gap-2">
           <button type="button" className="btn-secondary p-2 disabled:opacity-40" aria-label="장중 구성 종목 이전 페이지" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></button>

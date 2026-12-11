@@ -6,9 +6,9 @@ import { StrategyLiveResponse } from "@/state/api";
 import Card from "@/components/ui/Card";
 import StatTile from "@/components/ui/StatTile";
 import EmptyState from "@/components/ui/EmptyState";
+import { fmtSignedPct } from "@/components/info/format";
 
-const fmtPct = (v: number | null | undefined, digits = 2): string =>
-  v == null || Number.isNaN(v) ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(digits)}%`;
+const fmtPct = (v: number | null | undefined, digits = 2): string => fmtSignedPct(v, digits);
 
 interface LiveHeadlineProps {
   live?: StrategyLiveResponse;
@@ -21,7 +21,7 @@ const LiveHeadline: React.FC<LiveHeadlineProps> = ({ live }) => {
 
   if (nav.length === 0) {
     return (
-      <Card title="Live Tracking">
+      <Card title="저장 후 실전 추적">
         <EmptyState
           title="실전 추적 준비 중"
           hint="다음 데일리 파이프라인 실행 후 표시됩니다"
@@ -46,10 +46,10 @@ const LiveHeadline: React.FC<LiveHeadlineProps> = ({ live }) => {
 
   return (
     <Card
-      title="Live Tracking"
+      title="저장 후 실전 추적"
       action={
         live?.as_of ? (
-          <span className="text-xs text-ink-muted">as_of {live.as_of}</span>
+          <span className="text-meta text-ink-muted">{live.as_of} 기준</span>
         ) : undefined
       }
     >
@@ -70,7 +70,7 @@ const LiveHeadline: React.FC<LiveHeadlineProps> = ({ live }) => {
           label="현재 낙폭"
           value={fmtPct(ddPct)}
           deltaType={ddPct < 0 ? "loss" : "neutral"}
-          sub={`백테스트 MDD ${fmtPct(btMdd)}`}
+          sub={`백테스트 최대 낙폭 ${fmtPct(btMdd)}`}
         />
         <StatTile
           label="경과 거래일"

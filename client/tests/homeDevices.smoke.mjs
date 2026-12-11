@@ -8,7 +8,7 @@ import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import {
   EXPECTED, SENTENCES, deskFor, indexRows, intradayFor, macro, overview, spotlight, strategies, strategyNav,
 } from "./homeDevices.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3144");
 const output = await outputDir("/tmp/insight-home-devices-review");
@@ -254,12 +254,17 @@ try {
     await setTheme(page, "dark");
   });
 
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await noSmallText(page);
+    await noAsciiMinus(page);
+  });
+
   await check("The strategy table reads its columns in Korean", async () => {
     const personal = page.locator("main details").filter({ has: page.locator("summary", { hasText: "개인 투자 도구" }) }).last();
     await personal.locator("summary").click();
     const table = page.locator("table").filter({ hasText: "예시 전략" });
     await table.waitFor();
-    assert.deepEqual((await table.locator("thead th").allInnerTexts()).map((text) => text.trim()), ["전략", "연환산 수익률", "샤프", "기준가 추이"]);
+    assert.deepEqual((await table.locator("thead th").allInnerTexts()).map((text) => text.trim()), ["전략", "연환산 수익률", "샤프 비율", "기준가 추이"]);
     await personal.locator("summary").click();
   });
 

@@ -17,6 +17,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { fmtNumber, fmtPct as fmtLevelPct, fmtSignedPp, krwUnitFor } from "@/components/info/format";
 import {
   fmtEok,
   fmtJo,
@@ -29,14 +30,14 @@ import {
 const MAX_ROWS = 30;
 
 const TYPE_OPTIONS: { id: InsightSignalType; label: string }[] = [
-  { id: "streak", label: "Streak" },
-  { id: "intensity", label: "Intensity" },
-  { id: "divergence", label: "Divergence" },
+  { id: "streak", label: "연속" },
+  { id: "intensity", label: "강도" },
+  { id: "divergence", label: "괴리" },
 ];
 
 const INVESTOR_OPTIONS: { id: InsightInvestor; label: string }[] = [
-  { id: "frgn", label: "Foreign" },
-  { id: "inst", label: "Institution" },
+  { id: "frgn", label: "외국인" },
+  { id: "inst", label: "기관" },
 ];
 
 const HELP_KEYS: Record<InsightSignalType, string> = {
@@ -91,9 +92,9 @@ const TrackRecordStrip: React.FC<{
   return (
     <div className="rounded-xl border border-edge bg-raised p-3 flex flex-col gap-2.5">
       <div className="flex items-center gap-1.5">
-        <span className="text-xs font-semibold text-ink-secondary">
-          Historical Track Record ·{" "}
-          {b20 ? "동일가중 평균 대비" : "구 벤치마크 기준 · 집계 갱신 대기"}{" "}
+        <span className="text-meta font-semibold text-ink-secondary">
+          과거 성과 ·{" "}
+          {b20 ? "동일가중 평균 대비" : "이전 비교 기준 · 집계 갱신 대기"}{" "}
           (2016~)
         </span>
         <InfoTip helpKey="signal.study" />
@@ -111,26 +112,25 @@ const TrackRecordStrip: React.FC<{
               key={h}
               className="rounded-lg border border-edge bg-surface px-3 py-2"
             >
-              <p className="text-[11px] text-ink-muted">{h}D Forward Excess</p>
+              <p className="text-meta text-ink-muted">{h}일 뒤 초과수익</p>
               {r ? (
                 <>
                   {delta !== null && (
                     <p className="mt-0.5">
-                      <span className="text-[11px] text-ink-muted">
+                      <span className="text-meta text-ink-muted">
                         기준선 대비{" "}
                       </span>
                       <span className={`${signClass(delta)} font-semibold num`}>
-                        {delta >= 0 ? "+" : ""}
-                        {delta.toFixed(2)}%p
+                        {fmtSignedPp(delta, 2)}
                       </span>
                     </p>
                   )}
-                  <p className="text-[11px] text-ink-muted num mt-0.5">
+                  <p className="text-meta text-ink-muted num mt-0.5">
                     중앙값 {fmtPct(r.median_excess)} · 히트율{" "}
-                    {r.hit_rate.toFixed(0)}%
+                    {fmtLevelPct(r.hit_rate, 0)}
                   </p>
-                  <p className="text-[11px] text-ink-muted num mt-0.5">
-                    N={r.n_events.toLocaleString()}건
+                  <p className="text-meta text-ink-muted num mt-0.5">
+                    표본 {fmtNumber(r.n_events)}건
                   </p>
                 </>
               ) : (
@@ -141,11 +141,10 @@ const TrackRecordStrip: React.FC<{
         })}
       </div>
       {showWarning && h20 && b20 && delta20 !== null && (
-        <p className="text-[11px] text-status-warn">
+        <p className="text-meta text-status-warn">
           ⚠ 이 신호는 아무 종목이나 골랐을 때보다 20일 성과가 낮았습니다 —
-          중앙값 기준선 대비 {delta20 >= 0 ? "+" : ""}
-          {delta20.toFixed(2)}%p, 승률 {h20.hit_rate.toFixed(1)}% vs 기준선{" "}
-          {b20.hit_rate.toFixed(1)}%.
+          중앙값 기준선 대비 {fmtSignedPp(delta20, 2)}, 승률{" "}
+          {fmtLevelPct(h20.hit_rate, 1)}(기준선 {fmtLevelPct(b20.hit_rate, 1)}).
         </p>
       )}
     </div>
@@ -155,7 +154,7 @@ const TrackRecordStrip: React.FC<{
 const NameCell: React.FC<{ row: InsightSignalRow }> = ({ row }) => (
   <td className="table-cell">
     <span className="font-medium text-ink">{row.name}</span>
-    <span className="ml-1.5 text-xs text-ink-muted num">{row.ticker}</span>
+    <span className="ml-1.5 text-meta text-ink-muted num">{row.ticker}</span>
   </td>
 );
 
@@ -175,6 +174,7 @@ const SignalsSection: React.FC = () => {
       ? (data?.rows ?? []).filter((r) => r.divergence !== null)
       : (data?.rows ?? [])
   ).slice(0, MAX_ROWS);
+  const mktcapUnit = krwUnitFor(rows.map((row) => row.mktcap));
 
   // Event-study track record for the active signal tab (one fetch, all types).
   const { data: studyData } = useFetchInsightSignalStudyQuery();
@@ -216,7 +216,7 @@ const SignalsSection: React.FC = () => {
       action={
         <div className="flex flex-wrap items-center gap-3">
           {data?.as_of && (
-            <span className="text-xs text-ink-muted num">
+            <span className="text-meta text-ink-muted num">
               기준 {data.as_of}
             </span>
           )}
@@ -244,12 +244,12 @@ const SignalsSection: React.FC = () => {
             <TrackRecordStrip rows={studyRows} baseline={baselineRows} />
           )}
           {investor === "frgn" && studyData?.execution_rule && (
-            <p className="rounded-lg bg-raised px-3 py-2 text-xs text-ink-secondary">
-              <span className="font-semibold text-ink">Execution</span> · 신호일 종가 확정 후 다음 거래일 시가에 진입하고, 표시된 거래일 뒤 시가에 청산한 가격수익률입니다.
+            <p className="rounded-lg bg-raised px-3 py-2 text-meta text-ink-secondary">
+              <span className="font-semibold text-ink">체결 방식</span> · 신호일 종가 확정 후 다음 거래일 시가에 진입하고, 표시된 거래일 뒤 시가에 청산한 가격수익률입니다.
               {studyData.calculation_version && <span className="ml-2 text-ink-muted num">{studyData.calculation_version}</span>}
             </p>
           )}
-          <p className="text-xs text-ink-muted flex items-center gap-1.5">
+          <p className="text-meta text-ink-muted flex items-center gap-1.5">
             <span>{CAPTIONS[type]}</span>
             <InfoTip helpKey={HELP_KEYS[type]} />
           </p>
@@ -258,11 +258,11 @@ const SignalsSection: React.FC = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="table-header">
-                    <th className="py-2.5 px-3 text-left rounded-l-lg">Name</th>
-                    <th className="py-2.5 px-3 text-left">Mkt</th>
-                    <th className="py-2.5 px-3 text-right">Streak</th>
-                    <th className="py-2.5 px-3 text-right">Net 20D</th>
-                    <th className="py-2.5 px-3 text-right rounded-r-lg">Chg</th>
+                    <th className="py-2.5 px-3 text-left rounded-l-lg">종목</th>
+                    <th className="py-2.5 px-3 text-left">시장</th>
+                    <th className="py-2.5 px-3 text-right">연속</th>
+                    <th className="py-2.5 px-3 text-right">20일 순매수</th>
+                    <th className="py-2.5 px-3 text-right rounded-r-lg">등락</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -279,8 +279,8 @@ const SignalsSection: React.FC = () => {
                       <td className="table-cell text-right">
                         <span className={signClass(row.streak)}>
                           {row.streak > 0
-                            ? `+${row.streak}일 연속 순매수`
-                            : `${row.streak}일 연속 순매도`}
+                            ? `${row.streak}일 연속 순매수`
+                            : `${Math.abs(row.streak)}일 연속 순매도`}
                         </span>
                       </td>
                       <td className="table-cell text-right">
@@ -303,12 +303,12 @@ const SignalsSection: React.FC = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="table-header">
-                    <th className="py-2.5 px-3 text-left rounded-l-lg">Name</th>
-                    <th className="py-2.5 px-3 text-left">Mkt</th>
-                    <th className="py-2.5 px-3 text-right">Intensity 20D</th>
-                    <th className="py-2.5 px-3 text-right">Net 20D</th>
-                    <th className="py-2.5 px-3 text-right">Mktcap</th>
-                    <th className="py-2.5 px-3 text-right rounded-r-lg">Chg</th>
+                    <th className="py-2.5 px-3 text-left rounded-l-lg">종목</th>
+                    <th className="py-2.5 px-3 text-left">시장</th>
+                    <th className="py-2.5 px-3 text-right">20일 강도</th>
+                    <th className="py-2.5 px-3 text-right">20일 순매수</th>
+                    <th className="py-2.5 px-3 text-right">시가총액</th>
+                    <th className="py-2.5 px-3 text-right rounded-r-lg">등락</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -334,7 +334,7 @@ const SignalsSection: React.FC = () => {
                       </td>
                       <td className="table-cell text-right">
                         <span className="num text-ink-secondary">
-                          {fmtJo(row.mktcap)}
+                          {fmtJo(row.mktcap, mktcapUnit)}
                         </span>
                       </td>
                       <td className="table-cell text-right">
@@ -352,13 +352,13 @@ const SignalsSection: React.FC = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="table-header">
-                    <th className="py-2.5 px-3 text-left rounded-l-lg">Name</th>
-                    <th className="py-2.5 px-3 text-left">Mkt</th>
-                    <th className="py-2.5 px-3 text-left">Signal</th>
-                    <th className="py-2.5 px-3 text-right">Ret 20D</th>
-                    <th className="py-2.5 px-3 text-right">Intensity 20D</th>
+                    <th className="py-2.5 px-3 text-left rounded-l-lg">종목</th>
+                    <th className="py-2.5 px-3 text-left">시장</th>
+                    <th className="py-2.5 px-3 text-left">신호</th>
+                    <th className="py-2.5 px-3 text-right">20일 수익률</th>
+                    <th className="py-2.5 px-3 text-right">20일 강도</th>
                     <th className="py-2.5 px-3 text-right rounded-r-lg">
-                      Net 20D
+                      20일 순매수
                     </th>
                   </tr>
                 </thead>

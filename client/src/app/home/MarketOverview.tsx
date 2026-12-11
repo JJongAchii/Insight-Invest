@@ -11,7 +11,7 @@ import {
 } from "@/state/api";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
-import { ClaimTag, StatusIcon, fmtAsOf } from "@/components/info";
+import { ClaimTag, StatusIcon, fmtAsOf, withMinus } from "@/components/info";
 import { PLACE_CLAIMS, asOfText, newestAsOf } from "@/lib/homeDevices.mjs";
 import styles from "./marketBriefing.module.css";
 
@@ -42,10 +42,10 @@ function Evidence({ item, cardAsOf, relativeTo }: { item: OverviewEvidence; card
         }
         className={styles.evidenceLink}
       >
-        <span>{item.title}</span>
+        <span>{withMinus(item.title)}</span>
         <ArrowUpRight size={14} aria-hidden />
       </Link>
-      <p>{item.detail}</p>
+      <p>{withMinus(item.detail)}</p>
       <div className={styles.evidenceMeta}>
         <ClaimTag kind={PLACE_CLAIMS.horizonEvidence} />
         {(item.as_of || null) !== cardAsOf && <span>기준 {asOfText(item.as_of, { relativeTo })}</span>}

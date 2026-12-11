@@ -22,7 +22,7 @@ const MyIntraday = ({ my }: { my: NonNullable<IntradayMarketResponse["my"]> }) =
 
   return (
     <div className="card">
-      <h4 className="text-base font-semibold text-ink mb-4">My Assets · Intraday</h4>
+      <h4 className="text-section font-semibold text-ink mb-4">내 자산 · 장중</h4>
       {rows.length === 0 ? (
         <EmptyState title="KR 관심·보유 자산 없음" hint="종목이나 ETF를 등록하면 장중 현황이 표시됩니다" />
       ) : (
@@ -35,7 +35,7 @@ const MyIntraday = ({ my }: { my: NonNullable<IntradayMarketResponse["my"]> }) =
             >
               <span className="text-sm text-ink truncate">
                 {r.name || r.ticker}
-                <span className="ml-1.5 text-[10px] text-ink-muted">{r.kind}</span>
+                <span className="ml-1.5 text-meta text-ink-muted">{r.kind}</span>
               </span>
               <span className={`num text-sm font-semibold ${signClass(r.chg_pct)}`}>
                 {fmtPct(r.chg_pct)}

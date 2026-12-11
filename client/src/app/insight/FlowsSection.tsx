@@ -26,6 +26,8 @@ import {
   Sparkline,
   StreakBadge,
   fmtKrw,
+  krwAxis,
+  krwUnitsFor,
   fmtMonthDay,
   fmtSignedRatio,
   percentileText,
@@ -159,6 +161,8 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
   const day = (iso: string | undefined) => fmtMonthDay(iso, { relativeTo: brief.as_of });
   const first = day(points[0]?.date);
   const last = day(points[points.length - 1]?.date);
+  // One unit on the axis: 조 once the line reaches 1조, otherwise 억 — never "−225.0조 … 0억" (design layer 2 §2).
+  const largest = Math.max(0, ...points.map((point) => Math.abs(Number(point[selected.id] ?? 0))));
   return (
     <ChartFrame
       title={cumulativeTitle(points, brief.market)}
@@ -167,13 +171,14 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
       n={`${points.length}거래일`}
     >
       {points.length < 2 ? (
-        <p className="py-12 text-center text-xs text-ink-muted">누적 추이를 그릴 거래일이 부족합니다.</p>
+        <p className="py-12 text-center text-meta text-ink-muted">누적 추이를 그릴 거래일이 부족합니다.</p>
       ) : (
         <TimeSeriesChart
           data={points}
           series={[{ key: selected.id, name: selected.label, color: "var(--chart-1)", strokeWidth: 2.5 }]}
           height={280}
-          yFormatter={(value) => (value === 0 ? "0" : fmtKrw(value))}
+          yFormatter={krwAxis(largest)}
+          valueFormatter={fmtKrw}
           xFormatter={(date) => fmtMonthDay(date)}
           xLabelFormatter={day}
           baseline={0}
@@ -218,6 +223,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
   }, [metaData]);
   const rows = useMemo(() => [...brief.stocks.rows].sort(byD5(sort)), [brief.stocks.rows, sort]);
   const shown = expanded ? rows : rows.slice(0, FIRST_ROWS);
+  const unit = krwUnitsFor(shown, ["d5", "d20"] as const);
   const investor = investorLabel(brief.investor);
   const market = marketOf(brief.market).label;
   const hrefFor = (row: InsightFlowsBriefStock) => {
@@ -238,7 +244,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
       <Link prefetch={false} href={hrefFor(row)} className="break-keep break-words font-medium text-ink underline-offset-4 hover:underline">
         {row.name}
       </Link>
-      <span className="num ml-1.5 text-[10px] text-ink-muted">{row.ticker}</span>
+      <span className="num ml-1.5 text-meta text-ink-muted">{row.ticker}</span>
     </span>
   );
   const spark = (row: InsightFlowsBriefStock, width?: number) => (
@@ -253,7 +259,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
           <h3 ref={headingRef} id={`${tableId}-title`} className="scroll-mt-24 font-semibold text-ink">
             {market} 종목별 {investor} 수급
           </h3>
-          <p className="mt-1 text-xs text-ink-muted">5일 순매수 기준 정렬 · 종목을 누르면 상세 화면으로 이동합니다.</p>
+          <p className="mt-1 text-meta text-ink-muted">5일 순매수 기준 정렬 · 종목을 누르면 상세 화면으로 이동합니다.</p>
         </div>
         <div role="group" aria-label="종목 정렬" className="flex gap-1.5">
           {SORTS.map((option) => (
@@ -269,8 +275,8 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
           ))}
         </div>
       </header>
-      <p className="break-keep border-b border-edge bg-raised/30 px-4 py-2.5 text-[11px] leading-5 text-ink-secondary sm:px-5">
-        <span className="mr-1.5 rounded bg-raised px-1.5 py-px text-[10px] font-medium text-ink-muted">읽는 법</span>
+      <p className="break-keep border-b border-edge bg-raised/30 px-4 py-2.5 text-meta leading-5 text-ink-secondary sm:px-5">
+        <span className="mr-1.5 rounded bg-raised px-1.5 py-px text-meta font-medium text-ink-muted">읽는 법</span>
         5일·20일은 {investor} 순매수 금액입니다. 연속은 같은 방향으로 이어진 거래일 수(▲ 순매수, ▼ 순매도)이고, 20년 위치는
         20일 순매수를 시총으로 나눈 값이 그 종목의 과거 분포에서 어디쯤인지 보여 줍니다. 20일 추이는 일별 순매수를 차례로 더한
         선입니다.
@@ -284,7 +290,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
               <caption className="sr-only">
                 {market} 시총 상위 {brief.stocks.universe}종목의 {investor} 수급, {SORTS.find((o) => o.id === sort)?.label}
               </caption>
-              <thead className="text-[11px] text-ink-secondary">
+              <thead className="text-meta text-ink-secondary">
                 <tr className="border-b border-edge bg-raised/35">
                   <th scope="col" className="px-5 py-2.5 text-left font-medium">종목</th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">5일</th>
@@ -298,8 +304,8 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
                 {shown.map((row) => (
                   <tr key={row.ticker} className="cursor-pointer transition-colors hover:bg-raised/40" onClick={(event) => openRow(event, row)}>
                     <td className="px-5 py-2.5">{name(row)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d5)}>{fmtKrw(row.d5)}</span></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d20)}>{fmtKrw(row.d20)}</span></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d5)}>{fmtKrw(row.d5, unit.d5)}</span></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d20)}>{fmtKrw(row.d20, unit.d20)}</span></td>
                     <td className="px-3 py-2.5 text-right"><StreakBadge days={row.streak} /></td>
                     <td className="px-3 py-2.5 text-center">{position(row)}</td>
                     <td className="px-5 py-2.5"><span className="flex justify-end">{spark(row)}</span></td>
@@ -316,10 +322,10 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
                   {spark(row, 64)}
                   <span className="w-9 shrink-0 text-right"><StreakBadge days={row.streak} /></span>
                 </div>
-                <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                  <div><dt className="text-[10px] text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5)}</dd></div>
-                  <div><dt className="text-[10px] text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20)}</dd></div>
-                  <div><dt className="text-[10px] text-ink-muted">20년 위치</dt><dd className="mt-0.5">{position(row)}</dd></div>
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-meta">
+                  <div><dt className="text-meta text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5, unit.d5)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20, unit.d20)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">20년 위치</dt><dd className="mt-0.5">{position(row)}</dd></div>
                 </dl>
               </li>
             ))}
@@ -330,7 +336,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
         {rows.length > FIRST_ROWS && (
           <button
             type="button"
-            className="btn-secondary w-full py-2 text-xs sm:w-auto"
+            className="btn-secondary w-full py-2 text-meta sm:w-auto"
             aria-expanded={expanded}
             aria-controls={`${tableId} ${listId}`}
             onClick={toggle}

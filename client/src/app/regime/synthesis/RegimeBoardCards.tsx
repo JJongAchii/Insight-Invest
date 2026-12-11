@@ -50,12 +50,12 @@ function BoardCard({
         />
       </span>
       {row.score && (
-        <span className="mt-1.5 block text-xs leading-5 text-ink-muted">
+        <span className="mt-1.5 block text-meta leading-5 text-ink-muted">
           {row.score.label_ko} <span className="num text-ink">{formatScore(row.score)}</span>
         </span>
       )}
       {/* 단위 상태 배지는 판정일 옆이다(설계 §9.2) — 표의 판정일·참조 칸과 같다. */}
-      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-ink-muted">
+      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-5 text-ink-muted">
         <span className="num">
           판정 {decisionDay(row.decision_date)} · 참조 {row.ref_period}
           {row.last_change?.decision_date && <> · {decisionDay(row.last_change.decision_date)}부터</>}
@@ -65,7 +65,7 @@ function BoardCard({
       <span className="mt-2 flex flex-wrap items-center gap-2">
         <ResultBadge badge={row.badge} />
       </span>
-      <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+      <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-muted">
         <span>
           {HORIZON_KO[row.horizon] ?? row.horizon} · {CADENCE_KO[row.cadence] ?? row.cadence} 판정 ·{" "}
           <span className="num">{row.fidelity}</span> {row.evidence}
@@ -85,7 +85,7 @@ export default function RegimeBoardCards({ rows, scales, region }: RegimeBoardCa
         const label = questionLabel(question);
         return (
           <div key={question}>
-            <h3 className="text-xs font-semibold text-ink-secondary">
+            <h3 className="text-meta font-semibold text-ink-secondary">
               {label}
               <span className="ml-1 font-normal text-ink-muted">· {members.length}개</span>
             </h3>

@@ -5,6 +5,7 @@ import SparklineChart from "@/components/charts/SparklineChart";
 import EmptyState from "@/components/ui/EmptyState";
 import LiveBadge from "@/components/LiveBadge";
 import { formatDate } from "@/lib/market";
+import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
 
 export interface Strategy {
   port_id: number;
@@ -50,11 +51,11 @@ const Contents = ({
 
   return (
     <div>
-      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
-        <span>Strategy record</span>
-        <span>Research evidence</span>
-        <span>Track</span>
-        <span>Test contract</span>
+      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 text-meta font-semibold text-ink-muted xl:grid">
+        <span>전략</span>
+        <span>연구 성과</span>
+        <span>추이</span>
+        <span>시험 조건</span>
         <span aria-hidden />
       </div>
       {strategyList?.map((strategy) => {
@@ -79,20 +80,20 @@ const Contents = ({
                   {strategy.port_name}
                 </span>
                 {strategy.status === "active" && (
-                  <span className="badge-good text-[9px] tracking-[0.1em]">
-                    <CircleCheck size={11} aria-hidden />
-                    TRACKING
+                  <span className="badge-good">
+                    <CircleCheck size={12} aria-hidden />
+                    추적 중
                   </span>
                 )}
-                <span className="badge-warn text-[9px] tracking-[0.08em]">
-                  <TriangleAlert size={11} aria-hidden />
-                  UNVERIFIED
+                <span className="badge-warn">
+                  <TriangleAlert size={12} aria-hidden />
+                  미검증
                 </span>
               </div>
-              <p className="truncate text-xs text-ink-muted">
+              <p className="truncate text-meta text-ink-muted">
                 {strategy.strategy_name}
               </p>
-              <p className="mt-3 flex items-center gap-1.5 num text-[10px] text-ink-muted">
+              <p className="mt-3 flex items-center gap-1.5 num text-meta text-ink-muted">
                 <CalendarRange size={12} aria-hidden />
                 저장 {formatDate(strategy.created_at)}
               </p>
@@ -100,7 +101,7 @@ const Contents = ({
 
             <dl className="grid grid-cols-3 overflow-hidden rounded-xl border border-edge bg-canvas/25">
               <div className="border-r border-edge px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wider text-ink-muted">CAGR</dt>
+                <dt className="text-meta text-ink-muted">연환산 수익률</dt>
                 <dd
                   className={
                     strategy.ann_ret >= 0
@@ -108,17 +109,16 @@ const Contents = ({
                       : "metric-negative mt-1 text-sm"
                   }
                 >
-                    {strategy.ann_ret >= 0 ? "+" : ""}
-                    {strategy.ann_ret}%
+                  {fmtSignedPct(strategy.ann_ret, 2)}
                 </dd>
               </div>
               <div className="border-r border-edge px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wider text-ink-muted">Vol</dt>
-                <dd className="num mt-1 text-sm font-medium text-ink-secondary">{strategy.ann_vol}%</dd>
+                <dt className="text-meta text-ink-muted">변동성</dt>
+                <dd className="num mt-1 text-sm font-medium text-ink-secondary">{fmtPct(strategy.ann_vol, 2)}</dd>
               </div>
               <div className="px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wider text-ink-muted">Sharpe</dt>
-                <dd className="num mt-1 text-sm font-medium text-ink-secondary">{strategy.sharpe}</dd>
+                <dt className="text-meta text-ink-muted">샤프 비율</dt>
+                <dd className="num mt-1 text-sm font-medium text-ink-secondary">{fmtNumber(strategy.sharpe, 2)}</dd>
               </div>
             </dl>
 
@@ -137,7 +137,7 @@ const Contents = ({
               />
             </div>
 
-            <dl className="grid gap-2 text-[11px] sm:grid-cols-2 xl:grid-cols-1">
+            <dl className="grid gap-2 text-meta sm:grid-cols-2 xl:grid-cols-1">
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-muted">백테스트 구간</dt>
                 <dd className="num text-right text-ink-secondary">
@@ -147,7 +147,7 @@ const Contents = ({
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-muted">산출 전제</dt>
                 <dd className="text-right text-ink-secondary">
-                  {strategy.benchmark ?? "BM 미기록"} · {strategy.currency ?? "통화 미기록"} · {strategy.cost_bps ?? "—"}bps
+                  {strategy.benchmark ?? "비교 기준 미기록"} · {strategy.currency ?? "통화 미기록"} · {strategy.cost_bps ?? "—"}bps
                 </dd>
               </div>
             </dl>

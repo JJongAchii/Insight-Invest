@@ -142,7 +142,6 @@ const OptimizationPage = () => {
       )}
 
       <PageHeader
-        eyebrow="Allocation lab"
         title="포트폴리오 최적화"
         description="평균-분산·리스크 패리티 배분과 자산 간 상관관계를 비교하되, 입력 가정과 결과를 분리해 봅니다."
       />
@@ -160,7 +159,7 @@ const OptimizationPage = () => {
           </button>
         ))}
       </div>
-      <p className="-mt-3 max-w-3xl text-xs leading-5 text-ink-muted">
+      <p className="-mt-3 max-w-3xl text-meta leading-5 text-ink-muted">
         {METHOD_NOTES[selectedTab]}
       </p>
 
@@ -182,14 +181,11 @@ const OptimizationPage = () => {
         <section className="relative border-t border-edge pt-8" aria-labelledby="optimization-output">
           <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-                Computed output
-              </p>
-              <h2 id="optimization-output" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">
+              <h2 id="optimization-output" className="text-panel font-semibold tracking-[-0.025em] text-ink">
                 {RESULT_TITLES[selectedTab]}
               </h2>
             </div>
-            <p className="max-w-lg text-xs leading-5 text-ink-muted sm:text-right">
+            <p className="max-w-lg text-meta leading-5 text-ink-muted sm:text-right">
               입력 표본에 대한 계산 결과입니다. 추천 비중이 아니라 검토할 후보로 다루세요.
             </p>
           </div>
@@ -225,8 +221,7 @@ const OptimizationPage = () => {
       {!hasResult && !isLoading && (
         <div className="grid overflow-hidden rounded-2xl border border-dashed border-edge bg-surface/50 md:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
           <div className="px-5 py-8 md:px-7 md:py-10">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Output pending</p>
-            <h3 className="mt-2 text-lg font-semibold text-ink">
+            <h3 className="text-section font-semibold text-ink">
               {selectedTab === "correlation" ? "상관 구조를 계산할 준비가 됐습니다" : "후보 배분을 계산할 준비가 됐습니다"}
             </h3>
             <p className="mt-2 max-w-xl text-sm leading-6 text-ink-muted">
@@ -236,8 +231,8 @@ const OptimizationPage = () => {
           <ol className="grid grid-cols-3 border-t border-edge bg-raised/40 md:border-l md:border-t-0">
             {["자산 선택", "가정 명시", "결과 검토"].map((label, index) => (
               <li key={label} className="flex flex-col justify-center border-r border-edge px-3 py-5 last:border-r-0 md:px-4">
-                <span className="num text-[10px] text-ink-muted">0{index + 1}</span>
-                <span className="mt-1 text-xs font-medium text-ink-secondary">{label}</span>
+                <span className="num text-meta text-ink-muted">0{index + 1}</span>
+                <span className="mt-1 text-meta font-medium text-ink-secondary">{label}</span>
               </li>
             ))}
           </ol>

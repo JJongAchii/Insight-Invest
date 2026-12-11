@@ -3,6 +3,7 @@ import TimeSeriesChart, {
   TimeSeriesReferenceLineX,
 } from "@/components/charts/TimeSeriesChart";
 import InfoTip from "@/components/ui/InfoTip";
+import { fmtNumber } from "@/components/info/format";
 import { NavPoint } from "@/state/api";
 
 interface NavData {
@@ -122,10 +123,10 @@ const LineChart = ({
     const series = [
       { key: "strategy", name: strategyName, color: "var(--chart-1)" },
       ...(bmNavData.length > 0
-        ? [{ key: "benchmark", name: bmLabel ?? "Benchmark", color: "var(--text-muted)" }]
+        ? [{ key: "benchmark", name: bmLabel ?? "비교 기준", color: "var(--text-muted)" }]
         : []),
       ...(hasLive
-        ? [{ key: "live", name: "Live (저장 후)", color: "var(--chart-4)" }]
+        ? [{ key: "live", name: "저장 후 실전", color: "var(--chart-4)" }]
         : []),
     ];
 
@@ -139,9 +140,9 @@ const LineChart = ({
 
   return (
     <div className="card">
-      <h3 className="text-base font-semibold text-ink mb-4">
+      <h3 className="text-section font-semibold text-ink mb-4">
         <span className="inline-flex items-center gap-1.5">
-          {hasLive ? "Backtest vs Live" : "Cumulative Performance"}
+          {hasLive ? "백테스트와 저장 후 실전" : "누적 성과"}
           {hasLive && <InfoTip helpKey="bt.live" />}
         </span>
       </h3>
@@ -149,7 +150,7 @@ const LineChart = ({
         data={chartData}
         series={series}
         height={400}
-        yFormatter={(v) => v.toFixed(2)}
+        yFormatter={(v) => fmtNumber(v, 2)}
         referenceLinesX={referenceLinesX}
       />
     </div>
