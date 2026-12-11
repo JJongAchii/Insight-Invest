@@ -11,9 +11,10 @@ import EmptyState from "@/components/ui/EmptyState";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
 import { INDICATOR_CAPTIONS, IndicatorCaptionText } from "@/content/indicatorCaptions";
 import IndicatorCaption from "./IndicatorCaption";
+import { fmtNumber } from "@/components/info/format";
 
 const fmt = (v: number | undefined | null, digits = 2, suffix = "") =>
-  v === undefined || v === null ? "—" : `${v.toFixed(digits)}${suffix}`;
+  v === undefined || v === null ? "—" : `${fmtNumber(v, digits)}${suffix}`;
 
 const toChartData = (series: KrMacroSeries | undefined) =>
   (series?.data ?? []).map((d) => ({ date: d.date, value: d.value }));
@@ -112,7 +113,7 @@ const KoreaMacro: React.FC = () => {
           sub={asOf(baseRate)}
         />
         <StatTile
-          label={ktb3y?.name ?? "국고채 3Y"}
+          label={ktb3y?.name ?? "국고채 3년"}
           value={fmt(ktb3y?.latest, 2, "%")}
           sub={asOf(ktb3y)}
         />
@@ -122,7 +123,7 @@ const KoreaMacro: React.FC = () => {
           sub={asOf(usdkrw)}
         />
         <StatTile
-          label={cpiYoy?.name ?? "CPI YoY"}
+          label={cpiYoy?.name ?? "CPI 전년동월비"}
           value={fmt(cpiYoy?.latest, 2, "%")}
           sub={asOf(cpiYoy)}
         />
@@ -185,14 +186,14 @@ const KoreaMacro: React.FC = () => {
           />
         </Card>
 
-        <Card title={cpiYoy?.name ?? "CPI YoY"}>
+        <Card title={cpiYoy?.name ?? "CPI 전년동월비"}>
           <CardCaption caption={INDICATOR_CAPTIONS.kr_cpi} />
           <TimeSeriesChart
             data={toChartData(cpiYoy)}
             series={[
               {
                 key: "value",
-                name: cpiYoy?.name ?? "CPI YoY",
+                name: cpiYoy?.name ?? "CPI 전년동월비",
                 color: "var(--chart-5)",
               },
             ]}
@@ -202,7 +203,7 @@ const KoreaMacro: React.FC = () => {
           />
         </Card>
 
-        <Card title={cliKor?.name ?? "OECD CLI (Korea)"}>
+        <Card title={cliKor?.name ?? "OECD 경기선행지수 (한국)"}>
           <CardCaption caption={INDICATOR_CAPTIONS.kr_cli} />
           <TimeSeriesChart
             data={toChartData(cliKor)}

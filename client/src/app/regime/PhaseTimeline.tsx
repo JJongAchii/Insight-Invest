@@ -7,7 +7,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
-import { PHASE_COLORS } from "./phases";
+import { PHASE_COLORS, phaseLabel } from "./phases";
 
 /** CLI와 CPI를 독립 축으로 분리하고, 최근 국면은 연속 구간만 압축해서 표시한다. */
 const PhaseTimeline: React.FC = () => {
@@ -37,7 +37,7 @@ const PhaseTimeline: React.FC = () => {
   return (
     <Card
       title="성장·물가 관측 이력"
-      action={<span className="text-meta uppercase tracking-[0.12em] text-ink-muted">Latest vintage</span>}
+      action={<span className="text-meta text-ink-muted">최신 빈티지</span>}
       className="min-h-[42rem]"
     >
       {error ? (
@@ -49,12 +49,12 @@ const PhaseTimeline: React.FC = () => {
       ) : (
         <div className="space-y-5">
           <p className="max-w-3xl text-xs leading-5 text-ink-muted">
-            수준 차이가 큰 CLI와 CPI YoY를 별도 축으로 표시합니다. {data.methodology?.release_lag}
+            수준 차이가 큰 CLI와 CPI 전년동월비를 별도 축으로 표시합니다. {data.methodology?.release_lag}
           </p>
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
               <p className="text-sm font-medium text-ink-secondary">미국 OECD 경기선행지수 (CLI)</p>
-              <span className="text-meta uppercase tracking-wider text-ink-muted">Growth direction</span>
+              <span className="text-meta text-ink-muted">성장 방향</span>
             </div>
             <TimeSeriesChart
               data={chartData}
@@ -66,11 +66,11 @@ const PhaseTimeline: React.FC = () => {
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
               <p className="text-sm font-medium text-ink-secondary">미국 CPI 전년동월비 (%)</p>
-              <span className="text-meta uppercase tracking-wider text-ink-muted">Inflation direction</span>
+              <span className="text-meta text-ink-muted">물가 방향</span>
             </div>
             <TimeSeriesChart
               data={chartData}
-              series={[{ key: "cpi_yoy", name: "CPI YoY", color: "var(--chart-5)" }]}
+              series={[{ key: "cpi_yoy", name: "CPI 전년동월비", color: "var(--chart-5)" }]}
               height={220}
               baseline={0}
               showBrush
@@ -88,9 +88,9 @@ const PhaseTimeline: React.FC = () => {
                     color: PHASE_COLORS[run.phase],
                     backgroundColor: `color-mix(in srgb, ${PHASE_COLORS[run.phase]} 15%, transparent)`,
                   }}
-                  title={`${run.phase} · ${run.start}~${run.end}`}
+                  title={`${phaseLabel(run.phase)} · ${run.start}~${run.end}`}
                 >
-                  {run.months >= 5 ? run.phase : ""}
+                  {run.months >= 5 ? phaseLabel(run.phase) : ""}
                 </div>
               ))}
             </div>

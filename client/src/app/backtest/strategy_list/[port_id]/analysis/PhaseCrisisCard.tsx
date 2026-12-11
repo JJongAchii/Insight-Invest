@@ -5,6 +5,7 @@ import React from "react";
 import { AnalyticsCrisisRow, AnalyticsPhaseRow } from "@/state/api";
 import Card from "@/components/ui/Card";
 import { fmtSignedPct } from "@/components/info/format";
+import { phaseLabel } from "@/app/regime/phases";
 
 interface PhaseCrisisCardProps {
   phases: { rows: AnalyticsPhaseRow[] } | null;
@@ -43,7 +44,7 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
             <div className="flex flex-col gap-1.5">
               {phases.rows.map((r) => (
                 <div key={r.phase} className="flex items-baseline gap-2 text-sm">
-                  <span className="text-ink w-24 shrink-0 truncate">{r.phase}</span>
+                  <span className="text-ink w-28 shrink-0 truncate">{phaseLabel(r.phase)}</span>
                   <span className="num font-medium" style={{ color: signColor(r.mean_ret_pct) }}>
                     {fmtPct(r.mean_ret_pct)}
                   </span>

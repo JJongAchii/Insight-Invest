@@ -760,7 +760,6 @@ function ModelDetail({ modelId }: { modelId: string }) {
       <CaseSection
         id="regime-now"
         index="01"
-        eyebrow="Current state"
         title="지금 국면"
         description="보드에 오른 이 모델의 마지막 실시간 판정입니다."
       >
@@ -770,7 +769,6 @@ function ModelDetail({ modelId }: { modelId: string }) {
       <CaseSection
         id="regime-change"
         index="02"
-        eyebrow="Regime history"
         title="국면의 변화"
         description="지수 가격과 실시간·사후 판정을 같은 시간축에 놓습니다. 레인은 판정일 기준입니다."
       >
@@ -788,7 +786,6 @@ function ModelDetail({ modelId }: { modelId: string }) {
       <CaseSection
         id="regime-indicators"
         index="03"
-        eyebrow="Decision inputs"
         title="판정 지표"
         description="판정에 쓰는 지표와 임계선입니다. 위 국면 차트와 같은 시간축입니다."
       >
@@ -798,7 +795,6 @@ function ModelDetail({ modelId }: { modelId: string }) {
       <CaseSection
         id="regime-results"
         index="04"
-        eyebrow="Evaluation"
         title="결과"
         description="과거 실시간 판정을 모아 낸 통계입니다. 탭을 열 때 평가를 불러오고, 수치마다 표본과 기간을 붙입니다."
       >
@@ -808,7 +804,6 @@ function ModelDetail({ modelId }: { modelId: string }) {
       <CaseSection
         id="regime-rules"
         index="05"
-        eyebrow="Rules & limits"
         title="규칙과 한계"
         description="평이한 규칙, 상태 정의, 입력, 원문 대비 차이와 한계, 출처입니다."
       >

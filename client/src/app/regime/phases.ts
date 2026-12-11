@@ -27,6 +27,17 @@ export const PHASE_AXES: Record<RegimePhaseName, string> = {
   Deflation: "성장 ↓ · 물가 ↓",
 };
 
+/** Korean names for display; the English names stay the data codes (design layer 2 §3). */
+export const PHASE_LABEL: Record<RegimePhaseName, string> = {
+  Goldilocks: "골디락스",
+  Reflation: "리플레이션",
+  Stagflation: "스태그플레이션",
+  Deflation: "디플레이션",
+};
+
+/** Display name for a phase code; an unknown code shows as it came. */
+export const phaseLabel = (phase: string): string => PHASE_LABEL[phase as RegimePhaseName] ?? phase;
+
 /** color-mix tint helper for phase backgrounds. */
 export const phaseTint = (phase: RegimePhaseName, pct: number) =>
   `color-mix(in srgb, ${PHASE_COLORS[phase]} ${pct}%, transparent)`;

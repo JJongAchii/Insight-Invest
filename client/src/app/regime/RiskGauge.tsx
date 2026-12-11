@@ -226,7 +226,6 @@ const GaugeBody: React.FC<{ data: RegimeGaugeResponse & { score: number } }> = (
           <span className="absolute left-[10%] top-0 -translate-x-1/2">0</span>
           <span className="absolute left-[90%] top-0 -translate-x-1/2">100</span>
         </div>
-        <p className="mt-0.5 text-center text-meta uppercase tracking-[0.16em] text-ink-muted">risk pressure</p>
       </div>
       {data.label && (
         <div className="-mt-1 flex items-center justify-center">

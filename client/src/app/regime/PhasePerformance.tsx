@@ -12,7 +12,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import { monthEndText } from "@/lib/baseRates.mjs";
-import { PHASE_COLORS, PHASE_ORDER, phaseTint } from "./phases";
+import { PHASE_COLORS, PHASE_ORDER, phaseLabel, phaseTint } from "./phases";
 
 const MIN_MONTHS = 30; // 달 수 30 미만은 회색 + "N<30"(도움말 규칙)
 
@@ -109,7 +109,7 @@ const PhasePerformance: React.FC = () => {
                         }
                   }
                 >
-                  {phase}
+                  {phaseLabel(phase)}
                   {phase === currentPhase && (
                     <span className="ml-1.5 opacity-80">· 현재</span>
                   )}
