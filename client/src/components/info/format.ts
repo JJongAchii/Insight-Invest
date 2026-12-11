@@ -1,5 +1,5 @@
 // Display rules shared by the information components (design spec 2026-12-10 §7, design layer 2 §2).
-// Amounts are signed and use 조 (one decimal) from 1조, otherwise 억 with thousands separators.
+// Amounts are signed and use 조 (one decimal) from 1조, otherwise 억 with thousands separators (lib/money.mjs).
 // Dates show as 'M월 D일'. A value that is missing or cannot be computed shows as '—', never 0.
 // A negative number always shows the true minus (U+2212). Only changes carry a sign: flows, price and return
 // changes, deltas (fmtSigned, fmtSignedPct, fmtSignedRatio, fmtKrw). Levels — volatility, ratios, rates, prices —
@@ -8,6 +8,10 @@
 // The as-of format and the particles live with the other Korean text rules, as plain functions the unit tests run
 // (home spec 2026-12-10 §6, §8).
 export { fmtAsOf, josa } from "@/lib/koText.mjs";
+
+// Won and dollar amounts live with the other money rules, as plain functions the unit tests run (design layer 2 §2).
+export { fmtKrw, fmtKrwSize, fmtUsdKo, krwAxis, krwUnitFor, krwUnitsFor } from "@/lib/money.mjs";
+export type { KrwUnit } from "@/lib/money.mjs";
 
 export const MINUS = "−";
 export const DASH = "—";
@@ -90,92 +94,10 @@ export function fmtKoCount(value: number | null | undefined): string {
   return `${sign}${grouped(eok, 0)}억${man ? ` ${grouped(man, 0)}만` : ""}`;
 }
 
-/**
- * Dollar amounts in Korean units, the way Korean financial news writes them:
- * fmtUsdKo(1.21e12) → "1.21조 달러", fmtUsdKo(3.508e10) → "350.8억 달러", fmtUsdKo(4.56e7) → "4,560만 달러".
- */
-export function fmtUsdKo(value: number | null | undefined): string {
-  if (missing(value)) return DASH;
-  const abs = Math.abs(value);
-  const [scaled, digits, unit] =
-    abs >= 1e12 ? [abs / 1e12, 2, "조 달러"] : abs >= 1e8 ? [abs / 1e8, 1, "억 달러"] : abs >= 1e4 ? [abs / 1e4, 0, "만 달러"] : [abs, 0, "달러"];
-  const text = grouped(scaled, digits);
-  return `${value < 0 && !roundsToZero(text) ? MINUS : ""}${text}${unit}`;
-}
-
 /** The true minus for a number some other formatter wrote ("-1,234" from Intl → "−1,234"). Dates and codes untouched. */
 export const withMinus = (text: string): string => text.replace(/^-(?=\d)/, MINUS).replace(/([\s(~])-(?=\d)/g, `$1${MINUS}`);
 
 /** The unit a KRW amount reads in. */
-export type KrwUnit = "조" | "억";
-
-/** The unit an amount takes on its own: 조 from 1조 (after rounding to 억), 억 below. */
-const ownKrwUnit = (value: number): KrwUnit => (Math.round(Math.abs(value) / 1e8) >= 1e4 ? "조" : "억");
-
-/** |value| in `unit`, grouped: 조 with one decimal, rounded once to 천억 (toFixed alone reads 1.15조 as 1.1499…); 억 whole. */
-const krwDigits = (value: number, unit: KrwUnit): string =>
-  unit === "조" ? grouped(Math.round(Math.abs(value) / 1e11) / 10, 1) : grouped(Math.round(Math.abs(value) / 1e8), 0);
-
-/**
- * One unit for a column of KRW amounts (design layer 2 §2: 억 and 조 never share a column): 조 when the largest
- * |value| reaches 1조 and every amount that does not round to 0억 still reads at least 0.1조, otherwise 억.
- */
-export function krwUnitFor(values: Iterable<number | null | undefined>): KrwUnit {
-  let largest = 0;
-  let smallest = Infinity;
-  for (const value of values) {
-    if (missing(value) || Math.round(Math.abs(value) / 1e8) === 0) continue;
-    largest = Math.max(largest, Math.abs(value));
-    smallest = Math.min(smallest, Math.abs(value));
-  }
-  return largest >= 1e12 && smallest >= 1e11 ? "조" : "억";
-}
-
-/** krwUnitFor for several columns of the same rows: { w1: "억", aum: "조" }. */
-export function krwUnitsFor<K extends string>(
-  rows: ReadonlyArray<Partial<Record<K, number | null | undefined>>>,
-  keys: readonly K[],
-): Record<K, KrwUnit> {
-  return Object.fromEntries(keys.map((key) => [key, krwUnitFor(rows.map((row) => row[key]))])) as Record<K, KrwUnit>;
-}
-
-/**
- * Signed KRW amount: "−2.7조", "+1,200억", "0억". Takes won, not 억. Pass the column's unit (krwUnitFor) in a
- * table, so every cell of the column reads in it; on its own an amount takes 조 from 1조.
- */
-export function fmtKrw(value: number | null | undefined, unit?: KrwUnit): string {
-  if (missing(value)) return DASH;
-  const shown = unit ?? ownKrwUnit(value);
-  const text = krwDigits(value, shown);
-  if (roundsToZero(text)) return `0${shown}`;
-  return `${value > 0 ? "+" : MINUS}${text}${shown}`;
-}
-
-/**
- * Axis ticks for KRW amounts with one unit per axis (design layer 2 §2): 조 with one decimal when the largest
- * |value| on the axis reaches 1조, otherwise 억. Signed like fmtKrw; zero reads "0".
- */
-export function krwAxis(maxAbs: number): (value: number) => string {
-  const jo = Number.isFinite(maxAbs) && Math.abs(maxAbs) >= 1e12;
-  return (value) => {
-    if (!Number.isFinite(value)) return DASH;
-    // Ticks are round numbers: 조 keeps a decimal only when the tick has one ("+2.5조", "+75조").
-    const text = jo
-      ? (Math.round(Math.abs(value) / 1e11) / 10).toLocaleString("ko-KR", { maximumFractionDigits: 1 })
-      : grouped(Math.round(Math.abs(value) / 1e8), 0);
-    if (roundsToZero(text)) return "0";
-    return `${value > 0 ? "+" : MINUS}${text}${jo ? "조" : "억"}`;
-  };
-}
-
-/** Unsigned KRW size, for net assets and market caps: "1,100.3조", "1,489억", "0억". Same rounding and unit as fmtKrw. */
-export function fmtKrwSize(value: number | null | undefined, unit?: KrwUnit): string {
-  if (missing(value)) return DASH;
-  const shown = unit ?? ownKrwUnit(value);
-  const text = krwDigits(value, shown);
-  return `${roundsToZero(text) ? "0" : text}${shown}`;
-}
-
 /** Signed percentage from a fraction: −0.0123 → "−1.23%". */
 export function fmtSignedRatio(value: number | null | undefined, digits = 2): string {
   return missing(value) ? DASH : `${fmtSigned(value * 100, digits)}%`;
