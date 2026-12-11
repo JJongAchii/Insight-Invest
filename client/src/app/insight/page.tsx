@@ -8,6 +8,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import IndexBreadthStrip from "./IndexBreadthStrip";
+import IndexPositionSection from "./IndexPositionSection";
 import FlowsSection from "./FlowsSection";
 import EtfFlowsSection from "./EtfFlowsSection";
 import SectorSection from "./SectorSection";
@@ -191,6 +192,7 @@ function InsightContent() {
                     market={market}
                     onMarketChange={changeMarket}
                   />
+                  <IndexPositionSection />
                   <BreadthHistory
                     market={market}
                     onMarketChange={changeMarket}

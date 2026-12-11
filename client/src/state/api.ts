@@ -2592,6 +2592,125 @@ export interface InsightEtfFlows {
 /** Before the first build the API answers 200 with only a null date. */
 export type InsightEtfFlowsResponse = InsightEtfFlows | { as_of: null };
 
+/** The eight groups of the index position table, in the report's reading order. */
+export type InsightIndexPositionGroupId =
+  | "market"
+  | "size"
+  | "kospi"
+  | "kosdaq"
+  | "k200"
+  | "krx"
+  | "theme"
+  | "other";
+
+export type InsightIndexPositionExclusion =
+  | "mixed"
+  | "single_stock"
+  | "no_constituents"
+  | "no_launch"
+  | "no_price";
+
+export interface InsightIndexPositionGroup {
+  id: InsightIndexPositionGroupId;
+  /** Chip label: "코스피 업종". */
+  label: string;
+  /** Subject of the group sentence: "시장 지수". */
+  noun: string;
+  /** Shown before the reader picks groups. */
+  default: boolean;
+  /** How indices land in this group, for the method note. */
+  rule: string;
+  count: number;
+  /** Indices with a window under three years (no position). */
+  short: number;
+  top: number;
+  bottom: number;
+  /** The server's conclusion sentence; null for a group without indices. */
+  sentence: string | null;
+}
+
+/** One index. Levels are closes; ratios are fractions (0.12 = +12%); dates are "YYYY-MM-DD". */
+export interface InsightIndexPositionRow {
+  code: string;
+  name: string;
+  /** The name with its market where the name lacks it: "코스피 화학". */
+  display_name: string;
+  market: string;
+  group: InsightIndexPositionGroupId;
+  launch: string;
+  close: number;
+  /** max(launch, as_of − 10 years). */
+  window_start: string;
+  /** The window starts at launch (launched within ten years). */
+  since_launch: boolean;
+  /** Pre-launch closes inside ten years were cut. */
+  cut: boolean;
+  years: number;
+  sessions: number;
+  /** Window under three years: pctile, mean, median, p05 and vs_mean are null. */
+  short: boolean;
+  /** Share of window days with a close at or below today's, 0–100. */
+  pctile: number | null;
+  mean: number | null;
+  median: number | null;
+  p05: number | null;
+  vs_mean: number | null;
+  first: number;
+  first_date: string;
+  /** Change over the whole window; the trend column sorts by it. */
+  chg_window: number;
+  high: number;
+  high_date: string;
+  low: number;
+  low_date: string;
+  /** Today against the window's highest close, ≤ 0. */
+  from_high: number;
+  /** Last close on or before as_of − 365 days; null when that day is before launch. */
+  year_ago_date: string | null;
+  year_ago: number | null;
+  chg_1y: number | null;
+  /** (close − 52-week low) / (52-week high − 52-week low); null when they are equal. */
+  range52: number | null;
+  range52_low: number;
+  range52_high: number;
+  /** The 52 weeks were cut at launch. */
+  range52_since_launch: boolean;
+  /** Month-end closes from the window's first month; the last value is today's close, null keeps a gap month. */
+  spark: { start: string; values: (number | null)[] };
+}
+
+export interface InsightIndexPosition {
+  as_of: string;
+  data_state: { status: "confirmed"; source: string; cadence: string };
+  /** Always the eight groups in reading order. */
+  groups: InsightIndexPositionGroup[];
+  /** Grouped in group order, then position high to low. */
+  rows: InsightIndexPositionRow[];
+  excluded: { code: string; name: string; market: string; reason: InsightIndexPositionExclusion }[];
+  coverage: {
+    master: number;
+    master_asof: string | null;
+    shown: number;
+    excluded: Record<InsightIndexPositionExclusion, number>;
+    short: number;
+    cut_before_launch: number;
+    prices_without_master: number;
+    invalid_closes: number;
+  };
+  method: {
+    window_years: number;
+    min_years: number;
+    year_ago_days: number;
+    range_weeks: number;
+    edge: number;
+    exclusions: { id: InsightIndexPositionExclusion; label: string }[];
+    notes: string[];
+  };
+}
+
+/** Before the first build the API answers 200 with only a null date. */
+export type InsightIndexPositionResponse = InsightIndexPosition | { as_of: null };
+
 export interface InsightBreadthRow {
   date: string;
   advances: number;
@@ -3819,6 +3938,9 @@ export const api = createApi({
     fetchInsightEtfFlows: builder.query<InsightEtfFlowsResponse, void>({
       query: () => "/insight/etf-flows",
     }),
+    fetchInsightIndexPosition: builder.query<InsightIndexPositionResponse, void>({
+      query: () => "/insight/index-position",
+    }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
       { days?: number; market: InsightMarket }
@@ -4057,6 +4179,7 @@ export const {
   useFetchInsightFlowsTickerQuery,
   useFetchInsightFlowsBriefQuery,
   useFetchInsightEtfFlowsQuery,
+  useFetchInsightIndexPositionQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,
