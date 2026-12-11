@@ -94,7 +94,7 @@ function RadarStatus() {
     }}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-raised/40 px-5 py-3 text-sm md:px-6 [&::-webkit-details-marker]:hidden">
         <span className="grid gap-1">
-          <span className="font-semibold text-ink">Research Radar</span>
+          <span className="font-semibold text-ink">연구 서재 출처</span>
           <span className="text-xs text-ink-muted">
             {radar?.length ? `${radar.length}개 출처 · 확인 필요 ${radarAttention}개` : "출처별 마지막 성공·시도"}
           </span>
@@ -102,7 +102,7 @@ function RadarStatus() {
         <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-muted group-open:rotate-180" />
       </summary>
       {error || (data && !radar) ? (
-        <ErrorState message="Research Radar 상태를 불러오지 못했습니다" onRetry={refetch} />
+        <ErrorState message="연구 서재 출처 상태를 불러오지 못했습니다" onRetry={refetch} />
       ) : !data ? (
         <LoadingState label="출처별 수집 상태를 확인하는 중..." />
       ) : radar?.length ? (
@@ -153,7 +153,7 @@ export default function QuantDataStatus() {
         <div className="flex items-start gap-3">
           <Database size={18} className="mt-1 text-ink-secondary" aria-hidden />
           <div>
-            <h2 id="quant-data-title" className="text-lg font-semibold text-ink">Quant Data 수집 현황</h2>
+            <h2 id="quant-data-title" className="text-section font-semibold text-ink">퀀트 데이터 수집 현황</h2>
             <p className="mt-1 text-xs leading-5 text-ink-muted">기준일은 데이터별 최근 날짜, 게시 시각은 S3 파일 교체 시각입니다.</p>
           </div>
         </div>
@@ -163,9 +163,9 @@ export default function QuantDataStatus() {
       </header>
 
       {error ? (
-        <ErrorState message="Quant Data 상태를 불러오지 못했습니다" onRetry={refetch} />
+        <ErrorState message="퀀트 데이터 상태를 불러오지 못했습니다" onRetry={refetch} />
       ) : !data ? (
-        <LoadingState label="Quant Data 목록을 확인하는 중..." />
+        <LoadingState label="퀀트 데이터 목록을 확인하는 중..." />
       ) : (
         <>
           <div className="border-t border-edge px-5 py-4 md:px-6">
