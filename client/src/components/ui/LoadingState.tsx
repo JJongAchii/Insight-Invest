@@ -24,7 +24,7 @@ const LoadingState: React.FC<LoadingStateProps> = ({
           borderTopColor: "var(--text-secondary)",
         }}
       />
-      <p className="text-sm text-ink-muted">{label}</p>
+      <p className="text-body text-ink-muted">{label}</p>
     </div>
   );
 };

@@ -43,30 +43,31 @@ export default function PanelHeader({
   claim,
 }: PanelHeaderProps) {
   const Heading = `h${level}` as "h2" | "h3";
-  const titleSize = size === "section" ? "text-lg" : "text-xl md:text-2xl";
+  // Title steps (design layer 2 §1): a section in a page 17px, a panel 20px.
+  const titleSize = size === "section" ? "text-section" : "text-panel";
   return (
     <header className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className={`min-w-0 space-y-2 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy || undefined}>
-        {eyebrow && <p className="break-keep text-xs font-medium text-ink-muted">{eyebrow}</p>}
+        {eyebrow && <p className="break-keep text-meta font-medium text-ink-muted">{eyebrow}</p>}
         {claim ? (
           <div className="flex items-start gap-2.5">
-            <span className="shrink-0 pt-1 md:pt-1.5"><ClaimTag kind={claim} /></span>
-            <Heading id={id} className={`min-w-0 break-keep font-semibold leading-snug tracking-tight text-ink ${titleSize}`}>
+            <span className="shrink-0 pt-1"><ClaimTag kind={claim} /></span>
+            <Heading id={id} className={`min-w-0 break-keep font-semibold tracking-tight text-ink ${titleSize}`}>
               {title}
             </Heading>
           </div>
         ) : (
-          <Heading id={id} className={`break-keep font-semibold leading-snug tracking-tight text-ink ${titleSize}`}>
+          <Heading id={id} className={`break-keep font-semibold tracking-tight text-ink ${titleSize}`}>
             {title}
           </Heading>
         )}
-        {subtitle && <p className="break-keep text-sm leading-6 text-ink-secondary">{subtitle}</p>}
+        {subtitle && <p className="break-keep text-body text-ink-secondary">{subtitle}</p>}
         {chips && chips.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="기준">
             {chips.map((chip) => (
               <li
                 key={chip.label}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] leading-5 ${
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-meta leading-5 ${
                   chip.tone === "warn"
                     ? "border-status-warn/50 bg-status-warn/10 text-ink"
                     : "border-edge bg-raised text-ink-secondary"

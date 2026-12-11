@@ -34,7 +34,7 @@ export default function PercentileCell({ value, emptyLabel = "값 없음" }: Per
   const clamped = Math.min(100, Math.max(0, value));
   return (
     <span
-      className="num inline-flex min-w-[4.75rem] justify-center whitespace-nowrap rounded-md border border-edge px-2 py-0.5 text-xs text-ink"
+      className="num inline-flex min-w-[4.75rem] justify-center whitespace-nowrap rounded-md border border-edge px-2 py-0.5 text-meta text-ink"
       style={{ backgroundColor: percentileTint(clamped) }}
       title={`백분위 ${clamped.toFixed(1)}`}
     >

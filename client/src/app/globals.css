@@ -280,22 +280,23 @@ body,
   }
 
   .input-label {
-    @apply text-sm font-medium text-ink-secondary mb-1.5 block;
+    @apply text-body font-medium text-ink-secondary mb-1.5 block;
   }
 
   /* ============================================
      HEADERS / METRICS / TABLE / BADGE
      ============================================ */
+  /* Title steps (design layer 2 §1): section 17, panel 20, page 24 — the page title keeps 24 at every width. */
   .section-header {
-    @apply text-lg font-semibold text-ink mb-4;
+    @apply text-section font-semibold text-ink mb-4;
   }
 
   .page-title {
-    @apply text-2xl font-semibold tracking-[-0.035em] text-ink md:text-3xl;
+    @apply text-page font-semibold tracking-[-0.025em] text-ink;
   }
 
   .page-description {
-    @apply mt-1 text-sm leading-6 text-ink-secondary;
+    @apply mt-1 text-body text-ink-secondary;
   }
 
   /* 수치는 본문 서체(Pretendard)의 고정폭 숫자(tabular-nums)로 — 표의 자리는 그대로 맞는다. */
@@ -317,8 +318,9 @@ body,
     letter-spacing: -0.01em;
   }
 
+  /* Korean has no capitals; wide tracking only slows the eye. */
   .metric-label {
-    @apply text-xs uppercase tracking-wider text-ink-muted;
+    @apply text-meta text-ink-muted;
   }
 
   .metric-strip {
@@ -361,7 +363,7 @@ body,
   }
 
   .filter-chip {
-    @apply shrink-0 rounded-full border border-edge px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors;
+    @apply shrink-0 rounded-full border border-edge px-3 py-1.5 text-meta font-medium text-ink-muted transition-colors;
   }
 
   .filter-chip:hover {
@@ -381,7 +383,7 @@ body,
   }
 
   .table-header {
-    @apply bg-raised text-ink-secondary text-xs font-semibold uppercase tracking-wider;
+    @apply bg-raised text-ink-secondary text-meta font-semibold;
   }
 
   .table-row {
@@ -389,11 +391,11 @@ body,
   }
 
   .table-cell {
-    @apply py-3 px-4 text-ink;
+    @apply py-3 px-4 text-table text-ink;
   }
 
   .badge {
-    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium;
+    @apply inline-flex items-center px-2 py-0.5 rounded text-meta font-medium;
   }
 
   .badge-neutral {

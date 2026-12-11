@@ -18,8 +18,8 @@ const ErrorState: React.FC<ErrorStateProps> = ({ message, onRetry }) => {
       >
         <CircleX aria-hidden className="w-8 h-8 text-status-bad" strokeWidth={1.75} />
       </div>
-      <p className="text-status-bad text-lg font-medium mb-2">{message}</p>
-      <p className="text-ink-muted text-sm mb-4">
+      <p className="mb-2 break-keep text-section font-medium text-status-bad">{message}</p>
+      <p className="mb-4 break-keep text-body text-ink-muted">
         데이터 연결 상태를 확인한 뒤 다시 시도해 주세요.
       </p>
       {onRetry && (

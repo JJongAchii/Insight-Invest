@@ -23,14 +23,12 @@ export default function CaseSection({
       <header className="mb-4 grid gap-2 border-t border-edge pt-6 md:grid-cols-[4rem_minmax(0,1fr)] md:gap-4">
         <span className="num text-xs font-semibold text-ink-muted">{index}</span>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-            {eyebrow}
-          </p>
+          <p className="text-meta font-medium text-ink-muted">{eyebrow}</p>
           <div className="mt-1 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-5">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-[-0.025em] text-ink">
+            <h2 id={`${id}-title`} className="break-keep text-panel font-semibold tracking-[-0.025em] text-ink">
               {title}
             </h2>
-            <p className="max-w-2xl text-sm leading-6 text-ink-muted">{description}</p>
+            <p className="max-w-2xl break-keep text-body text-ink-muted">{description}</p>
           </div>
         </div>
       </header>

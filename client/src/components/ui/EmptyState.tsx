@@ -27,8 +27,8 @@ const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, hint }) => {
           </svg>
         )}
       </div>
-      <p className="text-ink-secondary font-medium">{title}</p>
-      {hint && <p className="text-sm text-ink-muted mt-1">{hint}</p>}
+      <p className="break-keep text-body font-medium text-ink-secondary">{title}</p>
+      {hint && <p className="mt-1 break-keep text-body text-ink-muted">{hint}</p>}
     </div>
   );
 };
