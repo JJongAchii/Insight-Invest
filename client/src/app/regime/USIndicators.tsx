@@ -156,7 +156,8 @@ const USIndicators: React.FC = () => {
         <div className="mb-4">
           <IndicatorCaption caption={INDICATOR_CAPTIONS.usrecd} label="침체 표시(USRECD)" />
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {/* 320 폭의 두 칸 타일에는 '−0.34%p'가 들어가지 않는다: 360 미만에서는 한 줄에 하나씩 둔다. */}
+        <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 md:grid-cols-4">
           <StatTile
             label="장단기 금리차 (10년−2년)"
             helpKey="macro.t10y2y"
