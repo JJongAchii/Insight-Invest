@@ -45,6 +45,7 @@ APP_DATASETS: dict[str, dict] = {
     "sector_index": {"label": "KR 업종 지수"},
     "sector_perf": {"label": "KR 업종 성과"},
     "market_groups": {"label": "KR 섹터·테마 지도"},
+    "value_chain": {"label": "가치사슬"},
     "kr_value_baseline": {"label": "장중 거래대금 기준선"},
     "signal_study": {"label": "KR 신호 과거 성적"},
     "factor_returns": {"label": "KR 팩터 수익률"},

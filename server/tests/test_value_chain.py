@@ -1,4 +1,4 @@
-"""가치사슬 — module/value_chain (합성 데이터).
+"""가치사슬 — module/value_chain, build_value_chain, GET /insight/value-chain (합성 데이터).
 
 스펙: docs/superpowers/specs/2026-12-11-value-chain-design.md §1·§2·§3·§7.
 종목코드와 이름은 모두 지어낸 것이다(Z로 시작하는 6자 코드는 KRX에 없다).
@@ -6,12 +6,24 @@
 
 import copy
 import json
+import os
+import sys
 
 import numpy as np
 import pandas as pd
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from app.routers import insight, overview
+from datastore import storage
 from module import value_chain as vc
+
+_SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import build_insights as bi  # noqa: E402
 
 AS_OF = "2026-12-10"
 HOLIDAY = "2026-12-03"  # 합성 휴장일 — 기간은 달력이 아니라 거래일로 센다
@@ -735,3 +747,176 @@ def test_duplicate_prices_or_flows_fail_loudly():
         vc.build_report(_classification(), pd.concat([prices, prices.iloc[:1]]), flows)
     with pytest.raises(ValueError, match="중복"):
         vc.build_report(_classification(), prices, pd.concat([flows, flows.iloc[:1]]))
+
+
+# ---------------------------------------------------------------- 빌더·상태표·API (§3)
+
+
+def _classification_file(monkeypatch, tmp_path, data=None):
+    path = tmp_path / "v1.json"
+    path.write_text(json.dumps(data or _classification(), ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(bi.value_chain, "CLASSIFICATION_PATH", path)
+    return path
+
+
+def _loaders(monkeypatch, prices=None):
+    prices = _prices() if prices is None else prices
+    flows = _flows()
+    seen = {"prices": [], "flows": []}
+
+    def load_krx_prices(start=None, end=None, tickers=None, market=None, columns=None):
+        seen["prices"].append({"start": start, "tickers": tickers, "columns": columns})
+        rows = prices
+        if start is not None:
+            rows = rows[rows["date"] >= pd.Timestamp(start)]
+        if tickers is not None:
+            rows = rows[rows["ticker"].isin(tickers)]
+        rows = rows.assign(market="KOSPI", close=rows["adj_close"])
+        keep = [
+            "date",
+            "ticker",
+            *(columns if columns is not None else ["market", "close", *vc.PRICE_FIELDS]),
+        ]
+        return rows[keep].reset_index(drop=True)
+
+    def load_krx_flows(start=None, end=None, tickers=None, market=None):
+        seen["flows"].append({"start": start, "tickers": tickers})
+        rows = flows
+        if start is not None:
+            rows = rows[rows["date"] >= pd.Timestamp(start)]
+        if tickers is not None:
+            rows = rows[rows["ticker"].isin(tickers)]
+        return rows.assign(market="KOSPI", buy_value=0, sell_value=0, net_volume=0).reset_index(
+            drop=True
+        )
+
+    monkeypatch.setattr(bi.qdata_api, "load_krx_prices", load_krx_prices)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_flows", load_krx_flows)
+    return seen
+
+
+def test_builder_writes_one_row_from_the_last_trading_date(monkeypatch, tmp_path, capsys):
+    _classification_file(monkeypatch, tmp_path)
+    seen = _loaders(monkeypatch)
+
+    df = bi.build_value_chain()
+
+    assert list(df.columns) == ["as_of", "calculation_version", "report_json"]
+    assert len(df) == 1 and df["as_of"].iloc[0] == AS_OF
+    assert df["calculation_version"].iloc[0] == "kr_value_chain_v1"
+    report = json.loads(df["report_json"].iloc[0])
+    assert set(report) == CONTRACT_KEYS
+    assert report == vc.build_report(_classification(), _prices(), _flows())
+    tickers = sorted(SPEC)
+    # 편입 종목의 시세 날짜로 마지막 거래일을 찾고(벽시계가 아니다), 그 앞 21거래일부터 읽는다
+    assert seen["prices"] == [
+        {"start": None, "tickers": tickers, "columns": []},
+        {
+            "start": DAYS[-22].strftime("%Y-%m-%d"),
+            "tickers": tickers,
+            "columns": ["adj_close", "mktcap", "value"],
+        },
+    ]
+    assert seen["flows"] == [{"start": DAYS[-22].strftime("%Y-%m-%d"), "tickers": tickers}]
+    log = capsys.readouterr().out
+    assert (
+        "[value_chain] 2026-12-10 분류표 v1(2026년 3분기 보고서(1~3분기 누계)) 편입 12종목: 집계 10"
+        in log
+    )
+    assert "기준일 시세 없음 1(합성설계4(Z10008))" in log
+
+
+def test_builder_refuses_without_the_classification(monkeypatch, tmp_path):
+    monkeypatch.setattr(bi.value_chain, "CLASSIFICATION_PATH", tmp_path / "v1.json")
+
+    def never(*args, **kwargs):
+        raise AssertionError("분류표 없이 레이크를 읽었다")
+
+    monkeypatch.setattr(bi.qdata_api, "load_krx_prices", never)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_flows", never)
+    with pytest.raises(FileNotFoundError, match="가치사슬 분류표가 없습니다"):
+        bi.build_value_chain()
+
+
+def test_builder_refuses_a_broken_classification_before_reading_the_lake(monkeypatch, tmp_path):
+    _classification_file(
+        monkeypatch, tmp_path, _broken(lambda d: d["members"][0].update(chain_share_pct=40.0))
+    )
+
+    def never(*args, **kwargs):
+        raise AssertionError("검사에 걸린 분류표로 레이크를 읽었다")
+
+    monkeypatch.setattr(bi.qdata_api, "load_krx_prices", never)
+    with pytest.raises(ValueError, match="50 미만"):
+        bi.build_value_chain()
+
+
+def test_builder_is_registered_and_listed_on_data_trust():
+    assert ("insight/value_chain.parquet", bi.build_value_chain, {}) in bi.BUILDERS
+    assert overview.APP_DATASETS["value_chain"]["label"] == "가치사슬"
+    assert "value_chain" not in bi._EXPLICIT_ONLY
+
+
+def _api(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    app = FastAPI()
+    app.include_router(insight.router)
+    return TestClient(app)
+
+
+def test_api_answers_empty_before_the_first_build(monkeypatch, tmp_path):
+    assert _api(monkeypatch, tmp_path).get("/insight/value-chain").json() == {"as_of": None}
+
+
+def test_api_passes_the_report_through(monkeypatch, tmp_path):
+    _classification_file(monkeypatch, tmp_path)
+    _loaders(monkeypatch)
+    df = bi.build_value_chain()
+    client = _api(monkeypatch, tmp_path / "app")
+    storage.write_parquet(df, "insight", "value_chain.parquet")
+
+    body = client.get("/insight/value-chain").json()
+
+    assert body == json.loads(df["report_json"].iloc[0])
+    assert (body["as_of"], body["calculation_version"], body["classification_version"]) == (
+        AS_OF,
+        "kr_value_chain_v1",
+        "v1",
+    )
+    assert [chain["key"] for chain in body["chains"]] == ["semi", "ship"]
+
+
+def _status_row(monkeypatch, tmp_path, prices=None) -> dict:
+    """빌드 한 번 + 상태표 한 행(21:40 정상 빌드) → /data-trust의 value_chain 행. 시계는 기준일 23:00."""
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            return pd.Timestamp(f"{AS_OF} 23:00", tz=tz).to_pydatetime()
+
+    monkeypatch.setattr(overview, "datetime", Clock)
+    monkeypatch.setenv("APP_DATA", str(tmp_path / "app"))
+    _classification_file(monkeypatch, tmp_path)
+    _loaders(monkeypatch, prices)
+    storage.write_parquet(bi.build_value_chain(), "insight", "value_chain.parquet")
+    bi._write_status(
+        [
+            {
+                "dataset": "value_chain",
+                "status": "ok",
+                "as_of": AS_OF,
+                "built_at": f"{AS_OF}T21:40:00+09:00",
+                "row_count": 1,
+                "message": None,
+            }
+        ]
+    )
+    rows = {row["dataset"]: row for row in overview.get_data_status()["rows"]}
+    return rows["value_chain"]
+
+
+def test_data_trust_lists_value_chain(monkeypatch, tmp_path):
+    row = _status_row(monkeypatch, tmp_path, _prices(gone=()))
+
+    assert (row["label"], row["as_of"], row["core"]) == ("가치사슬", AS_OF, False)
+    assert (row["level"], row["detail"]) == ("ok", "정상")
