@@ -64,14 +64,14 @@ const isBuilt = (value: InsightIndexPositionResponse | undefined): value is Repo
   typeof value?.as_of === "string" && value.as_of.length > 0;
 
 const CHIPS: PanelChip[] = [{ label: "가격 지수(배당 제외)" }, { label: "발표일 전 시세 제외" }, { label: "종가 기준" }];
-// Layer 2 type steps in px (meta 12, table 13, sentence 15): the app's root is 14px (html text-sm), so Tailwind's
-// extra-small step would render at 10.5px.
-const NUM = "num text-[13px] leading-5";
+// Type steps from design layer 2: meta (12px) and table (13px). Where a class also sets leading-*, that line
+// height wins over the step's own. The group title stays at 15px.
+const NUM = "num text-table leading-5";
 
 const day = (asOf: string, iso: string | null | undefined) => fmtMonthDay(iso, { relativeTo: asOf });
 const changeText = (value: number | null) => fmtSignedRatio(value, 1);
 /** Up/down colour only when the one-decimal text is not zero, so "0.0%" never reads as a gain. */
-const changeClass = (value: number) => (Math.abs(value) < 0.0005 ? `${NUM} text-ink-secondary` : `${signClass(value)} text-[13px] leading-5`);
+const changeClass = (value: number) => (Math.abs(value) < 0.0005 ? `${NUM} text-ink-secondary` : `${signClass(value)} text-table leading-5`);
 /** Layer 1 §3.4: one hue, deeper as the position rises. */
 const barTint = (pctile: number) =>
   `color-mix(in srgb, var(--secondary) ${Math.round(35 + 0.65 * pctile)}%, var(--surface-raised))`;
@@ -86,7 +86,7 @@ function yearAgoMissing(row: Row, asOf: string) {
 
 function Missing({ label }: { label?: string }) {
   return (
-    <span className="text-[13px] leading-5 text-ink-muted">
+    <span className="text-table leading-5 text-ink-muted">
       <span aria-hidden>{DASH}</span>
       {label && <span className="sr-only">{label}</span>}
     </span>
@@ -101,7 +101,7 @@ function Change({ value, missing }: { value: number | null; missing?: string }) 
 function Position({ row }: { row: Row }) {
   if (row.pctile === null) {
     return (
-      <span className="block break-keep text-[13px] leading-5 text-ink-secondary" data-short="">
+      <span className="block break-keep text-table leading-5 text-ink-secondary" data-short="">
         표본 부족
         <span className="sr-only">: 창 {row.years}년, 3년이 안 돼 10년 중 위치를 내지 않음</span>
       </span>
@@ -235,14 +235,14 @@ function SortHeader({
       <button
         type="button"
         onClick={() => onSort(column.key)}
-        className={`inline-flex items-center gap-1 rounded text-[12px] leading-5 hover:text-ink ${right ? "flex-row-reverse" : ""} ${
+        className={`inline-flex items-center gap-1 rounded text-meta leading-5 hover:text-ink ${right ? "flex-row-reverse" : ""} ${
           active ? "text-ink" : "text-ink-muted"
         }`}
       >
         <span className={`break-keep ${right ? "text-right" : "text-left"}`}>{column.label}</span>
         {active ? <Arrow aria-hidden size={12} className="shrink-0" /> : <span aria-hidden className="w-3 shrink-0" />}
       </button>
-      {sub && <span className="block text-[12px] font-normal leading-5 text-ink-muted">{sub}</span>}
+      {sub && <span className="block text-meta font-normal leading-5 text-ink-muted">{sub}</span>}
     </th>
   );
 }
@@ -283,7 +283,7 @@ function GroupTable({
       <tbody>
         {rows.map((row) => (
           <tr key={row.code} data-code={row.code} className="border-t border-edge first:border-t-0">
-            <th scope="row" className="px-2 py-2.5 text-left text-[13px] font-normal leading-5">
+            <th scope="row" className="px-2 py-2.5 text-left text-table font-normal leading-5">
               <Name row={row} href={sectorHref(row, links)} />
             </th>
             <td className={`${NUM} px-2 text-right text-ink`}>{levelText(row.close)}</td>
@@ -305,7 +305,7 @@ function GroupTable({
             <td className="px-2">
               <Trend row={row} asOf={report.as_of} />
             </td>
-            <td className="break-keep px-2 text-[13px] leading-5 text-ink-secondary">{sampleLabel(row)}</td>
+            <td className="break-keep px-2 text-table leading-5 text-ink-secondary">{sampleLabel(row)}</td>
           </tr>
         ))}
       </tbody>
@@ -375,14 +375,14 @@ function Details({ row, report, href }: { row: Row; report: Report; href: string
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
         {items.map(([label, value]) => (
           <React.Fragment key={label}>
-            <dt className="text-[12px] leading-5 text-ink-muted">{label}</dt>
-            <dd className="min-w-0 break-keep text-[13px] leading-5 text-ink [overflow-wrap:anywhere]">{value}</dd>
+            <dt className="text-meta leading-5 text-ink-muted">{label}</dt>
+            <dd className="min-w-0 break-keep text-table leading-5 text-ink [overflow-wrap:anywhere]">{value}</dd>
           </React.Fragment>
         ))}
       </dl>
       <figure className="space-y-1">
         <Trend row={row} asOf={asOf} width={200} height={36} />
-        <figcaption className="break-keep text-[12px] leading-5 text-ink-muted">
+        <figcaption className="break-keep text-meta leading-5 text-ink-muted">
           {day(asOf, row.first_date)}부터 월말 종가 {changeText(row.chg_window)} · 채운 점 최고, 빈 점 최저
         </figcaption>
       </figure>
@@ -390,7 +390,7 @@ function Details({ row, report, href }: { row: Row; report: Report; href: string
         <Link
           href={href}
           onClick={toTop}
-          className="inline-flex text-[12px] font-medium leading-5 text-ink underline decoration-edge-strong underline-offset-4 hover:decoration-ink"
+          className="inline-flex text-meta font-medium leading-5 text-ink underline decoration-edge-strong underline-offset-4 hover:decoration-ink"
         >
           섹터·테마 탭에서 {row.name} 업종 보기
         </Link>
@@ -412,7 +412,7 @@ function PhoneRow({ row, report, links }: { row: Row; report: Report; links: Sec
         onClick={() => setOpen((value) => !value)}
         className={`${PHONE_GRID} w-full items-start px-3 py-2.5 text-left hover:bg-raised/40 sm:px-5`}
       >
-        <span className="min-w-0 break-keep text-[13px] font-medium leading-5 text-ink [overflow-wrap:anywhere]">
+        <span className="min-w-0 break-keep text-table font-medium leading-5 text-ink [overflow-wrap:anywhere]">
           {row.display_name}
           <ChevronDown
             aria-hidden
@@ -443,7 +443,7 @@ function PhoneRow({ row, report, links }: { row: Row; report: Report; links: Sec
 function GroupList({ group, rows, report, links }: { group: Group; rows: Row[]; report: Report; links: SectorIds }) {
   return (
     <div className="xl:hidden" data-testid={`index-position-list-${group.id}`}>
-      <div aria-hidden className={`${PHONE_GRID} border-b border-edge px-3 py-2 text-[12px] leading-5 text-ink-muted sm:px-5`}>
+      <div aria-hidden className={`${PHONE_GRID} border-b border-edge px-3 py-2 text-meta leading-5 text-ink-muted sm:px-5`}>
         <span>지수</span>
         <span className="text-right">지금</span>
         <span className="break-keep">10년 중 위치</span>
@@ -485,7 +485,7 @@ function GroupBlock({
       data-group={group.id}
     >
       <div className="space-y-1.5 border-b border-edge px-3 py-3 sm:px-5">
-        <p className="break-keep text-[12px] leading-5 text-ink-muted">
+        <p className="break-keep text-meta leading-5 text-ink-muted">
           {group.label} · 지수 {group.count}개{group.short > 0 && ` · 표본 부족 ${group.short}개`}
         </p>
         <div className="flex items-start gap-2.5">
@@ -516,12 +516,12 @@ function Coverage({ report }: { report: Report }) {
     .join(", ");
   return (
     <section aria-label="커버리지" className="rounded-xl border border-edge bg-surface px-4 py-3 sm:px-5">
-      <p className="break-keep text-[12px] leading-5 text-ink-secondary">
+      <p className="break-keep text-meta leading-5 text-ink-secondary">
         지수 <span className="num text-ink">{coverage.master}</span>개 중 표시 <span className="num text-ink">{coverage.shown}</span>
         개, 뺀 <span className="num text-ink">{dropped}</span>개{reasons && `(${reasons})`}, 표본 부족{" "}
         <span className="num text-ink">{coverage.short}</span>개
       </p>
-      <p className="break-keep text-[12px] leading-5 text-ink-muted">
+      <p className="break-keep text-meta leading-5 text-ink-muted">
         발표일 전 시세를 잘라 낸 지수 {coverage.cut_before_launch}개 · 지수 목록 기준일 {day(report.as_of, coverage.master_asof)}
       </p>
     </section>
@@ -532,7 +532,7 @@ function Method({ report }: { report: Report }) {
   const words = Object.fromEntries(report.method.exclusions.map((item) => [item.id, item.label]));
   return (
     <MethodNote title="방법·정의·묶음 규칙">
-      <div className="space-y-3 text-[12px]">
+      <div className="space-y-3 text-meta">
         <ul className="list-disc space-y-2 pl-4 marker:text-ink-muted">
           {report.method.notes.map((note) => (
             <li key={note}>{note}</li>
@@ -603,7 +603,7 @@ function ReportView({ report }: { report: Report }) {
           <button
             key={group.id}
             type="button"
-            className="filter-chip text-[12px]"
+            className="filter-chip text-meta"
             aria-pressed={selected.includes(group.id)}
             onClick={() => choose(toggleGroup(selected, group.id, report.groups))}
           >
@@ -611,7 +611,7 @@ function ReportView({ report }: { report: Report }) {
           </button>
         ))}
       </div>
-      <p className="break-keep rounded-xl border border-edge bg-raised/30 px-4 py-2.5 text-[12px] leading-5 text-ink-secondary sm:px-5">
+      <p className="break-keep rounded-xl border border-edge bg-raised/30 px-4 py-2.5 text-meta leading-5 text-ink-secondary sm:px-5">
         <span className="mr-1.5 rounded bg-raised px-1.5 py-px font-medium text-ink-muted">읽는 법</span>
         막대는 지난 10년(발표가 늦으면 발표 이후) 가운데 오늘 종가와 같거나 낮았던 날의 비율입니다. 10년 중앙값과 하위
         5% 선은 막대에 마우스를 올리거나 행을 펼치면 보입니다. 추세 선의 채운 점은 창의 최고, 빈 점은 최저입니다.
@@ -621,12 +621,12 @@ function ReportView({ report }: { report: Report }) {
             : " 섹터·테마 탭에서 같은 업종을 찾지 못해 업종 이름을 연결하지 않았습니다.")}
       </p>
       <div className="flex flex-wrap items-center gap-2 xl:hidden">
-        <label htmlFor={sortId} className="text-[12px] leading-5 text-ink-muted">
+        <label htmlFor={sortId} className="text-meta leading-5 text-ink-muted">
           정렬
         </label>
         <select
           id={sortId}
-          className="rounded-lg border border-edge bg-raised px-2 py-1.5 text-[13px] text-ink"
+          className="rounded-lg border border-edge bg-raised px-2 py-1.5 text-table text-ink"
           value={sort.key}
           onChange={(event) => setSort(firstSort(event.target.value as SortKey) as Sort)}
         >
@@ -638,7 +638,7 @@ function ReportView({ report }: { report: Report }) {
         </select>
         <button
           type="button"
-          className="filter-chip text-[12px]"
+          className="filter-chip text-meta"
           aria-label={`정렬 방향 ${sortWords(sort)}, 눌러서 바꾸기`}
           onClick={() => onSort(sort.key)}
         >
