@@ -267,7 +267,7 @@ const Simulation = () => {
           {backtestResult.calculation_contract.cash_distributions !== "included" && (
             <p className="mt-1 text-status-warn">
               <StatusIcon level="warn" size={12} inline />
-              정확한 현금분배 이벤트를 합성한 총수익률(Total Return)이 아닙니다. 서로 다른 수익률 기준의 자산은 한 실행에서 혼합하지 않습니다.
+              정확한 현금분배 이벤트를 합성한 총수익률이 아닙니다. 서로 다른 수익률 기준의 자산은 한 실행에서 혼합하지 않습니다.
             </p>
           )}
         </div>

@@ -167,7 +167,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     caution: "이익 급변기엔 PER이 왜곡될 수 있음.",
   },
   "signal.streak": {
-    title: "연속 순매수 (Streak)",
+    title: "연속 순매수",
     what: "같은 방향 순매수/순매도가 이어진 거래일 수.",
     how: [
       "하루 대량 매수보다 10일+ 연속 매수가 의도적 포지션 구축일 확률이 높음",
@@ -175,7 +175,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     ],
   },
   "signal.intensity": {
-    title: "수급 강도 (Intensity)",
+    title: "수급 강도",
     what: "20일 누적 순매수 ÷ 시가총액 (%). 대형주 착시를 제거한 진짜 강도.",
     how: [
       "±1% 이상이면 시총 대비 매우 공격적인 수급",
@@ -304,7 +304,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     ],
   },
   "bt.live": {
-    title: "실전 추적 (Live)",
+    title: "저장 후 실전 추적",
     what: "전략 저장일 이후 구간을 저장된 규칙 그대로 매일 연장해 계산한 아웃오브샘플 성적.",
     how: [
       "백테스트 지표와 격차가 크면 과최적화 신호",
@@ -354,7 +354,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     caution: "목표 범위 자료가 아직 없을 때 이 화면은 월평균만 보여 줍니다. 그 숫자는 지난달의 평균이지 지금의 정책 금리가 아닙니다.",
   },
   "macro.cpi": {
-    title: "CPI (YoY)",
+    title: "CPI 전년 대비",
     what: "미국 소비자물가의 전년 대비 상승률. 인플레 추세.",
     how: [
       "연준 목표 2% 대비 위치와 추세 방향이 핵심",
