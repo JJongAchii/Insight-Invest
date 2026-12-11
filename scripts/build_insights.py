@@ -150,6 +150,24 @@ def _name_map() -> dict:
 # ---------------------------------------------------------------- 빌더
 
 
+def _us_symbol_directory(us_tickers: pd.DataFrame) -> pd.DataFrame:
+    """Massive 빈티지 날짜 이하의 최신 Nasdaq 심볼 디렉터리(us_symbols) — 미국 종목명 대체 원천.
+
+    없으면 빈 표로 진행한다. 대체 이름은 있으면 쓰는 것이지 자산 마스터의 전제가 아니다.
+    """
+    if us_tickers.empty:
+        return pd.DataFrame()
+    asof = pd.Timestamp(us_tickers["asof"].max()).strftime("%Y-%m-%d")
+    try:
+        return qdata_api.load_us_symbols(asof=asof)
+    except (FileNotFoundError, KeyError) as exc:
+        print(
+            f"[warn] asset_master: us_symbols 없음 — 미국 종목명 대체 없이 진행 ({exc})",
+            file=sys.stderr,
+        )
+        return pd.DataFrame()
+
+
 def build_asset_master() -> pd.DataFrame:
     """qdata만으로 KR 주식·KR ETF·US 주식/ETF 통합 마스터를 발행한다.
 
@@ -181,10 +199,22 @@ def build_asset_master() -> pd.DataFrame:
     except FileNotFoundError:
         us_prices = pd.DataFrame()
 
+    # Massive가 이름을 비워 보낸 신규 상장(2026-12-10 STSY)은 심볼 디렉터리 이름으로 채우고, 그래도
+    # 없으면 그 종목만 빼고 경고한다. 예전에는 한 종목 때문에 마스터 전체가 멈춰 앱이 직전 판에 머물렀다.
+    us, unnamed = asset_master.drop_unnamed(
+        asset_master.us_rows(us_tickers, us_details, us_prices, _us_symbol_directory(us_tickers))
+    )
+    if unnamed:
+        print(
+            f"[warn] asset_master: 이름 없는 미국 종목 {len(unnamed)}개 제외 "
+            f"(Massive·us_symbols 모두 빈 이름) — {unnamed[:20]}",
+            file=sys.stderr,
+        )
+
     source = asset_master.compose_source_master(
         asset_master.kr_stock_rows(kr),
         asset_master.kr_etf_rows(kr_etf, kr_etf_prices),
-        asset_master.us_rows(us_tickers, us_details, us_prices),
+        us,
     )
     registry = storage.read_parquet("asset_id_registry.parquet")
     now = pd.Timestamp.now(tz="Asia/Seoul").isoformat()

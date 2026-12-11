@@ -44,6 +44,11 @@ def _text(series: pd.Series) -> pd.Series:
     return series.astype("string").str.strip()
 
 
+def _blank(text: pd.Series) -> pd.Series:
+    """_text로 다듬은 값이 비었는지 — 결측과 공백뿐인 문자열 모두."""
+    return text.isna() | text.eq("")
+
+
 def _integer(series: pd.Series) -> pd.Series:
     """JSON/API 경계에서 실수로 직렬화되지 않도록 금액을 nullable 정수로 고정한다."""
     return pd.to_numeric(series, errors="coerce").round().astype("Int64")
@@ -139,14 +144,32 @@ def kr_etf_rows(meta: pd.DataFrame, prices: pd.DataFrame | None = None) -> pd.Da
 
 
 def us_rows(
-    tickers: pd.DataFrame, details: pd.DataFrame, prices: pd.DataFrame | None = None
+    tickers: pd.DataFrame,
+    details: pd.DataFrame,
+    prices: pd.DataFrame | None = None,
+    symbols: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Massive 최신 활성 보통주·ADR·상장 펀드를 앱 공통 스키마로 정규화한다."""
+    """Massive 최신 활성 보통주·ADR·상장 펀드를 앱 공통 스키마로 정규화한다.
+
+    Massive가 이름을 비워 보낸 종목(상장 첫날의 STSY 등)은 Nasdaq 심볼 디렉터리(qdata
+    ``us_symbols`` 한 날치)의 같은 티커 이름으로 채운다. Massive 이름이 있으면 그대로 둔다.
+    둘 다 없으면 빈 이름으로 남기고, 뺄지는 ``drop_unnamed``가 정한다.
+    """
     if tickers.empty:
         raise ValueError("US 티커 마스터가 비어 있다")
     allowed = US_STOCK_TYPES | US_FUND_TYPES
     rows = tickers[tickers["active"].eq(True) & tickers["type"].isin(allowed)].copy()  # noqa: E712
     rows = rows.drop_duplicates("ticker", keep="last")
+    if symbols is not None and not symbols.empty:
+        directory = symbols.assign(ticker=_text(symbols["ticker"]), name=_text(symbols["name"]))
+        directory = (
+            directory[~_blank(directory["name"])]
+            .sort_values("date")
+            .drop_duplicates("ticker", keep="last")
+            .set_index("ticker")["name"]
+        )
+        name = _text(rows["name"])
+        rows["name"] = name.mask(_blank(name), _text(rows["ticker"]).map(directory))
     if not details.empty:
         keep = [
             c
@@ -246,6 +269,19 @@ def us_rows(
     )
 
 
+def drop_unnamed(rows: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """이름이 끝내 빈 행을 뺀다. 반환은 (남은 행, 뺀 티커 정렬 목록).
+
+    미국 신규 상장은 Massive와 Nasdaq 심볼 디렉터리 둘 다 이름이 늦게 찰 수 있다. 그 한 종목
+    때문에 자산 마스터 전체가 멈추지 않도록 빼 둔다. 이름이 생기는 회차에 다시 들어오고, ID는
+    레지스트리가 정한다. 한국 원천에는 쓰지 않는다 — 거기서 빈 이름은 수집 결함이라
+    ``compose_source_master``가 빌드를 멈춘다.
+    """
+    blank = _blank(_text(rows["name"]))
+    dropped = sorted(_text(rows.loc[blank, "ticker"]).tolist())
+    return rows.loc[~blank].reset_index(drop=True), dropped
+
+
 def compose_source_master(*parts: pd.DataFrame) -> pd.DataFrame:
     source = pd.concat(parts, ignore_index=True)
     source["ticker"] = _text(source["ticker"])
@@ -258,7 +294,7 @@ def compose_source_master(*parts: pd.DataFrame) -> pd.DataFrame:
         "fund_size",
     ):
         source[column] = _integer(source[column])
-    bad_name = source["name"].isna() | source["name"].eq("")
+    bad_name = _blank(source["name"])
     if bad_name.any():
         sample = source.loc[bad_name, ["iso_code", "ticker"]].head(20)
         raise ValueError(f"자산 마스터 종목명 누락: {sample.to_dict(orient='records')}")
