@@ -147,7 +147,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
         options.push({ value: row.meta_id, label: row.ticker });
       }
       setSelectedTickers(options);
-      setSelectedAlgorithm({ value: "custom", label: "Custom (fixed weights)" });
+      setSelectedAlgorithm({ value: "custom", label: "직접 지정 (고정 비중)" });
       setCustomWeights(weightsParam);
       return;
     }
@@ -225,7 +225,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
         }))
       : [];
     if (!options.some((opt) => opt.value === "momentum")) {
-      options.push({ value: "momentum", label: "Momentum (custom)" });
+      options.push({ value: "momentum", label: "모멘텀 (조건 직접 설정)" });
     }
     return options;
   }, [algorithmData]);
@@ -473,7 +473,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
             </div>
 
             <div className="flex min-h-11 flex-wrap items-center gap-2 border-t border-edge pt-3 text-xs">
-              <span className="num text-ink-muted">UNIVERSE / {selectedTickers.length}</span>
+              <span className="num text-ink-muted">선택 자산 {selectedTickers.length}개</span>
               {selectedTickers.length > 0 ? (
                 selectedTickers.map((ticker) => (
                   <span key={ticker.value} className="rounded-full border border-edge bg-raised px-2.5 py-1 font-mono text-ink-secondary">

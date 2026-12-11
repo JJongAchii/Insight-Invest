@@ -381,7 +381,7 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
       "위기 시 상관이 급등(동조화)하는 경향 — 평시 상관만 믿고 분산을 과신하지 말 것.",
   },
   "opt.rolling_corr": {
-    title: "롤링 상관",
+    title: "구간별 상관",
     what: "두 자산의 상관계수를 이동 윈도우(60일)로 계산한 시계열. 상관은 고정값이 아니라 국면 따라 변한다.",
     how: [
       "주식-채권 상관이 양전환하면 60/40 포트폴리오의 헤지력 약화 신호",

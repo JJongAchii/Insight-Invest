@@ -136,15 +136,12 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
       <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">
-            Assumption sheet
-          </p>
-          <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">
+          <h2 className="text-section font-semibold tracking-[-0.02em] text-ink">
             {TYPE_TITLES[optimizationType]}
           </h2>
           <p className="mt-1 text-sm text-ink-muted">{TYPE_DESCRIPTIONS[optimizationType]}</p>
         </div>
-        <div className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-meta uppercase tracking-[0.08em] text-ink-muted">
+        <div className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-meta text-ink-muted">
           입력 → 계산 → 검토
         </div>
       </header>
@@ -191,7 +188,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
             </div>
 
             <div className="flex min-h-11 flex-wrap items-center gap-2 border-t border-edge pt-3 text-xs">
-              <span className="num text-ink-muted">UNIVERSE / {selectedTickers.length}</span>
+              <span className="num text-ink-muted">선택 자산 {selectedTickers.length}개</span>
               {selectedTickers.length > 0 ? (
                 selectedTickers.map((ticker) => (
                   <span key={ticker.value} className="rounded-full border border-edge bg-raised px-2.5 py-1 font-mono text-ink-secondary">
@@ -284,7 +281,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
           </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
             <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-4 text-xs leading-5 text-ink-secondary">
-              <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />Research Lab · 추정 오차 주의</p>
+              <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />연구용 · 추정 오차 주의</p>
               <p className="mt-1">
                 과거 표본 안에서만 추정하며 표본 외 검증·회전율·세금·거래비용은 포함하지 않습니다.
                 계산 결과를 그대로 실전 비중으로 사용하지 마세요.

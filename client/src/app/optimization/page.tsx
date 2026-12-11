@@ -142,7 +142,6 @@ const OptimizationPage = () => {
       )}
 
       <PageHeader
-        eyebrow="Allocation lab"
         title="포트폴리오 최적화"
         description="평균-분산·리스크 패리티 배분과 자산 간 상관관계를 비교하되, 입력 가정과 결과를 분리해 봅니다."
       />
@@ -182,10 +181,7 @@ const OptimizationPage = () => {
         <section className="relative border-t border-edge pt-8" aria-labelledby="optimization-output">
           <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">
-                Computed output
-              </p>
-              <h2 id="optimization-output" className="mt-1 text-xl font-semibold tracking-[-0.025em] text-ink">
+              <h2 id="optimization-output" className="text-panel font-semibold tracking-[-0.025em] text-ink">
                 {RESULT_TITLES[selectedTab]}
               </h2>
             </div>
@@ -225,8 +221,7 @@ const OptimizationPage = () => {
       {!hasResult && !isLoading && (
         <div className="grid overflow-hidden rounded-2xl border border-dashed border-edge bg-surface/50 md:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
           <div className="px-5 py-8 md:px-7 md:py-10">
-            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Output pending</p>
-            <h3 className="mt-2 text-lg font-semibold text-ink">
+            <h3 className="text-section font-semibold text-ink">
               {selectedTab === "correlation" ? "상관 구조를 계산할 준비가 됐습니다" : "후보 배분을 계산할 준비가 됐습니다"}
             </h3>
             <p className="mt-2 max-w-xl text-sm leading-6 text-ink-muted">

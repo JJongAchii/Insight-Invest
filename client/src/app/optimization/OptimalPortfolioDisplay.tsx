@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { OptimizedPortfolio } from "@/state/api";
+import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
 
 interface OptimalPortfolioDisplayProps {
   maxSharpe?: OptimizedPortfolio;
@@ -48,21 +49,21 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
       {/* Metrics */}
       <div className="mb-5 grid grid-cols-3 divide-x divide-edge border-y border-edge">
         <div className="px-2 py-3">
-          <p className="mb-1 text-meta uppercase tracking-wide text-ink-muted">기대수익</p>
+          <p className="mb-1 text-meta text-ink-muted">기대수익률</p>
           <p className="num text-lg font-semibold text-ink">
-            {(portfolio.expected_return * 100).toFixed(2)}%
+            {fmtSignedPct(portfolio.expected_return * 100, 2)}
           </p>
         </div>
         <div className="px-3 py-3">
-          <p className="mb-1 text-meta uppercase tracking-wide text-ink-muted">변동성</p>
+          <p className="mb-1 text-meta text-ink-muted">변동성</p>
           <p className="num text-lg font-semibold text-ink">
-            {(portfolio.volatility * 100).toFixed(2)}%
+            {fmtPct(portfolio.volatility * 100, 2)}
           </p>
         </div>
         <div className="px-3 py-3">
-          <p className="mb-1 text-meta uppercase tracking-wide text-ink-muted">샤프</p>
+          <p className="mb-1 text-meta text-ink-muted">샤프 비율</p>
           <p className="num text-lg font-semibold text-ink">
-            {portfolio.sharpe_ratio.toFixed(2)}
+            {fmtNumber(portfolio.sharpe_ratio, 2)}
           </p>
         </div>
       </div>
@@ -84,8 +85,8 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
                   style={{ width: `${weight * 100}%`, backgroundColor: accentColor }}
                 />
               </div>
-              <span className="w-14 text-xs text-ink-secondary text-right">
-                {(weight * 100).toFixed(1)}%
+              <span className="num w-14 text-xs text-ink-secondary text-right">
+                {fmtPct(weight * 100, 1)}
               </span>
             </div>
           ))}
