@@ -259,7 +259,7 @@ try {
     await personal.locator("summary").click();
     const table = page.locator("table").filter({ hasText: "예시 전략" });
     await table.waitFor();
-    assert.deepEqual((await table.locator("thead th").allInnerTexts()).map((text) => text.trim()), ["전략", "연환산 수익률", "샤프", "기준가 추이"]);
+    assert.deepEqual((await table.locator("thead th").allInnerTexts()).map((text) => text.trim()), ["전략", "연환산 수익률", "샤프 비율", "기준가 추이"]);
     await personal.locator("summary").click();
   });
 

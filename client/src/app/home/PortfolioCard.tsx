@@ -109,7 +109,7 @@ export default function PortfolioCard() {
         ) : (
           <div className="grid lg:grid-cols-[0.82fr_1.35fr_0.78fr]">
             <div className="p-5 lg:p-6">
-              <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta text-ink-muted">
                 {summary.valuation_complete ? "확인된 평가액" : "가격 확인분"}
               </p>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -147,7 +147,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta text-ink-muted">
                 상위 노출
               </p>
               <div className="mt-4 space-y-3">
@@ -186,7 +186,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta text-ink-muted">
                 다음 점검
               </p>
               {nextReview && reviewDate ? (

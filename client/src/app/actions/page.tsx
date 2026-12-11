@@ -25,6 +25,7 @@ import {
   useFetchActionsQuery,
   useUpdateActionStateMutation,
 } from "@/state/api";
+import { categoryLabel } from "@/lib/categoryLabel";
 import NotificationSettings from "./NotificationSettings";
 import ActionResults from "./ActionResults";
 
@@ -105,14 +106,14 @@ function ActionCard({ item }: { item: ActionItem }) {
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-            <span className="badge-neutral">{item.category}</span>
+            <span className="badge-neutral">{categoryLabel(item.category)}</span>
             {item.market && <span className="badge-neutral">{item.market}</span>}
             {item.event_status && (
               <span className="badge-neutral">{{ confirmed: "일정 확정", projected: "예정 일정", observed: "발표·공시 확인" }[item.event_status]}</span>
             )}
             {(item.ticker || item.name) && <span>{item.ticker ?? item.name}</span>}
             {item.scheduled_for && <span>{dateLabel(item.scheduled_for)}</span>}
-            <span className="text-meta uppercase tracking-wider">
+            <span className="text-meta">
               우선순위 {SEVERITY_LABEL[item.severity]}
             </span>
             {item.data_as_of && <span className="ml-auto num text-meta">기준 {item.data_as_of.slice(0, 10)}</span>}
@@ -230,7 +231,6 @@ export default function ActionCenterPage() {
   return (
     <div className="flex flex-col gap-6 pb-20">
       <PageHeader
-        eyebrow="Review desk"
         title="검토할 일"
         description="시장 변화와 내 투자 판단에서 지금 확인할 항목을 중요도와 시점 순으로 정리합니다."
         meta={
@@ -287,8 +287,7 @@ export default function ActionCenterPage() {
         <div className="space-y-4">
           <NotificationSettings />
           <section className="card">
-            <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Watchlist rules</p>
-            <h2 className="mt-2 font-semibold text-ink">관심종목 알림 조건</h2>
+            <h2 className="text-section font-semibold text-ink">관심종목 알림 조건</h2>
             <p className="mt-1 text-sm text-ink-secondary">
               종목별 상단·하단 가격과 일간 변동 기준은 관심종목의 투자 논거 편집에서 설정합니다.
             </p>
@@ -313,7 +312,7 @@ export default function ActionCenterPage() {
                 <h2 className="font-semibold text-ink">일정 데이터 상태</h2>
               </div>
               <p className="mt-1 text-xs leading-5 text-ink-muted">
-                일정 제공 상태를 함께 표시합니다. 공시는 접수 후 Observed로만 추가됩니다.
+                일정 제공 상태를 함께 표시합니다. 공시는 접수된 뒤 ‘발표·공시 확인’으로만 추가됩니다.
               </p>
               <div className="mt-4 flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible xl:grid-cols-3">
                 {data.sources.map((source) => {
@@ -380,7 +379,7 @@ export default function ActionCenterPage() {
             <div className="space-y-3">{items.map((item) => <ActionCard key={item.event_id} item={item} />)}</div>
           )}
 
-          <p className="text-meta uppercase tracking-wider text-ink-muted">
+          <p className="text-meta text-ink-muted">
             생성 {data?.generated_at ? new Date(data.generated_at).toLocaleString("ko-KR") : "-"}
             {data?.data_as_of ? ` · 시장 데이터 ${data.data_as_of}` : ""}
           </p>

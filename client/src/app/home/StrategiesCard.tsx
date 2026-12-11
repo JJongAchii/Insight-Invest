@@ -14,6 +14,7 @@ import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadingState from "@/components/ui/LoadingState";
 import LiveBadge, { LiveSparkline } from "@/components/LiveBadge";
+import { fmtNumber, fmtSignedPct } from "@/components/info/format";
 
 interface StrategyRow {
   port_id: number;
@@ -74,7 +75,7 @@ const StrategiesCard: React.FC = () => {
               <tr className="table-header">
                 <th className="py-2.5 px-3 text-left rounded-l-lg">전략</th>
                 <th className="py-2.5 px-3 text-right">연환산 수익률</th>
-                <th className="py-2.5 px-3 text-right">샤프</th>
+                <th className="py-2.5 px-3 text-right">샤프 비율</th>
                 <th className="py-2.5 px-3 text-right rounded-r-lg">기준가 추이</th>
               </tr>
             </thead>
@@ -96,8 +97,8 @@ const StrategiesCard: React.FC = () => {
                         <span className="font-medium text-ink">{s.port_name}</span>
                         {s.status === "active" && (
                           <span className="badge-good">
-                            <CircleCheck size={11} aria-hidden />
-                            ACTIVE
+                            <CircleCheck size={12} aria-hidden />
+                            추적 중
                           </span>
                         )}
                       </div>
@@ -111,13 +112,12 @@ const StrategiesCard: React.FC = () => {
                           s.ann_ret >= 0 ? "metric-positive" : "metric-negative"
                         }
                       >
-                        {s.ann_ret >= 0 ? "+" : ""}
-                        {s.ann_ret}%
+                        {fmtSignedPct(s.ann_ret, 2)}
                       </span>
                       <LiveBadge portId={s.port_id} className="ml-1.5" />
                     </td>
                     <td className="table-cell text-right">
-                      <span className="num text-ink-secondary">{s.sharpe}</span>
+                      <span className="num text-ink-secondary">{fmtNumber(s.sharpe, 2)}</span>
                     </td>
                     <td className="table-cell">
                       <div className="flex justify-end">

@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import Link from "next/link";
 import StatusIcon from "@/components/info/StatusIcon";
+import { categoryLabel } from "@/lib/categoryLabel";
 
 import {
   AttentionItem,
@@ -34,7 +35,7 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
         ) : null}
         {SEVERITY_LABEL[item.severity]}
       </span>
-      <span className="badge-neutral">{item.category}</span>
+      <span className="badge-neutral">{categoryLabel(item.category)}</span>
       {(item.ticker || item.name) && (
         <span className="ml-auto text-xs text-ink-muted num truncate">
           {item.ticker ?? item.name}
@@ -90,7 +91,7 @@ const AttentionLane: React.FC = () => {
   return (
     <div>
       <h2 className="text-sm font-semibold text-ink-secondary mb-3">
-        Portfolio Attention
+        내 자산에서 볼 것
       </h2>
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">
