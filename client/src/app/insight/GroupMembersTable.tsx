@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import StatusIcon from "@/components/info/StatusIcon";
-import { fmtNumber } from "@/components/info/format";
+import { fmtNumber, krwUnitFor } from "@/components/info/format";
 import { MarketGroupMember, MarketGroupSummary } from "@/state/api";
 import { fmtEok, fmtJo, fmtPct, signClass } from "./format";
 import { fmtPp, plainPct, updateGroupView } from "./groupView";
@@ -21,12 +21,14 @@ const SORTS = [
   { id: "per", label: "PER" }, { id: "pbr", label: "PBR" }, { id: "div", label: "배당수익률" },
 ] as const;
 const number = (value: number | null, suffix = "") => value == null ? "—" : `${fmtNumber(value, 2)}${suffix}`;
-const columns: Record<View, { key: keyof MarketGroupMember; label: string; format: (n: number | null) => string; signed?: boolean }[]> = {
+// A `krw` column of won sizes reads in one unit chosen over every member (design layer 2 §2: 억 and 조 never share
+// a column), so paging, sorting or searching never switches its unit.
+const columns: Record<View, { key: keyof MarketGroupMember; label: string; format: (n: number | null) => string; signed?: boolean; krw?: boolean }[]> = {
   price: [
     { key: "close", label: "정산 종가", format: (n) => n == null ? "—" : `${n.toLocaleString("ko-KR")}원` },
     { key: "return_pct", label: "기간 수익률", format: fmtPct, signed: true },
     { key: "contribution_1d_pp", label: "당일 기여도", format: fmtPp, signed: true },
-    { key: "value", label: "당일 거래대금", format: fmtJo },
+    { key: "value", label: "당일 거래대금", format: fmtJo, krw: true },
     { key: "relative_value20", label: "평소 대비 거래대금", format: (n) => number(n, "배") },
   ],
   flows: [
@@ -67,11 +69,12 @@ export default function GroupMembersTable({ members, summary }: { members: Marke
   const page = Number.isFinite(requestedPage) ? Math.min(count, Math.max(1, Math.floor(requestedPage))) : 1;
   const visible = filtered.slice((page - 1) * 25, page * 25);
   const activeColumns = columns[view];
+  const units = Object.fromEntries(activeColumns.filter((column) => column.krw).map((column) => [column.key, krwUnitFor(members.map((row) => row[column.key] as number | null))]));
   const update = (values: Record<string, string | null>, replace = false) => updateGroupView({ ...values, group_page: null }, replace);
   const cell = (row: MarketGroupMember, column: typeof activeColumns[number]) => {
     const value = row[column.key] as number | null;
     const days = column.key === "frgn_net" ? row.frgn_days : column.key === "inst_net" ? row.inst_days : null;
-    return <><span className={column.signed ? signClass(value) : "num text-ink"}>{column.format(value)}</span>
+    return <><span className={column.signed ? signClass(value) : "num text-ink"}>{column.krw ? fmtJo(value, units[column.key]) : column.format(value)}</span>
       {view === "flows" && days != null && <span className="mt-1 block text-meta text-ink-muted">{days}/{summary.flow_days}일 확인</span>}</>;
   };
 
