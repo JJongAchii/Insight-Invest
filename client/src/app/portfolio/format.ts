@@ -1,3 +1,4 @@
+import { DASH, MINUS, fmtSignedPct, fmtSignedRatio } from "@/components/info/format";
 import { fmtJo } from "@/app/insight/format";
 
 /** Native-currency price/value formatter (원 for KRW, $ for others). */
@@ -13,32 +14,18 @@ export const fmtNative = (
   })}`;
 };
 
-/** Signed 조/억 KRW total, e.g. "+1.2조" / "-8,120억". */
+/** Signed 조/억 KRW total, e.g. "+1.2조" / "−8,120억". */
 export const fmtSignedJo = (v: number | null | undefined): string => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "—";
-  const sign = v > 0 ? "+" : v < 0 ? "-" : "";
+  if (v === null || v === undefined || !Number.isFinite(v)) return DASH;
+  const sign = v > 0 ? "+" : v < 0 ? MINUS : "";
   return `${sign}${fmtJo(Math.abs(v))}`;
 };
 
-/** Fraction (0.12) → "+12.0%". */
-export const fmtFracPct = (
-  v: number | null | undefined,
-  digits = 1
-): string => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "—";
-  const sign = v >= 0 ? "+" : "";
-  return `${sign}${(v * 100).toFixed(digits)}%`;
-};
+/** Fraction change (0.12) → "+12.0%", (−0.031) → "−3.1%". */
+export const fmtFracPct = (v: number | null | undefined, digits = 1): string => fmtSignedRatio(v, digits);
 
-/** Percent (already 0-100 scale, e.g. day_chg_pct), signed. */
-export const fmtPctVal = (
-  v: number | null | undefined,
-  digits = 2
-): string => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "—";
-  const sign = v > 0 ? "+" : "";
-  return `${sign}${v.toFixed(digits)}%`;
-};
+/** Percent change (already 0-100 scale, e.g. day_chg_pct), signed. */
+export const fmtPctVal = (v: number | null | undefined, digits = 2): string => fmtSignedPct(v, digits);
 
 export const pnlDeltaType = (
   v: number | null | undefined

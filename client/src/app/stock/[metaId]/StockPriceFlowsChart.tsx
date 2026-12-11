@@ -15,7 +15,7 @@ import {
 } from "recharts";
 
 import { InsightTickerFlowRow, PricePoint } from "@/state/api";
-import { fmtEokAxis } from "../../insight/format";
+import { fmtKrw, krwAxis } from "@/components/info/format";
 import { formatChartDate, formatDate } from "@/lib/market";
 import StatusIcon from "@/components/info/StatusIcon";
 
@@ -47,18 +47,13 @@ const tooltipContentStyle: React.CSSProperties = {
   color: "var(--text-primary)",
 };
 
-const fmtEokTooltip = (eok: number): string => {
-  const sign = eok > 0 ? "+" : "";
-  return `${sign}${eok.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}억`;
-};
-
 const toEok = (value: number | null | undefined): number | null =>
   value == null || !Number.isFinite(value) ? null : value / 1e8;
 
 /**
  * Stock detail centerpiece: adjusted close as a line on top and, for KR, daily
  * foreign/institution net buying as sign-colored bars in a second chart below.
- * Each chart keeps one y-axis (원 / 억원); both share the date axis and a synced
+ * Each chart keeps one y-axis (원 / 억 or 조); both share the date axis and a synced
  * tooltip. Token styling matches TimeSeriesChart.
  */
 const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
@@ -96,6 +91,12 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
     (frgnVisible && row.frgn != null) || (instVisible && row.inst != null)
   );
   const latest = observed.at(-1);
+  // One unit on the flow axis: 조 when the largest bar reaches 1조, otherwise 억 (design layer 2 §2).
+  const flowAxis = useMemo(() => {
+    const largest = Math.max(0, ...data.flatMap((row) => [row.frgn, row.inst]).map((eok) => Math.abs(eok ?? 0)));
+    const axis = krwAxis(largest * 1e8);
+    return (eok: number) => axis(eok * 1e8);
+  }, [data]);
   // Net buys get their own chart under the price; together they keep the old total height.
   const flowChartVisible = frgnVisible || instVisible;
   const flowChartHeight = Math.round(height / 3);
@@ -122,7 +123,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
       return [formatted, seriesName];
     }
     // Flow bars are denominated in 억
-    return [fmtEokTooltip(value), seriesName];
+    return [fmtKrw(value * 1e8), seriesName];
   };
 
   return (
@@ -141,11 +142,11 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
         {latest && <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-secondary">
             <span>최근 수급 · {formatDate(latest.date)}</span>
-            {showFrgn && <span>외국인 <strong className="num text-ink">{latest.frgn == null ? "미제공" : fmtEokTooltip(latest.frgn)}</strong></span>}
-            {showInst && <span>기관 <strong className="num text-ink">{latest.inst == null ? "미제공" : fmtEokTooltip(latest.inst)}</strong></span>}
+            {showFrgn && <span>외국인 <strong className="num text-ink">{latest.frgn == null ? "미제공" : fmtKrw(latest.frgn * 1e8)}</strong></span>}
+            {showInst && <span>기관 <strong className="num text-ink">{latest.inst == null ? "미제공" : fmtKrw(latest.inst * 1e8)}</strong></span>}
           </div>
           <p className="text-ink-muted">
-            선: 가격 · 막대: 일별 순매수(억원) · 양수는 순매수, 음수는 순매도
+            선: 가격 · 막대: 일별 순매수 · 양수는 순매수, 음수는 순매도
           </p>
           <p className="text-ink-muted">수급 표시 구간 {formatDate(observed[0].date)} ~ {formatDate(latest.date)} · 결측일은 비워 둡니다.</p>
         </>}
@@ -195,7 +196,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
       </div>
       {flowChartVisible && (
         <div className="min-w-0">
-          <p className="mb-1 text-meta text-ink-muted">일별 순매수(억원)</p>
+          <p className="mb-1 text-meta text-ink-muted">일별 순매수</p>
           <ResponsiveContainer width="100%" height={flowChartHeight}>
             <ComposedChart data={data} syncId={syncId} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
               <CartesianGrid stroke="var(--grid-line)" vertical={false} />
@@ -211,7 +212,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
                 tick={{ fill: "var(--text-muted)", fontSize: 12 }}
                 axisLine={{ stroke: "var(--border)" }}
                 tickLine={{ stroke: "var(--border)" }}
-                tickFormatter={fmtEokAxis}
+                tickFormatter={flowAxis}
                 width={64}
               />
               <Tooltip

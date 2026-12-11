@@ -26,6 +26,7 @@ import {
   Sparkline,
   StreakBadge,
   fmtKrw,
+  krwAxis,
   fmtMonthDay,
   fmtSignedRatio,
   percentileText,
@@ -159,6 +160,8 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
   const day = (iso: string | undefined) => fmtMonthDay(iso, { relativeTo: brief.as_of });
   const first = day(points[0]?.date);
   const last = day(points[points.length - 1]?.date);
+  // One unit on the axis: 조 once the line reaches 1조, otherwise 억 — never "−225.0조 … 0억" (design layer 2 §2).
+  const largest = Math.max(0, ...points.map((point) => Math.abs(Number(point[selected.id] ?? 0))));
   return (
     <ChartFrame
       title={cumulativeTitle(points, brief.market)}
@@ -173,7 +176,8 @@ function CumulativeChart({ brief }: { brief: InsightFlowsBrief }) {
           data={points}
           series={[{ key: selected.id, name: selected.label, color: "var(--chart-1)", strokeWidth: 2.5 }]}
           height={280}
-          yFormatter={(value) => (value === 0 ? "0" : fmtKrw(value))}
+          yFormatter={krwAxis(largest)}
+          valueFormatter={fmtKrw}
           xFormatter={(date) => fmtMonthDay(date)}
           xLabelFormatter={day}
           baseline={0}

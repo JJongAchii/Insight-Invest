@@ -1,36 +1,19 @@
 import React from "react";
+import { DASH, MINUS, fmtKrwSize, fmtSignedPct } from "@/components/info/format";
 
-/** Format a raw KRW net value as signed 억 with commas, e.g. "+3,138억". */
+/** Format a raw KRW net value as signed 억 with commas and the true minus, e.g. "+3,138억", "−412억". */
 export const fmtEok = (v: number | null | undefined): string => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  if (v === null || v === undefined || !Number.isFinite(v)) return DASH;
   const eok = Math.round(v / 1e8);
-  const sign = eok > 0 ? "+" : "";
-  return `${sign}${eok.toLocaleString()}억`;
+  if (eok === 0) return "0억";
+  return `${eok > 0 ? "+" : MINUS}${Math.abs(eok).toLocaleString("ko-KR")}억`;
 };
 
-/** Format an 억-denominated value compactly for chart axes (조 above 1만억). */
-export const fmtEokAxis = (eok: number): string => {
-  if (Math.abs(eok) >= 1e4) return `${(eok / 1e4).toFixed(1)}조`;
-  return `${Math.round(eok).toLocaleString()}억`;
-};
+/** Format a raw KRW market cap as 조/억, e.g. "412.4조" / "8,120억". A size: no sign. */
+export const fmtJo = (v: number | null | undefined): string => fmtKrwSize(v);
 
-/** Format a raw KRW market cap as 조/억, e.g. "412.4조" / "8,120억". */
-export const fmtJo = (v: number | null | undefined): string => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "—";
-  const eok = v / 1e8;
-  if (Math.abs(eok) >= 1e4) return `${(eok / 1e4).toFixed(1)}조`;
-  return `${Math.round(eok).toLocaleString()}억`;
-};
-
-/** Signed percentage, e.g. "+1.24%". */
-export const fmtPct = (
-  v: number | null | undefined,
-  digits = 2
-): string => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "—";
-  const sign = v > 0 ? "+" : "";
-  return `${sign}${v.toFixed(digits)}%`;
-};
+/** Signed percentage change with the true minus, e.g. "+1.24%", "−0.36%". */
+export const fmtPct = (v: number | null | undefined, digits = 2): string => fmtSignedPct(v, digits);
 
 /** num class colored by sign (gains/losses). */
 export const signClass = (v: number | null | undefined): string =>

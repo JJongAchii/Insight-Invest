@@ -213,7 +213,7 @@ test("map sentences when the index fell and the counts point the other way", () 
     groups: [],
   });
   assert.deepEqual(sentences.map(sentenceText), [
-    "코스피는 -1.20%입니다. 삼성전자(-2.10%)가 지수를 0.55%p 끌어내려 기여가 가장 컸습니다.",
+    "코스피는 −1.20%입니다. 삼성전자(−2.10%)가 지수를 0.55%p 끌어내려 기여가 가장 컸습니다.",
     "코스닥은 +0.50%입니다. 에코프로비엠(+4.40%)이 지수를 0.12%p 끌어올려 기여가 가장 컸고, 지수 움직임의 35%가 상위 10종목에서 나왔습니다.",
     "코스피는 지수가 내렸지만 오른 종목(900)이 내린 종목(500)보다 많습니다 — 소수 대형주가 지수를 끌어내렸습니다.",
     "코스닥은 지수가 올랐지만 내린 종목(1,021)이 오른 종목(612)보다 많습니다 — 소수 대형주가 지수를 끌어올렸습니다.",
@@ -239,9 +239,10 @@ test("map sentences fall back to the first theme when no trading crowded, and sa
   assert.deepEqual(mapSentences({ state: "latest" }), []);
 });
 
-test("signed matches the map table, ASCII minus included", () => {
+test("signed matches the map table, with the true minus (design layer 2 §2)", () => {
   assert.equal(signed(1.4), "+1.40");
-  assert.equal(signed(-0.36), "-0.36");
+  assert.equal(signed(-0.36), "−0.36");
+  assert.equal(signed(-0.001), "0.00", "A value that rounds to zero takes no sign");
   assert.equal(signed(0), "0.00");
   assert.equal(signed(6.24, 1), "+6.2");
 });

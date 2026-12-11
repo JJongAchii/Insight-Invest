@@ -10,12 +10,15 @@ const DAY_MS = 86_400_000;
 const NAMES = { KOSPI: "코스피", KOSDAQ: "코스닥" };
 
 /**
- * The market map table's signed number, ASCII minus included: "+1.40", "-0.36". The rule sentences use it so a
- * number reads the same in a sentence and in the table below it (spec §6).
+ * The market map table's signed number with the true minus: "+1.40", "−0.36" (design layer 2 §2). The rule
+ * sentences use it so a number reads the same in a sentence and in the table below it (spec §6).
  * @param {number} value
  * @param {number} [digits]
  */
-export const signed = (value, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits)}`;
+export const signed = (value, digits = 2) => {
+  const text = Math.abs(value).toFixed(digits);
+  return Number(text) === 0 ? text : `${value > 0 ? "+" : "−"}${text}`;
+};
 
 /**
  * "2026-12-09" moved by whole days and years, as "YYYY-MM-DD". 29 February a year away reads 28 February.

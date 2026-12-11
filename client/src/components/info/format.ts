@@ -1,6 +1,9 @@
-// Display rules shared by the information components (design spec 2026-12-10 §7).
+// Display rules shared by the information components (design spec 2026-12-10 §7, design layer 2 §2).
 // Amounts are signed and use 조 (one decimal) from 1조, otherwise 억 with thousands separators.
 // Dates show as 'M월 D일'. A value that is missing or cannot be computed shows as '—', never 0.
+// A negative number always shows the true minus (U+2212). Only changes carry a sign: flows, price and return
+// changes, deltas (fmtSigned, fmtSignedPct, fmtSignedRatio, fmtKrw). Levels — volatility, ratios, rates, prices —
+// never take a plus (fmtNumber, fmtPct, fmtRatioPct, fmtKrwSize). Thousands always carry separators.
 
 // The as-of format and the particles live with the other Korean text rules, as plain functions the unit tests run
 // (home spec 2026-12-10 §6, §8).
@@ -12,13 +15,83 @@ export const DASH = "—";
 const missing = (value: number | null | undefined): value is null | undefined =>
   value === null || value === undefined || !Number.isFinite(value);
 
+/** Digits with thousands separators and no sign: grouped(1234.5, 1) → "1,234.5". */
+const grouped = (value: number, digits: number): string =>
+  value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Whether `text` (from grouped) rounds to zero, so it takes no sign. */
+const roundsToZero = (text: string): boolean => Number(text.replace(/,/g, "")) === 0;
+
+/**
+ * A level with the true minus and no plus: fmtNumber(−0.34, 2) → "−0.34", fmtNumber(159209) → "159,209".
+ * For prices, ratios, rates, scores and counts — anything that is not a change.
+ */
+export function fmtNumber(value: number | null | undefined, digits = 0): string {
+  if (missing(value)) return DASH;
+  const text = grouped(Math.abs(value), digits);
+  return value < 0 && !roundsToZero(text) ? `${MINUS}${text}` : text;
+}
+
+/** A level in percent units (77.1 = 77.1%), no plus: fmtPct(77.1, 1) → "77.1%", fmtPct(−0.4, 1) → "−0.4%". */
+export function fmtPct(value: number | null | undefined, digits = 2): string {
+  return missing(value) ? DASH : `${fmtNumber(value, digits)}%`;
+}
+
+/** A level given as a fraction (0.771 = 77.1%), no plus: fmtRatioPct(0.771, 1) → "77.1%". */
+export function fmtRatioPct(value: number | null | undefined, digits = 2): string {
+  return missing(value) ? DASH : fmtPct(value * 100, digits);
+}
+
 /** Signed number with the true minus: fmtSigned(−25.9, 1) → "−25.9", fmtSigned(0.25) → "+0.25". Zero has no sign. */
 export function fmtSigned(value: number | null | undefined, digits = 2): string {
   if (missing(value)) return DASH;
-  const text = Math.abs(value).toFixed(digits);
-  if (Number(text) === 0) return text;
+  const text = grouped(Math.abs(value), digits);
+  if (roundsToZero(text)) return text;
   return `${value > 0 ? "+" : MINUS}${text}`;
 }
+
+/** A change in percent units (1.24 = 1.24%), signed: fmtSignedPct(−1.24) → "−1.24%". */
+export function fmtSignedPct(value: number | null | undefined, digits = 2): string {
+  return missing(value) ? DASH : `${fmtSigned(value, digits)}%`;
+}
+
+/** A change in percentage points, signed: fmtSignedPp(0.25) → "+0.25%p". */
+export function fmtSignedPp(value: number | null | undefined, digits = 2): string {
+  return missing(value) ? DASH : `${fmtSigned(value, digits)}%p`;
+}
+
+/** An axis tick or tooltip number: up to `maxDigits` decimals, separators, the true minus. fmtAxis(−0.5) → "−0.5". */
+export function fmtAxis(value: number, maxDigits = 2): string {
+  if (!Number.isFinite(value)) return DASH;
+  const text = Math.abs(value).toLocaleString("ko-KR", { maximumFractionDigits: maxDigits });
+  return value < 0 && !roundsToZero(text) ? `${MINUS}${text}` : text;
+}
+
+/**
+ * A head count in 억 and 만, for numbers too long to read as digits: fmtKoCount(159_209_000) → "1억 5,921만",
+ * fmtKoCount(48_300) → "4만 8,300"; below 1만 it is plain digits ("8,300"). Rounds to 만 from 1억.
+ */
+export function fmtKoCount(value: number | null | undefined): string {
+  if (missing(value)) return DASH;
+  const sign = value < 0 ? MINUS : "";
+  const abs = Math.abs(value);
+  if (abs < 1e4) return `${sign}${grouped(Math.round(abs), 0)}`;
+  if (abs < 1e8) {
+    const man = Math.floor(abs / 1e4);
+    const rest = Math.round(abs - man * 1e4);
+    return `${sign}${grouped(man, 0)}만${rest ? ` ${grouped(rest, 0)}` : ""}`;
+  }
+  let eok = Math.floor(abs / 1e8);
+  let man = Math.round((abs - eok * 1e8) / 1e4);
+  if (man === 1e4) {
+    eok += 1;
+    man = 0;
+  }
+  return `${sign}${grouped(eok, 0)}억${man ? ` ${grouped(man, 0)}만` : ""}`;
+}
+
+/** The true minus for a number some other formatter wrote ("-1,234" from Intl → "−1,234"). Dates and codes untouched. */
+export const withMinus = (text: string): string => text.replace(/^-(?=\d)/, MINUS).replace(/([\s(~])-(?=\d)/g, `$1${MINUS}`);
 
 /** Signed KRW amount: "−2.7조", "+1,200억", "0억". Takes won, not 억. */
 export function fmtKrw(value: number | null | undefined): string {
@@ -31,6 +104,20 @@ export function fmtKrw(value: number | null | undefined): string {
   return `${sign}${eok.toLocaleString("ko-KR")}억`;
 }
 
+/**
+ * Axis ticks for KRW amounts with one unit per axis (design layer 2 §2): 조 with one decimal when the largest
+ * |value| on the axis reaches 1조, otherwise 억. Signed like fmtKrw; zero reads "0".
+ */
+export function krwAxis(maxAbs: number): (value: number) => string {
+  const jo = Number.isFinite(maxAbs) && Math.abs(maxAbs) >= 1e12;
+  return (value) => {
+    if (!Number.isFinite(value)) return DASH;
+    const text = jo ? grouped(Math.abs(value) / 1e12, 1) : grouped(Math.round(Math.abs(value) / 1e8), 0);
+    if (roundsToZero(text)) return "0";
+    return `${value > 0 ? "+" : MINUS}${text}${jo ? "조" : "억"}`;
+  };
+}
+
 /** Unsigned KRW size, for net assets and market caps: "404.7조", "1,489억", "0억". Same rounding as fmtKrw. */
 export function fmtKrwSize(value: number | null | undefined): string {
   if (missing(value)) return DASH;
@@ -41,11 +128,7 @@ export function fmtKrwSize(value: number | null | undefined): string {
 
 /** Signed percentage from a fraction: −0.0123 → "−1.23%". */
 export function fmtSignedRatio(value: number | null | undefined, digits = 2): string {
-  if (missing(value)) return DASH;
-  const pct = value * 100;
-  const text = Math.abs(pct).toFixed(digits);
-  if (Number(text) === 0) return `${text}%`;
-  return `${pct > 0 ? "+" : MINUS}${text}%`;
+  return missing(value) ? DASH : `${fmtSigned(value * 100, digits)}%`;
 }
 
 /**
