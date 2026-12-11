@@ -12,13 +12,15 @@ import {
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
+  type Row,
   useReactTable,
 } from "@tanstack/react-table";
 
 import { useFetchSparklinesQuery } from "@/state/api";
 import { MetaRow, FilterState, CAP_THRESHOLDS } from "./types";
 import SparklineChart from "@/components/charts/SparklineChart";
-import { formatMarketCap } from "@/lib/market";
+import { formatMarketCap, marketOf } from "@/lib/market";
+import { krwUnitFor } from "@/components/info/format";
 import { Search } from "lucide-react";
 
 interface MetaTableProps {
@@ -41,6 +43,12 @@ const sizeOf = (row: MetaRow): number | null => {
   // its former market-cap display, but do not turn a new explicit null into AUM.
   return row.fund_size === undefined ? (row.marketcap ?? null) : row.fund_size;
 };
+
+/** One 조/억 unit for the size column on the page shown, per currency (design layer 2 §2). */
+const sizeUnitOn = (rows: Row<MetaRow>[], isoCode?: string | null) =>
+  krwUnitFor(
+    rows.filter((row) => marketOf(row.original.iso_code) === marketOf(isoCode)).map((row) => sizeOf(row.original))
+  );
 
 /** AND across whitespace-separated terms; a term matches ticker/name/sector/market. */
 const matchesQuickFilter = (row: MetaRow, query: string): boolean => {
@@ -188,9 +196,13 @@ const MetaTable: React.FC<MetaTableProps> = ({
         accessorFn: sizeOf,
         header: "규모",
         sortUndefined: "last",
-        cell: ({ getValue, row }) => (
+        cell: ({ getValue, row, table }) => (
           <span className="num">
-            {formatMarketCap(getValue<number | null>(), row.original.iso_code)}
+            {formatMarketCap(
+              getValue<number | null>(),
+              row.original.iso_code,
+              sizeUnitOn(table.getRowModel().rows, row.original.iso_code)
+            )}
           </span>
         ),
       },

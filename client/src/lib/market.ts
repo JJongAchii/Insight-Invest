@@ -1,4 +1,4 @@
-import { fmtKoCount, fmtNumber } from "@/components/info/format";
+import { fmtKoCount, fmtNumber, type KrwUnit } from "@/components/info/format";
 
 export type SupportedMarket = "KR" | "US";
 
@@ -20,11 +20,16 @@ export const formatPrice = (
 
 export const formatMarketCap = (
   value: number | null | undefined,
-  isoCode?: string | null
+  isoCode?: string | null,
+  /** A table column's one unit (krwUnitFor over the column's values in the same currency). */
+  columnUnit?: KrwUnit
 ): string => {
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
   // Both markets read in Korean units: 1.2조원, 8,120억원; 3.1조 달러, 350억 달러.
   const unit = marketOf(isoCode) === "KR" ? "원" : " 달러";
+  if (columnUnit === "조") return `${fmtNumber(value / 1e12, 1)}조${unit}`;
+  // Under 1억 a whole 억 would read 0, so those few keep one decimal.
+  if (columnUnit === "억") return `${fmtNumber(value / 1e8, Math.abs(value) < 1e8 ? 1 : 0)}억${unit}`;
   if (value >= 1e12) return `${fmtNumber(value / 1e12, 1)}조${unit}`;
   if (value >= 1e8) return `${fmtNumber(value / 1e8, 0)}억${unit}`;
   if (value >= 1e4 && unit !== "원") return `${fmtNumber(value / 1e4, 0)}만${unit}`;

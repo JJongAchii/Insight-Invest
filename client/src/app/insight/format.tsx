@@ -1,5 +1,5 @@
 import React from "react";
-import { DASH, MINUS, fmtKrwSize, fmtSignedPct } from "@/components/info/format";
+import { DASH, MINUS, fmtKrwSize, fmtSignedPct, type KrwUnit } from "@/components/info/format";
 
 /** Format a raw KRW net value as signed 억 with commas and the true minus, e.g. "+3,138억", "−412억". */
 export const fmtEok = (v: number | null | undefined): string => {
@@ -9,8 +9,8 @@ export const fmtEok = (v: number | null | undefined): string => {
   return `${eok > 0 ? "+" : MINUS}${Math.abs(eok).toLocaleString("ko-KR")}억`;
 };
 
-/** Format a raw KRW market cap as 조/억, e.g. "412.4조" / "8,120억". A size: no sign. */
-export const fmtJo = (v: number | null | undefined): string => fmtKrwSize(v);
+/** Format a raw KRW market cap as 조/억, e.g. "412.4조" / "8,120억" — in the column's unit when given. A size: no sign. */
+export const fmtJo = (v: number | null | undefined, unit?: KrwUnit): string => fmtKrwSize(v, unit);
 
 /** Signed percentage change with the true minus, e.g. "+1.24%", "−0.36%". */
 export const fmtPct = (v: number | null | undefined, digits = 2): string => fmtSignedPct(v, digits);

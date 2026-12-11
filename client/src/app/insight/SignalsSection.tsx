@@ -17,7 +17,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
-import { fmtNumber, fmtPct as fmtLevelPct, fmtSignedPp } from "@/components/info/format";
+import { fmtNumber, fmtPct as fmtLevelPct, fmtSignedPp, krwUnitFor } from "@/components/info/format";
 import {
   fmtEok,
   fmtJo,
@@ -174,6 +174,7 @@ const SignalsSection: React.FC = () => {
       ? (data?.rows ?? []).filter((r) => r.divergence !== null)
       : (data?.rows ?? [])
   ).slice(0, MAX_ROWS);
+  const mktcapUnit = krwUnitFor(rows.map((row) => row.mktcap));
 
   // Event-study track record for the active signal tab (one fetch, all types).
   const { data: studyData } = useFetchInsightSignalStudyQuery();
@@ -333,7 +334,7 @@ const SignalsSection: React.FC = () => {
                       </td>
                       <td className="table-cell text-right">
                         <span className="num text-ink-secondary">
-                          {fmtJo(row.mktcap)}
+                          {fmtJo(row.mktcap, mktcapUnit)}
                         </span>
                       </td>
                       <td className="table-cell text-right">

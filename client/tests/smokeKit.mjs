@@ -72,6 +72,32 @@ export async function noOverflow(page) {
 // Design layer 2 (spec 2026-12-11 §1, §2, §6): no visible text under the 12px floor, and no negative number written
 // with the ASCII hyphen-minus instead of "−". Text a reader cannot see (display: none, visibility: hidden, the
 // one-pixel screen-reader text) is skipped; SVG chart text counts.
+/**
+ * KRW amounts in a table column read in one unit (design layer 2 §2): 조 when the column's largest amount reaches
+ * 1조 and every amount that does not round to 0억 reads at least 0.1조, otherwise 억. Mirrors krwUnitFor.
+ */
+export function krwUnitOf(values) {
+  const shown = values.filter((value) => value != null && Math.round(Math.abs(value) / 1e8) !== 0).map(Math.abs);
+  return shown.length && Math.max(...shown) >= 1e12 && Math.min(...shown) >= 1e11 ? "조" : "억";
+}
+
+const krwDigits = (value, unit) =>
+  unit === "조"
+    ? (Math.round(Math.abs(value) / 1e11) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    : Math.round(Math.abs(value) / 1e8).toLocaleString("ko-KR");
+
+/** A signed amount as a cell of a column in `unit` shows it: "+26,000억", "−0.4조", "0억". */
+export function krwIn(value, unit) {
+  const digits = krwDigits(value, unit);
+  return Number(digits.replace(/,/g, "")) === 0 ? `0${unit}` : `${value > 0 ? "+" : "−"}${digits}${unit}`;
+}
+
+/** An unsigned size as a cell of a column in `unit` shows it: "74.5조", "1,286억". */
+export function krwSizeIn(value, unit) {
+  const digits = krwDigits(value, unit);
+  return `${Number(digits.replace(/,/g, "")) === 0 ? "0" : digits}${unit}`;
+}
+
 export const FLOOR_PX = 12;
 
 /** Visible text in the page: each text node's parent with its font size, and the text of its direct text nodes. */

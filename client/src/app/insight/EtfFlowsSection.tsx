@@ -25,10 +25,13 @@ import {
   fmtKrw,
   fmtKrwSize,
   fmtMonthDay,
+  krwUnitFor,
+  krwUnitsFor,
   fmtSignedRatio,
   percentileText,
   StatusIcon,
   toneOf,
+  type KrwUnit,
 } from "@/components/info";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -52,7 +55,7 @@ const sinceYear = (report: InsightEtfFlows) => report.coverage.since.slice(0, 4)
 const day = (report: InsightEtfFlows, iso: string | null | undefined) => fmtMonthDay(iso, { relativeTo: report.as_of });
 const stockHref = (ticker: string) => `/stocksearch?q=${encodeURIComponent(ticker)}`;
 const weeklyStreak = (weeks: number) => <StreakBadge days={weeks} upLabel="유입" downLabel="유출" unit="주" />;
-const amount = (value: number | null) => <span className={signClass(value)}>{fmtKrw(value)}</span>;
+const amount = (value: number | null, unit?: KrwUnit) => <span className={signClass(value)}>{fmtKrw(value, unit)}</span>;
 
 function chipsOf(report: InsightEtfFlows): PanelChip[] {
   return [
@@ -197,6 +200,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
   const titleId = useId();
   const word = report.week.word;
   const header = ["자산군", word, "4주", "13주", "52주", "주간 비율과 백분위", "연속", "13주 누적 추이", "순자산"];
+  const unit = krwUnitsFor(report.buckets, ["w1", "w4", "w13", "w52", "aum"] as const);
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
       <SectionTitle id={titleId}>② 자산군별 흐름</SectionTitle>
@@ -230,16 +234,16 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                     <span className="block break-keep font-medium text-ink">{row.label}</span>
                     <span className="num block text-meta text-ink-muted">ETF {row.etfs.toLocaleString("ko-KR")}개</span>
                   </th>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w13)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w52)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1, unit.w1)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4, unit.w4)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w13, unit.w13)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w52, unit.w52)}</td>
                   <td className="px-3 py-2.5 text-right">{ratioCell(row)}</td>
                   <td className="px-3 py-2.5 text-right">{weeklyStreak(row.streak)}</td>
                   <td className="px-3 py-2.5">
                     <span className="flex justify-end">{bucketSpark(row)}</span>
                   </td>
-                  <td className="num whitespace-nowrap px-3 py-2.5 pr-5 text-right text-ink">{fmtKrwSize(row.aum)}</td>
+                  <td className="num whitespace-nowrap px-3 py-2.5 pr-5 text-right text-ink">{fmtKrwSize(row.aum, unit.aum)}</td>
                 </tr>
               ))}
             </tbody>
@@ -252,7 +256,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                 <div className="min-w-0 flex-1">
                   <p className="break-keep font-medium text-ink">{row.label}</p>
                   <p className="num text-meta text-ink-muted">
-                    ETF {row.etfs.toLocaleString("ko-KR")}개 · <span className="whitespace-nowrap">순자산 {fmtKrwSize(row.aum)}</span>
+                    ETF {row.etfs.toLocaleString("ko-KR")}개 · <span className="whitespace-nowrap">순자산 {fmtKrwSize(row.aum, unit.aum)}</span>
                   </p>
                 </div>
                 {bucketSpark(row, 64)}
@@ -261,15 +265,15 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
               <dl className="mt-2 grid grid-cols-4 gap-2 text-meta">
                 {(
                   [
-                    [word, row.w1],
-                    ["4주", row.w4],
-                    ["13주", row.w13],
-                    ["52주", row.w52],
+                    [word, row.w1, unit.w1],
+                    ["4주", row.w4, unit.w4],
+                    ["13주", row.w13, unit.w13],
+                    ["52주", row.w52, unit.w52],
                   ] as const
-                ).map(([label, value]) => (
+                ).map(([label, value, columnUnit]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-meta text-ink-muted">{label}</dt>
-                    <dd className="mt-0.5 whitespace-nowrap">{amount(value)}</dd>
+                    <dd className="mt-0.5 whitespace-nowrap">{amount(value, columnUnit)}</dd>
                   </div>
                 ))}
               </dl>
@@ -319,6 +323,7 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
   const labels = Object.fromEntries(report.buckets.map((row) => [row.id, row.label])) as Record<string, string>;
   const word = report.week.word;
   const title = side === "inflow" ? `${word} 순유입 상위 ${rows.length}개` : `${word} 순유출 상위 ${rows.length}개`;
+  const unit = krwUnitsFor(rows, ["w1", "w4"] as const);
   return (
     <div className="min-w-0 overflow-hidden rounded-2xl border border-edge bg-surface" role="region" aria-labelledby={titleId}>
       <h4 id={titleId} className="border-b border-edge px-4 py-3 text-sm font-semibold text-ink sm:px-5">
@@ -353,11 +358,11 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
                     <td className="px-3 py-2.5 pl-5">
                       <EtfName row={row} bucket={labels[row.bucket] ?? row.bucket} />
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1, unit.w1)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right">
                       <span className={signClass(row.ratio)}>{fmtSignedRatio(row.ratio)}</span>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4, unit.w4)}</td>
                     <td className="px-3 py-2.5 pr-5 text-right">{weeklyStreak(row.streak)}</td>
                   </tr>
                 ))}
@@ -376,7 +381,7 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
                 <dl className="mt-2 grid grid-cols-3 gap-2 text-meta">
                   <div>
                     <dt className="text-meta text-ink-muted">{word}</dt>
-                    <dd className="mt-0.5 whitespace-nowrap">{amount(row.w1)}</dd>
+                    <dd className="mt-0.5 whitespace-nowrap">{amount(row.w1, unit.w1)}</dd>
                   </div>
                   <div>
                     <dt className="text-meta text-ink-muted">순자산 대비</dt>
@@ -384,7 +389,7 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
                   </div>
                   <div>
                     <dt className="text-meta text-ink-muted">4주</dt>
-                    <dd className="mt-0.5 whitespace-nowrap">{amount(row.w4)}</dd>
+                    <dd className="mt-0.5 whitespace-nowrap">{amount(row.w4, unit.w4)}</dd>
                   </div>
                 </dl>
               </li>
@@ -430,6 +435,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
   const titleId = useId();
   const word = report.week.word;
   const header = ["묶음", "순자산", word, "4주", "13주", "52주 고점 대비", "연속"];
+  const unit = krwUnitsFor(report.leverage, ["aum", "w1", "w4", "w13"] as const);
   const sentence = report.sentences.leverage;
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
@@ -466,10 +472,10 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
                       {row.examples.length ? row.examples.join(" · ") : "상장 ETF 없음"}
                     </span>
                   </th>
-                  <td className="num whitespace-nowrap px-3 py-2.5 text-right text-ink">{fmtKrwSize(row.aum)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w13)}</td>
+                  <td className="num whitespace-nowrap px-3 py-2.5 text-right text-ink">{fmtKrwSize(row.aum, unit.aum)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1, unit.w1)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4, unit.w4)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w13, unit.w13)}</td>
                   <td className="px-3 py-2.5 text-right">
                     <Peak report={report} row={row} />
                   </td>
@@ -494,18 +500,18 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
               <dl className="mt-2 grid grid-cols-4 gap-2 text-meta">
                 <div className="min-w-0">
                   <dt className="text-meta text-ink-muted">순자산</dt>
-                  <dd className="num mt-0.5 whitespace-nowrap text-ink">{fmtKrwSize(row.aum)}</dd>
+                  <dd className="num mt-0.5 whitespace-nowrap text-ink">{fmtKrwSize(row.aum, unit.aum)}</dd>
                 </div>
                 {(
                   [
-                    [word, row.w1],
-                    ["4주", row.w4],
-                    ["13주", row.w13],
+                    [word, row.w1, unit.w1],
+                    ["4주", row.w4, unit.w4],
+                    ["13주", row.w13, unit.w13],
                   ] as const
-                ).map(([label, value]) => (
+                ).map(([label, value, columnUnit]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-meta text-ink-muted">{label}</dt>
-                    <dd className="mt-0.5 whitespace-nowrap">{amount(value)}</dd>
+                    <dd className="mt-0.5 whitespace-nowrap">{amount(value, columnUnit)}</dd>
                   </div>
                 ))}
               </dl>
@@ -527,6 +533,7 @@ function Maturing({ report }: { report: InsightEtfFlows }) {
   const titleId = useId();
   const rows = report.maturing;
   const total = rows.reduce((sum, row) => sum + (row.aum ?? 0), 0);
+  const aumUnit = krwUnitFor(rows.map((row) => row.aum));
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
       <SectionTitle id={titleId} note="만기 때 남은 순자산이 환매로 잡혀 채권형 유출로 보입니다.">
@@ -548,7 +555,7 @@ function Maturing({ report }: { report: InsightEtfFlows }) {
                     {row.name}
                   </Link>
                   <span className="shrink-0 whitespace-nowrap text-meta text-ink-secondary">만기 {monthLabel(row.month, report.as_of)}</span>
-                  <span className="num w-20 shrink-0 text-right text-ink">{fmtKrwSize(row.aum)}</span>
+                  <span className="num w-20 shrink-0 text-right text-ink">{fmtKrwSize(row.aum, aumUnit)}</span>
                 </li>
               ))}
             </ul>

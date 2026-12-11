@@ -27,6 +27,7 @@ import {
   StreakBadge,
   fmtKrw,
   krwAxis,
+  krwUnitsFor,
   fmtMonthDay,
   fmtSignedRatio,
   percentileText,
@@ -222,6 +223,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
   }, [metaData]);
   const rows = useMemo(() => [...brief.stocks.rows].sort(byD5(sort)), [brief.stocks.rows, sort]);
   const shown = expanded ? rows : rows.slice(0, FIRST_ROWS);
+  const unit = krwUnitsFor(shown, ["d5", "d20"] as const);
   const investor = investorLabel(brief.investor);
   const market = marketOf(brief.market).label;
   const hrefFor = (row: InsightFlowsBriefStock) => {
@@ -302,8 +304,8 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
                 {shown.map((row) => (
                   <tr key={row.ticker} className="cursor-pointer transition-colors hover:bg-raised/40" onClick={(event) => openRow(event, row)}>
                     <td className="px-5 py-2.5">{name(row)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d5)}>{fmtKrw(row.d5)}</span></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d20)}>{fmtKrw(row.d20)}</span></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d5)}>{fmtKrw(row.d5, unit.d5)}</span></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right"><span className={signClass(row.d20)}>{fmtKrw(row.d20, unit.d20)}</span></td>
                     <td className="px-3 py-2.5 text-right"><StreakBadge days={row.streak} /></td>
                     <td className="px-3 py-2.5 text-center">{position(row)}</td>
                     <td className="px-5 py-2.5"><span className="flex justify-end">{spark(row)}</span></td>
@@ -321,8 +323,8 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
                   <span className="w-9 shrink-0 text-right"><StreakBadge days={row.streak} /></span>
                 </div>
                 <dl className="mt-2 grid grid-cols-3 gap-2 text-meta">
-                  <div><dt className="text-meta text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5)}</dd></div>
-                  <div><dt className="text-meta text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5, unit.d5)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20, unit.d20)}</dd></div>
                   <div><dt className="text-meta text-ink-muted">20년 위치</dt><dd className="mt-0.5">{position(row)}</dd></div>
                 </dl>
               </li>

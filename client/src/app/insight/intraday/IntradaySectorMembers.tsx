@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { IntradaySectorDetail, useFetchMetaDataQuery } from "@/state/api";
+import { krwUnitFor } from "@/components/info/format";
 import { fmtJo, fmtPct, signClass } from "../format";
 
 const SORTS = [
@@ -42,6 +43,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
   const pages = Math.max(1, Math.ceil(filtered.length / 25));
   const page = Math.min(requestedPage, pages);
   const visible = filtered.slice((page - 1) * 25, page * 25);
+  const valueUnit = krwUnitFor(visible.map((row) => row.value));
   const name = (row: Member) => {
     const metaId = tickerToMetaId.get(row.ticker);
     const href = metaId == null ? `/stocksearch?q=${encodeURIComponent(row.name || row.ticker)}` : `/stock/${metaId}`;
@@ -86,7 +88,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
               <td className="max-w-[280px] px-5 py-4">{name(row)}</td>
               <td className="num whitespace-nowrap px-5 py-4 text-right">{price(row.close)}</td>
               <td className={`whitespace-nowrap px-5 py-4 text-right ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</td>
-              <td className="num whitespace-nowrap px-5 py-4 text-right text-ink-secondary">{fmtJo(row.value)}</td>
+              <td className="num whitespace-nowrap px-5 py-4 text-right text-ink-secondary">{fmtJo(row.value, valueUnit)}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -95,7 +97,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
             <div><dt className="text-meta text-ink-muted">스냅샷 가격</dt><dd className="num mt-1">{price(row.close)}</dd></div>
             <div><dt className="text-meta text-ink-muted">전일 대비</dt><dd className={`mt-1 ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</dd></div>
-            <div className="col-span-2 flex items-center justify-between gap-2"><dt className="text-meta text-ink-muted">누적 거래대금</dt><dd className="num text-ink-secondary">{fmtJo(row.value)}</dd></div>
+            <div className="col-span-2 flex items-center justify-between gap-2"><dt className="text-meta text-ink-muted">누적 거래대금</dt><dd className="num text-ink-secondary">{fmtJo(row.value, valueUnit)}</dd></div>
           </dl>
         </article>)}</div>
       </>}

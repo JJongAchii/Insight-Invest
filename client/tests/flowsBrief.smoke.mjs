@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import { briefFor, byD5, isReal, metaRows } from "./flowsBrief.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
+import { capture, krwIn, krwUnitOf, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3141");
 const output = await outputDir("/tmp/insight-flows-brief-review");
@@ -202,7 +202,8 @@ try {
     assert.equal(await rows.count(), 15);
     const bySell = [...brief.stocks.rows].sort(byD5("sell"));
     assert.match(await rows.first().innerText(), new RegExp(`^${bySell[0].name}`));
-    assert.ok((await rows.first().innerText()).includes(amount(bySell[0].d5)));
+    const d5Unit = (sorted) => krwUnitOf(sorted.slice(0, 15).map((row) => row.d5));
+    assert.ok((await rows.first().innerText()).includes(krwIn(bySell[0].d5, d5Unit(bySell))));
     const first = await rows.first().locator("td").nth(3).innerText();
     assert.match(first, bySell[0].streak > 0 ? /▲\d+/ : /▼\d+/, "The streak shows its direction as an arrow");
     await table(page).locator("tbody tr").first().getByText(/거래일 연속 순(매수|매도)/).waitFor({ state: "attached" });
@@ -210,7 +211,7 @@ try {
     await page.waitForURL((url) => url.searchParams.get("flows_sort") === "buy");
     const byBuy = [...brief.stocks.rows].sort(byD5("buy"));
     await rows.first().filter({ hasText: byBuy[0].ticker }).waitFor();
-    assert.ok((await rows.first().innerText()).includes(amount(byBuy[0].d5)));
+    assert.ok((await rows.first().innerText()).includes(krwIn(byBuy[0].d5, d5Unit(byBuy))));
     await section(page).getByRole("button", { name: `더 보기 · ${brief.stocks.rows.length - 15}종목`, exact: true }).click();
     await rows.nth(brief.stocks.rows.length - 1).waitFor();
     assert.equal(await rows.count(), brief.stocks.rows.length);
