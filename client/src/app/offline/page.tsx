@@ -19,8 +19,8 @@ export default function OfflinePage() {
               className="rounded-xl"
             />
             <div>
-              <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Connection state</p>
-              <p className="mt-0.5 text-sm font-semibold text-ink">INSIGHT / INVEST</p>
+              <p className="text-meta font-semibold text-ink-muted">연결 상태</p>
+              <p className="mt-0.5 text-sm font-semibold text-ink">Insight Invest</p>
             </div>
           </div>
           <span className="flex h-10 w-10 items-center justify-center rounded-full border border-status-warn/25 bg-status-warn/10 text-status-warn">
@@ -50,7 +50,7 @@ export default function OfflinePage() {
           <RefreshCw size={16} aria-hidden />
           연결 다시 확인
         </a>
-        <p className="mt-4 text-center text-meta uppercase tracking-[0.14em] text-ink-muted">No stale investment data shown</p>
+        <p className="mt-4 text-center text-meta text-ink-muted">지난 투자 숫자를 최신값처럼 보여 주지 않습니다</p>
       </section>
     </main>
   );

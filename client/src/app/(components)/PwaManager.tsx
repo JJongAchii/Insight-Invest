@@ -107,8 +107,7 @@ export default function PwaManager() {
               {showIosGuide ? <Share size={20} aria-hidden /> : <Download size={20} aria-hidden />}
             </div>
             <div>
-              <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">App access</p>
-              <h2 className="mt-0.5 font-semibold text-ink">Insight Invest 설치</h2>
+              <h2 className="font-semibold text-ink">Insight Invest 설치</h2>
               {showIosGuide ? (
                 <p className="mt-1 text-sm leading-5 text-ink-secondary">
                   Safari의 공유 버튼을 누른 뒤 <strong>홈 화면에 추가</strong>를 선택하세요.

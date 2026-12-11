@@ -84,8 +84,8 @@ const Sidebar = ({
             <strong className="block truncate text-[15px] font-semibold tracking-[0.01em] text-ink">
               Insight Invest
             </strong>
-            <span className="mt-0.5 block text-meta uppercase tracking-[0.12em] text-ink-muted">
-              Market & research
+            <span className="mt-0.5 block text-meta text-ink-muted">
+              시장과 리서치
             </span>
           </span>
         </Link>

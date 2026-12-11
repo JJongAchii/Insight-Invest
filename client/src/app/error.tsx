@@ -17,8 +17,8 @@ export default function ErrorBoundary({
         <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-status-bad/25 bg-status-bad/5 text-status-bad">
           <CircleX size={20} aria-hidden />
         </span>
-        <p className="mt-7 text-meta font-semibold uppercase tracking-[0.18em] text-status-bad">
-          Rendering interrupted
+        <p className="mt-7 text-meta font-semibold text-status-bad">
+          화면 오류
         </p>
         <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink sm:text-3xl">
           화면을 완성하지 못했습니다.
@@ -28,8 +28,8 @@ export default function ErrorBoundary({
         </p>
 
         {error.digest && (
-          <p className="mt-4 font-mono text-meta uppercase tracking-[0.12em] text-ink-muted">
-            Incident · {error.digest}
+          <p className="mt-4 font-mono text-meta text-ink-muted">
+            오류 번호 · {error.digest}
           </p>
         )}
 

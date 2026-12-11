@@ -70,8 +70,8 @@ export default function LoginPage() {
                 className="rounded-xl"
               />
               <div>
-                <p className="text-meta font-semibold uppercase tracking-[0.2em] text-ink-muted">Private decision system</p>
-                <p className="mt-0.5 text-sm font-semibold text-ink">INSIGHT / INVEST</p>
+                <p className="text-meta font-semibold text-ink-muted">개인 투자 판단 도구</p>
+                <p className="mt-0.5 text-sm font-semibold text-ink">Insight Invest</p>
               </div>
             </div>
 
@@ -110,14 +110,13 @@ export default function LoginPage() {
               className="rounded-xl"
             />
             <div>
-              <p className="text-meta font-semibold uppercase tracking-[0.2em] text-ink-muted">Private decision system</p>
+              <p className="text-meta font-semibold text-ink-muted">개인 투자 판단 도구</p>
               <p className="mt-0.5 font-semibold text-ink">Insight Invest</p>
             </div>
           </div>
 
           <div>
-            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Secure access</p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink">워크스페이스 열기</h1>
+            <h1 className="text-page font-semibold tracking-[-0.035em] text-ink">워크스페이스 열기</h1>
             <p className="mt-2 text-sm leading-6 text-ink-muted">
               개인 투자 데이터 보호를 위해 접근 코드를 입력해 주세요.
             </p>
@@ -126,7 +125,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="mt-8 space-y-4" aria-busy={submitting}>
             <div>
               <label htmlFor="access-code" className="input-label">
-                Access code
+                접근 코드
               </label>
               <div className="relative">
                 <LockKeyhole
