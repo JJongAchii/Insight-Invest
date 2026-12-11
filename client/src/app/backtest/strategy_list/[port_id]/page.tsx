@@ -222,7 +222,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
   const barSeries = [
     { key: "strategy", name: strategyName, color: "var(--chart-1)" },
     ...(bmNavData.length > 0
-      ? [{ key: "benchmark", name: "Benchmark", color: "var(--chart-2)" }]
+      ? [{ key: "benchmark", name: "비교 기준", color: "var(--chart-2)" }]
       : []),
     ...(hasLiveNav
       ? [{ key: "live", name: "실전(저장 후)", color: "var(--chart-3)" }]
@@ -302,8 +302,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
   const yearlyMonthlyReturns = (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="card">
-        <h4 className="text-base font-semibold text-ink mb-4">
-          Yearly Returns
+        <h4 className="text-section font-semibold text-ink mb-4">
+          연도별 수익률
         </h4>
         <PeriodBarChart
           data={yearlyData}
@@ -313,8 +313,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         />
       </div>
       <div className="card">
-        <h4 className="text-base font-semibold text-ink mb-4">
-          Monthly Returns
+        <h4 className="text-section font-semibold text-ink mb-4">
+          월별 수익률
         </h4>
         <PeriodBarChart
           data={monthlyData}
@@ -386,14 +386,14 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <PageHeader
-        eyebrow="Investment case file"
+        eyebrow="전략 검토 기록"
         title={
           <div className="flex flex-wrap items-center gap-3">
             <span>{strategyName}</span>
             {isActive && (
-              <span className="badge-good text-meta tracking-[0.1em]">
-                <CircleCheck size={11} aria-hidden />
-                LIVE TRACKING
+              <span className="badge-good">
+                <CircleCheck size={12} aria-hidden />
+                운영 추적 중
               </span>
             )}
           </div>
@@ -405,11 +405,11 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         }
         meta={
           <>
-            <span>case #{port_id}</span>
+            <span className="num">기록 #{port_id}</span>
             <span>·</span>
-            <span>{isActive ? "tracking" : "research only"}</span>
+            <span>{isActive ? "추적 중" : "연구 전용"}</span>
             <span>·</span>
-            <span>unverified</span>
+            <span>미검증</span>
           </>
         }
         actions={
@@ -489,7 +489,6 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
       <CaseSection
         id="research-contract"
         index="01"
-        eyebrow="Mandate & assumptions"
         title="연구 계약"
         description="무엇을, 어느 구간에서, 어떤 비용과 실행 규칙으로 시험했는지 먼저 고정합니다."
       >
@@ -499,7 +498,6 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
       <CaseSection
         id="historical-evidence"
         index="02"
-        eyebrow="Backtest evidence"
         title="역사적 증거"
         description="헤드라인 수치보다 기간 의존성·낙폭·국면·거래 현실을 함께 봅니다."
       >
@@ -517,9 +515,8 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
       <CaseSection
         id="return-path"
         index="03"
-        eyebrow="Path, not point estimate"
         title="수익 경로"
-        description="누적 성과와 월·연도별 분포를 벤치마크 및 저장 후 구간과 같은 축에서 확인합니다."
+        description="누적 성과와 월·연도별 분포를 비교 기준 및 저장 후 구간과 같은 축에서 확인합니다."
       >
         {returnPath}
       </CaseSection>
@@ -528,7 +525,6 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         <CaseSection
           id="live-observation"
           index="04"
-          eyebrow="Post-save observation"
           title="저장 후 관찰"
           description="백테스트와 실제 저장 이후의 경로 차이, 현재 보유 비중, 분포 내 위치를 분리해 읽습니다."
         >
@@ -550,7 +546,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
               </div>
               {bmError && (
                 <PartNotice
-                  message="벤치마크 지표를 불러오지 못해 비교표에서 벤치마크 열을 뺐습니다."
+                  message="비교 기준 지표를 불러오지 못해 비교표에서 비교 기준 열을 뺐습니다."
                   onRetry={() => void refetchBm()}
                 />
               )}
@@ -564,7 +560,6 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
         <CaseSection
           id="next-rebalance"
           index="05"
-          eyebrow="Next observable action"
           title="다음 리밸런싱"
           description="예상일과 목표 비중은 실행 확정값이 아니라 전일 저녁 계산될 관찰 대상입니다."
         >

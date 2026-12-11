@@ -1,6 +1,7 @@
 import React from "react";
 import StatTile from "@/components/ui/StatTile";
 import WeightBar from "@/components/charts/WeightBar";
+import { fmtPct, fmtSignedPct, fmtSignedPp } from "@/components/info/format";
 
 interface InfoData {
   port_name: string;
@@ -66,28 +67,28 @@ const MetricSummary = ({
     <div className="card">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-xl font-semibold text-ink">
+          <h2 className="text-panel font-semibold text-ink">
             {strategyInfo.port_name}
           </h2>
-          <p className="text-sm text-ink-muted">Performance Summary</p>
+          <p className="text-body text-ink-muted">성과 요약</p>
         </div>
       </div>
 
       {/* Key Metrics Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <StatTile
-          label="Annual Return"
-          value={`${strategyInfo.ann_ret >= 0 ? "+" : ""}${strategyInfo.ann_ret}%`}
+          label="연환산 수익률"
+          value={fmtSignedPct(strategyInfo.ann_ret, 2)}
           deltaType={strategyInfo.ann_ret >= 0 ? "gain" : "loss"}
         />
         <StatTile
-          label="vs Benchmark"
+          label="비교 기준 대비"
           value={
             !bmName
-              ? "벤치마크 없음"
+              ? "비교 기준 없음"
               : excessReturn === null
                 ? "—"
-                : `${excessReturn >= 0 ? "+" : ""}${excessReturn}%`
+                : fmtSignedPp(excessReturn, 2)
           }
           deltaType={
             excessReturn === null ? "neutral" : excessReturn >= 0 ? "gain" : "loss"
@@ -98,10 +99,10 @@ const MetricSummary = ({
               : undefined
           }
         />
-        <StatTile label="Volatility" value={`${strategyInfo.ann_vol}%`} />
+        <StatTile label="변동성" value={fmtPct(strategyInfo.ann_vol, 2)} />
         <StatTile
-          label="Max Drawdown"
-          value={`${strategyInfo.mdd}%`}
+          label="최대 낙폭(MDD)"
+          value={fmtPct(strategyInfo.mdd, 2)}
           deltaType="loss"
         />
       </div>
@@ -109,12 +110,12 @@ const MetricSummary = ({
       {/* 백테스트 최종 배분 - Horizontal Bars */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold text-ink-secondary">
+          <h3 className="text-body font-semibold text-ink-secondary">
             백테스트 최종 배분
           </h3>
           {lastDate && (
             <span className="text-xs text-ink-muted">
-              as of {lastDate} — 백테스트 종료 시점의 목표 배분입니다
+              {lastDate} 기준 — 백테스트 종료 시점의 목표 배분입니다
             </span>
           )}
         </div>
@@ -130,12 +131,9 @@ const MetricSummary = ({
         {/* Total check */}
         {sortedRebalData.length > 0 && (
           <div className="mt-4 pt-3 border-t border-edge flex items-center justify-between">
-            <span className="text-xs text-ink-muted">Total Allocation</span>
+            <span className="text-xs text-ink-muted">배분 합계</span>
             <span className="num text-sm font-semibold text-ink-secondary">
-              {(
-                sortedRebalData.reduce((sum, item) => sum + item.weight, 0) * 100
-              ).toFixed(1)}
-              %
+              {fmtPct(sortedRebalData.reduce((sum, item) => sum + item.weight, 0) * 100, 1)}
             </span>
           </div>
         )}

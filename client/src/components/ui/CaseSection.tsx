@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 interface CaseSectionProps {
   id: string;
   index: string;
-  eyebrow: string;
+  /** Optional words above the title; leave out when they would only repeat it. */
+  eyebrow?: string;
   title: string;
   description: string;
   children: ReactNode;
@@ -23,8 +24,8 @@ export default function CaseSection({
       <header className="mb-4 grid gap-2 border-t border-edge pt-6 md:grid-cols-[4rem_minmax(0,1fr)] md:gap-4">
         <span className="num text-xs font-semibold text-ink-muted">{index}</span>
         <div>
-          <p className="text-meta font-medium text-ink-muted">{eyebrow}</p>
-          <div className="mt-1 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-5">
+          {eyebrow && <p className="text-meta font-medium text-ink-muted">{eyebrow}</p>}
+          <div className={`${eyebrow ? "mt-1 " : ""}flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-5`}>
             <h2 id={`${id}-title`} className="break-keep text-panel font-semibold tracking-[-0.025em] text-ink">
               {title}
             </h2>

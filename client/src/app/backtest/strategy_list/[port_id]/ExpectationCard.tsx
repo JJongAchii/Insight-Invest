@@ -4,9 +4,9 @@ import React from "react";
 
 import { LiveExpectation } from "@/state/api";
 import Card from "@/components/ui/Card";
+import { fmtSignedPct } from "@/components/info/format";
 
-const fmtPct = (v: number, digits = 2): string =>
-  `${v >= 0 ? "+" : ""}${v.toFixed(digits)}%`;
+const fmtPct = (v: number, digits = 2): string => fmtSignedPct(v, digits);
 
 /** p<50이면 "하위 p%", p>=50이면 "상위 (100-p)%" — 어느 쪽이든 원 백분위값을 괄호로
  *  병기해 숫자를 왜곡하지 않는다. 판단(좋다/나쁘다) 없이 분포 내 위치만 서술한다.
@@ -66,8 +66,8 @@ interface ExpectationCardProps {
 const ExpectationCard: React.FC<ExpectationCardProps> = ({ expectation }) => {
   if (!expectation) {
     return (
-      <Card title="Expectation Check">
-        <p className="text-sm text-ink-muted">표본 부족(최소 5일·분포 60개)</p>
+      <Card title="기대와 비교">
+        <p className="text-body text-ink-muted">표본 부족(최소 5일·분포 60개)</p>
       </Card>
     );
   }
@@ -76,16 +76,16 @@ const ExpectationCard: React.FC<ExpectationCardProps> = ({ expectation }) => {
     expectation;
 
   return (
-    <Card title="Expectation Check">
+    <Card title="기대와 비교">
       <div className="mb-5">
-        <p className="text-sm text-ink">
+        <p className="text-body text-ink">
           저장 후 {n_days}거래일 수익 {fmtPct(live_ret_pct)}는 백테스트의 모든{" "}
           {n_days}일 구간 중 {percentileLabel(ret_percentile)}
         </p>
         <PercentileStrip p={ret_percentile} />
       </div>
       <div>
-        <p className="text-sm text-ink">
+        <p className="text-body text-ink">
           현재 낙폭 {fmtPct(live_dd_pct)}는 백테스트 전 기간 일별 낙폭 분포에서{" "}
           {ddPercentileLabel(dd_percentile)}
         </p>

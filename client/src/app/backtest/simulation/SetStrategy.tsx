@@ -334,12 +334,11 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
       <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Experiment protocol</p>
-          <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 가정표</h2>
+          <h2 className="text-section font-semibold tracking-[-0.02em] text-ink">백테스트 가정표</h2>
           <p className="mt-1 text-sm text-ink-muted">결과를 보기 전에 가설·대상·체결 조건을 먼저 고정합니다.</p>
         </div>
-        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-meta uppercase tracking-[0.08em] text-ink-muted">
-          Research only · 01—04
+        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-meta text-ink-muted">
+          연구용 · 4단계
         </span>
       </header>
 
@@ -390,7 +389,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
             {isMomentum && (
               <div className="grid gap-4 border-t border-edge pt-4 md:grid-cols-2">
                 <div>
-                  <label className="input-label" htmlFor="strategy-top-n">선택 종목 수 (Top N)</label>
+                  <label className="input-label" htmlFor="strategy-top-n">선택 종목 수 (상위 N개)</label>
                   <input
                     id="strategy-top-n"
                     type="number"
@@ -542,7 +541,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                 />
               </div>
               <div>
-                <label className="input-label" htmlFor="strategy-benchmark">벤치마크</label>
+                <label className="input-label" htmlFor="strategy-benchmark">비교 기준</label>
                 <Select<SelectOption>
                   inputId="strategy-benchmark"
                   options={BENCHMARK_OPTIONS}
@@ -639,21 +638,21 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
           <div className="min-w-0 space-y-4">
             <dl className="grid grid-cols-3 divide-x divide-edge border-y border-edge">
               <div className="px-3 py-3">
-                <dt className="text-meta uppercase tracking-wide text-ink-muted">자산</dt>
+                <dt className="text-meta text-ink-muted">자산</dt>
                 <dd className="mt-1 num text-sm font-semibold text-ink">{selectedTickers.length}개</dd>
               </div>
               <div className="px-3 py-3">
-                <dt className="text-meta uppercase tracking-wide text-ink-muted">리밸런싱</dt>
+                <dt className="text-meta text-ink-muted">리밸런싱</dt>
                 <dd className="mt-1 num text-sm font-semibold text-ink">{REBAL_OPTIONS.find((option) => option.value === rebalFreq)?.label}</dd>
               </div>
               <div className="px-3 py-3">
-                <dt className="text-meta uppercase tracking-wide text-ink-muted">거래비용</dt>
+                <dt className="text-meta text-ink-muted">거래비용</dt>
                 <dd className="mt-1 num text-sm font-semibold text-ink">{costBps} bp</dd>
               </div>
             </dl>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-4 text-xs leading-5 text-ink-secondary">
-                <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />Research Lab · 연구용 미검증 결과</p>
+                <p className="font-semibold text-ink"><StatusIcon level="warn" size={13} inline />연구용 미검증 결과</p>
                 <p className="mt-1">
                   종목 선정 시점·상장폐지 포함 여부와 데이터 누출 감사를 통과한 결과가 아닙니다.
                   체결 비용을 입력했더라도 실전 배분 근거로 바로 사용하지 마세요.

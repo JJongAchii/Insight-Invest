@@ -51,7 +51,7 @@ const RollingCard: React.FC<RollingCardProps> = ({ rolling, note, bmNote }) => {
 
   if (!rolling) {
     return (
-      <Card title="Rolling Performance">
+      <Card title="구간별 성과">
         <p className="text-sm text-ink-muted">{note ?? "계산되지 않았습니다"}</p>
       </Card>
     );
@@ -59,17 +59,17 @@ const RollingCard: React.FC<RollingCardProps> = ({ rolling, note, bmNote }) => {
 
   const series = [
     { key: "strategy", name: "전략", color: "var(--chart-1)" },
-    ...(hasBm ? [{ key: "bm", name: "BM", color: "var(--text-muted)" }] : []),
+    ...(hasBm ? [{ key: "bm", name: "비교 기준", color: "var(--text-muted)" }] : []),
   ];
 
   return (
     <Card
-      title="Rolling Performance"
+      title="구간별 성과"
       action={<span className="text-xs text-ink-muted">창 {rolling.window}거래일</span>}
     >
       <div className="flex flex-col gap-6">
         <div>
-          <h4 className="text-sm font-medium text-ink mb-2">Rolling 1Y Return</h4>
+          <h4 className="text-sm font-medium text-ink mb-2">1년 구간 수익률</h4>
           <TimeSeriesChart
             data={retData}
             series={series}
@@ -79,7 +79,7 @@ const RollingCard: React.FC<RollingCardProps> = ({ rolling, note, bmNote }) => {
           />
         </div>
         <div>
-          <h4 className="text-sm font-medium text-ink mb-2">Rolling Sharpe</h4>
+          <h4 className="text-sm font-medium text-ink mb-2">1년 구간 샤프 비율</h4>
           <TimeSeriesChart
             data={sharpeData}
             series={series}

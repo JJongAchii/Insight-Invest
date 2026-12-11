@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
 import EmptyState from "@/components/ui/EmptyState";
+import { fmtNumber } from "@/components/info/format";
 import { NavPoint } from "@/state/api";
 
 interface StrategyChartProps {
@@ -68,7 +69,7 @@ const StrategyChart: React.FC<StrategyChartProps> = ({
     return (
       <EmptyState
         title="누적 성과 데이터가 없습니다"
-        hint="백테스트를 실행하면 전략과 벤치마크 NAV가 표시됩니다"
+        hint="백테스트를 실행하면 전략과 비교 기준의 누적 가치가 표시됩니다"
       />
     );
   }
@@ -78,7 +79,7 @@ const StrategyChart: React.FC<StrategyChartProps> = ({
       data={chartData}
       series={series}
       height={400}
-      yFormatter={(v) => v.toFixed(0)}
+      yFormatter={(v) => fmtNumber(v, 0)}
     />
   );
 };

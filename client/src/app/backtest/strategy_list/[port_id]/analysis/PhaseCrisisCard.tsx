@@ -4,6 +4,7 @@ import React from "react";
 
 import { AnalyticsCrisisRow, AnalyticsPhaseRow } from "@/state/api";
 import Card from "@/components/ui/Card";
+import { fmtSignedPct } from "@/components/info/format";
 
 interface PhaseCrisisCardProps {
   phases: { rows: AnalyticsPhaseRow[] } | null;
@@ -19,7 +20,7 @@ const CRISIS_LABEL: Record<string, string> = {
   covid_2020: "코로나 급락 (2020-02~03)",
 };
 
-const fmtPct = (v: number | null): string => (v == null ? "—" : `${v.toFixed(2)}%`);
+const fmtPct = (v: number | null): string => fmtSignedPct(v, 2);
 const signColor = (v: number | null): string | undefined =>
   v == null ? undefined : v >= 0 ? "var(--gains)" : "var(--losses)";
 
@@ -32,10 +33,10 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
   bmNote,
 }) => {
   return (
-    <Card title="Regimes & Crisis Periods">
+    <Card title="국면별·위기 구간 성과">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
-          <h4 className="text-sm font-medium text-ink mb-2">Monthly Return by Regime</h4>
+          <h4 className="text-sm font-medium text-ink mb-2">국면별 월평균 수익률</h4>
           {!phases || phases.rows.length === 0 ? (
             <p className="text-sm text-ink-muted">{phasesNote ?? "계산되지 않았습니다"}</p>
           ) : (
@@ -46,10 +47,10 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
                   <span className="num font-medium" style={{ color: signColor(r.mean_ret_pct) }}>
                     {fmtPct(r.mean_ret_pct)}
                   </span>
-                  <span className="text-xs text-ink-muted">n={r.n_months}</span>
+                  <span className="num text-xs text-ink-muted">{r.n_months}개월</span>
                   {r.bm_mean_ret_pct != null && (
                     <span className="text-xs text-ink-muted num ml-auto">
-                      BM {fmtPct(r.bm_mean_ret_pct)}
+                      비교 기준 {fmtPct(r.bm_mean_ret_pct)}
                     </span>
                   )}
                 </div>
@@ -59,7 +60,7 @@ const PhaseCrisisCard: React.FC<PhaseCrisisCardProps> = ({
         </div>
 
         <div>
-          <h4 className="text-sm font-medium text-ink mb-2">Crisis Periods</h4>
+          <h4 className="text-sm font-medium text-ink mb-2">위기 구간</h4>
           {crisis.length === 0 ? (
             <p className="text-sm text-ink-muted">계산되지 않았습니다</p>
           ) : (

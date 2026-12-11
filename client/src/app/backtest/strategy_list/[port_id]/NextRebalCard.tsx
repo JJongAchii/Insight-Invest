@@ -22,11 +22,11 @@ const NextRebalCard: React.FC<{ portId: number; isActive: boolean }> = ({ portId
   const sig = data?.signals.find((s) => s.port_id === portId);
 
   return (
-    <Card title="Next Rebalance">
+    <Card title="다음 리밸런싱">
       {isError ? (
         <ErrorState message="신호를 불러오지 못했습니다" />
       ) : !sig ? (
-        <p className="text-sm text-ink-muted">
+        <p className="text-body text-ink-muted">
           다음 리밸런싱 주기 전일 저녁에 목표 비중이 생성됩니다.
         </p>
       ) : (

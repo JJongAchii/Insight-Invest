@@ -58,16 +58,15 @@ const StrategyList = () => {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <PageHeader
-        eyebrow="Backtest results"
         title="저장된 백테스트"
         description="저장한 백테스트의 성과, 실행 조건, 추적 상태를 한곳에서 비교하고 상세 결과를 확인합니다."
         meta={
           <>
-            <span>{totalCount} records</span>
+            <span className="num">기록 {totalCount}개</span>
             <span>·</span>
-            <span>{trackingCount} tracking</span>
+            <span className="num">추적 중 {trackingCount}개</span>
             <span>·</span>
-            <span>0 verified</span>
+            <span className="num">검증 0개</span>
           </>
         }
         actions={
@@ -94,8 +93,7 @@ const StrategyList = () => {
       <section className="overflow-hidden rounded-2xl border border-edge bg-surface shadow-paper" aria-labelledby="strategy-index-title">
         <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5 md:px-6 md:pt-6">
           <div>
-            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Result index</p>
-            <h2 id="strategy-index-title" className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 결과</h2>
+            <h2 id="strategy-index-title" className="text-section font-semibold tracking-[-0.02em] text-ink">백테스트 결과</h2>
           </div>
           <p className="text-xs text-ink-muted">선택하면 실행 조건 → 백테스트 결과 → 운영 추적 순서로 열립니다</p>
         </div>

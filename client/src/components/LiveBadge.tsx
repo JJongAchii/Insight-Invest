@@ -3,6 +3,7 @@
 import React from "react";
 import { useFetchStrategyLiveByIdQuery } from "@/state/api";
 import SparklineChart from "@/components/charts/SparklineChart";
+import { fmtSignedPct } from "@/components/info/format";
 
 const LIVE_COLOR = "var(--chart-4)";
 
@@ -50,8 +51,7 @@ const LiveBadge: React.FC<LiveBadgeProps> = ({
           positive ? "text-gains" : "text-losses"
         }`}
       >
-        저장후 {positive ? "+" : ""}
-        {ret.toFixed(1)}%
+        저장 후 {fmtSignedPct(ret, 1)}
       </span>
     </span>
   );
