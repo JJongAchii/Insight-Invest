@@ -8,7 +8,7 @@ import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import {
   EXPECTED, SENTENCES, deskFor, indexRows, intradayFor, macro, overview, spotlight, strategies, strategyNav,
 } from "./homeDevices.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3144");
 const output = await outputDir("/tmp/insight-home-devices-review");
@@ -252,6 +252,11 @@ try {
     await noOverflow(page);
     await shot(page, "home-desktop-light");
     await setTheme(page, "dark");
+  });
+
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await noSmallText(page);
+    await noAsciiMinus(page);
   });
 
   await check("The strategy table reads its columns in Korean", async () => {

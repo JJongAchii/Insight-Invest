@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor as labFixture } from "./regimeLab.fixtures.mjs";
 import { ENGLISH, macroData, macroInfo, policyRate } from "./usIndicators.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3146");
 const output = await outputDir("/tmp/insight-us-indicators-review");
@@ -73,7 +73,7 @@ async function setTheme(page, theme) {
 const summary = (page) => page.locator(".card").filter({ has: page.getByRole("heading", { name: "미국 경제 지표 요약" }) });
 /** A summary tile by its label. */
 const tile = (page, label) => summary(page).locator(".metric-tile").filter({ has: page.locator(".metric-label", { hasText: label }) });
-const tileSub = (page, label) => tile(page, label).locator("p.text-xs");
+const tileSub = (page, label) => tile(page, label).locator("p.text-table");
 const chartCard = (page, title) => page.locator(".card").filter({ has: page.getByRole("heading", { name: title }) });
 const policyChart = (page) => page.getByTestId("policy-rate-chart");
 
@@ -146,7 +146,7 @@ try {
     // The 10y−2y spread's sign is not good or bad (design layer 1 §3.5): ink, and below 0 the word for it.
     const spread = tile(page, "장단기 금리차");
     assert.equal(await spread.locator(".text-gains, .text-losses, .metric-positive, .metric-negative").count(), 0);
-    assert.equal(await spread.locator(".metric-value").innerText(), "-0.34%p");
+    assert.equal(await spread.locator(".metric-value").innerText(), "\u22120.34%p");
     assert.match(await spread.innerText(), /역전/);
   });
 
@@ -162,12 +162,14 @@ try {
   });
 
   await check("Chart subtitles are Korean names keyed by FRED id; no ISO strings on axes or anywhere on the tab", async () => {
-    const subtitle = (title) => chartCard(page, title).locator("p.text-xs.text-ink-muted").last();
+    const subtitle = (title) => chartCard(page, title).locator("p.text-meta.text-ink-muted").last();
     assert.equal(await subtitle("미 국채 장단기 금리차 (%p)").innerText(), "미 국채 10년−2년 금리차 · 일간 · 음영: NBER 침체 기간");
     assert.equal(await subtitle("실업률 (%)").innerText(), "실업률 · 월간 · 음영: NBER 침체 기간");
     assert.equal(await subtitle("비농업 고용 (명)").innerText(), "비농업 고용자 수 · 월간 · 음영: NBER 침체 기간");
     assert.equal(await subtitle("소비자물가 상승률 (전년동월 대비, %)").innerText(), "소비자물가 전년동월 대비 · 월간 · 음영: NBER 침체 기간");
     await readsInKorean(page);
+    await noSmallText(page);
+    await noAsciiMinus(page);
     // A long chart's tooltip title carries the year and the cadence.
     const curve = chartCard(page, "미 국채 장단기 금리차 (%p)").locator("svg.recharts-surface").first();
     const box = await curve.boundingBox();
@@ -251,9 +253,9 @@ try {
       assert.equal(await summary(page).getByText("연준 목표 범위").count(), 0, mode);
       assert.equal(await policyChart(page).count(), 0, mode);
       const monthly = chartCard(page, "실효 연방기금금리 월평균 (%)");
-      assert.equal(await monthly.locator("p.text-xs.text-ink-muted").last().innerText(),
+      assert.equal(await monthly.locator("p.text-meta.text-ink-muted").last().innerText(),
         "실효 연방기금금리 월평균 · 월간 · 음영: NBER 침체 기간", mode);
-      assert.equal(await monthly.locator("span.num").innerText(), "3.88\n11월분", mode);
+      assert.equal(await monthly.locator("span.num").innerText(), "3.88%\n11월분", mode);
       assert.match(await monthly.getByTestId("indicator-caption").innerText(), /다음 달 첫 영업일에 발표합니다\./);
       await readsInKorean(page);
     }

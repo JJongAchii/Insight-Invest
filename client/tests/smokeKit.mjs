@@ -69,6 +69,46 @@ export async function noOverflow(page) {
   );
 }
 
+// Design layer 2 (spec 2026-12-11 §1, §2, §6): no visible text under the 12px floor, and no negative number written
+// with the ASCII hyphen-minus instead of "−". Text a reader cannot see (display: none, visibility: hidden, the
+// one-pixel screen-reader text) is skipped; SVG chart text counts.
+export const FLOOR_PX = 12;
+
+/** Visible text in the page: each text node's parent with its font size, and the text of its direct text nodes. */
+async function visibleText(page) {
+  return page.evaluate(() => {
+    const runs = new Map();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!node.data.trim() || !parent || runs.has(parent) || parent.closest("script, style, noscript, template")) continue;
+      const style = getComputedStyle(parent);
+      const rect = parent.getBoundingClientRect();
+      if (style.visibility === "hidden" || parent.getClientRects().length === 0 || (rect.width <= 1 && rect.height <= 1)) continue;
+      // React writes `{a}-{b}` as three text nodes; their parent's direct text reads them as one.
+      const text = [...parent.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.data).join("");
+      runs.set(parent, { text: text.trim().replace(/\s+/g, " "), size: parseFloat(style.fontSize), tag: parent.tagName.toLowerCase() });
+    }
+    return [...runs.values()];
+  });
+}
+
+/** Every visible text is at least `floor` px. Fails with the first ten that are not. */
+export async function noSmallText(page, floor = FLOOR_PX) {
+  const small = (await visibleText(page)).filter((run) => run.size < floor - 0.01);
+  assert.deepEqual(small.slice(0, 10), [], `Visible text below ${floor}px`);
+}
+
+// A hyphen right before a digit with no letter or digit before it: " -3%", "(-0.2". Dates, codes and ranges
+// (2026-12-11, 10-K, 1-3, D-3) have a letter or digit before the hyphen and pass.
+const ASCII_MINUS = /(^|[^\p{L}\p{N}])-(?=\d)/u;
+
+/** No visible number is written with the ASCII hyphen-minus as its sign. Fails with the first ten. */
+export async function noAsciiMinus(page) {
+  const found = (await visibleText(page)).filter((run) => ASCII_MINUS.test(run.text)).map((run) => run.text);
+  assert.deepEqual(found.slice(0, 10), [], "Negative numbers written with the ASCII hyphen-minus");
+}
+
 // A full-page shot keeps fixed bars where the first viewport put them — the market ticker and the phone bottom
 // navigation then cover the middle of the page. They are removed while the shot is taken so the content under them
 // shows (fixed, so nothing else moves). `display` rather than `visibility`: the ticker's cross-origin TradingView frame

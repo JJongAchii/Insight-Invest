@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { fixtureFor as labFixture } from "./regimeLab.fixtures.mjs";
 import { fixtureFor as shellFixture } from "./marketExperience.fixtures.mjs";
 import { baseRatesReport, gaugeFixture, phasePerformanceFixture } from "./regimeBaseRates.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3146");
 const output = await outputDir("/tmp/insight-regime-base-rates-review");
@@ -372,6 +372,17 @@ try {
     assert.match(await kr.nth(3).innerText(), /장기 추세 = 100이 되도록 조정합니다\./);
     await noOverflow(page);
     await shot(page, "regime-indicators-kr-1440-dark");
+  });
+
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    for (const region of ["kr", "us"]) {
+      await openPhase(page, region);
+      await noSmallText(page);
+      await noAsciiMinus(page);
+      await openIndicators(page, region);
+      await noSmallText(page);
+      await noAsciiMinus(page);
+    }
   });
 
   await check("Desktop light theme keeps the same reading", async () => {

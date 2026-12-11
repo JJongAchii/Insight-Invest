@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { MODELS, fixtureFor } from "./regimeLab.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir, visible } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir, visible } from "./smokeKit.mjs";
 
 // Regime lab screens (/regime 국면 종합 · 국면 모델 · 모델 상세) against synthetic /regimes fixtures.
 // Start a local Next server with SITE_ACCESS_HASH = SHA256('insight-local-ui-review'); no production data is used.
@@ -168,6 +168,8 @@ try {
     const summary = page.getByRole("group", { name: "질문별 요약" });
     await summary.getByText("강세 3 · 불확실 1 · 약세 3 / 7").waitFor();
     await summary.getByText("기준 2026-11-27").waitFor();
+    await noSmallText(page);
+    await noAsciiMinus(page);
     assert.equal(await summary.locator(".metric-tile").count(), 1);
     await summary.getByText("집계 제외 1개").waitFor();
 
@@ -471,7 +473,7 @@ try {
     const now = page.getByRole("region", { name: "지금 국면", exact: true });
     await now.getByText("마지막 실시간 판정은 약세입니다.").waitFor();
     assert.match(await now.innerText(), /▼\s*약세/);
-    await now.getByText("약세 전환 -15.00% · 강세 전환 20.00%").waitFor();
+    await now.getByText("약세 전환 \u221215.00% · 강세 전환 20.00%").waitFor();
     await now.getByText("2026-11-27 18:00 KST").waitFor();
     await now.getByText("시장 가격 — 사후 수정이 없는 값으로 판정").waitFor();
 

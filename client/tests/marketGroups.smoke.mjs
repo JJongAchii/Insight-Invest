@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
+import { noAsciiMinus, noSmallText } from "./smokeKit.mjs";
 
 // UI-only replay of the API snapshots qualified on EC2. Other page regions use
 // fixtures. No lake computation, production request, or user-state mutation.
@@ -108,6 +109,10 @@ try {
     await analysis(page).getByRole("heading", { name: "전기·전자", exact: true }).waitFor();
     assert.equal(await members(page).locator("tbody tr").count(), 25);
     await noOverflow(page);
+  });
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await noSmallText(page);
+    await noAsciiMinus(page);
   });
   await check("Pagination, search, sorting and stock-detail back restore the URL", async () => {
     await page.getByRole("button", { name: "구성 종목 다음 페이지" }).click();

@@ -24,6 +24,7 @@ type Tab = (typeof tabs)[number]["key"];
 const shelves: Record<LibraryShelf, { section: Tab; title: string; empty: string; scope: string }> = {
   institution: {
     section: "new", title: "기관이 새로 낸 연구",
+    // ui-text: names
     empty: "J.P. Morgan·AQR·Two Sigma 같은 기관의 연구 목록에 새 글이 올라오면 여기에 쌓이고 알림이 갑니다.",
     scope: "최상위 금융기관·퀀트 운용사·연구소가 직접 발행한 연구",
   },

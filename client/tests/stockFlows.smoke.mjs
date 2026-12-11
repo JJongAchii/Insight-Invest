@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
+import { noAsciiMinus, noSmallText } from "./smokeKit.mjs";
 
 const baseURL = process.env.UI_BASE_URL || "http://127.0.0.1:3143";
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname));
@@ -79,6 +80,10 @@ try {
     assert.ok((await info().innerText()).includes("2026. 09. 14."));
     await page.mouse.move(10, 10);
     await capture("stock-flows-desktop-dark");
+  });
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await noSmallText(page);
+    await noAsciiMinus(page);
   });
   await check("Period changes refetch flows and disclose the actual displayed coverage", async () => {
     for (const [label, months] of [["3개월",3],["6개월",6],["1년",12],["3년",36],["전체",120]]) {

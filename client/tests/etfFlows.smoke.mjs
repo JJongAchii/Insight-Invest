@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import { HEADLINE, LEVERAGE_SENTENCE, PARTIAL, REVERSALS, STREAKS, reportFor } from "./etfFlows.fixtures.mjs";
-import { capture, localBaseURL, newSmokeContext, noOverflow, outputDir } from "./smokeKit.mjs";
+import { capture, localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3145");
 const output = await outputDir("/tmp/insight-etf-flows-review");
@@ -346,6 +346,11 @@ try {
     await noOverflow(page);
     await shot(page, "etf-desktop-dark");
     await details.locator("summary").click();
+  });
+
+  await check("Text keeps the 12px floor and writes negatives with the true minus", async () => {
+    await noSmallText(page);
+    await noAsciiMinus(page);
   });
 
   await check("Light theme keeps the same reading", async () => {
