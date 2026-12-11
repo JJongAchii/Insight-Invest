@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
 import LoadingState from "@/components/ui/LoadingState";
 import PageHeader from "@/components/ui/PageHeader";
 import StatusIcon from "@/components/info/StatusIcon";
+import { withMinus } from "@/components/info/format";
 import { IpoRow, IpoStatus, useFetchIpoQuery } from "@/state/api";
 import IpoPositionModal from "./IpoPositionModal";
 import IpoSchedule from "./IpoSchedule";
@@ -126,7 +127,7 @@ function PassCard({ row }: { row: IpoRow }) {
       <div className="mt-2">
         <RowTitle row={row} />
       </div>
-      {j.reason && <p className="mt-2 text-meta leading-5 text-ink-secondary">{j.reason}</p>}
+      {j.reason && <p className="mt-2 text-meta leading-5 text-ink-secondary">{withMinus(j.reason)}</p>}
     </article>
   );
 }
@@ -178,7 +179,7 @@ function JudgementCell({ row }: { row: IpoRow }) {
         <Pill className={j.style}>{j.label}</Pill>
         <RuleTag row={row} />
       </span>
-      {j.reason && <p className="mt-1 text-meta leading-4 text-ink-muted">{j.reason}</p>}
+      {j.reason && <p className="mt-1 text-meta leading-4 text-ink-muted">{withMinus(j.reason)}</p>}
     </div>
   );
 }
