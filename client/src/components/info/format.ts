@@ -159,7 +159,10 @@ export function krwAxis(maxAbs: number): (value: number) => string {
   const jo = Number.isFinite(maxAbs) && Math.abs(maxAbs) >= 1e12;
   return (value) => {
     if (!Number.isFinite(value)) return DASH;
-    const text = jo ? grouped(Math.abs(value) / 1e12, 1) : grouped(Math.round(Math.abs(value) / 1e8), 0);
+    // Ticks are round numbers: 조 keeps a decimal only when the tick has one ("+2.5조", "+75조").
+    const text = jo
+      ? (Math.round(Math.abs(value) / 1e11) / 10).toLocaleString("ko-KR", { maximumFractionDigits: 1 })
+      : grouped(Math.round(Math.abs(value) / 1e8), 0);
     if (roundsToZero(text)) return "0";
     return `${value > 0 ? "+" : MINUS}${text}${jo ? "조" : "억"}`;
   };
