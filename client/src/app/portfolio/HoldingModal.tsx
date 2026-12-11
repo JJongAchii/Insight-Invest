@@ -171,16 +171,16 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={editing ? "Edit Holding" : "Add Holding"}
+        aria-label={editing ? "보유 종목 수정" : "보유 종목 추가"}
         className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto card"
       >
         <div className="flex items-center justify-between mb-5">
-          <h3 className="text-base font-semibold text-ink">
+          <h3 className="text-section font-semibold text-ink">
             {ledgerStarted && editing
-              ? "Edit Holding Notes"
+              ? "보유 종목 메모 수정"
               : editing
-                ? "Edit Holding"
-                : "Add Holding"}
+                ? "보유 종목 수정"
+                : "보유 종목 추가"}
           </h3>
           <button
             onClick={onClose}
@@ -310,7 +310,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
               onClick={onClose}
               className="btn-secondary px-4 py-2 text-sm"
             >
-              Cancel
+              취소
             </button>
             <button
               type="button"
@@ -318,7 +318,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
               disabled={saving || metadataSaving || !canSubmit}
               className="btn-primary px-4 py-2 text-sm"
             >
-              {saving || metadataSaving ? "저장 중..." : editing ? "Save Changes" : "Add Holding"}
+              {saving || metadataSaving ? "저장 중..." : editing ? "변경 저장" : "추가"}
             </button>
           </div>
         </div>

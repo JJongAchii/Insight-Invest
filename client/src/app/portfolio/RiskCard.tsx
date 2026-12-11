@@ -10,9 +10,9 @@ import Card from "@/components/ui/Card";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import InfoTip from "@/components/ui/InfoTip";
+import { fmtNumber, fmtPct as fmtLevelPct, fmtSignedPct } from "@/components/info/format";
 
-const fmtPct = (v: number | null | undefined, digits = 1): string =>
-  v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(digits)}%`;
+const fmtPct = (v: number | null | undefined, digits = 1): string => fmtSignedPct(v, digits);
 
 const signColor = (v: number | null | undefined) =>
   v == null ? undefined : v >= 0 ? "var(--gains)" : "var(--losses)";
@@ -59,7 +59,7 @@ const CorrHeatmap: React.FC<{ corr: RiskCorr }> = ({ corr }) => (
                         )}%, transparent)`,
                 }}
               >
-                {i === j ? "·" : v == null ? "—" : v.toFixed(2)}
+                {i === j ? "·" : v == null ? "—" : fmtNumber(v, 2)}
               </td>
             ))}
           </tr>
@@ -99,10 +99,10 @@ const RiskCard: React.FC = () => {
   return (
     <Card title="위험 요약">
       <p className="text-xs text-ink-muted mb-4">
-        현재 비중 고정 가정 · {data.basis?.window.start} ~ {data.basis?.window.end} · KRW 환산 split-adjusted 가격수익률
+        현재 비중 고정 가정 · {data.basis?.window.start} ~ {data.basis?.window.end} · 원화 환산 분할 조정 가격수익률
       </p>
       <div className="flex flex-wrap gap-3">
-        <Tile label="연환산 변동성" value={data.ann_vol == null ? "—" : `${data.ann_vol.toFixed(1)}%`} />
+        <Tile label="연환산 변동성" value={fmtLevelPct(data.ann_vol, 1)} />
         <Tile
           label="최대 낙폭"
           value={fmtPct(data.max_drawdown)}
@@ -117,7 +117,7 @@ const RiskCard: React.FC = () => {
               </InfoTip>
             </span>
           }
-          value={data.avg_pair_corr == null ? "—" : data.avg_pair_corr.toFixed(2)}
+          value={fmtNumber(data.avg_pair_corr, 2)}
         />
       </div>
 

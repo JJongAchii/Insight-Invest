@@ -4,6 +4,7 @@ import { AlertTriangle, CircleCheck } from "lucide-react";
 
 import Card from "@/components/ui/Card";
 import LoadingState from "@/components/ui/LoadingState";
+import { fmtNumber, fmtRatioPct } from "@/components/info/format";
 import {
   HoldingPosition,
   HoldingsSummary,
@@ -15,8 +16,7 @@ interface PortfolioXRayProps {
   summary: HoldingsSummary;
 }
 
-const pct = (value: number | null | undefined, digits = 1) =>
-  value == null ? "—" : `${(value * 100).toFixed(digits)}%`;
+const pct = (value: number | null | undefined, digits = 1) => fmtRatioPct(value, digits);
 
 const Metric = ({
   label,
@@ -104,12 +104,12 @@ const PortfolioXRay = ({ positions, summary }: PortfolioXRayProps) => {
         />
         <Metric
           label="유효 분산 종목 수"
-          value={summary.effective_positions?.toFixed(1) ?? "—"}
+          value={fmtNumber(summary.effective_positions, 1)}
           detail="현재 HHI와 같은 집중도를 갖는 동일비중 종목 수"
         />
         <Metric
           label="분산 효과"
-          value={risk?.diversification_ratio?.toFixed(2) ?? "—"}
+          value={fmtNumber(risk?.diversification_ratio, 2)}
           detail="1보다 클수록 종목 간 분산효과가 존재"
         />
         <Metric
@@ -156,7 +156,7 @@ const PortfolioXRay = ({ positions, summary }: PortfolioXRayProps) => {
                 );
               })}
               <p className="text-xs leading-5 text-ink-muted">
-                현재 비중을 고정하고 KRW 환산 split-adjusted 일수익률의 공분산으로 계산합니다. 현금분배는 제외하며 음의 위험 기여는 분산효과를 뜻할 수 있습니다.
+                현재 비중을 고정하고 원화로 환산한 분할 조정 일수익률의 공분산으로 계산합니다. 현금분배는 제외하며 음의 위험 기여는 분산효과를 뜻할 수 있습니다.
               </p>
             </div>
           )}

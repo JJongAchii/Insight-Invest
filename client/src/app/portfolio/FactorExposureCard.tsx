@@ -52,7 +52,7 @@ const FactorExposureCard: React.FC<FactorExposureCardProps> = ({
       }
       action={
         data?.as_of && (
-          <span className="text-xs text-ink-muted num">as of {data.as_of}</span>
+          <span className="text-xs text-ink-muted num">{data.as_of} 기준</span>
         )
       }
     >

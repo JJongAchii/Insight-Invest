@@ -21,6 +21,7 @@ import {
   signClassNum,
 } from "./format";
 import { fmtJo } from "@/app/insight/format";
+import { fmtSignedPp } from "@/components/info/format";
 
 interface PortfolioTableProps {
   positions: HoldingPosition[];
@@ -208,7 +209,7 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({
                 className="num text-xs"
                 style={{ color: Math.abs(p.drift_pp) >= 5 ? "var(--chart-4)" : undefined }}
               >
-                괴리 {p.drift_pp >= 0 ? "+" : ""}{p.drift_pp.toFixed(1)}%p
+                괴리 {fmtSignedPp(p.drift_pp, 1)}
               </span>
             </div>
           );
