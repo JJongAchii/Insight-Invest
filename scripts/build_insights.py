@@ -21,6 +21,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   백분위·업종·연속 종목 수·종목 표·규칙 문장 (계산: module/flows_brief.py).
 - etf_flows: 국내 ETF 주간 자금흐름 한 행 — 좌수 × NAV로 잰 설정·환매를 자산군·레버리지 묶음별로
   합하고, 백분위·연속·청산 진행도·만기 목록·규칙 문장을 낸다 (계산: module/etf_flows.py).
+- index_position: 지수·업종 장기 위치 한 행 — KRX 지수마다 발표일에서 자른 10년 창 안 위치·평균·중앙값·
+  1년 전 대비·고점 대비·52주 범위·월말 추세와 묶음별 결론 문장을 낸다 (계산: module/index_position.py).
 - spotlight: 오늘의 신호 종목 — 전시장 스캔 그룹 3종(신고가 유지·외인 연속매수
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
@@ -86,6 +88,7 @@ from module import (  # noqa: E402
     etf_flows,
     external_events,
     flows_brief,
+    index_position,
     kr_universe,
     macro_event_results,
     regime,
@@ -823,6 +826,58 @@ def build_etf_flows() -> pd.DataFrame:
                 "as_of": report["as_of"],
                 "calculation_version": etf_flows.CALCULATION_VERSION,
                 "report_json": etf_flows.report_json(report),
+            }
+        ]
+    )
+
+
+# 기준일 지수 마스터 스냅샷이 없으면(수집 누락) 이만큼 앞까지 가장 가까운 스냅샷을 쓴다
+INDEX_MASTER_LOOKBACK_DAYS = 14
+
+
+def _index_master_snapshot(as_of: pd.Timestamp) -> pd.DataFrame:
+    """기준일의 krx_index_master 스냅샷. 그날 스냅샷이 없으면(수집 누락) 하루씩 앞으로 가며 14일까지 찾는다."""
+    for back in range(INDEX_MASTER_LOOKBACK_DAYS + 1):
+        day = (as_of - pd.Timedelta(days=back)).strftime("%Y-%m-%d")
+        master = qdata_api.load_krx_index_master(day)
+        if not master.empty:
+            return master
+    raise RuntimeError(
+        f"지수 마스터 스냅샷이 {as_of:%Y-%m-%d}부터 {INDEX_MASTER_LOOKBACK_DAYS}일 앞까지 없다"
+    )
+
+
+def build_index_position() -> pd.DataFrame:
+    """지수·업종 장기 위치 — 한 행 [as_of, calculation_version, report_json] (계산: module/index_position.py).
+
+    읽기만 한다. 코스피(1001) 시세로 레이크의 마지막 거래일을 찾고(벽시계를 쓰지 않는다), 그날 − 10년부터 모든 지수의
+    종가를, 시세의 마지막 거래일 지수 마스터 스냅샷을 읽는다. 발표일 전 시세를 자르는 일은 모듈이 한다.
+    """
+    kospi = qdata_api.load_krx_index_prices(codes=["1001"])
+    if kospi.empty:
+        raise RuntimeError("코스피(1001) 시세가 없다")
+    last = pd.Timestamp(pd.to_datetime(kospi["date"]).max())
+    start = (last - pd.DateOffset(years=index_position.WINDOW_YEARS)).strftime("%Y-%m-%d")
+    prices = qdata_api.load_krx_index_prices(start=start)[list(index_position.PRICE_COLUMNS)]
+    master = _index_master_snapshot(pd.Timestamp(pd.to_datetime(prices["date"]).max()))
+    report = index_position.build_report(master, prices)
+    coverage = report["coverage"]
+    words = dict(index_position.EXCLUSIONS)
+    dropped = ", ".join(
+        f"{words[reason]} {count}" for reason, count in coverage["excluded"].items() if count
+    )
+    print(
+        f"[index_position] {report['as_of']} 지수 {coverage['master']}개 중 표시 {coverage['shown']}개, "
+        f"뺀 {sum(coverage['excluded'].values())}개({dropped or '없음'}), 표본 부족 {coverage['short']}개, "
+        f"발표 전 시세를 자른 지수 {coverage['cut_before_launch']}개, 마스터 {coverage['master_asof']}, "
+        f"마스터에 없는 시세 {coverage['prices_without_master']}개"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": index_position.CALCULATION_VERSION,
+                "report_json": index_position.report_json(report),
             }
         ]
     )
@@ -2790,6 +2845,7 @@ BUILDERS = [
     ("insight/flows_signals.parquet", build_flows_signals, {}),
     ("insight/flows_brief.parquet", build_flows_brief, {"row_group_size": 1}),  # 투자자 수급 브리프
     ("insight/etf_flows.parquet", build_etf_flows, {}),  # 국내 ETF 주간 자금흐름
+    ("insight/index_position.parquet", build_index_position, {}),  # 지수·업종 장기 위치
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),

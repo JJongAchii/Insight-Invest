@@ -41,6 +41,7 @@ APP_DATASETS: dict[str, dict] = {
     "flows_signals": {"label": "KR 수급 신호"},
     "flows_brief": {"label": "KR 수급 브리프"},
     "etf_flows": {"label": "국내 ETF 자금흐름"},
+    "index_position": {"label": "지수·업종 장기 위치"},
     "sector_index": {"label": "KR 업종 지수"},
     "sector_perf": {"label": "KR 업종 성과"},
     "market_groups": {"label": "KR 섹터·테마 지도"},
