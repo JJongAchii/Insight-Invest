@@ -73,9 +73,9 @@ RULES = {
 EXCLUSIONS = (
     ("mixed", "혼합 지수"),
     ("single_stock", "단일 종목 지수"),
-    ("no_constituents", "구성 종목 0개"),
-    ("no_launch", "발표일 없음"),
-    ("no_price", "기준일 종가 없음"),
+    ("no_constituents", "구성 종목 없는 지수"),
+    ("no_launch", "발표일 없는 지수"),
+    ("no_price", "기준일 종가 없는 지수"),
 )
 EXCLUSION_IDS = tuple(reason for reason, _ in EXCLUSIONS)
 
@@ -254,7 +254,7 @@ def month_end_spark(window: pd.Series) -> dict:
 def index_stats(closes: pd.Series, launch, as_of) -> dict | None:
     """한 지수의 §1.3 숫자. closes는 날짜 → 양수 종가(오름차순, 소급 구간 포함 그대로).
 
-    발표일 전은 자르고, 그 뒤에 as_of 종가가 없으면 None(그 지수는 '기준일 종가 없음'으로 빠진다).
+    발표일 전은 자르고, 그 뒤에 as_of 종가가 없으면 None(그 지수는 '기준일 종가 없는 지수'로 빠진다).
     """
     launch, as_of = pd.Timestamp(launch), pd.Timestamp(as_of)
     closes = closes.sort_index()
