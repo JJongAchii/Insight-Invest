@@ -162,6 +162,18 @@ async def get_etf_flows():
     return json.loads(df["report_json"].iloc[0])
 
 
+@router.get("/index-position")
+async def get_index_position():
+    """지수·업종 장기 위치 — index_position.parquet 한 행의 report_json을 그대로 돌려준다.
+
+    발표일 컷·10년 창 통계·묶음·문장은 전부 배치(build_index_position)가 계산했다. 파일이 없으면 {"as_of": null}.
+    """
+    df = _read("index_position.parquet", columns=["report_json"])
+    if df is None or df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])
+
+
 @router.get("/flows/ticker/{ticker}")
 async def get_flows_ticker(ticker: str, months: int = 12):
     """종목별 투자자 순매수 시계열 — ticker 필터 푸시다운 (로우그룹 프루닝)."""
