@@ -9,6 +9,7 @@ import {
   useFetchSpotlightQuery,
 } from "@/state/api";
 import ErrorState from "@/components/ui/ErrorState";
+import { fmtSignedPct } from "@/components/info/format";
 
 const MINE_LABEL: Record<string, string> = {
   holding: "보유",
@@ -20,7 +21,7 @@ const metricLine = (signalType: string, item: SpotlightItem): string => {
   if (signalType === "near_52w_high_hold") {
     return [
       item.hold_days != null ? `${item.hold_days}일째 유지` : "",
-      item.dist_pct != null ? `고점 대비 ${item.dist_pct.toFixed(1)}%` : "",
+      item.dist_pct != null ? `고점 대비 ${fmtSignedPct(item.dist_pct, 1)}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -28,14 +29,14 @@ const metricLine = (signalType: string, item: SpotlightItem): string => {
   if (signalType === "frgn_streak10") {
     return [
       item.streak != null ? `${item.streak}일 연속 순매수` : "",
-      item.intensity_20d != null ? `강도 ${item.intensity_20d.toFixed(1)}%` : "",
+      item.intensity_20d != null ? `강도 ${fmtSignedPct(item.intensity_20d, 1)}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
   }
   return [
-    item.intensity_20d != null ? `강도 ${item.intensity_20d.toFixed(1)}%` : "",
-    item.ret_20d != null ? `20일 ${item.ret_20d.toFixed(1)}%` : "",
+    item.intensity_20d != null ? `강도 ${fmtSignedPct(item.intensity_20d, 1)}` : "",
+    item.ret_20d != null ? `20일 ${fmtSignedPct(item.ret_20d, 1)}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -57,9 +58,7 @@ const SpotlightCard: React.FC<{ group: SpotlightGroup; item: SpotlightItem }> = 
             color: (item.chg_pct ?? 0) >= 0 ? "var(--gains)" : "var(--losses)",
           }}
         >
-          {item.chg_pct != null
-            ? `${item.chg_pct > 0 ? "+" : ""}${item.chg_pct.toFixed(1)}%`
-            : ""}
+          {item.chg_pct != null ? fmtSignedPct(item.chg_pct, 1) : ""}
         </span>
       </div>
       <p className="text-xs text-ink-secondary">{metricLine(group.signal_type, item)}</p>

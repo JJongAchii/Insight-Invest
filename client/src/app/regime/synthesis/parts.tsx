@@ -13,6 +13,7 @@ import type {
 import { levelIndex, stateStyle, unitStatusLabel } from "@/lib/regimeScale.mjs";
 import { PHASE_COLORS } from "../phases";
 import StatusIcon from "@/components/info/StatusIcon";
+import { fmtNumber } from "@/components/info/format";
 
 /** 질문 Q1~Q6 순서(백엔드 Question 선언 순서). */
 export const QUESTION_ORDER: RegimeQuestion[] = [
@@ -72,11 +73,7 @@ export function decisionTime(iso: string | null | undefined): string {
 export function formatScore(score: BoardRow["score"] | undefined): string {
   if (!score || typeof score.value !== "number" || !Number.isFinite(score.value)) return "—";
   const digits = Math.min(6, Math.max(0, Math.trunc(score.decimals ?? 2)));
-  const text = score.value.toLocaleString("ko-KR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  return `${text}${score.unit ?? ""}`;
+  return `${fmtNumber(score.value, digits)}${score.unit ?? ""}`;
 }
 
 /** 성장·물가 사분면을 칠할 때의 색 농도(표면과 섞는 비율). 글자는 기본 잉크색이 읽히는 농도다. */

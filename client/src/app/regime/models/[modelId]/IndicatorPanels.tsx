@@ -16,6 +16,7 @@ import {
   type TimeAxis,
 } from "@/components/charts/RegimeTimelineChart";
 import EmptyState from "@/components/ui/EmptyState";
+import { fmtAxis, fmtNumber } from "@/components/info/format";
 
 const PLOT_H = 92;
 const TOP = 8;
@@ -89,13 +90,12 @@ function buildPanels(series: RegimeSeries, lo: number, hi: number): Panel[] {
 }
 
 function formatValue(value: number, digits: number, unit: string): string {
-  const text = value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return `${text}${unit}`;
+  return `${fmtNumber(value, digits)}${unit}`;
 }
 
 function formatTick(value: number): string {
   const size = Math.abs(value);
-  return value.toLocaleString("ko-KR", { maximumFractionDigits: size >= 100 ? 0 : size >= 1 ? 1 : 3 });
+  return fmtAxis(value, size >= 100 ? 0 : size >= 1 ? 1 : 3);
 }
 
 interface PanelTooltipProps {

@@ -12,6 +12,7 @@ import {
   fmtSignedJo,
   signClassNum,
 } from "@/app/portfolio/format";
+import { fmtSignedPp } from "@/components/info/format";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import LoadingState from "@/components/ui/LoadingState";
@@ -227,8 +228,7 @@ export default function PortfolioCard() {
                       {largestDrift.name ?? largestDrift.ticker}
                     </strong>{" "}
                     <span className={signClassNum(largestDrift.drift_pp)}>
-                      {largestDrift.drift_pp > 0 ? "+" : ""}
-                      {largestDrift.drift_pp.toFixed(1)}%p
+                      {fmtSignedPp(largestDrift.drift_pp, 1)}
                     </span>
                   </p>
                 </div>

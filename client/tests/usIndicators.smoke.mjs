@@ -165,7 +165,7 @@ try {
     const subtitle = (title) => chartCard(page, title).locator("p.text-xs.text-ink-muted").last();
     assert.equal(await subtitle("미 국채 장단기 금리차 (%p)").innerText(), "미 국채 10년−2년 금리차 · 일간 · 음영: NBER 침체 기간");
     assert.equal(await subtitle("실업률 (%)").innerText(), "실업률 · 월간 · 음영: NBER 침체 기간");
-    assert.equal(await subtitle("비농업 고용 (천 명)").innerText(), "비농업 고용자 수 · 월간 · 음영: NBER 침체 기간");
+    assert.equal(await subtitle("비농업 고용 (명)").innerText(), "비농업 고용자 수 · 월간 · 음영: NBER 침체 기간");
     assert.equal(await subtitle("소비자물가 상승률 (전년동월 대비, %)").innerText(), "소비자물가 전년동월 대비 · 월간 · 음영: NBER 침체 기간");
     await readsInKorean(page);
     // A long chart's tooltip title carries the year and the cadence.

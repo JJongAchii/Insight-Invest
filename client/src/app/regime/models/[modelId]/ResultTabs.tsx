@@ -26,6 +26,7 @@ import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
 import StatusIcon from "@/components/info/StatusIcon";
+import { fmtAxis, fmtNumber, fmtSigned, fmtSignedPct } from "@/components/info/format";
 import { ResultBadge, StateChip } from "../../synthesis/parts";
 
 const TABS = [
@@ -121,13 +122,12 @@ function finite(value: unknown): value is number {
 }
 
 function fixed(value: number, digits: number): string {
-  return value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return fmtNumber(value, digits);
 }
 
 /** 부호를 붙인 %(2자리). */
 function signedPct(value: unknown): string {
-  if (!finite(value)) return "—";
-  return `${value > 0 ? "+" : ""}${fixed(value, 2)}%`;
+  return finite(value) ? fmtSignedPct(value, 2) : "—";
 }
 
 function pct1(value: unknown): string {
@@ -135,7 +135,7 @@ function pct1(value: unknown): string {
 }
 
 function count(value: unknown): string {
-  return finite(value) ? value.toLocaleString("ko-KR") : "—";
+  return finite(value) ? fmtAxis(value, 3) : "—";
 }
 
 /** "2026-11-28T21:12:40.5+09:00" → "2026-11-28 21:12" (KST로 적힌 값 그대로). */
@@ -512,7 +512,7 @@ function turnText(item: Record<string, unknown>): string {
   const kind = TURN_KO[String(item.kind)] ?? String(item.kind ?? "");
   let text = `${kind} ${item.month ?? ""}`.trim();
   if (typeof item.nearest === "string") {
-    const diff = finite(item.diff_months) ? ` (${item.diff_months > 0 ? "+" : ""}${item.diff_months}개월)` : "";
+    const diff = finite(item.diff_months) ? ` (${fmtSigned(item.diff_months, 0)}개월)` : "";
     text += ` → ${item.nearest}${diff}`;
   }
   return text;
@@ -521,7 +521,7 @@ function turnText(item: Record<string, unknown>): string {
 function valueText(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "예" : "아니오";
-  if (typeof value === "number") return value.toLocaleString("ko-KR", { maximumFractionDigits: 4 });
+  if (typeof value === "number") return fmtAxis(value, 4);
   if (Array.isArray(value)) {
     if (value.length === 0) return "없음";
     return value

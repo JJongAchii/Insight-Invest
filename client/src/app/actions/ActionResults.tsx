@@ -1,4 +1,5 @@
 import type { ActionResultMetric, ActionResultSummary } from "@/state/api";
+import { MINUS, fmtAxis, fmtKoCount, fmtUsdKo } from "@/components/info/format";
 import styles from "./actionResults.module.css";
 
 const STATUS = {
@@ -9,19 +10,23 @@ const STATUS = {
   unavailable: "수치 확인 불가",
 };
 
+/** A released value in its unit, the true minus below zero; `signed` adds "+" to a difference above zero. */
 function valueLabel(value: number | null, unit: string, signed = false) {
   if (value == null || !Number.isFinite(value)) return "—";
-  const sign = signed && value > 0 ? "+" : "";
-  const format = (number: number, digits = 2) => new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: digits,
-  }).format(number);
+  const plus = (text: string) => (signed && value > 0 && /[1-9]/.test(text) ? "+" : "");
+  // Dollar totals in 억·조 달러 and head counts sent in thousands in 만 명, as the earnings and US screens write them.
   if (unit === "USD") {
-    const scale = Math.abs(value) >= 1e12 ? 1e12 : Math.abs(value) >= 1e9 ? 1e9 : Math.abs(value) >= 1e6 ? 1e6 : 1;
-    const suffix = scale === 1e12 ? "T" : scale === 1e9 ? "B" : scale === 1e6 ? "M" : "";
-    return `${sign}$${format(value / scale)}${suffix}`;
+    const text = fmtUsdKo(value);
+    return `${plus(text)}${text}`;
   }
-  if (unit === "USD/주") return `${sign}$${format(value)}`;
-  return `${sign}${format(value)}${unit.startsWith("%") ? "" : " "}${unit}`;
+  if (unit === "천 명") {
+    const text = `${fmtKoCount(value * 1000)}명`;
+    return `${plus(text)}${text}`;
+  }
+  const digits = fmtAxis(Math.abs(value), 2);
+  const sign = !/[1-9]/.test(digits) ? "" : value < 0 ? MINUS : plus(digits);
+  if (unit === "USD/주") return `${sign}$${digits}`;
+  return `${sign}${digits}${unit.startsWith("%") ? "" : " "}${unit}`;
 }
 
 function periodLabel(value: string | null, frequency: ActionResultMetric["frequency"]) {

@@ -8,6 +8,7 @@ import {
   useAddHoldingMutation,
   useRemoveHoldingMutation,
 } from "@/state/api";
+import { fmtSignedPct } from "@/components/info/format";
 
 interface HoldingButtonProps {
   metaId: number;
@@ -32,12 +33,9 @@ const fmtNative = (value: number, currency: string): string => {
   })}`;
 };
 
-/** Fraction (0.12) → "+12.0%". */
-const fmtPnlPct = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const sign = value >= 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(1)}%`;
-};
+/** Fraction (0.12) → "+12.0%", with the true minus below zero. */
+const fmtPnlPct = (value: number | null | undefined): string =>
+  value === null || value === undefined ? "—" : fmtSignedPct(value * 100, 1);
 
 /**
  * Shared holding-entry control for a single known stock.

@@ -25,6 +25,7 @@ import CaseSection from "@/components/ui/CaseSection";
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { fmtNumber } from "@/components/info/format";
 import RegimeTimelineChart from "@/components/charts/RegimeTimelineChart";
 import { pushQuery } from "@/lib/urlQuery";
 import { decisionDay } from "@/lib/regimeScale.mjs";
@@ -141,7 +142,7 @@ function stateLabel(spec: Spec, code: string | null | undefined): string {
 
 function formatNumber(value: number, decimals: number | undefined, unit: string | undefined): string {
   const digits = Math.min(6, Math.max(0, Math.trunc(decimals ?? 2)));
-  return `${value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits })}${unit ?? ""}`;
+  return `${fmtNumber(value, digits)}${unit ?? ""}`;
 }
 
 /** 명세 점수의 임계([이름, 값]) 가운데 수가 있는 것. */
