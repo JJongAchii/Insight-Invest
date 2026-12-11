@@ -122,7 +122,7 @@ const CompareView: React.FC<CompareViewProps> = ({
             <ArrowLeft size={14} aria-hidden />
             유니버스로 돌아가기
           </button>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Comparison bench</p>
+          <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Comparison bench</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-ink">같은 기준으로 비교</h2>
           <p className="mt-1 text-sm text-ink-muted">가격은 100으로 정규화하고 위험·수익 지표의 산출 기간을 통일합니다.</p>
         </div>
@@ -174,7 +174,7 @@ const CompareView: React.FC<CompareViewProps> = ({
       <div className="card">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">Path comparison</p>
+            <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">Path comparison</p>
             <h3 className="mt-1 text-base font-semibold text-ink">정규화 가격 · 시작값 100</h3>
           </div>
           <div className="segmented-control" aria-label="비교 기간">
@@ -202,7 +202,7 @@ const CompareView: React.FC<CompareViewProps> = ({
               <LineChart data={compareData.normalized_prices}>
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+                  tick={{ fontSize: 12, fill: "var(--text-muted)" }}
                   axisLine={{ stroke: "var(--border)" }}
                   tickLine={{ stroke: "var(--border)" }}
                   tickFormatter={(val) => {
@@ -213,7 +213,7 @@ const CompareView: React.FC<CompareViewProps> = ({
                 />
                 <YAxis
                   domain={["auto", "auto"]}
-                  tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+                  tick={{ fontSize: 12, fill: "var(--text-muted)" }}
                   axisLine={{ stroke: "var(--border)" }}
                   tickLine={{ stroke: "var(--border)" }}
                   width={50}
@@ -254,7 +254,7 @@ const CompareView: React.FC<CompareViewProps> = ({
       </div>
 
       <div className="card">
-        <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">Risk / return evidence</p>
+        <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">Risk / return evidence</p>
         <h3 className="mt-1 text-base font-semibold text-ink">성과 지표 비교</h3>
         <p className="mb-4 mt-1 text-xs text-ink-muted">선택 기간보다 긴 수익률은 표시하지 않습니다.</p>
 

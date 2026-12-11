@@ -129,11 +129,11 @@ const PhasePerformance: React.FC = () => {
                     <th className="rounded-l-lg px-2 py-2.5 text-left sm:px-4">자산</th>
                     <th className="px-2 py-2.5 text-right sm:px-4">
                       이 국면 평균 월수익
-                      <span className="block text-[11px] font-normal">(오른 달 비율)</span>
+                      <span className="block text-meta font-normal">(오른 달 비율)</span>
                     </th>
                     <th className="px-2 py-2.5 text-right sm:px-4">
                       아무 달 평균 월수익
-                      <span className="block text-[11px] font-normal">(오른 달 비율)</span>
+                      <span className="block text-meta font-normal">(오른 달 비율)</span>
                     </th>
                     <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">차이</th>
                     <th className="whitespace-nowrap rounded-r-lg px-2 py-2.5 text-right sm:px-4">달 수</th>
@@ -152,11 +152,11 @@ const PhasePerformance: React.FC = () => {
                         <td className="table-cell px-2 font-medium sm:px-4">{row.ticker}</td>
                         <td className="table-cell px-2 text-right sm:px-4">
                           <span className={retClass(row.mean_monthly_ret, thin)}>{pct(row.mean_monthly_ret)}</span>
-                          <span className="num block text-[11px] text-ink-muted">({pct(row.hit_rate, 1)})</span>
+                          <span className="num block text-meta text-ink-muted">({pct(row.hit_rate, 1)})</span>
                         </td>
                         <td className="table-cell px-2 text-right sm:px-4">
                           <span className={retClass(base?.mean_monthly_ret)}>{pct(base?.mean_monthly_ret)}</span>
-                          <span className="num block text-[11px] text-ink-muted">
+                          <span className="num block text-meta text-ink-muted">
                             ({pct(base?.hit_rate, 1)})
                           </span>
                         </td>
@@ -166,7 +166,7 @@ const PhasePerformance: React.FC = () => {
                         <td className="table-cell whitespace-nowrap px-2 text-right sm:px-4">
                           <span className="num text-ink-muted">{row.n_months}</span>
                           {thin && (
-                            <span className="ml-1.5 rounded border border-edge-strong px-1 text-[10px] text-ink-muted">
+                            <span className="ml-1.5 rounded border border-edge-strong px-1 text-meta text-ink-muted">
                               N&lt;30
                             </span>
                           )}

@@ -334,7 +334,7 @@ function E2CellView({ cell }: { cell: RegimeE2Cell | undefined }) {
         <dd className="num text-right text-ink">{count(cell.n_episodes)}</dd>
       </dl>
       {cell.insufficient && (
-        <span className="mt-1 inline-block rounded border border-dashed border-edge-strong px-1.5 text-[11px] text-ink-muted">
+        <span className="mt-1 inline-block rounded border border-dashed border-edge-strong px-1.5 text-meta text-ink-muted">
           표본 부족
         </span>
       )}
@@ -605,7 +605,7 @@ function E6Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
                 {result.status === "mismatch" && <StatusIcon level="warn" size={12} />}
                 {status.label}
               </span>
-              {result.target_id && <span className="font-mono text-[11px] text-ink-muted">{result.target_id}</span>}
+              {result.target_id && <span className="font-mono text-meta text-ink-muted">{result.target_id}</span>}
             </div>
             {target?.description_ko && <p className="mt-2 text-sm leading-6 text-ink">{target.description_ko}</p>}
             {tolerance && <p className="mt-1 text-xs leading-5 text-ink-muted">허용 오차 · {tolerance}</p>}
@@ -623,7 +623,7 @@ function E6Tab({ evaluation, spec }: { evaluation: RegimeEvaluation; spec: Regim
 function EvaluationMeta({ evaluation }: { evaluation: RegimeEvaluation }) {
   const counts = evaluation.counts;
   return (
-    <p className="num text-[11px] leading-5 text-ink-muted">
+    <p className="num text-meta leading-5 text-ink-muted">
       평가 {stamp(evaluation.computed_at) ?? "—"} KST · 규약 {evaluation.protocol ?? "—"} v{evaluation.protocol_version ?? "—"} ·
       모델 버전 {evaluation.model_version ?? "—"}
       {evaluation.variant && <> · 기본 변형 {evaluation.variant}</>}

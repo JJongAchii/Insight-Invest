@@ -15,7 +15,7 @@
 .argument p, .nextCheck p { font-size: 16px; line-height: 1.75; }
 .argument p + p { margin-top: 10px; }
 .lead > details { grid-area: sources; margin-top: 0; }
-.lead sup { font-size: 10px; margin-inline: 1px; white-space: nowrap; }
+.lead sup { font-size: 12px; margin-inline: 1px; white-space: nowrap; }
 .claim { display: inline-flex; vertical-align: 2px; }
 .comparison { grid-area: metric; display: flex; align-items: center; gap: 14px; }
 .comparison strong { color: var(--text-primary); font-variant-numeric: tabular-nums; font-size: clamp(24px, 3vw, 34px); line-height: 1.1; }
@@ -57,7 +57,7 @@
 .footer { border-top: 1px solid var(--border); justify-content: flex-start; padding-block: 8px; }
 .empty { padding: 15px 22px; color: var(--text-secondary); font-size: 14px; }
 .feedList { list-style: none; }
-.todayTag { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 11px; font-weight: 500; vertical-align: 1px; }
+.todayTag { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 12px; font-weight: 500; vertical-align: 1px; }
 .feedList li + li { border-top: 1px solid var(--border); }
 .feedList summary {
   display: grid; grid-template-columns: 112px minmax(0, 1fr) 16px; align-items: baseline; gap: 14px;

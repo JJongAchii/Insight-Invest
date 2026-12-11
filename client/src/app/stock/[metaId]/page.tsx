@@ -271,7 +271,7 @@ const StockDetailPage = () => {
                 <p className="num text-3xl font-semibold tracking-[-0.04em] text-ink">
                   {formatPrice(summary.latest_price, meta.iso_code)}
                 </p>
-                <p className="mt-1 text-[11px] text-ink-muted num">
+                <p className="mt-1 text-meta text-ink-muted num">
                   {summary.latest_date
                     ? `가격 기준 ${formatDate(summary.latest_date)}`
                     : "가격 기준일 없음"}
@@ -385,7 +385,7 @@ const StockDetailPage = () => {
 
         <div className="overflow-hidden rounded-2xl border border-edge bg-surface">
           <div className="border-b border-edge px-5 py-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Instrument index</p>
+            <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Instrument index</p>
             <h2 className="mt-1 text-base font-semibold text-ink">종목 기준값</h2>
           </div>
           <dl className="divide-y divide-edge px-5">
@@ -396,7 +396,7 @@ const StockDetailPage = () => {
               </div>
             ))}
           </dl>
-          <div className="border-t border-edge bg-raised/50 px-5 py-4 text-[11px] leading-5 text-ink-muted">
+          <div className="border-t border-edge bg-raised/50 px-5 py-4 text-meta leading-5 text-ink-muted">
             {!isKr ? (
               <>
                 <p className="font-semibold text-ink-secondary">

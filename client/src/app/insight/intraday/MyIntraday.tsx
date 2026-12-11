@@ -35,7 +35,7 @@ const MyIntraday = ({ my }: { my: NonNullable<IntradayMarketResponse["my"]> }) =
             >
               <span className="text-sm text-ink truncate">
                 {r.name || r.ticker}
-                <span className="ml-1.5 text-[10px] text-ink-muted">{r.kind}</span>
+                <span className="ml-1.5 text-meta text-ink-muted">{r.kind}</span>
               </span>
               <span className={`num text-sm font-semibold ${signClass(r.chg_pct)}`}>
                 {fmtPct(r.chg_pct)}

@@ -109,7 +109,7 @@ export default function PortfolioCard() {
         ) : (
           <div className="grid lg:grid-cols-[0.82fr_1.35fr_0.78fr]">
             <div className="p-5 lg:p-6">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">
                 {summary.valuation_complete ? "확인된 평가액" : "가격 확인분"}
               </p>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -126,20 +126,20 @@ export default function PortfolioCard() {
               </div>
               <div className="mt-4 flex gap-6 border-t border-edge pt-3 text-xs">
                 <div>
-                  <span className="block text-[10px] text-ink-muted">누적 손익</span>
+                  <span className="block text-meta text-ink-muted">누적 손익</span>
                   <strong className={signClassNum(summary.total_pnl_krw)}>
                     {fmtSignedJo(summary.total_pnl_krw)}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-ink-muted">일간 손익</span>
+                  <span className="block text-meta text-ink-muted">일간 손익</span>
                   <strong className={signClassNum(summary.day_pnl_krw)}>
                     {fmtSignedJo(summary.day_pnl_krw)}
                   </strong>
                 </div>
               </div>
               {!summary.valuation_complete && (
-                <p className="mt-3 text-[10px] leading-relaxed text-status-warn">
+                <p className="mt-3 text-meta leading-relaxed text-status-warn">
                   <StatusIcon level="warn" size={11} inline />
                   가격 미확인 {summary.unpriced_positions}개는 합계에서 제외했습니다.
                 </p>
@@ -147,7 +147,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">
                 상위 노출
               </p>
               <div className="mt-4 space-y-3">
@@ -166,7 +166,7 @@ export default function PortfolioCard() {
                         <strong className="font-medium text-ink">
                           {position.name ?? position.ticker}
                         </strong>
-                        <span className={`ml-2 text-[10px] ${signClassNum(dayChange)}`}>
+                        <span className={`ml-2 text-meta ${signClassNum(dayChange)}`}>
                           {fmtPctVal(dayChange)}
                         </span>
                       </span>
@@ -176,7 +176,7 @@ export default function PortfolioCard() {
                           style={{ width: `${Math.min(Math.max(weight, 0), 100)}%` }}
                         />
                       </span>
-                      <strong className="num text-[10px] font-medium text-ink-secondary">
+                      <strong className="num text-meta font-medium text-ink-secondary">
                         {weight.toFixed(1)}%
                       </strong>
                     </Link>
@@ -186,7 +186,7 @@ export default function PortfolioCard() {
             </div>
 
             <div className="border-t border-edge p-5 lg:border-l lg:border-t-0 lg:p-6">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+              <p className="text-meta uppercase tracking-[0.14em] text-ink-muted">
                 다음 점검
               </p>
               {nextReview && reviewDate ? (
@@ -198,13 +198,13 @@ export default function PortfolioCard() {
                     <strong className="block text-xl font-medium text-ink">
                       {reviewDate[2]}
                     </strong>
-                    <span className="text-[9px] text-ink-muted">{reviewDate[1]}월</span>
+                    <span className="text-meta text-ink-muted">{reviewDate[1]}월</span>
                   </span>
                   <span className="min-w-0">
                     <strong className="block truncate text-xs font-semibold text-ink">
                       {nextReview.name ?? nextReview.ticker}
                     </strong>
-                    <span className="mt-1 block text-[10px] text-ink-muted">
+                    <span className="mt-1 block text-meta text-ink-muted">
                       논거와 무효화 조건 재검토
                     </span>
                   </span>
@@ -221,7 +221,7 @@ export default function PortfolioCard() {
 
               {largestDrift?.drift_pp != null && (
                 <div className="mt-4 border-t border-edge pt-3">
-                  <span className="text-[10px] text-ink-muted">가장 큰 목표 괴리</span>
+                  <span className="text-meta text-ink-muted">가장 큰 목표 괴리</span>
                   <p className="mt-1 text-xs text-ink-secondary">
                     <strong className="font-medium text-ink">
                       {largestDrift.name ?? largestDrift.ticker}

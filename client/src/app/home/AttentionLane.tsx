@@ -26,7 +26,7 @@ const AttentionCard: React.FC<{ item: AttentionItem }> = ({ item }) => (
                hover:border-edge-strong hover:bg-raised transition-all duration-200"
   >
     <div className="flex items-center gap-2 mb-2">
-      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-secondary">
+      <span className="inline-flex shrink-0 items-center gap-1 text-meta text-ink-secondary">
         {item.severity === "high" ? (
           <StatusIcon level="bad" size={12} />
         ) : item.severity === "medium" ? (

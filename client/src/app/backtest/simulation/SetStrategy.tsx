@@ -334,11 +334,11 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
       <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Experiment protocol</p>
+          <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Experiment protocol</p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">백테스트 가정표</h2>
           <p className="mt-1 text-sm text-ink-muted">결과를 보기 전에 가설·대상·체결 조건을 먼저 고정합니다.</p>
         </div>
-        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+        <span className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-meta uppercase tracking-[0.08em] text-ink-muted">
           Research only · 01—04
         </span>
       </header>
@@ -618,7 +618,7 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
                         누락: {coverage.assets.filter((asset) => asset.rows === 0).map((asset) => asset.ticker ?? asset.meta_id).join(", ")}
                       </p>
                     )}
-                    <p className="mt-2 text-[11px] leading-5 text-ink-muted">{coverage?.note ?? "종목을 선택하면 실제 저장 데이터의 교집합을 확인합니다."}</p>
+                    <p className="mt-2 text-meta leading-5 text-ink-muted">{coverage?.note ?? "종목을 선택하면 실제 저장 데이터의 교집합을 확인합니다."}</p>
                   </div>
                   <button type="button" className="btn-secondary shrink-0" onClick={applyCoverageDates} disabled={!coverage?.complete}>
                     공통 구간 적용
@@ -639,15 +639,15 @@ const SetStrategyInner: React.FC<SetStrategyProps> = ({
           <div className="min-w-0 space-y-4">
             <dl className="grid grid-cols-3 divide-x divide-edge border-y border-edge">
               <div className="px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wide text-ink-muted">자산</dt>
+                <dt className="text-meta uppercase tracking-wide text-ink-muted">자산</dt>
                 <dd className="mt-1 num text-sm font-semibold text-ink">{selectedTickers.length}개</dd>
               </div>
               <div className="px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wide text-ink-muted">리밸런싱</dt>
+                <dt className="text-meta uppercase tracking-wide text-ink-muted">리밸런싱</dt>
                 <dd className="mt-1 num text-sm font-semibold text-ink">{REBAL_OPTIONS.find((option) => option.value === rebalFreq)?.label}</dd>
               </div>
               <div className="px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wide text-ink-muted">거래비용</dt>
+                <dt className="text-meta uppercase tracking-wide text-ink-muted">거래비용</dt>
                 <dd className="mt-1 num text-sm font-semibold text-ink">{costBps} bp</dd>
               </div>
             </dl>

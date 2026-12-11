@@ -136,7 +136,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
       <div aria-hidden className="h-px bg-edge" />
       <header className="flex flex-col gap-3 border-b border-edge px-5 py-5 sm:flex-row sm:items-start sm:justify-between md:px-6">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
+          <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">
             Assumption sheet
           </p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-ink">
@@ -144,7 +144,7 @@ const OptimizationConfig: React.FC<OptimizationConfigProps> = ({
           </h2>
           <p className="mt-1 text-sm text-ink-muted">{TYPE_DESCRIPTIONS[optimizationType]}</p>
         </div>
-        <div className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+        <div className="rounded-lg border border-edge bg-raised/60 px-3 py-2 text-meta uppercase tracking-[0.08em] text-ink-muted">
           입력 → 계산 → 검토
         </div>
       </header>

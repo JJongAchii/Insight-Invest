@@ -151,7 +151,7 @@ export default function EtfWeeklyChart({ bars, asOf }: EtfWeeklyChartProps) {
                   y={y(tick)}
                   textAnchor="end"
                   dominantBaseline="middle"
-                  fontSize={10}
+                  fontSize={12}
                   fill="var(--text-muted)"
                   style={{ fontVariantNumeric: "tabular-nums" }}
                 >
@@ -179,7 +179,7 @@ export default function EtfWeeklyChart({ bars, asOf }: EtfWeeklyChartProps) {
                 x={Math.min(LEFT + layout.x(provisional) + layout.bar, LEFT + plotWidth)}
                 y={TOP - 8}
                 textAnchor="end"
-                fontSize={10}
+                fontSize={12}
                 fontWeight={600}
                 fill="var(--text-secondary)"
               >
@@ -192,7 +192,7 @@ export default function EtfWeeklyChart({ bars, asOf }: EtfWeeklyChartProps) {
                 x={LEFT + x}
                 y={HEIGHT - 6}
                 textAnchor={anchor}
-                fontSize={10}
+                fontSize={12}
                 fill="var(--text-muted)"
               >
                 {label}
@@ -228,7 +228,7 @@ export default function EtfWeeklyChart({ bars, asOf }: EtfWeeklyChartProps) {
               />
               <span className="num text-sm font-semibold text-ink">{fmtKrw(current.flow)}</span>
             </p>
-            <p className="mt-0.5 break-keep text-[11px] leading-4 text-ink-secondary">
+            <p className="mt-0.5 break-keep text-meta leading-4 text-ink-secondary">
               {weekSpan(current.start, current.end, asOf)} · {current.sessions}거래일
               {current.provisional && <span className="font-medium text-ink"> · 잠정</span>}
             </p>
@@ -243,7 +243,7 @@ export default function EtfWeeklyChart({ bars, asOf }: EtfWeeklyChartProps) {
         <div className="mt-2 max-h-72 overflow-y-auto rounded-lg border border-edge">
           <table className="w-full text-xs">
             <caption className="sr-only">주간 순유입, 최근 주부터</caption>
-            <thead className="sticky top-0 bg-raised text-[11px] text-ink-secondary">
+            <thead className="sticky top-0 bg-raised text-meta text-ink-secondary">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-medium">주</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">거래일</th>

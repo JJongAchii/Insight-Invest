@@ -112,10 +112,10 @@ function ActionCard({ item }: { item: ActionItem }) {
             )}
             {(item.ticker || item.name) && <span>{item.ticker ?? item.name}</span>}
             {item.scheduled_for && <span>{dateLabel(item.scheduled_for)}</span>}
-            <span className="text-[10px] uppercase tracking-wider">
+            <span className="text-meta uppercase tracking-wider">
               우선순위 {SEVERITY_LABEL[item.severity]}
             </span>
-            {item.data_as_of && <span className="ml-auto num text-[10px]">기준 {item.data_as_of.slice(0, 10)}</span>}
+            {item.data_as_of && <span className="ml-auto num text-meta">기준 {item.data_as_of.slice(0, 10)}</span>}
           </div>
           <h2 className="mt-2 text-[15px] font-semibold leading-6 text-ink sm:text-base">{item.title}</h2>
           <p className="mt-1 text-sm leading-6 text-ink-secondary">{item.detail}</p>
@@ -287,7 +287,7 @@ export default function ActionCenterPage() {
         <div className="space-y-4">
           <NotificationSettings />
           <section className="card">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted">Watchlist rules</p>
+            <p className="text-meta uppercase tracking-[0.18em] text-ink-muted">Watchlist rules</p>
             <h2 className="mt-2 font-semibold text-ink">관심종목 알림 조건</h2>
             <p className="mt-1 text-sm text-ink-secondary">
               종목별 상단·하단 가격과 일간 변동 기준은 관심종목의 투자 논거 편집에서 설정합니다.
@@ -322,7 +322,7 @@ export default function ActionCenterPage() {
                     <div key={source.provider} className="min-w-64 rounded-xl border border-edge bg-raised/50 p-3 sm:min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium text-ink">{source.label}</span>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${status.style}`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta font-medium ${status.style}`}>
                           <StatusIcon level={status.level} size={11} />
                           {status.label}
                         </span>
@@ -331,7 +331,7 @@ export default function ActionCenterPage() {
                         {source.coverage ?? source.message ?? "상태 정보 없음"}
                       </p>
                       {source.coverage && source.message && (
-                        <p className="mt-1 text-[11px] leading-4 text-ink-muted">{source.message}</p>
+                        <p className="mt-1 text-meta leading-4 text-ink-muted">{source.message}</p>
                       )}
                     </div>
                   );
@@ -380,7 +380,7 @@ export default function ActionCenterPage() {
             <div className="space-y-3">{items.map((item) => <ActionCard key={item.event_id} item={item} />)}</div>
           )}
 
-          <p className="text-[10px] uppercase tracking-wider text-ink-muted">
+          <p className="text-meta uppercase tracking-wider text-ink-muted">
             생성 {data?.generated_at ? new Date(data.generated_at).toLocaleString("ko-KR") : "-"}
             {data?.data_as_of ? ` · 시장 데이터 ${data.data_as_of}` : ""}
           </p>

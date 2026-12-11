@@ -184,7 +184,7 @@ export function ResultBadge({ badge }: { badge: BoardRow["badge"] | null | undef
 /** lag_rule 판정 표시 — 짧은 문구와 전체 설명(title). */
 export function LagRuleNote() {
   return (
-    <span className="text-[11px] text-ink-muted" title="당시 공표값이 아니라 최신 수정값으로 재현">
+    <span className="text-meta text-ink-muted" title="당시 공표값이 아니라 최신 수정값으로 재현">
       최신 수정값 재현
     </span>
   );

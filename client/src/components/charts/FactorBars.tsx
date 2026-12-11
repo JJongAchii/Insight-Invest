@@ -42,7 +42,7 @@ const FactorBars: React.FC<FactorBarsProps> = ({ exposures, compact = false }) =
                 }`}
               >
                 {Math.round(pct)}
-                <span className="text-ink-muted text-[10px] ml-0.5">%ile</span>
+                <span className="text-ink-muted text-meta ml-0.5">%ile</span>
               </span>
             </div>
             <div

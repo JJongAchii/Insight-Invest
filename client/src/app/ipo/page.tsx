@@ -49,7 +49,7 @@ function RuleTag({ row }: { row: IpoRow }) {
   const label = ruleLabel(row.spec);
   if (!label) return null;
   return (
-    <span className="num text-[11px] text-ink-muted" title={row.spec ?? undefined}>
+    <span className="num text-meta text-ink-muted" title={row.spec ?? undefined}>
       {label}
       {row.additional_buy ? " · 보완 매수" : ""}
     </span>
@@ -61,7 +61,7 @@ function RowTitle({ row }: { row: IpoRow }) {
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <h3 className="truncate text-[15px] font-semibold text-ink">{row.corp_name ?? row.event_id}</h3>
       <span className="badge-neutral">{marketLabel(row.market)}</span>
-      {row.ticker && <span className="num text-[11px] text-ink-muted">{row.ticker}</span>}
+      {row.ticker && <span className="num text-meta text-ink-muted">{row.ticker}</span>}
       <RuleTag row={row} />
     </div>
   );
@@ -105,9 +105,9 @@ function SignalCard({ row, sameDay }: { row: IpoRow; sameDay: number }) {
           {row.sell_on ? `${fmtDayLabel(row.sell_on)} 종가` : row.sell_plan ?? "—"}
         </Field>
       </dl>
-      <p className="mt-3 text-[11px] leading-5 text-ink-muted">{row.order_method ?? LEGACY_ORDER_NOTE}</p>
+      <p className="mt-3 text-meta leading-5 text-ink-muted">{row.order_method ?? LEGACY_ORDER_NOTE}</p>
       {row.fill_rule === "open-only" && (
-        <p className="mt-1 text-[11px] leading-5 text-ink-muted">
+        <p className="mt-1 text-meta leading-5 text-ink-muted">
           배정: 가용 현금의 {share}%(이날 매수 {sameDay}종목) · 수량 = 배정액 ÷ 주문 가격(내림)
         </p>
       )}
@@ -148,7 +148,7 @@ function HoldingCard({ row, onEdit }: { row: IpoRow; onEdit: (row: IpoRow) => vo
             {entry.entered ? (
               <EnteredTag entered />
             ) : (
-              entry.price != null && <span className="text-[11px] text-ink-muted">추정</span>
+              entry.price != null && <span className="text-meta text-ink-muted">추정</span>
             )}
           </span>
         </Field>
@@ -162,7 +162,7 @@ function HoldingCard({ row, onEdit }: { row: IpoRow; onEdit: (row: IpoRow) => vo
           </span>
         </Field>
       </dl>
-      <p className="mt-3 text-[11px] leading-5 text-ink-muted">{SELL_NOTE}</p>
+      <p className="mt-3 text-meta leading-5 text-ink-muted">{SELL_NOTE}</p>
       {row.user?.note && (
         <p className="mt-2 text-xs leading-5 text-ink-secondary">메모 · {row.user.note}</p>
       )}
@@ -178,7 +178,7 @@ function JudgementCell({ row }: { row: IpoRow }) {
         <Pill className={j.style}>{j.label}</Pill>
         <RuleTag row={row} />
       </span>
-      {j.reason && <p className="mt-1 text-[11px] leading-4 text-ink-muted">{j.reason}</p>}
+      {j.reason && <p className="mt-1 text-meta leading-4 text-ink-muted">{j.reason}</p>}
     </div>
   );
 }
@@ -190,7 +190,7 @@ function ResultCell({ row }: { row: IpoRow }) {
     <div className="flex flex-wrap items-center gap-1.5">
       {meta ? <Pill className={meta.style}>{meta.warn && <StatusIcon level="warn" size={11} />}{meta.label}</Pill> : <span className="text-ink-muted">—</span>}
       {userFilled != null && (
-        <span className="text-[11px] text-ink-muted">입력: {userFilled ? "체결" : "미체결"}</span>
+        <span className="text-meta text-ink-muted">입력: {userFilled ? "체결" : "미체결"}</span>
       )}
     </div>
   );
@@ -215,7 +215,7 @@ function ExitCell({ row }: { row: IpoRow }) {
         <span className="num">{fmtWon(exit.price)}</span>
         <EnteredTag entered={exit.entered} />
       </span>
-      <span className="num text-[11px] text-ink-muted">{fmtDay(exit.date)}</span>
+      <span className="num text-meta text-ink-muted">{fmtDay(exit.date)}</span>
     </span>
   );
 }
@@ -225,7 +225,7 @@ function HistoryTable({ rows, onEdit }: { rows: IpoRow[]; onEdit: (row: IpoRow) 
     <>
       <div className="hidden overflow-x-auto lg:block">
         <table className="w-full text-sm">
-          <thead className="border-y border-edge bg-raised/35 text-[11px] text-ink-secondary">
+          <thead className="border-y border-edge bg-raised/35 text-meta text-ink-secondary">
             <tr>
               <th className="whitespace-nowrap px-3 py-2.5 text-left font-medium">상장일</th>
               <th className="px-3 py-2.5 text-left font-medium">종목</th>
@@ -236,7 +236,7 @@ function HistoryTable({ rows, onEdit }: { rows: IpoRow[]; onEdit: (row: IpoRow) 
               <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">매도가 · 매도일</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">
                 수익
-                <span className="block text-[10px] font-normal text-ink-muted">비용 차감 추정</span>
+                <span className="block text-meta font-normal text-ink-muted">비용 차감 추정</span>
               </th>
               <th className="px-3 py-2.5">
                 <span className="sr-only">입력</span>
@@ -249,7 +249,7 @@ function HistoryTable({ rows, onEdit }: { rows: IpoRow[]; onEdit: (row: IpoRow) 
                 <td className="num whitespace-nowrap px-3 py-3 text-ink-secondary">{fmtDay(row.listing_date)}</td>
                 <td className="px-3 py-3">
                   <p className="font-medium text-ink">{row.corp_name ?? row.event_id}</p>
-                  <p className="text-[11px] text-ink-muted">{marketLabel(row.market)}</p>
+                  <p className="text-meta text-ink-muted">{marketLabel(row.market)}</p>
                 </td>
                 <td className="max-w-[240px] px-3 py-3">
                   <JudgementCell row={row} />
@@ -282,7 +282,7 @@ function HistoryTable({ rows, onEdit }: { rows: IpoRow[]; onEdit: (row: IpoRow) 
             <article key={row.event_id} className="py-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="num text-[11px] text-ink-muted">
+                  <p className="num text-meta text-ink-muted">
                     {fmtDay(row.listing_date)} · {marketLabel(row.market)}
                   </p>
                   <p className="mt-0.5 truncate font-medium text-ink">{row.corp_name ?? row.event_id}</p>
@@ -310,7 +310,7 @@ function HistoryTable({ rows, onEdit }: { rows: IpoRow[]; onEdit: (row: IpoRow) 
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         <span className="num">{fmtWon(exit.price)}</span>
                         <EnteredTag entered={exit.entered} />
-                        <span className="num text-[11px] text-ink-muted">{fmtDay(exit.date)}</span>
+                        <span className="num text-meta text-ink-muted">{fmtDay(exit.date)}</span>
                       </span>
                     )}
                   </Field>
@@ -470,7 +470,7 @@ export default function IpoPage() {
             ) : (
               <>
                 <HistoryTable rows={history} onEdit={setEditing} />
-                <p className="mt-3 text-[11px] leading-5 text-ink-muted">
+                <p className="mt-3 text-meta leading-5 text-ink-muted">
                   수익은 수수료·슬리피지·매도세를 뺀 추정치이며 실제 계좌 손익과 다를 수 있습니다. 체결 여부와
                   체결가는 입력이 없으면 배치가 시세로 추정한 값입니다.
                 </p>

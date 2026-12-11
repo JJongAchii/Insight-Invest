@@ -751,7 +751,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
             onClick={(event) => jumpToSection(event, id)}
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
-            <span className="num text-[10px] text-ink-muted">{index}</span>
+            <span className="num text-meta text-ink-muted">{index}</span>
             {label}
           </a>
         ))}

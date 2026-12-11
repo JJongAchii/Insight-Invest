@@ -30,7 +30,7 @@ interface PortfolioTableProps {
 }
 
 const SortIcon: React.FC<{ dir: false | "asc" | "desc" }> = ({ dir }) => (
-  <span className="text-[10px] text-ink-muted w-3 inline-block">
+  <span className="text-meta text-ink-muted w-3 inline-block">
     {dir === "asc" ? "▲" : dir === "desc" ? "▼" : ""}
   </span>
 );

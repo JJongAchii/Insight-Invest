@@ -143,16 +143,16 @@ function MetricBlock({
     <div className="grid min-w-[30rem] grid-cols-[5.5rem_repeat(3,minmax(6rem,1fr))] items-end gap-3 border-b border-edge py-3 last:border-b-0">
       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">{title}</p>
       <div>
-        <p className="text-[10px] uppercase tracking-wide text-ink-muted">실제</p>
+        <p className="text-meta uppercase tracking-wide text-ink-muted">실제</p>
         <p className="mt-0.5 text-sm font-semibold text-ink num">{format(actual)}</p>
-        {actualNote && <p className="mt-0.5 text-[10px] text-ink-muted">{actualNote}</p>}
+        {actualNote && <p className="mt-0.5 text-meta text-ink-muted">{actualNote}</p>}
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-wide text-ink-muted">예상</p>
+        <p className="text-meta uppercase tracking-wide text-ink-muted">예상</p>
         <p className="mt-0.5 text-sm font-medium text-ink-secondary num">{format(estimate)}</p>
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-wide text-ink-muted">차이</p>
+        <p className="text-meta uppercase tracking-wide text-ink-muted">차이</p>
         <p className={`mt-0.5 text-sm font-semibold num ${surpriseStyle}`}>{surpriseLabel(surprise)}</p>
       </div>
     </div>
@@ -226,7 +226,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
         <span aria-hidden className={`absolute bottom-0 left-0 top-0 w-px bg-gradient-to-b md:left-auto md:right-0 ${railStyle}`} />
         <span aria-hidden className={`absolute left-[-3px] top-1 h-[7px] w-[7px] rounded-full border bg-surface md:left-auto md:right-[-3px] ${dotStyle}`} />
         <div className="flex items-baseline gap-2 md:block">
-          <p className="num text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">{releaseDate.month}</p>
+          <p className="num text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">{releaseDate.month}</p>
           <p className="num text-2xl font-semibold tracking-[-0.04em] text-ink md:mt-1 md:text-3xl">{releaseDate.day}</p>
           <p className="text-xs text-ink-muted md:mt-1">{releaseDate.weekday} · US</p>
         </div>
@@ -331,7 +331,7 @@ function EarningsCard({ item }: { item: EarningsEvent }) {
           <button type="button" onClick={saveToJournal} className="btn-secondary inline-flex items-center gap-1.5 text-xs">
             <BookOpen size={14} aria-hidden /> 저널에 저장
           </button>
-          <span className="ml-auto text-[11px] text-ink-muted">Data {item.data_as_of}</span>
+          <span className="ml-auto text-meta text-ink-muted">Data {item.data_as_of}</span>
         </div>
       </div>
       </div>

@@ -46,7 +46,7 @@ const PercentileStrip: React.FC<{ p: number }> = ({ p }) => {
           style={{ left: `${clamped}%`, backgroundColor: "var(--chart-1)" }}
         />
       </div>
-      <div className="flex justify-between text-[10px] text-ink-muted mt-1">
+      <div className="flex justify-between text-meta text-ink-muted mt-1">
         <span>0</span>
         <span>50</span>
         <span>100</span>

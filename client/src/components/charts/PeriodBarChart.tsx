@@ -47,13 +47,13 @@ const PeriodBarChart: React.FC<PeriodBarChartProps> = ({
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
         <XAxis
           dataKey="label"
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           minTickGap={20}
         />
         <YAxis
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           tickFormatter={yFormatter}

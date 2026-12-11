@@ -45,7 +45,7 @@ import { signClass } from "./format";
 const isBuilt = (value: InsightEtfFlowsResponse | undefined): value is InsightEtfFlows =>
   typeof value?.as_of === "string" && value.as_of.length > 0;
 
-const READING_CHIP = "mr-1.5 rounded bg-raised px-1.5 py-px text-[10px] font-medium text-ink-muted";
+const READING_CHIP = "mr-1.5 rounded bg-raised px-1.5 py-px text-meta font-medium text-ink-muted";
 const MIN_SAMPLE = 52;
 
 const sinceYear = (report: InsightEtfFlows) => report.coverage.since.slice(0, 4);
@@ -76,7 +76,7 @@ function SectionTitle({ id, children, note }: { id: string; children: React.Reac
 
 function Reading({ children }: { children: React.ReactNode }) {
   return (
-    <p className="break-keep border-b border-edge bg-raised/30 px-4 py-2.5 text-[11px] leading-5 text-ink-secondary sm:px-5">
+    <p className="break-keep border-b border-edge bg-raised/30 px-4 py-2.5 text-meta leading-5 text-ink-secondary sm:px-5">
       <span className={READING_CHIP}>읽는 법</span>
       {children}
     </p>
@@ -208,7 +208,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
         <div className="hidden xl:block">
           <table className="w-full text-sm" data-testid="etf-bucket-table">
             <caption className="sr-only">자산군별 순유입, 고정 순서</caption>
-            <thead className="text-[11px] text-ink-secondary">
+            <thead className="text-meta text-ink-secondary">
               <tr className="border-b border-edge bg-raised/35">
                 {header.map((label, index) => (
                   <th
@@ -228,7 +228,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                 <tr key={row.id}>
                   <th scope="row" className="px-3 py-2.5 pl-5 text-left font-normal">
                     <span className="block break-keep font-medium text-ink">{row.label}</span>
-                    <span className="num block text-[11px] text-ink-muted">ETF {row.etfs.toLocaleString("ko-KR")}개</span>
+                    <span className="num block text-meta text-ink-muted">ETF {row.etfs.toLocaleString("ko-KR")}개</span>
                   </th>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w1)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">{amount(row.w4)}</td>
@@ -251,7 +251,7 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="break-keep font-medium text-ink">{row.label}</p>
-                  <p className="num text-[11px] text-ink-muted">
+                  <p className="num text-meta text-ink-muted">
                     ETF {row.etfs.toLocaleString("ko-KR")}개 · <span className="whitespace-nowrap">순자산 {fmtKrwSize(row.aum)}</span>
                   </p>
                 </div>
@@ -268,13 +268,13 @@ function BucketTable({ report }: { report: InsightEtfFlows }) {
                   ] as const
                 ).map(([label, value]) => (
                   <div key={label} className="min-w-0">
-                    <dt className="text-[10px] text-ink-muted">{label}</dt>
+                    <dt className="text-meta text-ink-muted">{label}</dt>
                     <dd className="mt-0.5 whitespace-nowrap">{amount(value)}</dd>
                   </div>
                 ))}
               </dl>
               <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                <span className="text-[10px] text-ink-muted">주간 비율과 백분위</span>
+                <span className="text-meta text-ink-muted">주간 비율과 백분위</span>
                 {ratioCell(row)}
               </div>
             </li>
@@ -299,13 +299,13 @@ function EtfName({ row, bucket }: { row: InsightEtfFlowsTopRow; bucket: string }
       >
         {row.name}
       </Link>{" "}
-      <span className="num text-[10px] text-ink-muted">{row.ticker}</span>
-      <span className="mt-0.5 block text-[11px] text-ink-muted">
+      <span className="num text-meta text-ink-muted">{row.ticker}</span>
+      <span className="mt-0.5 block text-meta text-ink-muted">
         {bucket}
         {row.event && (
           <>
             {" "}
-            <span className="ml-0.5 rounded border border-edge px-1 py-px text-[10px] text-ink-secondary">{EVENT[row.event]}</span>
+            <span className="ml-0.5 rounded border border-edge px-1 py-px text-meta text-ink-secondary">{EVENT[row.event]}</span>
           </>
         )}
       </span>
@@ -338,7 +338,7 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
                 <col className="w-32" />
                 <col className="w-24" />
               </colgroup>
-              <thead className="text-[11px] text-ink-secondary">
+              <thead className="text-meta text-ink-secondary">
                 <tr className="border-b border-edge bg-raised/35">
                   <th scope="col" className="px-3 py-2.5 pl-5 text-left font-medium">ETF</th>
                   <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-right font-medium">{word}</th>
@@ -375,15 +375,15 @@ function TopTable({ report, side }: { report: InsightEtfFlows; side: "inflow" | 
                 </div>
                 <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
                   <div>
-                    <dt className="text-[10px] text-ink-muted">{word}</dt>
+                    <dt className="text-meta text-ink-muted">{word}</dt>
                     <dd className="mt-0.5 whitespace-nowrap">{amount(row.w1)}</dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] text-ink-muted">순자산 대비</dt>
+                    <dt className="text-meta text-ink-muted">순자산 대비</dt>
                     <dd className={`mt-0.5 whitespace-nowrap ${signClass(row.ratio)}`}>{fmtSignedRatio(row.ratio)}</dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] text-ink-muted">4주</dt>
+                    <dt className="text-meta text-ink-muted">4주</dt>
                     <dd className="mt-0.5 whitespace-nowrap">{amount(row.w4)}</dd>
                   </div>
                 </dl>
@@ -421,7 +421,7 @@ function Peak({ report, row }: { report: InsightEtfFlows; row: InsightEtfFlowsGr
   return (
     <span className="inline-flex flex-col items-end">
       <span className="num whitespace-nowrap text-ink">{fmtSignedRatio(row.peak_change, 1)}</span>
-      <span className="whitespace-nowrap text-[11px] text-ink-muted">고점 {day(report, row.peak_date)}</span>
+      <span className="whitespace-nowrap text-meta text-ink-muted">고점 {day(report, row.peak_date)}</span>
     </span>
   );
 }
@@ -442,7 +442,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
         </Reading>
         <div className="hidden xl:block">
           <table className="w-full text-sm" data-testid="etf-leverage-table">
-            <thead className="text-[11px] text-ink-secondary">
+            <thead className="text-meta text-ink-secondary">
               <tr className="border-b border-edge bg-raised/35">
                 {header.map((label, index) => (
                   <th
@@ -462,7 +462,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
                 <tr key={row.id}>
                   <th scope="row" className="max-w-[22rem] px-3 py-2.5 pl-5 text-left font-normal">
                     <span className="block break-keep font-medium text-ink">{row.label}</span>
-                    <span className="block break-keep text-[11px] text-ink-muted">
+                    <span className="block break-keep text-meta text-ink-muted">
                       {row.examples.length ? row.examples.join(" · ") : "상장 ETF 없음"}
                     </span>
                   </th>
@@ -485,7 +485,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="break-keep font-medium text-ink">{row.label}</p>
-                  <p className="break-keep text-[11px] text-ink-muted">
+                  <p className="break-keep text-meta text-ink-muted">
                     {row.examples.length ? row.examples.join(" · ") : "상장 ETF 없음"}
                   </p>
                 </div>
@@ -493,7 +493,7 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
               </div>
               <dl className="mt-2 grid grid-cols-4 gap-2 text-xs">
                 <div className="min-w-0">
-                  <dt className="text-[10px] text-ink-muted">순자산</dt>
+                  <dt className="text-meta text-ink-muted">순자산</dt>
                   <dd className="num mt-0.5 whitespace-nowrap text-ink">{fmtKrwSize(row.aum)}</dd>
                 </div>
                 {(
@@ -504,13 +504,13 @@ function LeverageTable({ report }: { report: InsightEtfFlows }) {
                   ] as const
                 ).map(([label, value]) => (
                   <div key={label} className="min-w-0">
-                    <dt className="text-[10px] text-ink-muted">{label}</dt>
+                    <dt className="text-meta text-ink-muted">{label}</dt>
                     <dd className="mt-0.5 whitespace-nowrap">{amount(value)}</dd>
                   </div>
                 ))}
               </dl>
               <p className="mt-1.5 flex items-center justify-between text-xs">
-                <span className="text-[10px] text-ink-muted">연속</span>
+                <span className="text-meta text-ink-muted">연속</span>
                 {weeklyStreak(row.streak)}
               </p>
             </li>
@@ -552,7 +552,7 @@ function Maturing({ report }: { report: InsightEtfFlows }) {
                 </li>
               ))}
             </ul>
-            <p className="border-t border-edge px-4 py-2.5 text-[11px] text-ink-muted sm:px-5">
+            <p className="border-t border-edge px-4 py-2.5 text-meta text-ink-muted sm:px-5">
               <span className="num text-ink-secondary">{rows.length}</span>개 · 순자산 합{" "}
               <span className="num text-ink-secondary">{fmtKrwSize(total)}</span> · {day(report, report.as_of)} 기준
             </p>

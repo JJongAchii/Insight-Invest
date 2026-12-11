@@ -53,7 +53,7 @@ const FundamentalsCard: React.FC<{
               <p className={`mt-1 text-xs num ${fact.yoy_pct == null ? "text-ink-muted" : fact.yoy_pct >= 0 ? "text-gains" : "text-losses"}`}>
                 {fact.yoy_pct == null ? "전년 비교 없음" : `전년 대비 ${fact.yoy_pct >= 0 ? "+" : ""}${fact.yoy_pct.toFixed(1)}%`}
               </p>
-              <p className="mt-2 text-[10px] text-ink-muted num">기간 {fact.period}</p>
+              <p className="mt-2 text-meta text-ink-muted num">기간 {fact.period}</p>
             </div>
           ))}
           </div>

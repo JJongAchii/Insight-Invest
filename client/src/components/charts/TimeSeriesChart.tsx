@@ -89,14 +89,14 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
         <XAxis
           dataKey="date"
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           minTickGap={40}
           tickFormatter={xFormatter ? (value) => xFormatter(String(value)) : undefined}
         />
         <YAxis
-          tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
           axisLine={{ stroke: "var(--border)" }}
           tickLine={{ stroke: "var(--border)" }}
           tickFormatter={yFormatter}
@@ -146,7 +146,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
                     value: line.label,
                     position: "insideTopRight",
                     fill: line.color ?? "var(--text-muted)",
-                    fontSize: 11,
+                    fontSize: 12,
                   }
                 : undefined
             }

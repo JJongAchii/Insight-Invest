@@ -30,7 +30,7 @@ const STEP = BAR_W + 5;
 const POINT_R = 4.5;
 const LABEL_GAP = 13;
 const HIT = 24;
-const TICK = { fill: "var(--text-muted)", fontSize: 11 } as const;
+const TICK = { fill: "var(--text-muted)", fontSize: 12 } as const;
 
 const colorOf = (slot: number | null) => (slot ? `var(--chart-${slot})` : "var(--text-muted)");
 /** Rough width of 11px text: Hangul is about a full em, Latin and digits about 0.58 em. */
@@ -303,7 +303,7 @@ export default function ForecastChart({
               <line x1={tip.x} x2={tip.x} y1={PLOT_TOP} y2={PLOT_TOP + plotH} stroke="var(--text-muted)" strokeWidth="1" aria-hidden />
             )}
             <circle cx={now.x} cy={now.y} r="4" fill="var(--text-secondary)" stroke="var(--surface)" strokeWidth="2" />
-            <text x={nowLabel.x} y={nowLabel.y} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--text-primary)" data-testid="forecast-now">
+            <text x={nowLabel.x} y={nowLabel.y} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--text-primary)" data-testid="forecast-now">
               {nowText}
             </text>
             {active?.kind === "line" && tip && (
@@ -357,7 +357,7 @@ export default function ForecastChart({
                   x={label.x}
                   y={label.y}
                   textAnchor={label.anchor as "start" | "end"}
-                  fontSize="11"
+                  fontSize="12"
                   fill="var(--text-secondary)"
                   data-testid="forecast-mark-label"
                   aria-hidden

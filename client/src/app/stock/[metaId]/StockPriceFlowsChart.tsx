@@ -151,7 +151,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
         </>}
       </section>}
       <div className="min-w-0">
-        {isKr && <p className="mb-1 text-[11px] text-ink-muted">가격(원)</p>}
+        {isKr && <p className="mb-1 text-meta text-ink-muted">가격(원)</p>}
         <ResponsiveContainer width="100%" height={priceChartHeight}>
           <ComposedChart data={data} syncId={syncId} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--grid-line)" vertical={false} />
@@ -161,7 +161,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
               dataKey="date"
               scale={flowChartVisible ? "band" : "auto"}
               hide={flowChartVisible}
-              tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+              tick={{ fill: "var(--text-muted)", fontSize: 12 }}
               axisLine={{ stroke: "var(--border)" }}
               tickLine={{ stroke: "var(--border)" }}
               minTickGap={40}
@@ -169,7 +169,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
             />
             <YAxis
               domain={["auto", "auto"]}
-              tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+              tick={{ fill: "var(--text-muted)", fontSize: 12 }}
               axisLine={{ stroke: "var(--border)" }}
               tickLine={{ stroke: "var(--border)" }}
               tickFormatter={priceFormatter}
@@ -195,20 +195,20 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
       </div>
       {flowChartVisible && (
         <div className="min-w-0">
-          <p className="mb-1 text-[11px] text-ink-muted">일별 순매수(억원)</p>
+          <p className="mb-1 text-meta text-ink-muted">일별 순매수(억원)</p>
           <ResponsiveContainer width="100%" height={flowChartHeight}>
             <ComposedChart data={data} syncId={syncId} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
               <CartesianGrid stroke="var(--grid-line)" vertical={false} />
               <XAxis
                 dataKey="date"
-                tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                tick={{ fill: "var(--text-muted)", fontSize: 12 }}
                 axisLine={{ stroke: "var(--border)" }}
                 tickLine={{ stroke: "var(--border)" }}
                 minTickGap={40}
                 tickFormatter={formatChartDate}
               />
               <YAxis
-                tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                tick={{ fill: "var(--text-muted)", fontSize: 12 }}
                 axisLine={{ stroke: "var(--border)" }}
                 tickLine={{ stroke: "var(--border)" }}
                 tickFormatter={fmtEokAxis}

@@ -22,7 +22,7 @@ const TOP = 8;
 const X_AXIS_H = 22;
 const PANEL_H = TOP + PLOT_H + X_AXIS_H;
 const LINE = "var(--chart-2)";
-const TICK = { fill: "var(--text-muted)", fontSize: 11 };
+const TICK = { fill: "var(--text-muted)", fontSize: 12 };
 const CURSOR = { stroke: "var(--text-secondary)", strokeWidth: 1 };
 const ACTIVE_DOT = { r: 3, fill: LINE, stroke: "var(--surface)", strokeWidth: 2 };
 
@@ -256,7 +256,7 @@ export default function IndicatorPanels({ series, from, mode }: IndicatorPanelsP
               )}
             </div>
             {panel.thresholds.length > 0 && (
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-5 text-ink-muted">
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-5 text-ink-muted">
                 {panel.thresholds.map((line) => (
                   <span key={`${line.label}-${line.value}`} className="inline-flex items-center gap-1.5">
                     <ThresholdKey />

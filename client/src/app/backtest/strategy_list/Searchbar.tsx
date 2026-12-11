@@ -25,7 +25,7 @@ const Searchbar: React.FC<SearchbarProps> = ({
   return (
     <div className="grid gap-5 border-b border-edge px-5 py-5 md:grid-cols-[minmax(260px,1fr)_auto] md:items-end md:px-6">
       <label className="block min-w-0">
-        <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+        <span className="mb-2 block text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">
           Registry query
         </span>
         <span className="relative block">
@@ -42,7 +42,7 @@ const Searchbar: React.FC<SearchbarProps> = ({
         </span>
       </label>
       <div>
-        <span className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+        <span className="mb-2 flex items-center gap-1.5 text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">
           <ArrowDownWideNarrow size={12} aria-hidden />
           Sort evidence
         </span>

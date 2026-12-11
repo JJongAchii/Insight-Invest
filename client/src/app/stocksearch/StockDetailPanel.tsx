@@ -179,7 +179,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
         <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-edge-strong" />
         <div className="flex items-center gap-1">
           <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Security brief</p>
+            <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">Security brief</p>
             <h2 id="stock-panel-title" className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-ink">
               {displayedStock.ticker}
             </h2>
@@ -232,7 +232,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
           <div className="mb-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-sm font-medium text-ink-secondary">가격 경로</h3>
-              <span className="text-[9px] uppercase tracking-wider text-ink-muted">Price history</span>
+              <span className="text-meta uppercase tracking-wider text-ink-muted">Price history</span>
             </div>
             <div className="segmented-control" aria-label="가격 조회 기간">
               {PERIOD_OPTIONS.map((opt) => (
@@ -258,7 +258,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
                 <LineChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fontSize: 10, fill: "var(--text-muted)" }}
+                    tick={{ fontSize: 12, fill: "var(--text-muted)" }}
                     axisLine={{ stroke: "var(--border)" }}
                     tickLine={{ stroke: "var(--border)" }}
                     tickFormatter={formatChartDate}
@@ -266,7 +266,7 @@ const StockDetailPanel: React.FC<StockDetailPanelProps> = ({
                   />
                   <YAxis
                     domain={["auto", "auto"]}
-                    tick={{ fontSize: 10, fill: "var(--text-muted)" }}
+                    tick={{ fontSize: 12, fill: "var(--text-muted)" }}
                     axisLine={{ stroke: "var(--border)" }}
                     tickLine={{ stroke: "var(--border)" }}
                     width={50}

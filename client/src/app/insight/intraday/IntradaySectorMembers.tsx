@@ -49,7 +49,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
       <Link prefetch={false} href={href} className="inline-flex max-w-full items-center gap-1 font-medium text-ink underline-offset-4 hover:underline">
         <span className="break-words">{row.name || row.ticker}</span><ArrowUpRight size={12} className="shrink-0 text-ink-muted" />
       </Link>
-      <p className="mt-1 text-[10px] text-ink-muted"><span className="num">{row.ticker}</span> · {row.market}</p>
+      <p className="mt-1 text-meta text-ink-muted"><span className="num">{row.ticker}</span> · {row.market}</p>
     </div>;
   };
 
@@ -76,7 +76,7 @@ export default function IntradaySectorMembers({ detail, asOf }: {
       {visible.length === 0 ? <p className="px-5 py-10 text-center text-sm text-ink-muted" role="status">일치하는 종목이 없습니다. 검색어를 바꿔보세요.</p> : <>
         <div className="hidden md:block">
           <table className="w-full text-sm" aria-label={`${detail.name} 장중 구성 종목`}>
-            <thead className="border-b border-edge text-[11px] text-ink-secondary"><tr>
+            <thead className="border-b border-edge text-meta text-ink-secondary"><tr>
               <th scope="col" className="px-5 py-3 text-left font-medium">종목</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">스냅샷 가격</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">전일 대비</th>
@@ -93,9 +93,9 @@ export default function IntradaySectorMembers({ detail, asOf }: {
         <div className="divide-y divide-edge md:hidden">{visible.map((row) => <article key={row.ticker} className="px-5 py-4">
           {name(row)}
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div><dt className="text-[10px] text-ink-muted">스냅샷 가격</dt><dd className="num mt-1">{price(row.close)}</dd></div>
-            <div><dt className="text-[10px] text-ink-muted">전일 대비</dt><dd className={`mt-1 ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</dd></div>
-            <div className="col-span-2 flex items-center justify-between gap-2"><dt className="text-[10px] text-ink-muted">누적 거래대금</dt><dd className="num text-ink-secondary">{fmtJo(row.value)}</dd></div>
+            <div><dt className="text-meta text-ink-muted">스냅샷 가격</dt><dd className="num mt-1">{price(row.close)}</dd></div>
+            <div><dt className="text-meta text-ink-muted">전일 대비</dt><dd className={`mt-1 ${signClass(row.chg_pct)}`}>{fmtPct(row.chg_pct)}</dd></div>
+            <div className="col-span-2 flex items-center justify-between gap-2"><dt className="text-meta text-ink-muted">누적 거래대금</dt><dd className="num text-ink-secondary">{fmtJo(row.value)}</dd></div>
           </dl>
         </article>)}</div>
       </>}

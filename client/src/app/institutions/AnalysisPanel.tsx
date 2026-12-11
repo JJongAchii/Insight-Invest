@@ -49,7 +49,7 @@ function PageNotes({ evidence, source }: { evidence?: InstitutionEvidence[]; sou
         const name = `원문 ${isWebFormat(source.format) ? `부분 ${page}` : `${page}쪽`} 보기`;
         const href = pageHref(page, source);
         const look =
-          "num text-[11px] font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
+          "num text-meta font-normal leading-none text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:underline";
         if (!href) return <span key={page} className={look}>{label}</span>;
         return source.reader ? (
           <Link key={page} href={href} aria-label={name} className={look}>{label}</Link>
@@ -69,7 +69,7 @@ function Dot() {
 
 function Tag({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-md bg-ink/5 px-1.5 py-0.5 text-[11px] font-normal text-ink-secondary">
+    <span className="rounded-md bg-ink/5 px-1.5 py-0.5 text-meta font-normal text-ink-secondary">
       {children}
     </span>
   );
@@ -166,7 +166,7 @@ export default function AnalysisPanel({ docId, source }: { docId: string; source
       {data.status === "ok" && !data.verified && (
         <span
           data-testid="analysis-unverified"
-          className="rounded-md border border-edge px-1.5 py-0.5 text-[11px] text-ink-secondary"
+          className="rounded-md border border-edge px-1.5 py-0.5 text-meta text-ink-secondary"
         >
           검증 중
         </span>

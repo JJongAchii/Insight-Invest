@@ -36,12 +36,12 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
         {((item.topics?.length ?? 0) > 0 || item.korea === true) && (
           <span className="mt-2 flex flex-wrap gap-1.5" data-testid="institution-row-topics">
             {item.topics?.map((topic) => (
-              <span key={topic.id} className="rounded-md border border-edge px-1.5 py-0.5 text-[11px] text-ink-secondary">
+              <span key={topic.id} className="rounded-md border border-edge px-1.5 py-0.5 text-meta text-ink-secondary">
                 {topic.name}
               </span>
             ))}
             {item.korea === true && (
-              <span className="rounded-md border border-edge px-1.5 py-0.5 text-[11px] text-ink-secondary">
+              <span className="rounded-md border border-edge px-1.5 py-0.5 text-meta text-ink-secondary">
                 한국 언급
               </span>
             )}
@@ -54,12 +54,12 @@ export default function DocumentRow({ item }: { item: InstitutionDocItem }) {
           <span
             data-testid="institution-row-backfill"
             title="수집을 시작할 때 이미 올라와 있던 글"
-            className="rounded-md border border-edge px-1.5 py-0.5 text-[10px]"
+            className="rounded-md border border-edge px-1.5 py-0.5 text-meta"
           >
             지난 글
           </span>
         )}
-        <span className="rounded-md border border-edge px-1.5 py-0.5 text-[10px]">
+        <span className="rounded-md border border-edge px-1.5 py-0.5 text-meta">
           {formatLabel(item.format)}
         </span>
         {item.published_at && (

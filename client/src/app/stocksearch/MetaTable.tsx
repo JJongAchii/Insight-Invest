@@ -60,7 +60,7 @@ const matchesQuickFilter = (row: MetaRow, query: string): boolean => {
 
 /** Sort direction indicator for clickable headers. */
 const SortIcon: React.FC<{ dir: false | "asc" | "desc" }> = ({ dir }) => (
-  <span className="text-[10px] text-ink-muted w-3 inline-block">
+  <span className="text-meta text-ink-muted w-3 inline-block">
     {dir === "asc" ? "▲" : dir === "desc" ? "▼" : ""}
   </span>
 );
@@ -296,7 +296,7 @@ const MetaTable: React.FC<MetaTableProps> = ({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-5 md:px-6">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Registry result</p>
+          <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">Registry result</p>
           <p className="mt-1 text-sm text-ink-secondary">
             {totalRows.toLocaleString()}개 종목
             {totalRows !== data.length &&

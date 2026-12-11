@@ -292,7 +292,7 @@ const HoldingModal: React.FC<HoldingModalProps> = ({
               className="input num"
               aria-label="목표 비중"
             />
-            <p className="text-[11px] text-ink-muted mt-1">
+            <p className="text-meta text-ink-muted mt-1">
               현금은 포함하지 않습니다. 입력한 종목만 실제 비중과 괴리를 계산합니다.
             </p>
           </div>

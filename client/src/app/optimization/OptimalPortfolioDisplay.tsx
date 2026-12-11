@@ -48,19 +48,19 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({
       {/* Metrics */}
       <div className="mb-5 grid grid-cols-3 divide-x divide-edge border-y border-edge">
         <div className="px-2 py-3">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-ink-muted">기대수익</p>
+          <p className="mb-1 text-meta uppercase tracking-wide text-ink-muted">기대수익</p>
           <p className="num text-lg font-semibold text-ink">
             {(portfolio.expected_return * 100).toFixed(2)}%
           </p>
         </div>
         <div className="px-3 py-3">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-ink-muted">변동성</p>
+          <p className="mb-1 text-meta uppercase tracking-wide text-ink-muted">변동성</p>
           <p className="num text-lg font-semibold text-ink">
             {(portfolio.volatility * 100).toFixed(2)}%
           </p>
         </div>
         <div className="px-3 py-3">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-ink-muted">샤프</p>
+          <p className="mb-1 text-meta uppercase tracking-wide text-ink-muted">샤프</p>
           <p className="num text-lg font-semibold text-ink">
             {portfolio.sharpe_ratio.toFixed(2)}
           </p>

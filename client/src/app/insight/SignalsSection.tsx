@@ -111,12 +111,12 @@ const TrackRecordStrip: React.FC<{
               key={h}
               className="rounded-lg border border-edge bg-surface px-3 py-2"
             >
-              <p className="text-[11px] text-ink-muted">{h}D Forward Excess</p>
+              <p className="text-meta text-ink-muted">{h}D Forward Excess</p>
               {r ? (
                 <>
                   {delta !== null && (
                     <p className="mt-0.5">
-                      <span className="text-[11px] text-ink-muted">
+                      <span className="text-meta text-ink-muted">
                         기준선 대비{" "}
                       </span>
                       <span className={`${signClass(delta)} font-semibold num`}>
@@ -125,11 +125,11 @@ const TrackRecordStrip: React.FC<{
                       </span>
                     </p>
                   )}
-                  <p className="text-[11px] text-ink-muted num mt-0.5">
+                  <p className="text-meta text-ink-muted num mt-0.5">
                     중앙값 {fmtPct(r.median_excess)} · 히트율{" "}
                     {r.hit_rate.toFixed(0)}%
                   </p>
-                  <p className="text-[11px] text-ink-muted num mt-0.5">
+                  <p className="text-meta text-ink-muted num mt-0.5">
                     N={r.n_events.toLocaleString()}건
                   </p>
                 </>
@@ -141,7 +141,7 @@ const TrackRecordStrip: React.FC<{
         })}
       </div>
       {showWarning && h20 && b20 && delta20 !== null && (
-        <p className="text-[11px] text-status-warn">
+        <p className="text-meta text-status-warn">
           ⚠ 이 신호는 아무 종목이나 골랐을 때보다 20일 성과가 낮았습니다 —
           중앙값 기준선 대비 {delta20 >= 0 ? "+" : ""}
           {delta20.toFixed(2)}%p, 승률 {h20.hit_rate.toFixed(1)}% vs 기준선{" "}

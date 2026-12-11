@@ -24,7 +24,7 @@ const WatchlistSection: React.FC = () => {
             <Star size={15} fill="currentColor" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register{data ? ` · ${items.length}` : ""}</p>
+            <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-muted">Pinned register{data ? ` · ${items.length}` : ""}</p>
             <h2 id="watchlist-title" className="mt-0.5 truncate text-base font-semibold text-ink">관심 논거가 있는 종목</h2>
           </div>
         </div>

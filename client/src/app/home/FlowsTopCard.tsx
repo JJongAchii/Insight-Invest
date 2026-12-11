@@ -143,7 +143,7 @@ export default function FlowsTopCard() {
                         }
                       >
                         <span className="font-medium">{row.name}</span>
-                        <span className="text-[11px] text-ink-muted">
+                        <span className="text-meta text-ink-muted">
                           {row.ticker} · {row.market}
                         </span>
                       </Link>

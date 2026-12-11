@@ -28,7 +28,7 @@ export default function NotFound() {
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-edge bg-raised text-ink-secondary">
             <Compass size={20} aria-hidden />
           </span>
-          <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
+          <p className="mt-7 text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">
             Navigation recovery
           </p>
           <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink sm:text-2xl">

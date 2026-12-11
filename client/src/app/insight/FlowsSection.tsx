@@ -238,7 +238,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
       <Link prefetch={false} href={hrefFor(row)} className="break-keep break-words font-medium text-ink underline-offset-4 hover:underline">
         {row.name}
       </Link>
-      <span className="num ml-1.5 text-[10px] text-ink-muted">{row.ticker}</span>
+      <span className="num ml-1.5 text-meta text-ink-muted">{row.ticker}</span>
     </span>
   );
   const spark = (row: InsightFlowsBriefStock, width?: number) => (
@@ -269,8 +269,8 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
           ))}
         </div>
       </header>
-      <p className="break-keep border-b border-edge bg-raised/30 px-4 py-2.5 text-[11px] leading-5 text-ink-secondary sm:px-5">
-        <span className="mr-1.5 rounded bg-raised px-1.5 py-px text-[10px] font-medium text-ink-muted">읽는 법</span>
+      <p className="break-keep border-b border-edge bg-raised/30 px-4 py-2.5 text-meta leading-5 text-ink-secondary sm:px-5">
+        <span className="mr-1.5 rounded bg-raised px-1.5 py-px text-meta font-medium text-ink-muted">읽는 법</span>
         5일·20일은 {investor} 순매수 금액입니다. 연속은 같은 방향으로 이어진 거래일 수(▲ 순매수, ▼ 순매도)이고, 20년 위치는
         20일 순매수를 시총으로 나눈 값이 그 종목의 과거 분포에서 어디쯤인지 보여 줍니다. 20일 추이는 일별 순매수를 차례로 더한
         선입니다.
@@ -284,7 +284,7 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
               <caption className="sr-only">
                 {market} 시총 상위 {brief.stocks.universe}종목의 {investor} 수급, {SORTS.find((o) => o.id === sort)?.label}
               </caption>
-              <thead className="text-[11px] text-ink-secondary">
+              <thead className="text-meta text-ink-secondary">
                 <tr className="border-b border-edge bg-raised/35">
                   <th scope="col" className="px-5 py-2.5 text-left font-medium">종목</th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">5일</th>
@@ -317,9 +317,9 @@ function StockTable({ brief, sort }: { brief: InsightFlowsBrief; sort: Sort }) {
                   <span className="w-9 shrink-0 text-right"><StreakBadge days={row.streak} /></span>
                 </div>
                 <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                  <div><dt className="text-[10px] text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5)}</dd></div>
-                  <div><dt className="text-[10px] text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20)}</dd></div>
-                  <div><dt className="text-[10px] text-ink-muted">20년 위치</dt><dd className="mt-0.5">{position(row)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">5일</dt><dd className={`mt-0.5 ${signClass(row.d5)}`}>{fmtKrw(row.d5)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">20일</dt><dd className={`mt-0.5 ${signClass(row.d20)}`}>{fmtKrw(row.d20)}</dd></div>
+                  <div><dt className="text-meta text-ink-muted">20년 위치</dt><dd className="mt-0.5">{position(row)}</dd></div>
                 </dl>
               </li>
             ))}

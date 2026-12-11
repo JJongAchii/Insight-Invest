@@ -18,7 +18,7 @@ export default function SectorHeatmapLive({ sectors, selected, onSelect }: {
     <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
       <div><h3 className="text-base font-semibold text-ink">장중 섹터 현황</h3>
         <p className="mt-1 text-xs leading-5 text-ink-muted">섹터를 누르면 구성 종목을 볼 수 있습니다.</p></div>
-      <span className="text-[11px] text-ink-muted">시총 가중 등락률 · 거래대금 순</span>
+      <span className="text-meta text-ink-muted">시총 가중 등락률 · 거래대금 순</span>
     </div>
     <div className="-m-1 grid max-h-[360px] grid-cols-2 gap-2 overflow-y-auto p-1 sm:max-h-[500px] sm:grid-cols-4 lg:grid-cols-6">
       {sectors.map((s, i) => <button key={s.name} type="button"
@@ -33,7 +33,7 @@ export default function SectorHeatmapLive({ sectors, selected, onSelect }: {
         </span>
         <span className="flex flex-wrap items-end justify-between gap-1">
           <span className={`text-base font-semibold ${signClass(s.chg_pct)}`}>{fmtPct(s.chg_pct)}</span>
-          <span className="num text-[10px] text-ink-secondary">{s.n}종목 · {fmtJo(s.value_krw)}</span>
+          <span className="num text-meta text-ink-secondary">{s.n}종목 · {fmtJo(s.value_krw)}</span>
         </span>
       </button>)}
     </div>

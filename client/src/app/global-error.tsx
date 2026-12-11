@@ -21,7 +21,7 @@ export default function GlobalError({
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-status-bad/25 bg-status-bad/5 text-status-bad">
               <CircleX size={20} aria-hidden />
             </span>
-            <p className="mt-7 text-[10px] font-semibold uppercase tracking-[0.18em] text-status-bad">
+            <p className="mt-7 text-meta font-semibold uppercase tracking-[0.18em] text-status-bad">
               System boundary
             </p>
             <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em] text-ink sm:text-3xl">
@@ -31,7 +31,7 @@ export default function GlobalError({
               핵심 화면을 구성하는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. 저장된 투자 데이터는 이 동작으로 변경되지 않습니다.
             </p>
             {error.digest && (
-              <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+              <p className="mt-4 font-mono text-meta uppercase tracking-[0.12em] text-ink-muted">
                 Incident · {error.digest}
               </p>
             )}

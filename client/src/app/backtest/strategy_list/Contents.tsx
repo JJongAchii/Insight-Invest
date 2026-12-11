@@ -50,7 +50,7 @@ const Contents = ({
 
   return (
     <div>
-      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
+      <div className="hidden grid-cols-[minmax(220px,1.3fr)_minmax(260px,1fr)_170px_minmax(260px,1fr)_28px] gap-5 border-b border-edge bg-raised/60 px-6 py-3 text-meta font-semibold uppercase tracking-[0.12em] text-ink-muted xl:grid">
         <span>Strategy record</span>
         <span>Research evidence</span>
         <span>Track</span>
@@ -79,12 +79,12 @@ const Contents = ({
                   {strategy.port_name}
                 </span>
                 {strategy.status === "active" && (
-                  <span className="badge-good text-[9px] tracking-[0.1em]">
+                  <span className="badge-good text-meta tracking-[0.1em]">
                     <CircleCheck size={11} aria-hidden />
                     TRACKING
                   </span>
                 )}
-                <span className="badge-warn text-[9px] tracking-[0.08em]">
+                <span className="badge-warn text-meta tracking-[0.08em]">
                   <TriangleAlert size={11} aria-hidden />
                   UNVERIFIED
                 </span>
@@ -92,7 +92,7 @@ const Contents = ({
               <p className="truncate text-xs text-ink-muted">
                 {strategy.strategy_name}
               </p>
-              <p className="mt-3 flex items-center gap-1.5 num text-[10px] text-ink-muted">
+              <p className="mt-3 flex items-center gap-1.5 num text-meta text-ink-muted">
                 <CalendarRange size={12} aria-hidden />
                 저장 {formatDate(strategy.created_at)}
               </p>
@@ -100,7 +100,7 @@ const Contents = ({
 
             <dl className="grid grid-cols-3 overflow-hidden rounded-xl border border-edge bg-canvas/25">
               <div className="border-r border-edge px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wider text-ink-muted">CAGR</dt>
+                <dt className="text-meta uppercase tracking-wider text-ink-muted">CAGR</dt>
                 <dd
                   className={
                     strategy.ann_ret >= 0
@@ -113,11 +113,11 @@ const Contents = ({
                 </dd>
               </div>
               <div className="border-r border-edge px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wider text-ink-muted">Vol</dt>
+                <dt className="text-meta uppercase tracking-wider text-ink-muted">Vol</dt>
                 <dd className="num mt-1 text-sm font-medium text-ink-secondary">{strategy.ann_vol}%</dd>
               </div>
               <div className="px-3 py-3">
-                <dt className="text-[10px] uppercase tracking-wider text-ink-muted">Sharpe</dt>
+                <dt className="text-meta uppercase tracking-wider text-ink-muted">Sharpe</dt>
                 <dd className="num mt-1 text-sm font-medium text-ink-secondary">{strategy.sharpe}</dd>
               </div>
             </dl>
@@ -137,7 +137,7 @@ const Contents = ({
               />
             </div>
 
-            <dl className="grid gap-2 text-[11px] sm:grid-cols-2 xl:grid-cols-1">
+            <dl className="grid gap-2 text-meta sm:grid-cols-2 xl:grid-cols-1">
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-muted">백테스트 구간</dt>
                 <dd className="num text-right text-ink-secondary">

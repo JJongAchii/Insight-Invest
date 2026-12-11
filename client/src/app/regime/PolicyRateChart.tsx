@@ -35,7 +35,7 @@ import IndicatorCaption from "./IndicatorCaption";
 const BAND = "var(--chart-1)";
 const BAND_WASH = "color-mix(in srgb, var(--chart-1) 16%, transparent)";
 const INK = "var(--text-primary)";
-const AXIS_TICK = { fill: "var(--text-muted)", fontSize: 11 };
+const AXIS_TICK = { fill: "var(--text-muted)", fontSize: 12 };
 const AXIS_LINE = { stroke: "var(--border)" };
 
 /** 범례·툴팁의 띠 표시 — 마크처럼 위아래 가장자리 선이 있는 옅은 칠. */
@@ -58,7 +58,7 @@ const LineKey: React.FC = () => (
 function PolicyTooltip({ point, effective }: { point: PolicyChartPoint; effective: RegimePolicyRateResponse["effective"] }) {
   return (
     <div
-      className="rounded-lg border border-edge bg-overlay px-3 py-2 text-[11px] leading-5 shadow-lg"
+      className="rounded-lg border border-edge bg-overlay px-3 py-2 text-meta leading-5 shadow-lg"
       data-testid="policy-rate-tooltip"
     >
       <p className="text-ink-secondary">{fullDayText(point.date)}</p>
@@ -92,7 +92,7 @@ function PolicyTable({ points }: { points: PolicyChartPoint[] }) {
       <summary className="cursor-pointer text-ink-secondary hover:text-ink">표로 보기</summary>
       {open && (
         <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-edge">
-          <table className="w-full text-[11px]">
+          <table className="w-full text-meta">
             <caption className="sr-only">
               연준 목표 범위와 실효금리 — 주간(금요일) 값, 최근 주부터. 범위가 바뀐 주에는 바뀐 폭을 함께 적었습니다.
             </caption>
@@ -112,7 +112,7 @@ function PolicyTable({ points }: { points: PolicyChartPoint[] }) {
                   <td className="num whitespace-nowrap px-1.5 py-1 text-right text-ink">
                     {row.range}
                     {row.change && (
-                      <span className="block text-[10px] text-ink-muted">
+                      <span className="block text-meta text-ink-muted">
                         {row.change} <span className="font-sans">변경</span>
                       </span>
                     )}
@@ -160,10 +160,10 @@ const PolicyRateChart: React.FC<PolicyRateChartProps> = ({ policy, relativeTo })
         </div>
         <span className="num text-sm font-medium text-ink-secondary">
           {rangeText(target.lower, target.upper)}
-          <span className="mt-1 block font-sans text-[11px] text-ink-muted">{dayText(target.as_of, relativeTo)} 기준</span>
+          <span className="mt-1 block font-sans text-meta text-ink-muted">{dayText(target.as_of, relativeTo)} 기준</span>
         </span>
       </div>
-      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] leading-5 text-ink-secondary" aria-label="범례">
+      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta leading-5 text-ink-secondary" aria-label="범례">
         <li className="inline-flex items-center gap-1.5">
           <BandKey />
           연준 목표 범위

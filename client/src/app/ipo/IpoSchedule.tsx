@@ -120,7 +120,7 @@ function Timeline({ item }: { item: IpoCalendarItem }) {
             <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full sm:h-1 sm:w-full ${bar}`} />
             <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2 sm:block">
               <span
-                className={`block text-[11px] ${state === "current" ? "font-semibold text-ink" : "text-ink-muted"}`}
+                className={`block text-meta ${state === "current" ? "font-semibold text-ink" : "text-ink-muted"}`}
               >
                 {label}
               </span>
@@ -171,14 +171,14 @@ function DecisionLine({ item }: { item: IpoCalendarItem }) {
           {orderKind(item) && <span className="text-xs text-ink-secondary">{orderKind(item)}</span>}
           <span className="num font-semibold">{fmtWon(item.limit_price)}</span>
         </span>
-        {item.explain && <p className="mt-1 text-[11px] leading-5 text-ink-muted">{item.explain}</p>}
+        {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{item.explain}</p>}
       </div>
     );
   }
   return (
     <div className="mt-3 rounded-xl border border-dashed border-edge bg-surface/40 px-3 py-2.5 text-sm text-ink">
       <Pill className="bg-raised text-ink-secondary">패스 · 매수 안 함</Pill>
-      {item.explain && <p className="mt-1 text-[11px] leading-5 text-ink-muted">{item.explain}</p>}
+      {item.explain && <p className="mt-1 text-meta leading-5 text-ink-muted">{item.explain}</p>}
     </div>
   );
 }
@@ -215,7 +215,7 @@ function Legend() {
   return (
     <div className="mb-3 flex flex-wrap gap-1.5" aria-label="일정 종류">
       {KIND_ORDER.map((kind) => (
-        <span key={kind} className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${KIND_META[kind].style}`}>
+        <span key={kind} className={`rounded px-1.5 py-0.5 text-meta font-medium ${KIND_META[kind].style}`}>
           {KIND_META[kind].label}
         </span>
       ))}
@@ -229,7 +229,7 @@ function EventChip({ event }: { event: IpoCalendarEvent }) {
   return (
     <span
       title={event.label ?? `${meta.label} · ${name}`}
-      className={`block truncate rounded px-1.5 py-0.5 text-[10px] font-medium leading-4 ${meta.style}`}
+      className={`block truncate rounded px-1.5 py-0.5 text-meta font-medium leading-4 ${meta.style}`}
     >
       {meta.label} {name}
     </span>
@@ -262,7 +262,7 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
 
       {/* 데스크톱: 이번 주 월요일부터 5주 */}
       <div className="hidden md:block">
-        <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_repeat(2,minmax(0,0.6fr))] gap-px pb-1 text-center text-[11px] text-ink-muted">
+        <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_repeat(2,minmax(0,0.6fr))] gap-px pb-1 text-center text-meta text-ink-muted">
           {["월", "화", "수", "목", "금", "토", "일"].map((label) => (
             <span key={label}>{label}</span>
           ))}
@@ -280,10 +280,10 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
                 aria-label={`${month}월 ${date}일${isToday ? " 오늘" : ""} 일정 ${dayEvents.length}건`}
               >
                 <div className="mb-1 flex items-center justify-between gap-1">
-                  <span className={`num text-[11px] ${isToday ? "font-semibold text-ink" : past ? "text-ink-muted/60" : "text-ink-secondary"}`}>
+                  <span className={`num text-meta ${isToday ? "font-semibold text-ink" : past ? "text-ink-muted/60" : "text-ink-secondary"}`}>
                     {index === 0 || date === 1 ? `${month}/${date}` : date}
                   </span>
-                  {isToday && <span className="text-[10px] font-semibold text-ink">오늘</span>}
+                  {isToday && <span className="text-meta font-semibold text-ink">오늘</span>}
                 </div>
                 <div className={`space-y-1 ${past ? "opacity-55" : ""}`}>
                   {dayEvents.map((event, i) => (
@@ -295,7 +295,7 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
           })}
         </div>
         {later > 0 && (
-          <p className="mt-2 text-[11px] text-ink-muted">
+          <p className="mt-2 text-meta text-ink-muted">
             {fmtShortDay(end)} 이후 일정 {later}건은 목록 보기에서 확인할 수 있습니다.
           </p>
         )}
@@ -313,11 +313,11 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
               return (
                 <li key={day} className="flex gap-3 py-3">
                   <div className="w-12 shrink-0 text-center">
-                    <p className="num text-[11px] text-ink-muted">{month}월</p>
+                    <p className="num text-meta text-ink-muted">{month}월</p>
                     <p className="num text-lg font-semibold leading-6 text-ink">
                       {date}
                     </p>
-                    <p className={`text-[10px] ${isToday ? "font-semibold text-ink" : "text-ink-muted"}`}>
+                    <p className={`text-meta ${isToday ? "font-semibold text-ink" : "text-ink-muted"}`}>
                       {isToday ? "오늘" : weekday}
                     </p>
                   </div>
@@ -326,7 +326,7 @@ function CalendarView({ events, today }: { events: IpoCalendarEvent[]; today: st
                       const meta = kindMeta(event.kind);
                       return (
                         <li key={`${event.event_id}-${event.kind}-${i}`} className="flex min-w-0 items-center gap-2">
-                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.style}`}>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-meta font-medium ${meta.style}`}>
                             {meta.label}
                           </span>
                           <span className="min-w-0 truncate text-sm text-ink">

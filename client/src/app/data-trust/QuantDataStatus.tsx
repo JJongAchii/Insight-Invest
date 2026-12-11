@@ -39,7 +39,7 @@ function DatasetRow({ item }: { item: LakeStatusDataset }) {
       <div className="min-w-0">
         <p className="text-sm font-semibold text-ink">{item.label}</p>
         {item.dataset !== item.label && (
-          <p className="mt-1 break-all font-mono text-[10px] text-ink-muted">{item.dataset}</p>
+          <p className="mt-1 break-all font-mono text-meta text-ink-muted">{item.dataset}</p>
         )}
       </div>
       <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-[1fr_1.6fr_0.7fr]">

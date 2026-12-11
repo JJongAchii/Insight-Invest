@@ -67,7 +67,7 @@ export default function ResearchBrief({ item }: { item: ResearchEntry }) {
                   </summary>
                   {(point.evidence_excerpts ?? [point.evidence]).map((excerpt, index) => (
                     <div key={index} className="mt-2">
-                      {index > 0 && <p className="mb-1 pl-3 text-[11px]">중간 원문 생략 · 다음 근거</p>}
+                      {index > 0 && <p className="mb-1 pl-3 text-meta">중간 원문 생략 · 다음 근거</p>}
                       <blockquote className="break-words border-l-2 border-edge pl-3 leading-5" lang={/[가-힣]/.test(excerpt) ? "ko" : "en"}>
                         {excerpt}
                       </blockquote>

@@ -43,8 +43,8 @@ const columns: Record<View, { key: keyof MarketGroupMember; label: string; forma
 function MemberName({ row }: { row: MarketGroupMember }) {
   return <div className="min-w-0">
     {row.meta_id != null ? <Link prefetch={false} href={`/stock/${row.meta_id}`} className="inline-flex max-w-full items-center gap-1 font-medium text-ink underline-offset-4 hover:underline"><span className="break-keep">{row.name}</span><ArrowUpRight className="shrink-0 text-ink-muted" size={12} /></Link> : <span className="font-medium text-ink">{row.name}</span>}
-    <p className="mt-1 text-[10px] text-ink-muted"><span className="num">{row.ticker}</span> · {row.market ?? "시장 미확인"}{row.sector ? ` · ${row.sector}` : ""}</p>
-    {row.close == null && <p className="mt-1 text-[10px] text-status-warn"><StatusIcon level="warn" size={10} inline />최근 가격 없음</p>}
+    <p className="mt-1 text-meta text-ink-muted"><span className="num">{row.ticker}</span> · {row.market ?? "시장 미확인"}{row.sector ? ` · ${row.sector}` : ""}</p>
+    {row.close == null && <p className="mt-1 text-meta text-status-warn"><StatusIcon level="warn" size={10} inline />최근 가격 없음</p>}
   </div>;
 }
 
@@ -71,7 +71,7 @@ export default function GroupMembersTable({ members, summary }: { members: Marke
     const value = row[column.key] as number | null;
     const days = column.key === "frgn_net" ? row.frgn_days : column.key === "inst_net" ? row.inst_days : null;
     return <><span className={column.signed ? signClass(value) : "num text-ink"}>{column.format(value)}</span>
-      {view === "flows" && days != null && <span className="mt-1 block text-[10px] text-ink-muted">{days}/{summary.flow_days}일 확인</span>}</>;
+      {view === "flows" && days != null && <span className="mt-1 block text-meta text-ink-muted">{days}/{summary.flow_days}일 확인</span>}</>;
   };
 
   return <section className="min-w-0 overflow-hidden rounded-2xl border border-edge bg-surface" aria-label="구성 종목">
@@ -91,11 +91,11 @@ export default function GroupMembersTable({ members, summary }: { members: Marke
         <button className="btn-secondary px-2 py-2 text-xs" onClick={() => update({ group_order: asc ? "desc" : "asc" })} aria-label={asc ? "내림차순으로 정렬" : "오름차순으로 정렬"}>{asc ? "낮은 순 ↑" : "높은 순 ↓"}</button>
       </div>
     </div>
-    <p className="px-5 py-3 text-[11px] leading-5 text-ink-muted">{view === "price" ? `기간 수익률 ${summary.start_date ?? "시작 가격 미확인"} → ${summary.as_of} · 기여도는 ${summary.as_of} 당일 · 평소 거래대금은 직전 20거래일 평균` : view === "flows" ? `${summary.flow_days}거래일의 순매수 합계입니다. 하루라도 자료가 없으면 합계를 표시하지 않고 확인 일수를 보여줍니다.` : "PER·PBR이 산출되지 않은 종목은 —로 표시합니다. 종목별 관측일을 함께 확인하세요."}</p>
+    <p className="px-5 py-3 text-meta leading-5 text-ink-muted">{view === "price" ? `기간 수익률 ${summary.start_date ?? "시작 가격 미확인"} → ${summary.as_of} · 기여도는 ${summary.as_of} 당일 · 평소 거래대금은 직전 20거래일 평균` : view === "flows" ? `${summary.flow_days}거래일의 순매수 합계입니다. 하루라도 자료가 없으면 합계를 표시하지 않고 확인 일수를 보여줍니다.` : "PER·PBR이 산출되지 않은 종목은 —로 표시합니다. 종목별 관측일을 함께 확인하세요."}</p>
     {visible.length === 0 ? <p className="px-5 py-12 text-center text-sm text-ink-muted">일치하는 종목이 없습니다. 검색어를 바꿔보세요.</p> : <>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
-          <thead className="border-y border-edge bg-raised/35 text-[11px] text-ink-secondary"><tr>
+          <thead className="border-y border-edge bg-raised/35 text-meta text-ink-secondary"><tr>
             <th className="px-5 py-3 text-left font-medium">종목</th><th className="whitespace-nowrap px-3 py-3 text-right font-medium">시총 비중</th>
             {activeColumns.map((column) => <th key={column.key} className="whitespace-nowrap px-3 py-3 text-right font-medium">{column.label}</th>)}
             {view === "valuation" && <th className="px-5 py-3 text-right font-medium">관측일</th>}
@@ -109,8 +109,8 @@ export default function GroupMembersTable({ members, summary }: { members: Marke
       </div>
       <div className="divide-y divide-edge border-t border-edge md:hidden">{visible.map((row) => <article key={row.ticker} className="px-5 py-4">
         <div className="flex items-start justify-between gap-3"><MemberName row={row} /><span className="num shrink-0 text-xs text-ink-secondary">비중 {plainPct(row.weight_pct)}</span></div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">{activeColumns.map((column) => <div key={column.key}><dt className="text-[10px] text-ink-muted">{column.label}</dt><dd className="mt-1 text-sm">{cell(row, column)}</dd></div>)}</dl>
-        {view === "valuation" && <p className="mt-3 text-[10px] text-ink-muted">관측일 {row.valuation_as_of ?? "미확인"}</p>}
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">{activeColumns.map((column) => <div key={column.key}><dt className="text-meta text-ink-muted">{column.label}</dt><dd className="mt-1 text-sm">{cell(row, column)}</dd></div>)}</dl>
+        {view === "valuation" && <p className="mt-3 text-meta text-ink-muted">관측일 {row.valuation_as_of ?? "미확인"}</p>}
       </article>)}</div>
     </>}
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3 text-xs text-ink-muted">

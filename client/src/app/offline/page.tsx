@@ -19,7 +19,7 @@ export default function OfflinePage() {
               className="rounded-xl"
             />
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-ink-muted">Connection state</p>
+              <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-muted">Connection state</p>
               <p className="mt-0.5 text-sm font-semibold text-ink">INSIGHT / INVEST</p>
             </div>
           </div>
@@ -37,12 +37,12 @@ export default function OfflinePage() {
           <div className="bg-raised p-4">
             <DatabaseZap size={16} className="text-ink-secondary" aria-hidden />
             <p className="mt-3 text-xs font-semibold text-ink">기존 데이터 보호</p>
-            <p className="mt-1 text-[11px] leading-5 text-ink-muted">연결 실패로 포트폴리오나 연구 기록을 덮어쓰지 않습니다.</p>
+            <p className="mt-1 text-meta leading-5 text-ink-muted">연결 실패로 포트폴리오나 연구 기록을 덮어쓰지 않습니다.</p>
           </div>
           <div className="bg-raised p-4">
             <RefreshCw size={16} className="text-secondary-400" aria-hidden />
             <p className="mt-3 text-xs font-semibold text-ink">복구 방법</p>
-            <p className="mt-1 text-[11px] leading-5 text-ink-muted">Wi‑Fi 또는 모바일 연결을 확인한 뒤 새로 요청합니다.</p>
+            <p className="mt-1 text-meta leading-5 text-ink-muted">Wi‑Fi 또는 모바일 연결을 확인한 뒤 새로 요청합니다.</p>
           </div>
         </div>
 
@@ -50,7 +50,7 @@ export default function OfflinePage() {
           <RefreshCw size={16} aria-hidden />
           연결 다시 확인
         </a>
-        <p className="mt-4 text-center text-[9px] uppercase tracking-[0.14em] text-ink-muted">No stale investment data shown</p>
+        <p className="mt-4 text-center text-meta uppercase tracking-[0.14em] text-ink-muted">No stale investment data shown</p>
       </section>
     </main>
   );

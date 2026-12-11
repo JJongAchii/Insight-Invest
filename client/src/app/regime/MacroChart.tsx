@@ -106,7 +106,7 @@ const MacroChart: React.FC<MacroChartProps> = ({
         {latestValue !== undefined && (
           <span className="num text-sm font-medium text-ink-secondary">
             {latestValue.toFixed(2)}
-            <span className="mt-1 block font-sans text-[11px] text-ink-muted">
+            <span className="mt-1 block font-sans text-meta text-ink-muted">
               {cadence === "daily" ? `${latestWhen} 기준` : latestWhen}
             </span>
           </span>

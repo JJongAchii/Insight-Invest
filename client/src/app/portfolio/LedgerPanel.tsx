@@ -156,7 +156,7 @@ export default function LedgerPanel() {
                 {data.summary.twr_note}
               </p>
               {data.summary.twr_as_of && (
-                <p className="mt-1 text-[11px] text-ink-muted">
+                <p className="mt-1 text-meta text-ink-muted">
                   기준 {formatDate(data.summary.twr_as_of)} · {data.summary.twr_periods.toLocaleString()}개 일별 구간
                 </p>
               )}

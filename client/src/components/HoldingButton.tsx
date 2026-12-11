@@ -98,7 +98,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
         className={`inline-flex flex-wrap items-end gap-2 p-2 rounded-xl bg-raised border border-edge ${className}`.trim()}
       >
         <div>
-          <label className="block text-[10px] uppercase tracking-wider text-ink-muted mb-1">
+          <label className="block text-meta uppercase tracking-wider text-ink-muted mb-1">
             수량 (주)
           </label>
           <input
@@ -114,7 +114,7 @@ const HoldingButton: React.FC<HoldingButtonProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[10px] uppercase tracking-wider text-ink-muted mb-1">
+          <label className="block text-meta uppercase tracking-wider text-ink-muted mb-1">
             평단 ({currency})
           </label>
           <input

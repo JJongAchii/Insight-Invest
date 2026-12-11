@@ -53,7 +53,7 @@ function GroupFacts({ summary: s }: { summary: MarketGroupSummary }) {
       <div className="flex h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
         {segments.map(({ n, color }, index) => <span key={index} style={{ width: `${total ? n / total * 100 : 0}%`, backgroundColor: color }} />)}
       </div>
-      <p className="text-[11px] text-ink-muted">상승 {s.advancing_count} · 보합 {s.unchanged_count} · 하락 {s.declining_count}</p>
+      <p className="text-meta text-ink-muted">상승 {s.advancing_count} · 보합 {s.unchanged_count} · 하락 {s.declining_count}</p>
     </div>
     {concentrated && <p className="rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-ink-secondary">그룹 수익률은 올랐지만 상승 종목은 절반 미만입니다. 종목별 기여도를 함께 확인하세요.</p>}
     <div className="grid grid-cols-2 gap-x-5 gap-y-3 text-xs">
@@ -62,7 +62,7 @@ function GroupFacts({ summary: s }: { summary: MarketGroupSummary }) {
       {(["frgn", "inst"] as const).map((investor) => <div key={investor}>
         <p className="text-ink-muted">{investor === "frgn" ? "외국인" : "기관"} 순매수 · 선택 기간</p>
         <p className={`mt-1 text-base ${signClass(s[`${investor}_net`])}`}>{fmtEok(s[`${investor}_net`])}</p>
-        <p className="mt-1 text-[10px] text-ink-muted">{s.flow_days}거래일 모두 확인 {s[`${investor}_covered_count`]}/{s.member_count}종목</p>
+        <p className="mt-1 text-meta text-ink-muted">{s.flow_days}거래일 모두 확인 {s[`${investor}_covered_count`]}/{s.member_count}종목</p>
       </div>)}
     </div>
   </div>;
@@ -173,27 +173,27 @@ export default function SectorSection() {
                 return <button key={row.id} aria-label={`${row.name} 분석 보기`} aria-pressed={selected?.id === row.id} onClick={() => selectGroup(row.id)}
                   className={`min-w-0 rounded-xl border text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-300 ${list ? "flex w-full items-center justify-between gap-3 px-3 py-3" : "flex min-h-[110px] flex-col justify-between gap-3 p-3"} ${selected?.id === row.id ? "border-primary-400 ring-1 ring-primary-400/50" : "border-transparent hover:border-edge-strong"}`}
                   style={{ backgroundColor: `color-mix(in srgb, ${hue} ${intensity}%, var(--surface-raised))` }}>
-                  <span className="min-w-0"><span className="block break-keep text-xs font-semibold leading-5">{list && <span className="num mr-2 text-ink-muted">{index + 1}</span>}{row.name}</span><span className="mt-1 block text-[10px] text-ink-muted">{row.member_count}종목 · 시총 {plainPct(row.market_weight_pct)}</span></span>
+                  <span className="min-w-0"><span className="block break-keep text-xs font-semibold leading-5">{list && <span className="num mr-2 text-ink-muted">{index + 1}</span>}{row.name}</span><span className="mt-1 block text-meta text-ink-muted">{row.member_count}종목 · 시총 {plainPct(row.market_weight_pct)}</span></span>
                   <span className={list ? "shrink-0 text-right" : "w-full"}>
                     <span className={`block text-base ${signClass(signed)}`}>{metricValue(row[metric], metric)}</span>
-                    {metric === "frgn_net" || metric === "inst_net" ? <span className="mt-1 block text-[10px] text-ink-muted">확인 {metric === "frgn_net" ? row.frgn_covered_count : row.inst_covered_count}/{row.member_count}</span>
+                    {metric === "frgn_net" || metric === "inst_net" ? <span className="mt-1 block text-meta text-ink-muted">확인 {metric === "frgn_net" ? row.frgn_covered_count : row.inst_covered_count}/{row.member_count}</span>
                       : <span className="mt-1.5 flex h-1 overflow-hidden rounded bg-canvas/40" aria-hidden><span style={{ width: `${row.advancing_pct ?? 0}%`, backgroundColor: "var(--gains)", opacity: .65 }} /></span>}
                   </span>
                 </button>;
               })}
             </div>
-            <p className="border-t border-edge px-4 py-3 text-[10px] leading-5 text-ink-muted">{METRICS.find((item) => item.id === metric)?.label} 순 정렬 · 색 농도는 현재 목록 안의 상대 크기{metric !== "frgn_net" && metric !== "inst_net" ? " · 작은 막대는 상승 종목 비율" : " · 기간 수급이 모두 확인된 종목만 합산"}. 타일 면적은 동일합니다.</p>
+            <p className="border-t border-edge px-4 py-3 text-meta leading-5 text-ink-muted">{METRICS.find((item) => item.id === metric)?.label} 순 정렬 · 색 농도는 현재 목록 안의 상대 크기{metric !== "frgn_net" && metric !== "inst_net" ? " · 작은 막대는 상승 종목 비율" : " · 기간 수급이 모두 확인된 종목만 합산"}. 타일 면적은 동일합니다.</p>
           </section>
           <section ref={detailRef} tabIndex={-1} className="min-w-0 scroll-mt-24 rounded-2xl border border-edge bg-surface p-5" aria-label="선택 그룹 분석" aria-busy={detailFetching}>
             {!selected ? <EmptyState title="선택한 분류가 이 시장에 없습니다" hint="지도에서 섹터나 테마를 선택하세요." />
               : detailError ? <ErrorState message="구성 종목과 추이를 불러오지 못했습니다" onRetry={refetchDetail} />
               : summary && <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div><p className="text-[10px] text-ink-muted">{kind === "theme" ? "대표 테마" : market} · {summary.member_count}종목</p><h3 className="mt-1 text-xl font-semibold tracking-tight">{summary.name}</h3></div>
+                  <div><p className="text-meta text-ink-muted">{kind === "theme" ? "대표 테마" : market} · {summary.member_count}종목</p><h3 className="mt-1 text-xl font-semibold tracking-tight">{summary.name}</h3></div>
                   <div className="text-right"><p className={`text-2xl ${signClass(summary.return_pct)}`}>{fmtPct(summary.return_pct)}</p><p className={`mt-1 text-xs ${signClass(summary.excess_pp)}`}>{summary.benchmark_name} 대비 {fmtPp(summary.excess_pp)}</p></div>
                 </div>
                 <p className="mt-2 text-xs leading-5 text-ink-secondary">{summary.description}</p>
-                <p className="mt-2 text-[10px] text-ink-muted">{summary.start_date ?? "시작 가격 미확인"} → {summary.as_of} · 가격수익률{kind === "theme" ? " · 현재 대표종목 재구성" : " · 당시 업종 분류"}</p>
+                <p className="mt-2 text-meta text-ink-muted">{summary.start_date ?? "시작 가격 미확인"} → {summary.as_of} · 가격수익률{kind === "theme" ? " · 현재 대표종목 재구성" : " · 당시 업종 분류"}</p>
                 <div className="my-4 min-w-0">
                   {detailFetching && !detail ? <div className="flex h-[220px] items-center justify-center"><LoadingState label="추이를 불러오는 중..." /></div>
                     : detail?.history.length ? <TimeSeriesChart height={220} data={detail.history} series={[

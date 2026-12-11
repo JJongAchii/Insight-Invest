@@ -176,7 +176,7 @@ const LiveMetricsTable = ({
               })}
             </tbody>
           </table>
-          <p className="mt-2 text-[11px] text-ink-muted">
+          <p className="mt-2 text-meta text-ink-muted">
             <StatusIcon level="bad" size={11} inline />는 저장 후 값이 백테스트보다 나쁜 지표입니다.
           </p>
         </div>
