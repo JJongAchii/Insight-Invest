@@ -150,6 +150,56 @@ def _name_map() -> dict:
 # ---------------------------------------------------------------- 빌더
 
 
+US_SYMBOLS_MAX_LAG_DAYS = 5  # 이보다 묵은 심볼 디렉터리는 미국 종목명 대체에 쓰지 않는다
+
+
+def _us_symbol_directory(us_tickers: pd.DataFrame) -> pd.DataFrame:
+    """Massive 빈티지 날짜 이하의 최신 Nasdaq 심볼 디렉터리(us_symbols) — 미국 종목명 대체 원천.
+
+    없거나(파일·스냅샷 없음) Massive 빈티지보다 US_SYMBOLS_MAX_LAG_DAYS일 넘게 묵었으면 빈 표로
+    진행한다. 묵은 스냅샷은 그사이 재사용된 티커에 옛 종목 이름을 붙일 수 있다.
+    """
+    vintage = pd.Timestamp(us_tickers["asof"].max())
+    try:
+        directory = qdata_api.load_us_symbols(asof=vintage.strftime("%Y-%m-%d"))
+    except (FileNotFoundError, KeyError) as exc:
+        print(
+            f"[warn] asset_master: us_symbols 읽기 실패({type(exc).__name__}: {exc}) — "
+            "미국 종목명 대체 없이 진행",
+            file=sys.stderr,
+        )
+        return pd.DataFrame()
+    if directory.empty:
+        return directory
+    snapshot = pd.Timestamp(directory["date"].max())
+    if (vintage - snapshot).days > US_SYMBOLS_MAX_LAG_DAYS:
+        print(
+            f"[warn] asset_master: us_symbols 스냅샷 {snapshot:%Y-%m-%d}이 Massive 빈티지 "
+            f"{vintage:%Y-%m-%d}보다 {US_SYMBOLS_MAX_LAG_DAYS}일 넘게 묵었다 — 미국 종목명 대체 없이 진행",
+            file=sys.stderr,
+        )
+        return pd.DataFrame()
+    return directory
+
+
+def _fill_us_names(us: pd.DataFrame, us_tickers: pd.DataFrame) -> pd.DataFrame:
+    """Massive가 비워 보낸 미국 종목명을 심볼 디렉터리로 채운다. 빈 이름이 있는 날에만 디렉터리를 읽는다."""
+    blank = asset_master.blank_name_tickers(us)
+    if not blank:
+        return us
+    directory = _us_symbol_directory(us_tickers)
+    if directory.empty:
+        return us
+    named = asset_master.fill_blank_names(us, directory)
+    filled = sorted(set(blank) - set(asset_master.blank_name_tickers(named)))
+    if filled:
+        print(
+            f"[asset_master] 미국 종목명 {len(filled)}개를 Nasdaq 심볼 디렉터리 "
+            f"{pd.Timestamp(directory['date'].max()):%Y-%m-%d} 판으로 채움 — {filled[:20]}"
+        )
+    return named
+
+
 def build_asset_master() -> pd.DataFrame:
     """qdata만으로 KR 주식·KR ETF·US 주식/ETF 통합 마스터를 발행한다.
 
@@ -181,12 +231,26 @@ def build_asset_master() -> pd.DataFrame:
     except FileNotFoundError:
         us_prices = pd.DataFrame()
 
+    registry = storage.read_parquet("asset_id_registry.parquet")
+    # Massive가 이름을 비워 보낸 미국 종목(2026-12-10 STSY)은 심볼 디렉터리 이름으로 채운다. 그래도 없으면
+    # 앱 ID가 아직 없는 신규 상장만 빼고 경고한다 — 예전에는 그 한 종목 때문에 마스터 전체가 멈췄다.
+    # 이미 ID가 있는 종목이면 drop_unnamed가 예전처럼 멈춘다.
+    us, unnamed = asset_master.drop_unnamed(
+        _fill_us_names(asset_master.us_rows(us_tickers, us_details, us_prices), us_tickers),
+        registry,
+    )
+    if unnamed:
+        print(
+            f"[warn] asset_master: 이름 없는 미국 신규 종목 {len(unnamed)}개 제외 "
+            f"(Massive·us_symbols 모두 빈 이름, 앱 ID 없음) — {unnamed[:20]}",
+            file=sys.stderr,
+        )
+
     source = asset_master.compose_source_master(
         asset_master.kr_stock_rows(kr),
         asset_master.kr_etf_rows(kr_etf, kr_etf_prices),
-        asset_master.us_rows(us_tickers, us_details, us_prices),
+        us,
     )
-    registry = storage.read_parquet("asset_id_registry.parquet")
     now = pd.Timestamp.now(tz="Asia/Seoul").isoformat()
     master, updated_registry, added = asset_master.reconcile_registry(source, registry, now)
 

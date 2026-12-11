@@ -366,3 +366,202 @@ def test_value_baseline_covers_the_twenty_sessions_through_the_latest_close(monk
     assert row["avg_value"] == pytest.approx(sum(last20) / 20)
     assert pd.Timestamp(row["as_of"]) == pd.Timestamp("2026-11-26")
     assert asked["columns"] == ["value"]
+
+
+def _stub_asset_master_sources(
+    monkeypatch,
+    tmp_path,
+    load_us_symbols,
+    *,
+    us_names=("Apple Inc.", None, None),
+    kr_etf_name="KODEX 200",
+    registered_us=(),
+):
+    """build_asset_master가 읽는 qdata 원천 — 2026-12-10 STSY 상장일과 같은 모양.
+
+    Massive는 기본으로 STSY·NONM 이름을 비워 보낸다. 앱 저장소는 임시 경로다(운영 S3 기본값을 쓰지 않는다).
+    registered_us는 이미 앱 ID가 있는 미국 티커다.
+    """
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    registry = [{"meta_id": 1, "iso_code": "KR", "ticker": "005930", "created_at": "old"}]
+    registry += [
+        {"meta_id": 100 + i, "iso_code": "US", "ticker": ticker, "created_at": "old"}
+        for i, ticker in enumerate(registered_us)
+    ]
+    bi.storage.write_parquet(pd.DataFrame(registry), "asset_id_registry.parquet")
+    kr = pd.DataFrame(
+        {
+            "asof": pd.to_datetime(["2026-12-10"]),
+            "ticker": ["005930"],
+            "market": ["KOSPI"],
+            "name": ["삼성전자"],
+            "sector": ["전기전자"],
+            "mktcap": [500_000],
+        }
+    )
+    etf = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-12-10"]),
+            "ticker": ["069500"],
+            "name": [kr_etf_name],
+            "index_name": ["코스피 200"],
+            "mktcap": [10_000],
+            "aum": [0],
+            "shares": [100],
+        }
+    )
+    etf_prices = pd.DataFrame(
+        {"date": pd.to_datetime(["2026-12-10"]), "ticker": ["069500"], "nav": [95.5]}
+    )
+    us = pd.DataFrame(
+        {
+            "asof": pd.to_datetime(["2026-12-10"] * 3),
+            "ticker": ["AAPL", "STSY", "NONM"],
+            "name": list(us_names),
+            "type": ["CS", "ETF", "ETF"],
+            "active": [True, True, True],
+        }
+    )
+    monkeypatch.setattr(bi.qdata_api, "load_krx_stock_master", lambda: kr)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_etf_meta", lambda start: etf)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_etf_prices", lambda start: etf_prices)
+    monkeypatch.setattr(bi.qdata_api, "load_us_tickers", lambda active=True: us)
+    monkeypatch.setattr(bi.qdata_api, "load_us_ticker_details", lambda tickers: pd.DataFrame())
+    monkeypatch.setattr(bi.qdata_api, "load_us_prices", lambda start, columns: pd.DataFrame())
+    monkeypatch.setattr(bi.qdata_api, "load_us_symbols", load_us_symbols)
+
+
+def _symbol_directory(date, names):
+    """qdata us_symbols 한 날치 — names는 {티커: Nasdaq Trader 이름}."""
+    n = len(names)
+    return pd.DataFrame(
+        {
+            "date": pd.to_datetime([date] * n),
+            "ticker": list(names),
+            "name": list(names.values()),
+            "exchange": ["CBOE BZX"] * n,
+            "is_etf": [True] * n,
+            "is_test": [False] * n,
+            "financial_status": [None] * n,
+            "round_lot": pd.array([100] * n, dtype="Int64"),
+        }
+    )
+
+
+def test_asset_master_build_names_a_new_us_listing_and_leaves_out_the_unnamed(
+    monkeypatch, tmp_path, capsys
+):
+    asked = []
+
+    def symbols(asof=None):
+        asked.append(asof)
+        return _symbol_directory("2026-12-10", {"STSY": "iShares Systematic Treasury Active ETF"})
+
+    _stub_asset_master_sources(monkeypatch, tmp_path, symbols)
+
+    master = bi.build_asset_master()
+
+    # Massive 빈티지 날짜 이하의 최신 디렉터리를 읽는다.
+    assert asked == ["2026-12-10"]
+    names = master.set_index("ticker")["name"]
+    assert names["STSY"] == "iShares Systematic Treasury Active ETF"
+    assert "NONM" not in names.index
+    err = capsys.readouterr().err
+    assert "[warn] asset_master" in err and "NONM" in err
+
+
+def test_asset_master_build_reads_the_symbol_directory_only_on_blank_name_days(
+    monkeypatch, tmp_path
+):
+    def must_not_read(asof=None):
+        raise AssertionError("빈 이름이 없는 날 us_symbols를 읽었다")
+
+    _stub_asset_master_sources(
+        monkeypatch,
+        tmp_path,
+        must_not_read,
+        us_names=("Apple Inc.", "iShares Systematic Treasury Active ETF", "Named ETF"),
+    )
+
+    master = bi.build_asset_master()
+
+    assert set(master.loc[master["iso_code"].eq("US"), "ticker"]) == {"AAPL", "STSY", "NONM"}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError("clean/us_symbols.parquet 없음"),
+        KeyError("2026-12-10 이전 심볼 스냅샷이 없다"),
+    ],
+)
+def test_asset_master_build_goes_on_without_the_symbol_directory(
+    monkeypatch, tmp_path, capsys, error
+):
+    def unreadable(asof=None):
+        raise error
+
+    _stub_asset_master_sources(monkeypatch, tmp_path, unreadable)
+
+    master = bi.build_asset_master()
+
+    assert set(master.loc[master["iso_code"].eq("US"), "ticker"]) == {"AAPL"}
+    err = capsys.readouterr().err
+    assert type(error).__name__ in err and "STSY" in err and "NONM" in err
+
+
+def test_asset_master_build_ignores_a_stale_symbol_directory(monkeypatch, tmp_path, capsys):
+    # 9일 묵은 스냅샷 — 그사이 재사용된 티커라면 옛 종목 이름이 붙는다.
+    def stale(asof=None):
+        return _symbol_directory("2026-12-01", {"STSY": "Old Company Using The Same Ticker"})
+
+    _stub_asset_master_sources(monkeypatch, tmp_path, stale)
+
+    master = bi.build_asset_master()
+
+    assert "STSY" not in set(master["ticker"])
+    assert "2026-12-01" in capsys.readouterr().err
+
+
+def test_asset_master_build_stops_when_an_unnamed_ticker_already_has_an_app_id(
+    monkeypatch, tmp_path
+):
+    def symbols(asof=None):
+        return _symbol_directory("2026-12-10", {"STSY": "iShares Systematic Treasury Active ETF"})
+
+    _stub_asset_master_sources(monkeypatch, tmp_path, symbols, registered_us=("NONM",))
+
+    with pytest.raises(ValueError, match="NONM"):
+        bi.build_asset_master()
+    # 멈추면 레지스트리도 그대로다 — 앱은 직전 마스터를 계속 쓴다.
+    assert len(bi.storage.read_parquet("asset_id_registry.parquet")) == 2
+
+
+def test_asset_master_build_still_stops_on_a_blank_korean_name(monkeypatch, tmp_path):
+    def must_not_read(asof=None):
+        raise AssertionError("빈 이름이 없는 날 us_symbols를 읽었다")
+
+    # 069500은 레지스트리에 없다 — 한국 행이 미국 신규 상장처럼 빠지면 이 테스트가 깨진다.
+    _stub_asset_master_sources(
+        monkeypatch,
+        tmp_path,
+        must_not_read,
+        us_names=("Apple Inc.", "iShares Systematic Treasury Active ETF", "Named ETF"),
+        kr_etf_name=None,
+    )
+
+    with pytest.raises(ValueError, match=r"종목명 누락: \[\{'iso_code': 'KR', 'ticker': '069500'"):
+        bi.build_asset_master()
+
+
+def test_asset_master_build_fails_loudly_on_an_unexpected_directory_read_error(
+    monkeypatch, tmp_path
+):
+    # 없음(파일·스냅샷)만 대체 없이 넘어간다. 권한·손상 같은 읽기 오류는 그대로 멈춘다.
+    def broken(asof=None):
+        raise OSError("s3 읽기 실패")
+
+    _stub_asset_master_sources(monkeypatch, tmp_path, broken)
+
+    with pytest.raises(OSError, match="s3 읽기 실패"):
+        bi.build_asset_master()

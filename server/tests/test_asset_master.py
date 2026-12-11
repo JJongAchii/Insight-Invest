@@ -159,3 +159,99 @@ def test_kr_etf_fund_size_is_blank_without_that_days_nav():
     assert set(rows["fund_size_source"]) == {"krx_shares_x_nav"}
     # 가격 표 없이 부르면 0이 아니라 빈 값이다.
     assert am.kr_etf_rows(meta)["fund_size"].isna().all()
+
+
+def _us_listings_with_blank_names():
+    """2026-12-10 Massive 빈티지 — 그날 상장한 STSY는 이름이 비어 와서 마스터 빌드가 멈췄다."""
+    tickers = pd.DataFrame(
+        {
+            "asof": pd.to_datetime(["2026-12-10"] * 4),
+            "ticker": ["AAPL", "STSY", "BLNK", "NONM"],
+            "name": ["Apple Inc.", None, "  ", None],
+            "type": ["CS", "ETF", "ETF", "ETF"],
+            "active": [True, True, True, True],
+        }
+    )
+    details = pd.DataFrame(
+        {
+            "ticker": ["AAPL"],
+            "asof": pd.to_datetime(["2026-12-09"]),
+            "market_cap": [3_000_000],
+            "shares_outstanding": [15_000],
+            "weighted_shares_outstanding": [14_000],
+            "sic_description": ["Technology"],
+            "list_date": pd.to_datetime(["1980-12-12"]),
+        }
+    )
+    # 같은 날 Nasdaq Trader 심볼 디렉터리(qdata us_symbols 스키마). NONM은 여기에도 없다.
+    symbols = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-12-10"] * 3),
+            "ticker": ["AAPL", "STSY", "BLNK"],
+            "name": [
+                "Apple Inc. - Common Stock",
+                "iShares Systematic Treasury Active ETF",
+                "Blank Name Test ETF",
+            ],
+            "exchange": ["NASDAQ", "CBOE BZX", "NYSE ARCA"],
+            "is_etf": [False, True, True],
+            "is_test": [False, False, False],
+            "financial_status": ["N", None, None],
+            "round_lot": pd.array([100, 100, 100], dtype="Int64"),
+        }
+    )
+    return tickers, details, symbols
+
+
+def _registry(*keys):
+    return pd.DataFrame(
+        [
+            {"meta_id": i + 1, "iso_code": iso, "ticker": ticker, "created_at": "old"}
+            for i, (iso, ticker) in enumerate(keys)
+        ],
+        columns=am.REGISTRY_COLUMNS,
+    )
+
+
+def test_fill_blank_names_takes_the_symbol_directory_name():
+    tickers, details, symbols = _us_listings_with_blank_names()
+    rows = am.us_rows(tickers, details)
+    assert am.blank_name_tickers(rows) == ["BLNK", "NONM", "STSY"]  # 공백뿐인 이름도 빈 이름이다
+
+    filled = am.fill_blank_names(rows, symbols)
+
+    names = filled.set_index("ticker")["name"]
+    assert names["STSY"] == "iShares Systematic Treasury Active ETF"
+    assert names["BLNK"] == "Blank Name Test ETF"
+    assert names["AAPL"] == "Apple Inc."  # Massive 이름이 있으면 디렉터리 표기로 바꾸지 않는다
+    assert am.blank_name_tickers(filled) == ["NONM"]
+
+
+def test_an_unnamed_listing_without_an_app_id_is_left_out_and_the_rest_composes():
+    tickers, details, symbols = _us_listings_with_blank_names()
+    rows = am.fill_blank_names(am.us_rows(tickers, details), symbols)
+
+    us, dropped = am.drop_unnamed(rows, _registry(("KR", "005930"), ("US", "AAPL")))
+
+    assert dropped == ["NONM"]
+    kr, etf, _ = _source_parts()
+    source = am.compose_source_master(kr, etf, us)
+    assert set(source.loc[source["iso_code"].eq("US"), "ticker"]) == {"AAPL", "STSY", "BLNK"}
+
+
+def test_an_unnamed_ticker_that_already_has_an_app_id_stops_instead_of_dropping():
+    # 이미 ID가 있는 종목은 보유·관심·전략이 참조할 수 있다 — 빼면 그 화면이 깨지므로 예전처럼 멈춘다.
+    tickers, details, symbols = _us_listings_with_blank_names()
+    rows = am.fill_blank_names(am.us_rows(tickers, details), symbols)
+
+    with pytest.raises(ValueError, match="NONM"):
+        am.drop_unnamed(rows, _registry(("US", "AAPL"), ("US", "NONM")))
+
+
+def test_compose_still_stops_on_a_blank_korean_name():
+    # 이름 없는 종목을 빼는 것은 미국 신규 상장 한정이다 — 한국 원천의 빈 이름은 여전히 빌드를 멈춘다.
+    kr, etf, us = _source_parts()
+    etf = etf.copy()
+    etf.loc[:, "name"] = None
+    with pytest.raises(ValueError, match="종목명 누락"):
+        am.compose_source_master(kr, etf, us)

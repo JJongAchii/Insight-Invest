@@ -44,6 +44,11 @@ def _text(series: pd.Series) -> pd.Series:
     return series.astype("string").str.strip()
 
 
+def _blank(text: pd.Series) -> pd.Series:
+    """_text로 다듬은 값이 비었는지 — 결측과 공백뿐인 문자열 모두."""
+    return text.isna() | text.eq("")
+
+
 def _integer(series: pd.Series) -> pd.Series:
     """JSON/API 경계에서 실수로 직렬화되지 않도록 금액을 nullable 정수로 고정한다."""
     return pd.to_numeric(series, errors="coerce").round().astype("Int64")
@@ -246,6 +251,53 @@ def us_rows(
     )
 
 
+def blank_name_tickers(rows: pd.DataFrame) -> list[str]:
+    """이름이 빈 행의 티커 정렬 목록."""
+    return sorted(_text(rows.loc[_blank(_text(rows["name"])), "ticker"]).tolist())
+
+
+def fill_blank_names(rows: pd.DataFrame, symbols: pd.DataFrame) -> pd.DataFrame:
+    """빈 이름을 Nasdaq 심볼 디렉터리(qdata ``us_symbols`` 한 날치)의 같은 티커 이름으로 채운다.
+
+    Massive가 상장 첫날 이름을 비워 보낸다(2026-12-10 STSY). 이름이 있는 행은 디렉터리 표기로
+    바꾸지 않는다.
+    """
+    if symbols.empty:
+        return rows
+    directory = symbols.assign(ticker=_text(symbols["ticker"]), name=_text(symbols["name"]))
+    directory = (
+        directory[~_blank(directory["ticker"]) & ~_blank(directory["name"])]
+        .sort_values("date")
+        .drop_duplicates("ticker", keep="last")
+        .set_index("ticker")["name"]
+    )
+    out = rows.copy()
+    name = _text(out["name"])
+    out["name"] = name.mask(_blank(name), _text(out["ticker"]).map(directory))
+    return out
+
+
+def drop_unnamed(rows: pd.DataFrame, registry: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """이름이 끝내 빈 행을 뺀다 — 앱 ID가 아직 없는 종목만. 반환은 (남은 행, 뺀 티커 정렬 목록).
+
+    ID가 없는 종목은 관심종목·보유·전략이 참조할 수 없어 빠져도 깨지는 화면이 없고, 이름이 생기는
+    회차에 새 ID를 받아 들어온다. 이미 ID가 있는 종목이 이름 없이 오면 빼지 않고 멈춘다 — 빠지면
+    그 종목을 참조하는 보유 화면과 전략 추적이 깨진다. 멈추면 앱은 직전 마스터를 유지한다.
+    미국 행에만 쓴다. 한국 원천의 빈 이름은 수집 결함이라 ``compose_source_master``가 멈춘다.
+    """
+    blank = _blank(_text(rows["name"]))
+    if not blank.any():
+        return rows, []
+    reg = registry.reindex(columns=REGISTRY_COLUMNS)
+    known = set(zip(_text(reg["iso_code"]).str.upper(), _text(reg["ticker"]), strict=True))
+    unnamed = rows.loc[blank]
+    keys = list(zip(_text(unnamed["iso_code"]).str.upper(), _text(unnamed["ticker"]), strict=True))
+    registered = sorted(ticker for iso, ticker in keys if (iso, ticker) in known)
+    if registered:
+        raise ValueError(f"자산 마스터 종목명 누락 (이미 앱 ID가 있어 빼지 않는다): {registered[:20]}")
+    return rows.loc[~blank].reset_index(drop=True), sorted(ticker for _, ticker in keys)
+
+
 def compose_source_master(*parts: pd.DataFrame) -> pd.DataFrame:
     source = pd.concat(parts, ignore_index=True)
     source["ticker"] = _text(source["ticker"])
@@ -258,7 +310,7 @@ def compose_source_master(*parts: pd.DataFrame) -> pd.DataFrame:
         "fund_size",
     ):
         source[column] = _integer(source[column])
-    bad_name = source["name"].isna() | source["name"].eq("")
+    bad_name = _blank(source["name"])
     if bad_name.any():
         sample = source.loc[bad_name, ["iso_code", "ticker"]].head(20)
         raise ValueError(f"자산 마스터 종목명 누락: {sample.to_dict(orient='records')}")
