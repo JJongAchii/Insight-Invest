@@ -91,7 +91,7 @@ const StockPriceFlowsChart: React.FC<StockPriceFlowsChartProps> = ({
     (frgnVisible && row.frgn != null) || (instVisible && row.inst != null)
   );
   const latest = observed.at(-1);
-  // One unit on the flow axis: 조 when the largest bar reaches 1조, otherwise 억 (design layer 2 §2).
+  // One unit on the flow axis: 조 when the largest bar reaches 1조, 억 from 1억, 만 below (design layer 2 §2).
   const flowAxis = useMemo(() => {
     const largest = Math.max(0, ...data.flatMap((row) => [row.frgn, row.inst]).map((eok) => Math.abs(eok ?? 0)));
     const axis = krwAxis(largest * 1e8);

@@ -36,11 +36,19 @@ test("a change reads 0원 only when it rounds to zero won, and missing values re
   assert.equal(fmtKrwChange(Number.NaN), "—");
 });
 
-test("axis ticks read in one unit per axis", () => {
+test("axis labels keep the digits of recharts ticks, one unit per axis", () => {
+  // Ticks recharts picks for a one-year cumulative flow of −1.3조 to 0 (design layer 2 review).
+  const jo = krwAxis(1.3e12);
+  assert.deepEqual([-1.4e12, -1.05e12, -0.7e12, -0.35e12, 0].map(jo), [`${M}1.4조`, `${M}1.05조`, `${M}0.7조`, `${M}0.35조`, "0"]);
   assert.equal(krwAxis(5e12)(2.5e12), "+2.5조");
   assert.equal(krwAxis(80e12)(75e12), "+75조");
   assert.equal(krwAxis(3e11)(-3.5e11), `${M}3,500억`);
+  assert.equal(krwAxis(2e8)(0.5e8), "+0.5억");
+  assert.equal(krwAxis(2e8)(1.5e8), "+1.5억");
+  assert.equal(krwAxis(5e7)(2e7), "+2,000만");
   assert.equal(krwAxis(0)(0), "0");
+  assert.equal(krwAxis(Number.NaN)(1e4), "+1만");
+  assert.equal(krwAxis(1e9)(Number.NaN), "—");
 });
 
 test("dollar amounts read in Korean units", () => {

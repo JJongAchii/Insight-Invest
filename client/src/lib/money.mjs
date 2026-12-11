@@ -125,21 +125,21 @@ export function fmtKrwChange(value) {
 }
 
 /**
- * Axis ticks for KRW amounts with one unit per axis (design layer 2 §2): 조 with one decimal when the largest
- * |value| on the axis reaches 1조, otherwise 억. Signed like fmtKrw; zero reads "0".
+ * Axis ticks for KRW amounts with one unit per axis (design layer 2 §2): 조 when the largest |value| on the axis
+ * reaches 1조, 억 from 1억, 만 below. A label keeps every digit its tick has, up to three decimals: recharts can
+ * space ticks 0.35조 apart, and a label rounded to one decimal would read −1.1조 for a gridline at −1.05조.
+ * Signed like fmtKrw; zero reads "0".
  * @param {number} maxAbs
  * @returns {(value: number) => string}
  */
 export function krwAxis(maxAbs) {
-  const jo = Number.isFinite(maxAbs) && Math.abs(maxAbs) >= 1e12;
+  const scale = Number.isFinite(maxAbs) ? Math.abs(maxAbs) : 0;
+  const [divisor, unit] = scale >= 1e12 ? [1e12, "조"] : scale >= 1e8 ? [1e8, "억"] : [1e4, "만"];
   return (value) => {
     if (!Number.isFinite(value)) return DASH;
-    // Ticks are round numbers: 조 keeps a decimal only when the tick has one ("+2.5조", "+75조").
-    const text = jo
-      ? (Math.round(Math.abs(value) / 1e11) / 10).toLocaleString("ko-KR", { maximumFractionDigits: 1 })
-      : grouped(Math.round(Math.abs(value) / 1e8), 0);
+    const text = (Math.abs(value) / divisor).toLocaleString("ko-KR", { maximumFractionDigits: 3 });
     if (roundsToZero(text)) return "0";
-    return `${value > 0 ? "+" : MINUS}${text}${jo ? "조" : "억"}`;
+    return `${value > 0 ? "+" : MINUS}${text}${unit}`;
   };
 }
 
