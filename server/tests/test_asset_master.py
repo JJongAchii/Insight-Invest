@@ -203,25 +203,49 @@ def _us_listings_with_blank_names():
     return tickers, details, symbols
 
 
-def test_us_rows_fills_a_blank_massive_name_from_the_symbol_directory():
+def _registry(*keys):
+    return pd.DataFrame(
+        [
+            {"meta_id": i + 1, "iso_code": iso, "ticker": ticker, "created_at": "old"}
+            for i, (iso, ticker) in enumerate(keys)
+        ],
+        columns=am.REGISTRY_COLUMNS,
+    )
+
+
+def test_fill_blank_names_takes_the_symbol_directory_name():
     tickers, details, symbols = _us_listings_with_blank_names()
+    rows = am.us_rows(tickers, details)
+    assert am.blank_name_tickers(rows) == ["BLNK", "NONM", "STSY"]  # 공백뿐인 이름도 빈 이름이다
 
-    names = am.us_rows(tickers, details, symbols=symbols).set_index("ticker")["name"]
+    filled = am.fill_blank_names(rows, symbols)
 
+    names = filled.set_index("ticker")["name"]
     assert names["STSY"] == "iShares Systematic Treasury Active ETF"
-    assert names["BLNK"] == "Blank Name Test ETF"  # 공백뿐인 이름도 빈 이름이다
+    assert names["BLNK"] == "Blank Name Test ETF"
     assert names["AAPL"] == "Apple Inc."  # Massive 이름이 있으면 디렉터리 표기로 바꾸지 않는다
+    assert am.blank_name_tickers(filled) == ["NONM"]
 
 
-def test_a_us_listing_named_nowhere_is_left_out_and_the_rest_composes():
+def test_an_unnamed_listing_without_an_app_id_is_left_out_and_the_rest_composes():
     tickers, details, symbols = _us_listings_with_blank_names()
+    rows = am.fill_blank_names(am.us_rows(tickers, details), symbols)
 
-    us, dropped = am.drop_unnamed(am.us_rows(tickers, details, symbols=symbols))
+    us, dropped = am.drop_unnamed(rows, _registry(("KR", "005930"), ("US", "AAPL")))
 
     assert dropped == ["NONM"]
     kr, etf, _ = _source_parts()
     source = am.compose_source_master(kr, etf, us)
     assert set(source.loc[source["iso_code"].eq("US"), "ticker"]) == {"AAPL", "STSY", "BLNK"}
+
+
+def test_an_unnamed_ticker_that_already_has_an_app_id_stops_instead_of_dropping():
+    # 이미 ID가 있는 종목은 보유·관심·전략이 참조할 수 있다 — 빼면 그 화면이 깨지므로 예전처럼 멈춘다.
+    tickers, details, symbols = _us_listings_with_blank_names()
+    rows = am.fill_blank_names(am.us_rows(tickers, details), symbols)
+
+    with pytest.raises(ValueError, match="NONM"):
+        am.drop_unnamed(rows, _registry(("US", "AAPL"), ("US", "NONM")))
 
 
 def test_compose_still_stops_on_a_blank_korean_name():
