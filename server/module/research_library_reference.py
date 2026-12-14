@@ -268,7 +268,7 @@ def _bis(raw):
     return rows
 
 
-FIP_JEL = ("G11", "G12", "G13", "G14", "G17")
+FIP_JEL = ("G11", "G12", "G13", "G14", "G17", "E43", "E44", "C58")
 FIP_SEARCH = "https://www.fedinprint.org/search?sort=sort_date_text+desc&facets%5B%5D=jel_literal_array%3A{}" \
              "&facets%5B%5D=contenttype_literal_array%3AWorking+Paper"
 
@@ -293,7 +293,7 @@ def _fip(soup, code):
 
 def _fip_read(fetch):
     rows = {}
-    for code in FIP_JEL:  # Crawl-delay 10: five listing requests, no item pages
+    for code in FIP_JEL:  # Respect the listing site's Crawl-delay without fetching item pages here.
         for row in _fip(fetch.soup(FIP_SEARCH.format(code)), code):
             if row["url"] in rows:
                 rows[row["url"]]["jel"] += " " + code
@@ -304,13 +304,18 @@ def _fip_read(fetch):
 
 ECB_INDEX = "https://www.ecb.europa.eu/pub/research/working-papers/html/index.en.html"
 ECB_YEAR = "https://www.ecb.europa.eu/pub/research/working-papers/html/papers-{}.include.en.html"
+ECB_DISCUSSION = "https://www.ecb.europa.eu/press/research-publications/discussion-papers/html/index.en.html"
+ECB_DISCUSSION_YEAR = ECB_DISCUSSION.replace("index.en.html", "papers-{}.include.en.html")
 ECB_MIN_ROWS = 15
 
 
-def _ecb(soup):
+def _ecb(soup, *, discussion=False):
     terms = soup.select("dt[isodate]")
     if not terms:
-        raise ValueError("ECB 작업논문 목록을 읽을 수 없음")
+        raise ValueError("ECB 연구 논문 목록을 읽을 수 없음")
+    series = "Discussion Paper" if discussion else "Working Paper"
+    pdf_pattern = (r"/pub/pdf/scpdps/ecb\.dp\d+[^/]*\.en\.pdf" if discussion
+                   else r"/pub/pdf/scpwps/ecb\.wp\d+[^/]*\.en\.pdf")
     rows = []
     for dt in terms:
         dd = dt.find_next_sibling("dd")
@@ -318,7 +323,7 @@ def _ecb(soup):
         if not anchor:
             continue
         p = urlsplit(link(anchor["href"], "https://www.ecb.europa.eu/"))
-        if p.hostname != "www.ecb.europa.eu" or not re.fullmatch(r"/pub/pdf/scpwps/ecb\.wp\d+[^/]*\.en\.pdf", p.path):
+        if p.hostname != "www.ecb.europa.eu" or not re.fullmatch(pdf_pattern, p.path):
             continue
         pdf = urlunsplit(("https", p.netloc, p.path, "", ""))
         authors = " · ".join(a.get_text(" ", strip=True) for a in dd.select("div.authors li"))
@@ -327,25 +332,27 @@ def _ecb(soup):
             if label.get_text(strip=True).casefold() == "jel code" and (value := label.find_next_sibling("dd")):
                 codes = " ".join(s.get_text(strip=True) for s in value.select("strong"))
         row = entry(anchor.get_text(" ", strip=True), pdf, authors, iso_date(dt.get("isodate", "")),
-                    pdf=pdf, venue="ECB Working Paper", jel=codes)
+                    pdf=pdf, venue="ECB " + series, jel=codes)
         if authors and jel_paper(row):
             rows.append(row)
     return rows, len(terms)
 
 
-def _ecb_read(fetch, today=None):
+def _ecb_read(fetch, today=None, *, discussion=False):
     year = (today or datetime.now(UTC).date()).year
+    listing = ECB_DISCUSSION_YEAR if discussion else ECB_YEAR
+    minimum = 1 if discussion else ECB_MIN_ROWS
     rows, listed = [], 0
     for y in (year, year - 1):
         try:
-            found, count = _ecb(fetch.soup(ECB_YEAR.format(y)))
+            found, count = _ecb(fetch.soup(listing.format(y)), discussion=discussion)
         except HTTPError as exc:  # early January: the new year's file may not exist yet
             if exc.code != 404 or y != year:
                 raise
             found, count = [], 0
         rows += found
         listed += count
-        if listed >= ECB_MIN_ROWS:
+        if listed >= minimum:
             break
     return rows
 
@@ -374,7 +381,7 @@ SOURCES = {
         read=_nber_read, detail=nber_paper, shelf="reference", keep=investment_title,
     ),
     "bis": Source(
-        "BIS Working Papers", "https://www.bis.org/wpapers/index.htm", "https://www.bis.org/doclist/wppubls.rss",
+        "BIS Working Papers", "https://www.bis.org/publications/bis-working-paper", "https://www.bis.org/doclist/wppubls.rss",
         "BIS 워킹페이퍼 중 JEL 금융시장·자산가격 분류(G1·E43·E44)의 투자 연구",
         read=lambda fetch: _bis(fetch.get("https://www.bis.org/doclist/wppubls.rss", RSS_MIME)),
         shelf="reference", keep=jel_paper,
@@ -382,12 +389,17 @@ SOURCES = {
     "feds": Source(
         "Federal Reserve System · Working Papers (Fed in Print)", "https://www.fedinprint.org/",
         FIP_SEARCH.format("G12"),
-        "연준 이사회와 지역 연준 워킹페이퍼 중 JEL 자산가격·포트폴리오·파생·시장 분류(G11–G14·G17)의 투자 연구",
-        read=_fip_read, shelf="reference", keep=investment_title,
+        "연준 워킹페이퍼의 자산가격·포트폴리오·시장 미시구조·금리·금융계량 연구(G11–G14·G17·E43·E44·C58)",
+        read=_fip_read, shelf="reference", keep=investment_title, revision=2,
     ),
     "ecb": Source(
         "European Central Bank · Working Papers", ECB_INDEX, ECB_INDEX,
         "ECB 워킹페이퍼 중 JEL 금융시장·자산가격 분류(G1·E43·E44·C58)의 투자 연구와 공개 PDF",
         read=_ecb_read, shelf="reference", keep=jel_paper,
+    ),
+    "ecb-discussion": Source(
+        "European Central Bank · Discussion Papers", ECB_DISCUSSION, ECB_DISCUSSION,
+        "Discussion Papers의 금융시장·자산가격·금융계량 관련 기명 연구와 공개 PDF",
+        read=lambda fetch: _ecb_read(fetch, discussion=True), shelf="reference", keep=jel_paper,
     ),
 }

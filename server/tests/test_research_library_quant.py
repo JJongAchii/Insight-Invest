@@ -86,6 +86,33 @@ def test_aqr_white_papers_use_the_listing_parser():
         ("Academic Alpha", "Thomas Maloney · Tobias J. Moskowitz", "2026-08-19")]
 
 
+def test_aqr_alternative_thinking_uses_its_own_category_and_report_pdf():
+    html = """<div class="search-list-v2__item"><h2>
+      <a href="/Insights/Research/Alternative-Thinking/Inflation-Redux">Inflation Redux?</a></h2>
+      <p class="article__date">September 15, 2026<span class="article__author">
+      <a>Portfolio Solutions Group</a></span></p></div>
+      <div class="search-list-v2__item"><h2><a href="/Insights/Research/White-Papers/Other">Other</a></h2>
+      <span class="article__author"><a>A. Writer</a></span></div>"""
+    source = quant.SOURCES["aqr-alternative-thinking"]
+    rows = source.read(Pages({source.listing: html}))
+    row, = rows
+    assert row["title"] == "Inflation Redux?" and row["issued"] == "2026-09-15"
+    page = """<a href="/-/media/AQR/Documents/Global-Footer/Legal.pdf">Legal</a>
+      <a href="/-/media/AQR/Documents/Alternative-Thinking/Inflation-Redux.pdf?sc_lang=en">Original</a>"""
+    paper = source.detail(row, Pages({row["url"]: page}))
+    assert paper["pdf"].endswith("/Alternative-Thinking/Inflation-Redux.pdf?sc_lang=en")
+    assert source.detail(row, Pages({row["url"]: page.replace("Alternative-Thinking", "Global-Footer")})) is None
+
+
+def test_aqr_working_paper_also_uses_the_listings_research_summary():
+    html = """<div class="search-list-v2__item"><h2>
+      <a href="/Insights/Research/Working-Paper/How-Global">How Global is Predictability?</a></h2>
+      <span class="article__author"><a>A. Researcher</a></span>
+      <p class="article__summary">A common asset pricing model predicts stock returns.</p></div>"""
+    rows = quant._aqr(html.encode(), quant.AQR_WORKING, working=True)
+    assert [r["title"] for r in rows] == ["How Global is Predictability?"]
+
+
 def test_man_detail_keeps_names_without_rating_badges():
     url = "https://www.man.com/insights/beyond-stock-selection"
     page = """<main><div id="article-authors">
@@ -109,6 +136,24 @@ def test_bridgewater_aia_feed_and_named_page():
        "author": [{"@type": "Person", "name": "Daniel Kang"}, {"@type": "Person", "name": "Yuxuan Zhu"}]}</script>"""
     assert quant.named_page(rows[0], Pages({url: page}))["authors"] == "Daniel Kang · Yuxuan Zhu"
     assert quant.named_page(rows[0], Pages({url: "<h1>Noisy Data Breaks RLVR</h1>"})) is None
+
+
+def test_bridgewater_ai_topic_uses_written_research_from_the_topic_page():
+    url = "https://www.bridgewater.com/research-and-insights/the-macro-implications-of-the-ai-capex-boom"
+    source = quant.SOURCES["bridgewater-ai-research"]
+    page = f"""<main><div class="PromoC-text">
+      <div class="PromoC-title"><a href="{url}">The Macro Implications of the AI Capex Boom</a></div>
+      <div class="PromoC-date">January 7, 2026</div>
+    </div></main>"""
+    row, = source.read(Pages({source.listing: page}))
+    assert row["url"] == url
+    report = """<meta name="author" content="Greg Jensen"/><main>
+      <div class="ArticlePage-pdfDownload"><a href="/_document/the-macro-implications?id=1">Download PDF</a></div>
+    </main>"""
+    paper = source.detail(row, Pages({url: report}))
+    assert paper["authors"] == "Greg Jensen" and paper["issued"] == "2026-01-07"
+    assert paper["pdf"].endswith("/_document/the-macro-implications?id=1")
+    assert source.detail(row, Pages({url: report.replace("ArticlePage-pdfDownload", "ArticlePage-video")})) is None
 
 
 def test_deshaw_keeps_market_insights_and_briefings_with_own_pages():
@@ -185,6 +230,24 @@ def test_robeco_theme_cards_and_signed_research():
     paper = quant.robeco_paper(rows[0], Pages({rows[0]["url"]: item}))
     assert paper["authors"] == "Matthias Hanauer" and "abstract_id=5031755" in paper["original"]
     assert quant.robeco_paper(rows[0], Pages({rows[0]["url"]: "<main>Unsigned</main>"})) is None
+
+
+def test_robeco_quant_insights_ignores_carousels_and_requires_research():
+    slug = "beyond-the-ai-giants"
+    url = quant.ROBECO_SITE + "/en-int/insights/2026/11/" + slug
+    source = quant.SOURCES["robeco-quant-insights"]
+    card = f"""<div class="card"><p><time>26-11-2026</time> · Insight</p>
+        <a class="stretched" href="{url}">Beyond the AI giants</a></div>"""
+    page = f'<div data-testid="insights-list">{card}</div>' + card.replace(slug, "recommended")
+    rows = source.read(Pages({source.listing: page}))
+    assert [r["url"] for r in rows] == [url]
+    original = """<main><div class="authors"><div data-testid="person-insight-list-item">
+        <span class="title">Mike Chen</span><p>Head of Next Gen Research</p></div></div>
+        <div data-testid="block-insights-image"><h4>Figure 1 | Analyst coverage</h4></div></main>"""
+    assert source.detail(rows[0], Pages({url: original}))["authors"] == "Mike Chen"
+    for weaker in (original.replace("Figure 1", "Read more"),
+                   original.replace("Head of Next Gen Research", "Product Sales")):
+        assert source.detail(rows[0], Pages({url: weaker})) is None
 
 
 def test_gmo_white_papers_exclude_the_forecast_series_and_read_the_banner():

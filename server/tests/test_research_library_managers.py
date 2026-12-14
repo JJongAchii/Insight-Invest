@@ -91,7 +91,9 @@ def test_amundi_lists_cards_and_filters_the_cma_topic():
     assert [(r["title"], r["issued"]) for r in rows] == [
         ("Pure momentum", "2026-11-04"), ("Asset Class Returns Forecasts H2 2026", "2026-08-19")]
     assert rows[0]["url"] == "https://research-center.amundi.com/article/pure-momentum"
-    cma = managers._amundi(page.encode(), managers.AMUNDI_THEMATIC, topic="Capital Market Assumptions")
+    cma_source = managers.SOURCES["amundi-cma"]
+    assert cma_source.listing.endswith("/topics/capital-market-assumptions")
+    cma = cma_source.read(FakeFetch({cma_source.listing: page}))
     assert [r["title"] for r in cma] == ["Asset Class Returns Forecasts H2 2026"]
     with pytest.raises(ValueError):
         managers._amundi(b"<main><p>no cards</p></main>", managers.AMUNDI_WP)
@@ -123,6 +125,15 @@ def test_amundi_detail_reads_authors_type_and_english_pdf():
     assert managers.amundi_paper(row, FakeFetch({AMUNDI_ITEM: amundi_item("Thematic Paper")}), None)["authors"]
     with pytest.raises(ValueError):
         managers.amundi_paper(row, FakeFetch({AMUNDI_ITEM: "<html><body>x</body></html>"}), "Working Paper")
+
+
+def test_amundi_cma_prefers_annual_report_over_key_findings():
+    row = {"title": "Capital Market Assumptions 2026", "url": AMUNDI_ITEM, "issued": "2026-04-21"}
+    page = amundi_item("Asset Class Views").replace("</body>", """
+    <a href="/files/nuxeo/dl/full-report?inline=" data-pdf-language="EN"
+       data-pa-props-click="2026.04 - Capital Market Assumptions 2026 - EN">EN</a></body>""")
+    paper = managers.amundi_paper(row, FakeFetch({AMUNDI_ITEM: page}), None)
+    assert paper["pdf"].endswith("/full-report?inline=")
 
 
 def vanguard_entry(kind, title, href, stamp="2026-12-02"):

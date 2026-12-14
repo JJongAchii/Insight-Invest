@@ -65,7 +65,7 @@ def ssa_paper(row, fetch):
 
 AMUNDI = "https://research-center.amundi.com"
 AMUNDI_WP = AMUNDI + "/publications/working-paper"
-AMUNDI_THEMATIC = AMUNDI + "/publications/thematic-paper"
+AMUNDI_CMA = AMUNDI + "/topics/capital-market-assumptions"
 AMUNDI_CMA_TOPIC = "Capital Market Assumptions"
 
 
@@ -127,6 +127,12 @@ def amundi_paper(row, fetch, kind):
         return None
     downloads = soup.select('a[href*="/files/nuxeo/dl/"]')
     english = [a for a in downloads if a.get("data-pdf-language", "").upper() == "EN"] or downloads
+    if kind is None:
+        full_report = [a for a in english if re.search(
+            r"^\d{4}\.\d{2}\s+-\s+Capital Market Assumptions 20\d{2}\s+-\s+EN$",
+            a.get("data-pa-props-click", ""), re.I,
+        )]
+        english = full_report or english
     pdf = link(english[0]["href"], row["url"]) if english else ""
     meta = page_meta(soup, row["url"])
     return {**row, "title": meta["title"] or row["title"], "authors": " · ".join(authors),
@@ -322,9 +328,9 @@ SOURCES = {
         detail=lambda row, fetch: amundi_paper(row, fetch, "Working Paper"),
     ),
     "amundi-cma": Source(
-        "Amundi Investment Institute · Capital Market Assumptions", AMUNDI_THEMATIC, AMUNDI_THEMATIC,
-        "Thematic Paper 중 Capital Market Assumptions 주제로 분류된 자산군 장기 수익률 전망",
-        read=lambda fetch: _amundi(fetch.get(AMUNDI_THEMATIC), AMUNDI_THEMATIC, topic=AMUNDI_CMA_TOPIC),
+        "Amundi Investment Institute · Capital Market Assumptions", AMUNDI_CMA, AMUNDI_CMA,
+        "Capital Market Assumptions 전용 주제의 연례 보고서·중간 개정·장기 자산배분 연구",
+        read=lambda fetch: _amundi(fetch.get(AMUNDI_CMA), AMUNDI_CMA, topic=AMUNDI_CMA_TOPIC),
         detail=lambda row, fetch: amundi_paper(row, fetch, None),
     ),
     "vanguard-research": Source(

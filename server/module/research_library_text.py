@@ -17,7 +17,7 @@ from module import (
 
 # Raise when the loader learns to read something it could not before: items it once found
 # unreadable are then tried again, once per version.
-VERSION = 2
+VERSION = 3
 PAGE_LIMIT = 22
 PAGE_TEXT_LIMIT = 16000
 # Publisher hosts of stored items, plus the scholarly hosts their originals link to.
@@ -150,10 +150,12 @@ def _landing(url: str) -> Extract | None:
             return None
         raise
     soup = BeautifulSoup(raw, "html.parser")
-    main = soup.find("main") or soup.find("article") or soup
+    parsed = urlsplit(url)
+    # These pages put the article in an editorial body, while HTML <article> marks related tiles.
+    editorial = soup.select_one(".AMMEditorial_body") if parsed.hostname == "am.jpmorgan.com" else None
+    main = editorial or soup.find("main") or soup.find("article") or soup
     citation = soup.select_one('meta[name="citation_pdf_url"][content]')
     pdf_links = [citation["content"]] if citation else []
-    parsed = urlsplit(url)
     if parsed.hostname == "www.aqr.com":
         pdf_links.extend(
             a["href"]

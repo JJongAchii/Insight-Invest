@@ -31,8 +31,8 @@ def sitemap(*locs):
 
 
 def test_bank_sources_are_registered_on_the_institution_shelf():
-    ids = {"ms-consilient", "ubs-yearbook", "jpmam-portfolio-insights", "gs-research", "gsam-qis",
-           "db-research"}
+    ids = {"ms-consilient", "ubs-yearbook", "jpmam-portfolio-insights", "jpmam-ltcma",
+           "jpmam-research-edge", "gs-research", "gs-top-of-mind", "gsam-qis", "db-research"}
     assert ids <= sources.SOURCES.keys()
     assert all(sources.SOURCES[i].shelf == "institution" for i in ids)
     assert "cdn.jpmorganfunds.com" in sources.SOURCES["jpmam-portfolio-insights"].allowed
@@ -46,6 +46,7 @@ def test_sitemap_listing_keeps_series_items_without_lastmod_dates():
     rows = banks._sitemap_rows(fetch, banks.EV_SITEMAP, banks.EV_ITEM, "Eaton Vance")
     assert [r["url"] for r in rows] == [ev + "consilient-observer/to-free-or-not-to-free.html"]
     assert rows[0]["issued"] == "" and rows[0]["title"] == "To free or not to free"
+    assert rows[0]["_listing_date_hint"] == "2026-08-03"
     with pytest.raises(ValueError):
         banks._sitemap_rows(Pages({banks.EV_SITEMAP: sitemap()}), banks.EV_SITEMAP, banks.EV_ITEM, "Eaton Vance")
 
@@ -133,6 +134,38 @@ def test_jpmam_lists_research_series_and_keeps_only_public_report_pdfs():
         banks.jpmam_paper(rows[0], Pages({JPM_SIAG: "<html><body>Moved</body></html>"}))
 
 
+def test_ltcma_uses_dated_releases_for_editions_of_one_landing_page():
+    base = banks.JPMAM_BASE.split("/insights/")[0] + "/about-us/media/press-releases/"
+    current = base + "jp-morgan-releases-2027-long-term-capital-market-assumptions/"
+    previous = base + "jp-morgan-unveils-2026-long-term-capital-market-assumptions/"
+    source = sources.SOURCES["jpmam-ltcma"]
+    fetch = Pages({source.listing: sitemap(banks.JPMAM_LTCMA, current, previous, base + "fund-launch/")})
+    rows = source.read(fetch)
+    assert [r["url"] for r in rows] == [current, previous]
+    for row, date in zip(rows, ("2026-10-19", "2025-10-20"), strict=True):
+        url = row["url"]
+        page = f"""<meta property="og:title" content="Long-Term Capital Market Assumptions"/>
+        <meta property="article:published_time" content="{date}"/>
+        <a href="{banks.JPMAM_LTCMA}">Portfolio Insights</a>"""
+        paper = source.detail(row, Pages({url: page}))
+        assert paper["url"] == url and paper["issued"] == date
+        assert paper.get("original") is None
+        assert source.detail(row, Pages({url: page.replace(banks.JPMAM_LTCMA, base)})) is None
+
+
+def test_research_edge_requires_the_declared_series_and_research_topic():
+    url = banks.JPMAM_UK_EQUITY + "systematic-active-research-on-ai-driven-markets/"
+    source = sources.SOURCES["jpmam-research-edge"]
+    rows = source.read(Pages({source.listing: sitemap(url, banks.JPMAM_UK_EQUITY, JPM_SIAG)}))
+    assert [row["url"] for row in rows] == [url]
+    page = """<script type="application/ld+json">{"@type":"Article","headline":"Systematic Active Research",
+    "articleSection":"Research Edge","datePublished":"2026-12-07","author":{"name":"Nick Horne"}}</script>"""
+    assert source.detail(rows[0], Pages({url: page}))["issued"] == "2026-12-07"
+    for unrelated in (page.replace("Research Edge", "Equity Views"),
+                      page.replace("Systematic Active Research", "Introducing our new fund")):
+        assert source.detail(rows[0], Pages({url: unrelated})) is None
+
+
 GS = "https://www.goldmansachs.com/insights/goldman-sachs-research/"
 
 
@@ -144,6 +177,20 @@ def gs_page(title, slug, keywords='["Macroeconomics","Artificial Intelligence"]'
     <a title="Read the Report" href="/pdfs/insights/goldman-sachs-research/{slug}/report-redacted.pdf">Read</a>
     <a href="/pdfs/insights/goldman-sachs-research/india-womenomics/India-Womenomics-redacted.pdf">Related</a>
     </body></html>"""
+
+
+def test_top_of_mind_reads_its_own_series_and_rejects_transcripts():
+    slug = "is-the-ai-investment-cycle-durable"
+    url = banks.GS_TOP + "/" + slug
+    source = sources.SOURCES["gs-top-of-mind"]
+    rows = source.read(Pages({source.listing: sitemap(url, GS + slug, banks.GS_TOP)}))
+    assert [row["url"] for row in rows] == [url]
+    page = gs_page("Is the AI Investment Cycle Durable?", slug)
+    paper = source.detail(rows[0], Pages({url: page}))
+    assert paper["pdf"].endswith("/" + slug + "/report-redacted.pdf")
+    assert paper["venue"].endswith("Top of Mind")
+    transcript = page.replace("/goldman-sachs-research/" + slug, "/goldman-sachs-exchanges/" + slug)
+    assert source.detail(rows[0], Pages({url: transcript})) is None
 
 
 def test_goldman_sachs_research_drops_outlooks_and_non_market_themes():

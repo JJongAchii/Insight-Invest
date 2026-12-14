@@ -248,6 +248,17 @@ def test_abstract_is_read_from_confirmed_doi_metadata(monkeypatch):
     assert document.page_count == 0 and document.url == url
 
 
+def test_jpmam_text_reads_editorial_body_instead_of_related_article_tiles(monkeypatch):
+    url = "https://am.jpmorgan.com/gb/en/asset-management/adv/insights/portfolio-insights/equity/example/"
+    body = " ".join(f"Research sample {i} covers the effect of dispersion on momentum across markets."
+                    for i in range(16))
+    page = f'<div class="AMMEditorial_body"><p>{body}</p></div><article><p>Related item only</p></article>'
+    monkeypatch.setattr(source.sources, "fetch_public", lambda *_args, **_kwargs: (page.encode(), {}))
+    document = source.load({"url": url})
+    assert document.scope == "page_text"
+    assert document.text == body
+
+
 def test_hidden_items_are_never_analyzed_and_institutions_go_first(arrival):
     state = library.load()
     state["arrivals"]["off"] = {**arrival, "id": "off", "source": "rfs", "title": "Corporate Investment and Disclosure",

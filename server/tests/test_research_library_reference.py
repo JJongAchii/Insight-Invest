@@ -137,10 +137,11 @@ FIP = """<div class="search-result-detail"><p><span class="content-type">Working
 def test_fed_in_print_reads_each_jel_listing_and_drops_banking():
     fetch = Fetch({"fedinprint.org/search": FIP})
     rows = ref._fip_read(fetch)
-    assert len(fetch.seen) == 5 and all("jel_literal_array%3AG1" in url for url in fetch.seen)
+    assert fetch.seen == [ref.FIP_SEARCH.format(code) for code in
+                          ("G11", "G12", "G13", "G14", "G17", "E43", "E44", "C58")]
     assert rows[0]["authors"] == "Corey Feldman · Thomas B. King" and rows[0]["issued"] == "2026-10-14"
     assert rows[0]["url"] == "https://www.fedinprint.org/item/fedhwp/103966/original"
-    assert rows[0]["jel"] == "G11 G12 G13 G14 G17"
+    assert rows[0]["jel"] == "G11 G12 G13 G14 G17 E43 E44 C58"
     assert [r["title"] for r in rows if sources.qualifies("feds", r)] == ["Monetary-Policy Risk and Equilibrium Asset Prices"]
     with pytest.raises(ValueError):
         ref._fip(BeautifulSoup("<html><body>Maintenance</body></html>", "html.parser"), "G12")
@@ -191,3 +192,17 @@ def test_ecb_year_files_follow_the_calendar_and_reach_back_in_january():
     assert len(full.seen) == 1
     with pytest.raises(ValueError):
         ref._ecb(BeautifulSoup("<p>moved</p>", "html.parser"))
+
+
+def test_ecb_discussion_papers_use_their_own_pdfs_and_keep_market_research():
+    ai = ecb_paper("2026-09-22", 32, "Artificial intelligence and financial markets", ["G1", "G14"])
+    trade = ecb_paper("2026-07-14", 31, "Geoeconomics and trade", ["F1"])
+    page = (ai + trade).replace("/scpwps/ecb.wp", "/scpdps/ecb.dp")
+    fetch = Fetch({"/discussion-papers/html/papers-2026": page})
+    rows = ref._ecb_read(fetch, today=date(2026, 12, 14), discussion=True)
+    assert fetch.seen == [ref.ECB_DISCUSSION_YEAR.format(2026)]
+    row, = rows
+    assert row["title"] == "Artificial intelligence and financial markets"
+    assert row["pdf"].endswith("/scpdps/ecb.dp32~abc.en.pdf")
+    assert row["venue"] == "ECB Discussion Paper"
+    assert sources.SOURCES["ecb-discussion"].shelf == "reference"
