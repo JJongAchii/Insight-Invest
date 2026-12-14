@@ -3,7 +3,7 @@
     {
       "group": "규칙 미공개",
       "name": "J.P. Morgan Quant Macro Index",
-      "reason": "국면 규칙 미확인 — 2차 조사에서도 공개 자료 없음(7개 지표·50개 신호만). 사용자가 제공한 2020-06 Macro Quant 컨퍼런스 요약(32쪽 전체 확인)에도 없고, 구성의 출처 문서(\"Framework for style investing\")는 고객 전용"
+      "reason": "국면 규칙 미확인 — 2차 조사에서도 공개 자료 없음(7개 지표·50개 신호만). 사용자가 제공한 2020-06 Macro Quant 컨퍼런스 요약(32쪽 전체 확인)에도 없고, 구성의 출처 문서(\"Framework for style investing\")는 고객 전용. J.P. Morgan 고유 지수의 SEC 공시(424B2·FWP) 전문 검색에서도 국면 규칙은 `spdji_cycle` 말고 없다(4차, 2026-12)"
     },
     {
       "group": "규칙 미공개",
@@ -28,7 +28,7 @@
     {
       "group": "규칙 미공개",
       "name": "BlackRock DYNF 경제 국면 판정",
-      "reason": "입력(12개월 앞 GDP 컨센서스 나우캐스트·침체 확률, 주식 수익률·Risk Tolerance Index, 금리·변동성)과 국면→팩터 지도(Recovery → 가치·소형, Expansion → 모멘텀·성장, Slowdown·Contraction → 퀄리티·저변동)는 BlackRock 원문(2026-06), 국면을 정하는 규칙은 \"assessment\"로만 서술"
+      "reason": "입력(12개월 앞 GDP 컨센서스 나우캐스트·침체 확률, 주식 수익률·Risk Tolerance Index, 금리·변동성)과 국면→팩터 지도(Recovery → 가치·소형, Expansion → 모멘텀·성장, Slowdown·Contraction → 퀄리티·저변동)는 BlackRock 원문(2026-06), 국면을 정하는 규칙은 \"assessment\"로만 서술. 다른 상품인 BlackRock Dynamic Factor Index(지수)의 경제 국면 신호는 방법서에 규칙이 공개되어 `blk_dynfactor_cycle`(§7.3)로 구현한다 — 펀드가 같은 규칙을 쓰는지는 확인되지 않는다"
     },
     {
       "group": "규칙 미공개",
@@ -63,12 +63,12 @@
     {
       "group": "규칙 미공개",
       "name": "Morgan Stanley Global Risk Demand Index",
-      "reason": "위험자산 대비 안전자산 성과라는 정의만 MS 원문, 구성 미공개"
+      "reason": "구성 10개(위험·안전 자산 7쌍 — 주식 대 G10 국채, Russell 성장 대 가치, 산업금속 대 귀금속, EM 대 G10 국채, BBB 대 AAA 회사채, AAA 회사채 대 국채, 미국 스왑 스프레드 — 와 주식·채권·FX 변동성)와 하루 늦은 공표는 MS 원문(2010 SEC FWP), 결합식·가중·표준화 창은 미공개. 같은 문서의 '표준화 I-GRDI < −1.6이면 캐리 전략 중단'은 MS 판매 전략의 필터이지 공식 국면 경계가 아니다. 값을 Bloomberg로 받게 되면 F2 후보"
     },
     {
       "group": "규칙 미공개",
       "name": "SSGA Market Regime Indicator",
-      "reason": "입력(주식·통화 내재변동성, 위험채권 스프레드), 5국면(Euphoria~Crisis), 0~100% 척도, 분기말 판정은 원문. 결합 공식·가중·정규화 미공개(10/33/66/90% 경계는 차트 축에서 읽은 노트 추론). 2017 SEC 제출 문서: 입력 3개·5국면, Euphoria는 \"10% 미만의 시간\"; 2026 월간 노트는 입력이 더 넓고 \"신호 강도에 비례\"해 배분"
+      "reason": "입력(주식·통화 내재변동성, 위험채권 스프레드), 5국면(Euphoria~Crisis), 0~100% 척도, 분기말 판정은 원문. 결합 공식·가중·정규화 미공개(10/33/66/90% 경계는 SSGA 원문 여러 판(2020-11, 2022-12~2024-06)의 축 눈금과 '평균 위·아래' 정의 문구에서 읽은 추론; SEC 경로에도 공식이 없고 2015 계약서가 MRI를 SSGA 고유 자산으로 규정). 2017 SEC 제출 문서: 입력 3개·5국면, Euphoria는 \"10% 미만의 시간\"; 2026 월간 노트는 입력이 더 넓고 \"신호 강도에 비례\"해 배분"
     },
     {
       "group": "규칙 미공개",
@@ -118,7 +118,7 @@
     {
       "group": "규칙 미공개",
       "name": "Goldman Sachs Bull/Bear Market Indicator",
-      "reason": "6개 입력의 역사적 백분위 평균, 70% = 위험 구간은 GS 원문, 백분위 창과 곡선 정의 미공개"
+      "reason": "6개 입력의 역사적 백분위 평균(2020-03·2022-09 GS 원문 두 판의 판독으로 평균식 검산), 70% = 위험 구간은 GS 원문, 백분위 창과 곡선 정의 미공개"
     },
     {
       "group": "입력 전용·유료",
@@ -133,7 +133,7 @@
     {
       "group": "규칙 미공개",
       "name": "Citi Macro Risk Index",
-      "reason": "지수 구성 미공개(20일·100일 이동평균 교차 규칙만 Bloomberg 보도)"
+      "reason": "구성(EM 국채 스프레드, 미국 신용·스왑 스프레드, FX·주식·스왑금리 내재변동성의 동일가중)은 SSGA가 SEC에 낸 문서의 용어 설명(2차), 정규화·창·임계 미공개(20일·100일 이동평균 교차 규칙은 Bloomberg 보도)"
     },
     {
       "group": "규칙 미공개",
@@ -210,37 +210,37 @@
     {
       "name": "Panic/Euphoria Model (\"Levkovich Index\")",
       "institution": "Citi US 주식 전략",
-      "rule": "주간 9개 시장 심리 입력(NYSE 공매도 비율, 신용융자, Nasdaq/NYSE 거래량, II·AAII 강세 비율, 개인 MMF, 풋/콜, CRB 선물, 휘발유 가격, 풋/콜 프리미엄 비율)의 합성. Panic < −0.17, Euphoria > +0.45~+0.47(Citi 자체 2012-09·2013-02 차트 판독; 0.38은 2025년 언론에만 나와 날짜와 함께 따로 기록). 역발상: Euphoria 뒤 12개월 하락 확률 80~83%, Panic 뒤 상승 확률 95% 이상(2012~2019 백테스트)",
+      "rule": "주간 9개 시장 심리 입력(NYSE 공매도 비율, 신용융자, Nasdaq/NYSE 거래량, II·AAII 강세 비율, 개인 MMF, 풋/콜, CRB 선물, 휘발유 가격, 풋/콜 프리미엄 비율)의 합성. Panic < −0.17(Citi 원문 차트 2012-09·2013-02 판독 −0.173·−0.168, 4차 확인). Euphoria는 시기별로 나눈다: 2012~13년 약 +0.46(같은 차트 +0.455·+0.465), 2016년 이후 언론의 0.38(Citi 원문에서는 못 찾음 — 2013~2016 사이 선이 바뀌었을 수 있다). 2008년 차트의 선은 +0.6/−0.3 부근에서 휘어 있었다는 2차 서술도 있다. 역발상: Euphoria 뒤 12개월 하락 확률 80~83%, Panic 뒤 상승 확률 95% 이상(2012~2019 백테스트)",
       "source_type": "Citi 원문 차트(2012-09·2013-02, \"The Other PE\", 1987-01부터)와 언론(CNBC 2016·2019, Yahoo Finance 2025 — fetch 도구 추출), 보관 기사(Business Insider 2013 archive)",
-      "blocked": "집계·가중·정규화(Citi 원문에도 공개 안 됨), 주간 이력, 유료 입력 둘(Investors Intelligence, CRB)"
+      "blocked": "집계·가중·정규화(Citi 원문에도 공개 안 됨 — 4차 조사에서 Citi 블로그·공개 저장소·팟캐스트 대본·SEC 전문 검색 모두 없음), 주간 이력(Citi가 지난주 값을 고친 사례가 있어 빈티지 재현 불가), 유료 입력 둘(Investors Intelligence, CRB)"
     },
     {
       "name": "침체 트리거 4개",
       "institution": "Deutsche Bank Research (Jim Reid 팀, 2023-09)",
-      "rule": "단기금리 24개월 +2.5%p (3년 안 침체 적중 69%), 물가 24개월 +3%p (77%), 수익률곡선 역전 (74.1%, 1953년 침체 이후 79.9%), 유가 12개월 +25%·24개월 +50% (45.9%·48.2%); 1854년 이후 미국 침체 34회; 2023-09 네 개 모두 발동",
+      "rule": "단기금리 24개월 +2.5%p (3년 안 침체 적중 69%; 다른 보도는 '1년 +1.5%p 또는 2년 +2.5%p'), 물가 24개월 +3%p (77%), 수익률곡선 역전 (74.1%, 1953년 침체 이후 79.9%), 유가 12개월 +25%·24개월 +50% (45.9%·48.2%); 1854년 이후 미국 침체 34회; 2023-09 네 개 모두 발동",
       "source_type": "언론(Fortune 2023-09-28, fetch 도구). DB 원문은 고객 전용",
-      "blocked": "원문 제목, 곡선의 만기 정의, 적중률 계산법"
+      "blocked": "원문 제목, 곡선의 만기 정의, 적중률 계산법, 사건의 셈 단위(월마다 발동인지 첫 발동만인지)와 중복 처리"
     },
     {
       "name": "4국면 신용/주식 사이클",
       "institution": "Citigroup Investment Research (2007-10)",
       "rule": "스프레드 방향 × 주가 방향: 국면 1 스프레드↓·주가↓, 2 둘 다 ↑(미성숙 강세), 3 스프레드↑·주가↑(성숙 강세), 4 둘 다 ↓. 국면 2는 2003-03, 국면 3은 2007-06-12(HY 스프레드 바닥)부터",
       "source_type": "언론(MoneyWeek 2007-11-07, Citi 논문 직접 인용)",
-      "blocked": "전환점 판정 알고리즘(원 논문도 사후 날짜만 — 노트의 필터는 추론), 저자"
+      "blocked": "전환점 판정 알고리즘(원 논문도 사후 날짜만 — 노트의 필터는 추론), 원 논문과 저자(2007-10, 미상). 이후 같은 틀은 Robert Buckland(주식 전략)·Matt King(신용 전략)의 것으로 언론 재게시본만 있다(2차: HY 약 600bp·IG 약 175bp가 침체 신호 수준)"
     },
     {
       "name": "약세장 신호(signposts)",
       "institution": "BofA Global Research (Savita Subramanian)",
-      "rule": "2020년 19개 항목(연준 인상 ≥ 75bp, 신용 긴축, 12개월 ≥ 11%·24개월 ≥ 30% 수익, 저품질·모멘텀·성장 우위, Rule of 20, 최근 3개월 VIX > 20 등) — 1968년 이후 80% 발동 시 약세장. 2025~26년 10개 항목 — 약 70%, 1990년 이후 약세장 전 평균 7개",
+      "rule": "2020년 19개 항목(연준 인상 ≥ 75bp, 신용 긴축, 12개월 ≥ 11%·24개월 ≥ 30% 수익, 저품질·모멘텀·성장 우위, Rule of 20, 최근 3개월 VIX > 20 등) — 1968년 이후 80% 발동 시 약세장. 2024년 10개 항목(Fortune 2024-06-17, 임계 포함: 소비자신뢰 정점 6개월 안 110 이상, 소비자 주식 순강세 > 20%, Sell Side Indicator 'sell', 장기성장 기대 5년 평균 + 1σ, M&A 10년 평균 + 1σ, 밸류에이션 + 물가 10년 평균 + 1σ, 저PER가 고PER에 2.5%p 이상 뒤처짐, 곡선 역전, Credit Stress Indicator < 0.25, SLOOS 대기업 C&I 기준 강화) — 1990년 이후 정점 전 평균 70%(7개)",
       "source_type": "언론(CNBC 2020·2026, Fortune 2025, Bloomberg 2026)",
-      "blocked": "10개 항목 목록, 여러 항목의 임계, 19 → 10 변경으로 일관된 이력 없음"
+      "blocked": "BofA 원문(고객 전용), 19 → 10 변경, 2024 → 2025 사이 변경 가능성(2025-10 보도의 '신용 여건 완화'는 2024년 'SLOOS 긴축'과 방향이 반대)으로 일관된 이력 없음, Sell Side Indicator·Credit Stress Indicator는 BofA 전용"
     },
     {
       "name": "위험선호 횡단면 기울기 (`risk_appetite_slope`, §7.6에서 이동)",
-      "institution": "Credit Suisse GRAI (Bank of Canada 서술)",
-      "rule": "다수 주식·채권 지수의 6개월 초과수익을 12개월 변동성에 회귀한 기울기 → panic / euphoria",
-      "source_type": "중앙은행 서술(2차, 1차 조사)",
-      "blocked": "원문, panic·euphoria 경계"
+      "institution": "Credit Suisse GRAI (Wilmot·Mielczarski·Sweeney, CSFB 2004)",
+      "rule": "선진국·신흥국 주식·채권 지수 64개의 6개월 현금 대비 초과수익을 12개월 변동성에 회귀한 기울기, 일간 → panic / euphoria(언론: euphoria는 +5 아래로 내려가면 벗어남·고점 7.3, panic −3 부근)",
+      "source_type": "중앙은행 서술 3건이 같은 사양(ECB FSR 2007-06 표 D.2, 분데스방크 월보 2005-10, BoC FSR 2005-06 — 2차 상위), CS 원문 차트(2011, 제3자 사본, 경계 표시 없음), 언론",
+      "blocked": "CSFB 원 방법서(고객 전용, CS는 2023년 UBS에 합병), 가중 방식('weighted' 회귀로만 보도), 64개 자산 목록, panic·euphoria 경계. 원문이 있는 같은 방식의 지수는 `bbk_risk_appetite`(§7.6 P3)로 옮겼다"
     }
   ]
 }
