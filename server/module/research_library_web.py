@@ -422,6 +422,7 @@ class Source:
     shelf: str = "institution"
     hosts: tuple[str, ...] = ()
     keep: Callable | None = field(default=None, compare=False)
+    revision: int = 1  # Advance when coverage changes while the listing URL stays the same.
 
     @property
     def allowed(self):

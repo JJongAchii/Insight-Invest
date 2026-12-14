@@ -41,7 +41,7 @@ def _aqr(raw, base, working=False, category=None):
     """AQR's research lists. They are ordered by AQR's curation rather than strictly by date, which
     does not matter here: the scan compares the whole listed set with what it has already seen."""
     category = category or ("/working-paper/" if working else "/journal-article/")
-    cards = BeautifulSoup(raw, "html.parser").select(".search-list__item")
+    cards = BeautifulSoup(raw, "html.parser").select(".search-list__item, .search-list-v2__item")
     rows = []
     for card in cards:
         a = card.select_one("h2 a[href]")
@@ -51,8 +51,10 @@ def _aqr(raw, base, working=False, category=None):
         url = link(a["href"], base)
         if urlsplit(url).hostname != "www.aqr.com" or f"/research{category}" not in url.lower():
             continue
-        if NON_PAPERS.search(title) or (working and not INVESTMENT_RESEARCH.search(title)
-                                        and not QUANT_METHODS.search(title)):
+        summary = card.select_one(".article__summary") if working else None
+        subject = title + " " + summary.get_text(" ", strip=True) if summary else title
+        if NON_PAPERS.search(title) or (working and not INVESTMENT_RESEARCH.search(subject)
+                                        and not QUANT_METHODS.search(subject)):
             continue
         date = card.select_one(".article__date")
         author = " · ".join(n.get_text(" ", strip=True) for n in card.select(".article__author a"))
@@ -62,6 +64,13 @@ def _aqr(raw, base, working=False, category=None):
     if not cards or not any(c.select_one("h2 a[href]") for c in cards):
         raise ValueError("AQR 논문 목록을 읽을 수 없음")
     return rows
+
+
+def aqr_alternative_paper(row, fetch):
+    soup = fetch.soup(row["url"])
+    pdf = next((url for url in pdf_links(soup, row["url"], {"www.aqr.com"})
+                if "/documents/alternative-thinking/" in urlsplit(url).path.lower()), "")
+    return {**row, "pdf": pdf} if pdf else None
 
 
 def _oxford(raw):
@@ -230,6 +239,39 @@ def named_page(row, fetch):
             "issued": row.get("issued") or meta["issued"], **({"pdf": meta["pdf"]} if meta["pdf"] else {})}
 
 
+BRIDGE_AI = "https://www.bridgewater.com/research-and-insights/artificial-intelligence"
+
+
+def _bridgewater_topic(raw, base):
+    cards = BeautifulSoup(raw, "html.parser").select("main .PromoC-text")
+    if not cards:
+        raise ValueError("Bridgewater 연구 주제 목록을 읽을 수 없음")
+    rows = []
+    for card in cards:
+        a = card.select_one(".PromoC-title a[href]")
+        stamp = card.select_one(".PromoC-date")
+        if not a or not stamp:
+            continue
+        title = a.get_text(" ", strip=True)
+        url = link(a["href"], base)
+        p = urlsplit(url)
+        if (p.hostname == "www.bridgewater.com" and re.fullmatch(r"/research-and-insights/[a-z0-9-]+/?", p.path)
+                and title and not NON_PAPERS.search(title)):
+            rows.append(entry(title, url, issued=iso_date(stamp.get_text(" ", strip=True))))
+    return rows
+
+
+def bridgewater_topic_paper(row, fetch):
+    soup = fetch.soup(row["url"])
+    a = soup.select_one(".ArticlePage-pdfDownload a[href]")
+    pdf = link(a["href"], row["url"]) if a else ""
+    p = urlsplit(pdf)
+    if p.hostname != "www.bridgewater.com" or not p.path.startswith("/_document/"):
+        return None
+    paper = named_page(row, _Parsed(soup))
+    return {**paper, "pdf": pdf} if paper and paper["issued"] else None
+
+
 DES_LIBRARY = "https://www.deshaw.com/library"
 DES_SERIES = {"Market Insights", "Market Briefing"}
 
@@ -250,7 +292,7 @@ def _deshaw(raw):
         if article["type"] not in DES_SERIES or article.get("video") or "/library/" not in url:
             continue
         title = BeautifulSoup((article.get("linkText") or "") + (article.get("text") or ""), "html.parser")
-        rows.append(entry(title.get_text(), url))
+        rows.append(entry(title.get_text(), url, _listing_date_hint=str(article.get("year") or "")))
     return rows
 
 
@@ -319,16 +361,24 @@ def research_affiliates_paper(row, fetch):
 
 ROBECO_SITE = "https://www.robeco.com"
 ROBECO_QUANT = ROBECO_SITE + "/en-int/themes/quantitative-research"
+# The Insights page's public "Quantitative investing" focus-theme filter.
+ROBECO_QUANT_INSIGHTS = ROBECO_SITE + "/en-int/insights?f=1lGPFVTmAOlbZWzlCrQHg0"
+ROBECO_QUANT_ROLE = re.compile(r"\b(?:next.gen research|quant(?:itative| equity)? research|chief researcher)\b", re.I)
 
 
-def _robeco(raw):
+def _robeco(raw, *, insights=False):
     soup = BeautifulSoup(raw, "html.parser")
-    links = soup.select('a.stretched[href*="/insights/20"]')
+    root = soup.select_one('[data-testid="insights-list"]') if insights else soup
+    links = root.select('a.stretched[href*="/insights/20"]') if root else []
     if not links:
         raise ValueError("Robeco 퀀트 연구 목록을 읽을 수 없음")
     rows = []
     for a in links:
         card = a.find_parent(class_="card")
+        if insights:
+            date = card.select_one("time") if card else None
+            if not date or not date.parent.get_text(" ", strip=True).endswith(("Insight", "Research")):
+                continue
         url = link(a["href"], ROBECO_SITE)
         title = a.get_text(" ", strip=True)
         text = card.get_text(" | ", strip=True) if card else ""
@@ -339,18 +389,31 @@ def _robeco(raw):
     return rows
 
 
-def robeco_paper(row, fetch):
+def robeco_paper(row, fetch, *, insights=False):
     """A Robeco insight signed by its researchers."""
     soup = fetch.soup(row["url"])
-    names = [b.get_text(" ", strip=True) for b in
-             soup.select('.authors [data-testid="person-insight-list-item"] .title')]
+    bylines = soup.select('.authors [data-testid="person-insight-list-item"]')
+    names = [name.get_text(" ", strip=True) for byline in bylines for name in byline.select(".title")]
     authors = _byline(names)
     if not authors:
         return None
     meta = page_meta(soup, row["url"])
-    original = next((link(a["href"]) for a in soup.select('a[href*="papers.ssrn.com"]') if link(a["href"])), "")
+    body = soup.find("main") or soup
+    original = next((link(a["href"]) for a in body.select('a[href*="papers.ssrn.com"]') if link(a["href"])), "")
+    pdf = ""
+    if insights:
+        if not any(ROBECO_QUANT_ROLE.search(byline.get_text(" ", strip=True)) for byline in bylines):
+            return None
+        pdf = next((url for url in pdf_links(body, row["url"], {"www.robeco.com"})
+                    if "/files/docm/" in url and "fact-sheet" not in url), "")
+        captions = body.select('[data-testid="block-insights-image"] h4, figcaption, table caption')
+        exhibit = any(re.match(r"(?:figure|chart|exhibit|table)\s+\d", el.get_text(" ", strip=True), re.I)
+                      for el in captions)
+        if not (pdf or original or exhibit):
+            return None
     return {**row, "title": meta["title"] or row["title"], "authors": authors,
-            "issued": row.get("issued") or meta["issued"], **({"original": original} if original else {})}
+            "issued": meta["issued"] or row.get("issued"), **({"original": original} if original else {}),
+            **({"pdf": pdf} if pdf else {})}
 
 
 GMO_SITEMAP = "https://www.gmo.com/sitemap.xml"
@@ -397,7 +460,7 @@ def gmo_paper(row, fetch):
 
 
 GRAHAM_FEED = "https://www.grahamcapital.com/quant-post/feed/"
-GRAHAM_EXCLUDED = re.compile(r"\breading list\b", re.I)
+GRAHAM_EXCLUDED = re.compile(r"\b(?:reading list|what to read)\b", re.I)
 
 
 def _graham(raw):
@@ -459,6 +522,8 @@ BIB_MIME = {"", "text/plain", "application/x-bibtex", "application/octet-stream"
 AQR_JOURNAL = "https://www.aqr.com/Insights/Research/Journal-Article"
 AQR_WORKING = "https://www.aqr.com/insights/research/working-paper"
 AQR_WHITE = "https://www.aqr.com/Insights/Research/White-Papers"
+AQR_ALTERNATIVE = "https://www.aqr.com/Insights/Research/Alternative-Thinking"
+AQR_ALTERNATIVE_LIST = "https://www.aqr.com/search?ContentTypes=Alternative+Thinking"
 BW_AIA = "https://www.bridgewater.com/aia-labs.rss"
 OXFORD = "https://oxford-man.ox.ac.uk/research/papers"
 TS_MARKETS = "https://www.twosigma.com/topic/markets-economy/feed/"
@@ -500,19 +565,32 @@ SOURCES = {
         "백서 목록에 실린 기명 연구",
         read=lambda fetch: _aqr(fetch.get(AQR_WHITE), AQR_WHITE, category="/white-papers/"),
     ),
+    "aqr-alternative-thinking": Source(
+        "AQR · Alternative Thinking", AQR_ALTERNATIVE, AQR_ALTERNATIVE_LIST,
+        "Alternative Thinking의 자산배분·팩터·시장 국면 연구와 AQR 보고서 PDF",
+        read=lambda fetch: _aqr(fetch.get(AQR_ALTERNATIVE_LIST), AQR_ALTERNATIVE_LIST,
+                              category="/alternative-thinking/"),
+        detail=aqr_alternative_paper,
+    ),
     "bridgewater-aia": Source(
         "Bridgewater · AIA Labs", "https://www.bridgewater.com/aia-labs", BW_AIA,
         "AIA Labs가 공개한 기명 AI 연구 중 시장·경제·투자를 다룬 글",
         read=lambda fetch: _aia(fetch.get(BW_AIA, RSS_MIME)),
         detail=named_page,
     ),
+    "bridgewater-ai-research": Source(
+        "Bridgewater · Artificial Intelligence 연구", BRIDGE_AI, BRIDGE_AI,
+        "Research & Insights의 Artificial Intelligence 탭에서 저자·발행일·공개 보고서 PDF가 있는 연구",
+        read=lambda fetch: _bridgewater_topic(fetch.get(BRIDGE_AI), BRIDGE_AI),
+        detail=bridgewater_topic_paper,
+    ),
     "deshaw-library": Source(
         "D. E. Shaw · Library", DES_LIBRARY, DES_LIBRARY,
         "자료실 중 Market Insights·Market Briefing 연구 보고서",
-        read=lambda fetch: _deshaw(fetch.get(DES_LIBRARY)), detail=deshaw_paper,
+        read=lambda fetch: _deshaw(fetch.get(DES_LIBRARY)), detail=deshaw_paper, revision=2,
     ),
     "research-affiliates": Source(
-        "Research Affiliates · Insights", RA_INSIGHTS, RA_INSIGHTS,
+        "Syzygy Asset Management (구 Research Affiliates) · Insights", RA_INSIGHTS, RA_INSIGHTS,
         "학술지 게재 논문과 팩터·자산배분·퀀트 방법론을 다룬 기명 연구 글",
         read=lambda fetch: _research_affiliates(fetch.get(RA_INSIGHTS)),
         detail=research_affiliates_paper, hosts=(RA_MEDIA,),
@@ -521,6 +599,12 @@ SOURCES = {
         "Robeco · Quantitative research", ROBECO_QUANT, ROBECO_QUANT,
         "퀀트 연구 주제 페이지에 실린 연구원 기명 연구",
         read=lambda fetch: _robeco(fetch.get(ROBECO_QUANT)), detail=robeco_paper,
+    ),
+    "robeco-quant-insights": Source(
+        "Robeco · Quantitative Investing Insights", ROBECO_QUANT_INSIGHTS, ROBECO_QUANT_INSIGHTS,
+        "Insights의 Quantitative Investing 주제에서 퀀트 연구진이 쓴 도표·논문·보고서가 있는 글",
+        read=lambda fetch: _robeco(fetch.get(ROBECO_QUANT_INSIGHTS), insights=True),
+        detail=lambda row, fetch: robeco_paper(row, fetch, insights=True),
     ),
     "gmo-white-papers": Source(
         "GMO · White Papers", GMO_LIBRARY, GMO_SITEMAP,
@@ -540,6 +624,6 @@ SOURCES = {
     "aqr-working": Source(
         "AQR Working Papers", AQR_WORKING, AQR_WORKING,
         "기명 워킹페이퍼 중 금융 머신러닝·투자 팩터·포트폴리오 연구",
-        read=lambda fetch: _aqr(fetch.get(AQR_WORKING), AQR_WORKING, working=True),
+        read=lambda fetch: _aqr(fetch.get(AQR_WORKING), AQR_WORKING, working=True), revision=2,
     ),
 }

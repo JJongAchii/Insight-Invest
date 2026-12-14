@@ -124,6 +124,28 @@ def test_history_upgrade_imports_two_recent_papers_and_alerts_only_on_new_public
     assert scan(shelf, day=2)["added"] == 0
 
 
+def test_coverage_revision_makes_progress_on_undated_archives_without_alerting(shelf):
+    key = "deshaw-library"
+    recent = article("latest", issued="", _listing_date_hint="2026")
+    old = [article(f"archive-{number}", issued="", _listing_date_hint="2020") for number in range(10)]
+    shelf[key] = [*old, recent]
+    state = library.load()
+    state["sources"][key] = {
+        "baseline": "2026-11-01", "listing": sources.SOURCES[key].listing, "revision": 1,
+        "history_imported": True, "seen": [sources.entry_id(row["url"]) for row in shelf[key]],
+    }
+    storage.write_json(state, library.STATE_FILE)
+
+    def detail(_, row):
+        assert "_listing_date_hint" not in row
+        return {**row, "issued": "2026-12-01" if row["url"] == recent["url"] else "2020-12-01"}
+
+    assert scan(shelf, detail=detail)["added"] == 1
+    assert [r["issued"] for r in library.view()["arrivals"]] == ["2026-12-01"]
+    assert library.load()["sources"][key]["revision"] == 2
+    assert scan(shelf, day=1, detail=detail)["added"] == 0
+
+
 def test_reference_shelf_is_silent_and_shows_only_investment_research(shelf):
     scan(shelf)
     stored = [

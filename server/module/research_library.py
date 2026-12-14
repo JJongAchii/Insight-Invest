@@ -85,7 +85,9 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     except Exception as exc:
         return {**saved, "last_attempt": now, "error": type(exc).__name__}, []
     observed = {sources.entry_id(row["url"]): row for row in rows}
-    listing = sources.SOURCES[source_id].listing if source_id in sources.SOURCES else None
+    source = sources.SOURCES.get(source_id)
+    listing = source.listing if source else None
+    revision = source.revision if source else 1
     first = not previous.get("baseline")
     seen = set(saved.get("seen", ()))
     # A new listing address shows the publisher's back catalogue. Treat it like a first scan:
@@ -94,6 +96,7 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     # new page layout), not that it published them all today.
     relisted = not first and (
         (previous["listing"] != listing if "listing" in previous else source_id in RELISTED_BEFORE_RECORDING)
+        or previous.get("revision", 1) != revision
         or len(observed.keys() - seen) > MASS_CHANGE
     )
     history_done = previous.get("history_imported") and not relisted
@@ -109,7 +112,7 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
             seen.add(key)
             return False
         attempts = previous_retries.get(key, {}).get("_attempts", 0)
-        row = {k: v for k, v in row.items() if k != "_attempts"}
+        row = {k: v for k, v in row.items() if k not in {"_attempts", "_listing_date_hint"}}
         try:
             paper = read_paper(source_id, row)
         except sources.Deferred:
@@ -141,7 +144,10 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
             if (key in previously_seen and key not in previous_retries and not known & _identities(row)
                 and (_within_history(row, history_since, now[:10]) or not row.get("issued")))
         ]
+        # Sitemap edit dates and archive years can order detail requests. Publication still
+        # comes from the item, including for the history window and notifications.
         candidates.sort(key=lambda item: (
+            item[1].get("_listing_date_hint", ""),
             bool(sources.QUANT_METHODS.search(item[1]["title"])), item[1].get("issued", ""), item[1]["url"],
         ), reverse=True)
         imported = 0
@@ -154,7 +160,8 @@ def _source_scan(source_id, previous, now, history_since, known, read_listing, r
     dates.extend(paper["issued"] for paper, _ in additions if paper.get("issued"))
     latest = max(dates, default=saved.get("latest_issue"))
     saved.update(last_attempt=now, seen=sorted(seen), retry=retry, listed_count=len(observed), latest_issue=latest,
-                 error="원문 링크 재확인 중" if failed else None, history_imported=True, listing=listing)
+                 error="원문 링크 재확인 중" if failed else None, history_imported=True, listing=listing,
+                 revision=revision)
     if not failed:
         saved["last_success"] = now
     return saved, additions

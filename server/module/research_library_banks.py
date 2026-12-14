@@ -23,11 +23,11 @@ def _sitemap_rows(fetch, listing, pattern, label, exclude=None):
     if not entries:
         raise ValueError(f"{label} 사이트맵을 읽을 수 없음")
     rows, seen = [], set()
-    for loc, _ in entries:
+    for loc, lastmod in entries:
         url = link(loc)
         if url and url not in seen and pattern.search(url) and not (exclude and exclude.search(url)):
             seen.add(url)
-            rows.append(entry(_slug_title(url), url))
+            rows.append(entry(_slug_title(url), url, _listing_date_hint=iso_date(lastmod)))
     return rows
 
 
@@ -118,9 +118,21 @@ JPMAM_ITEM = re.compile(
     + r"(?:ltcma|strategic-investment-advisory-group|portfolio-strategy/allocation-spotlight)/[a-z0-9-]+/$"
 )
 JPMAM_EXCLUDE = re.compile(r"/(?:interactive-assumptions-matrices|form-thankyou|thankyou|[a-z0-9-]+-paid-media)/$")
+JPMAM_LTCMA = JPMAM_BASE + "ltcma/"
+# The report landing page is updated in place. Each annual release has its own dated article.
+JPMAM_LTCMA_RELEASE = re.compile(
+    r"^https://am\.jpmorgan\.com/us/en/asset-management/institutional/about-us/media/press-releases/"
+    r"jp-morgan-(?:releases|unveils)-20\d{2}-long-term-capital-market-assumptions(?:-[a-z0-9-]+)?/$"
+)
+JPMAM_UK = "https://am.jpmorgan.com/gb/en/asset-management/adv/"
+JPMAM_UK_SITEMAP = JPMAM_UK + "sitemap.xml"
+JPMAM_UK_EQUITY = JPMAM_UK + "insights/portfolio-insights/equity/"
+JPMAM_UK_EQUITY_ITEM = re.compile(r"^" + re.escape(JPMAM_UK_EQUITY) + r"[a-z0-9-]+/$")
+JPMAM_SYSTEMATIC = re.compile(r"\b(?:systematic|quantitative|factors?|dispersion|crowding|momentum|"
+                              r"machine learning|artificial intelligence|ai)\b", re.I)
 
 
-def jpmam_paper(row, fetch):
+def jpmam_paper(row, fetch, *, research_edge=False):
     soup = fetch.soup(row["url"])
     article = next(iter(_articles(soup)), None)
     meta = page_meta(soup, row["url"])
@@ -133,13 +145,29 @@ def jpmam_paper(row, fetch):
     pdf = next((url for url in reports
                 if "/protected/" not in url), "")
     section = str(article.get("articleSection") or "Portfolio Insights")
+    if research_edge and (section.casefold() != "research edge" or not meta["authors"]
+                          or not JPMAM_SYSTEMATIC.search(meta["title"] + " " + meta["keywords"])):
+        return None
     return {**row, "title": meta["title"], "authors": meta["authors"], "issued": meta["issued"], "pdf": pdf,
             "venue": f"J.P. Morgan Asset Management · {section}"}
+
+
+def jpmam_ltcma_release(row, fetch):
+    soup = fetch.soup(row["url"])
+    meta = page_meta(soup, row["url"])
+    if not meta["title"] or not meta["issued"]:
+        raise ValueError("J.P. Morgan LTCMA 발행일을 확인할 수 없음")
+    if not any(link(a["href"], row["url"]).split("?")[0] == JPMAM_LTCMA for a in soup.select("a[href]")):
+        return None
+    return {**row, "title": meta["title"], "issued": meta["issued"],
+            "authors": "J.P. Morgan Asset Management", "venue": "Long-Term Capital Market Assumptions"}
 
 
 # Goldman Sachs Research · thematic reports (outlooks are collected elsewhere)
 GS_SITEMAP = "https://www.goldmansachs.com/sitemap-1.xml"
 GS_ITEM = re.compile(r"^https://www\.goldmansachs\.com/insights/goldman-sachs-research/[a-z0-9-]+/?$")
+GS_TOP = "https://www.goldmansachs.com/insights/top-of-mind"
+GS_TOP_ITEM = re.compile(r"^" + re.escape(GS_TOP) + r"/[a-z0-9-]+/?$")
 GS_EXCLUDE = re.compile(
     r"/goldman-sachs-research/(?:[a-z0-9-]*outlook[a-z0-9-]*|global-markets-daily[a-z0-9-]*|gs-sustain[a-z0-9-]*)/?$"
 )
@@ -155,7 +183,7 @@ GS_DROP = re.compile(
 )
 
 
-def gs_research(row, fetch):
+def gs_research(row, fetch, *, top_of_mind=False):
     soup = fetch.soup(row["url"])
     meta = page_meta(soup, row["url"])
     article = next(iter(_articles(soup)), {})
@@ -166,16 +194,20 @@ def gs_research(row, fetch):
         raise ValueError("Goldman Sachs Research 문서 정보를 확인할 수 없음")
     topics = " ".join(str(t) for t in (article.get("keywords") or []) if isinstance(t, str))
     text = dashes(f"{title} {topics}")
-    if GS_DROP.search(title) or NON_PAPERS.search(title) or "outlook" in title.lower() or not (
-        GS_KEEP.search(text) or INVESTMENT_RESEARCH.search(text) or QUANT_METHODS.search(text)
-    ):
+    investment = GS_KEEP.search(text) or INVESTMENT_RESEARCH.search(text) or QUANT_METHODS.search(text)
+    if not top_of_mind and (not investment or GS_DROP.search(title) or NON_PAPERS.search(title)
+                            or "outlook" in title.lower()):
         return None
     slug = urlsplit(row["url"]).path.rstrip("/").rsplit("/", 1)[-1]
+    report_paths = (f"/goldman-sachs-research/{slug}/", f"/top-of-mind/{slug}/")
     pdf = next((url for a in soup.select("a[href]") if (url := link(a["href"], row["url"]))
                 and urlsplit(url).hostname == "www.goldmansachs.com"
-                and f"/goldman-sachs-research/{slug}/" in url and url.lower().endswith(".pdf")), "")
+                and any(path in urlsplit(url).path for path in report_paths)
+                and urlsplit(url).path.lower().endswith(".pdf")), "")
+    if top_of_mind and not pdf:
+        return None
     return {**row, "title": title, "authors": meta["authors"], "issued": issued, "pdf": pdf,
-            "venue": "Goldman Sachs Research"}
+            "venue": "Goldman Sachs Research · Top of Mind" if top_of_mind else "Goldman Sachs Research"}
 
 
 # Goldman Sachs Asset Management · Quantitative Investment Strategies
@@ -258,12 +290,31 @@ SOURCES = {
         read=lambda fetch: _sitemap_rows(fetch, JPMAM_SITEMAP, JPMAM_ITEM, "J.P. Morgan 자산운용", JPMAM_EXCLUDE),
         detail=jpmam_paper, hosts=("cdn.jpmorganfunds.com",),
     ),
+    "jpmam-ltcma": Source(
+        "J.P. Morgan Asset Management · LTCMA 연례 보고서", JPMAM_LTCMA, JPMAM_SITEMAP,
+        "연도별 Long-Term Capital Market Assumptions의 공식 발행 공지와 공개 연구 요약",
+        read=lambda fetch: _sitemap_rows(fetch, JPMAM_SITEMAP, JPMAM_LTCMA_RELEASE, "J.P. Morgan LTCMA"),
+        detail=jpmam_ltcma_release,
+    ),
+    "jpmam-research-edge": Source(
+        "J.P. Morgan Asset Management · Research Edge", JPMAM_UK_EQUITY, JPMAM_UK_SITEMAP,
+        "영국 Portfolio Insights의 Equity 탭 중 Research Edge가 발행한 계량·팩터·AI 연구",
+        read=lambda fetch: _sitemap_rows(fetch, JPMAM_UK_SITEMAP, JPMAM_UK_EQUITY_ITEM, "J.P. Morgan Research Edge"),
+        detail=lambda row, fetch: jpmam_paper(row, fetch, research_edge=True),
+        hosts=("cdn.jpmorganfunds.com",),
+    ),
     "gs-research": Source(
         "Goldman Sachs · Goldman Sachs Research", "https://www.goldmansachs.com/insights/goldman-sachs-research",
         GS_SITEMAP,
         "전망 보고서를 뺀 거시·시장·AI 주제 연구 보고서와 공개 PDF",
         read=lambda fetch: _sitemap_rows(fetch, GS_SITEMAP, GS_ITEM, "Goldman Sachs", GS_EXCLUDE),
         detail=gs_research,
+    ),
+    "gs-top-of-mind": Source(
+        "Goldman Sachs Research · Top of Mind", GS_TOP, GS_SITEMAP,
+        "Top of Mind 시리즈의 거시·금융시장 심층 보고서 중 발행처 PDF가 공개된 편",
+        read=lambda fetch: _sitemap_rows(fetch, GS_SITEMAP, GS_TOP_ITEM, "Goldman Sachs Top of Mind"),
+        detail=lambda row, fetch: gs_research(row, fetch, top_of_mind=True),
     ),
     "gsam-qis": Source(
         "Goldman Sachs Asset Management · Quantitative Investment Strategies",
