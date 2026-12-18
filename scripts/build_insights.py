@@ -23,6 +23,9 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   합하고, 백분위·연속·청산 진행도·만기 목록·규칙 문장을 낸다 (계산: module/etf_flows.py).
 - index_position: 지수·업종 장기 위치 한 행 — KRX 지수마다 발표일에서 자른 10년 창 안 위치·평균·중앙값·
   1년 전 대비·고점 대비·52주 범위·월말 추세와 묶음별 결론 문장을 낸다 (계산: module/index_position.py).
+- stock_position: 종목 위치 카드·종목 수급 열 — 기준일에 시세가 있는 종목마다 한 행. 보통주의 주가(수정주가)·
+  PER·PBR 10년 중 위치와 결론 문장, 모든 종목의 투자자별 1·5·20일 순매수·시총 대비·연속(flows_by_ticker에서)을
+  낸다. 티커 순 64행 로우그룹이라 API가 한 종목만 읽는다 (계산: module/stock_position.py).
 - spotlight: 오늘의 신호 종목 — 전시장 스캔 그룹 3종(신고가 유지·외인 연속매수
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
@@ -93,6 +96,7 @@ from module import (  # noqa: E402
     macro_event_results,
     regime,
     spotlight,
+    stock_position,
 )
 from module.backtest import Backtest  # noqa: E402
 from module.util import backtest_result  # noqa: E402
@@ -882,6 +886,50 @@ def build_index_position() -> pd.DataFrame:
         ]
     )
 
+
+
+def build_stock_position() -> pd.DataFrame:
+    """종목 위치 카드·종목 수급 열 — 기준일에 시세가 있는 종목마다 한 행 (계산: module/stock_position.py).
+
+    읽기만 한다. 레이크에서 '오늘 − 10년 − 45일'부터 종목 시세 [market, close, adj_close, mktcap]와 KRX PER·PBR을,
+    업종 스냅샷 전체의 이름(스팩 시절)과 기준일 종목 마스터의 이름을 읽는다. 기준일은 시세의 마지막 거래일이고 벽시계는
+    읽기 시작점에만 쓴다. 수급은 같은 회차 KR 빌드가 먼저 쓴 insight/flows_by_ticker.parquet(최근 3년)을 읽는다.
+    """
+    start = pd.Timestamp.today().normalize() - pd.DateOffset(years=stock_position.WINDOW_YEARS)
+    start -= pd.Timedelta(days=stock_position.LOAD_MARGIN_DAYS)
+    prices = qdata_api.load_krx_prices(
+        start=start.strftime("%Y-%m-%d"), columns=list(stock_position.PRICE_COLUMNS)
+    )
+    as_of = pd.Timestamp(pd.to_datetime(prices["date"]).max())
+    first = pd.Timestamp(pd.to_datetime(prices["date"]).min())
+    if first > as_of - pd.DateOffset(years=stock_position.WINDOW_YEARS):
+        # 레이크가 읽기 여유보다 오래 멈췄다 — 10년 창이 안 차는데 모두 '상장 이후'로 잘못 적지 않게 멈춘다
+        raise RuntimeError(f"시세 기준일 {as_of:%Y-%m-%d}이 너무 오래돼 10년 창을 채울 수 없다")
+    fundamentals = qdata_api.load_krx_fundamental(
+        start=start.strftime("%Y-%m-%d"), columns=list(stock_position.RATIO_COLUMNS)
+    )
+    flows = storage.read_parquet(
+        "insight", "flows_by_ticker.parquet", columns=list(stock_position.FLOW_COLUMNS)
+    )
+    sectors = qdata_api.load_krx_sector()[list(stock_position.SECTOR_COLUMNS)]
+    # 이름은 기준일 종목 마스터(매일)가 먼저고, 마스터에 없으면 최신 업종 스냅샷(매월)이다
+    master = qdata_api.load_krx_stock_master(as_of.strftime("%Y-%m-%d"))
+    names = dict(_name_map())
+    if not master.empty:
+        names.update(master.dropna(subset=["name"]).set_index("ticker")["name"].to_dict())
+    df = stock_position.build_rows(prices, fundamentals, flows, sectors, names)
+    common = json.loads(df["common_json"].iloc[0])
+    coverage, state = common["coverage"], common["data_state"]
+    per = ", ".join(f"{key} {count}" for key, count in coverage["per"].items() if count)
+    pbr = ", ".join(f"{key} {count}" for key, count in coverage["pbr"].items() if count)
+    print(
+        f"[stock_position] {common['as_of']} 종목 {coverage['listed']:,}개(보통주 {coverage['common']:,}, "
+        f"우선주 {coverage['preferred']}, 스팩 {coverage['spac']}), 표본 부족 {coverage['short']}, "
+        f"창 근거 10년 {coverage['ten_years']:,}·상장 이후 {coverage['listing']}·스팩 합병 이후 "
+        f"{coverage['spac_merger']}, PER({per}), PBR({pbr}), 발표값 {state['fundamental_as_of']}, "
+        f"수급 {state['flows_as_of']}(빠진 날 {len(common['flows_missing'])}일)"
+    )
+    return df
 
 MIN_SECTOR_STOCKS = 5  # 구성 종목 5개 미만 업종은 지수 제외 (노이즈 컷)
 
@@ -2846,6 +2894,8 @@ BUILDERS = [
     ("insight/flows_brief.parquet", build_flows_brief, {"row_group_size": 1}),  # 투자자 수급 브리프
     ("insight/etf_flows.parquet", build_etf_flows, {}),  # 국내 ETF 주간 자금흐름
     ("insight/index_position.parquet", build_index_position, {}),  # 지수·업종 장기 위치
+    # 종목 위치·수급 (/stock) — 티커 순 64행 로우그룹: API의 티커 필터가 한 그룹만 읽는다
+    ("insight/stock_position.parquet", build_stock_position, {"row_group_size": 64}),
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),
