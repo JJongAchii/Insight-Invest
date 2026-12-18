@@ -2711,6 +2711,167 @@ export interface InsightIndexPosition {
 /** Before the first build the API answers 200 with only a null date. */
 export type InsightIndexPositionResponse = InsightIndexPosition | { as_of: null };
 
+// GET /insight/value-chain (spec 2026-12-11 value-chain §2–§4, server/module/value_chain.py). Members of four chains
+// (반도체·2차전지·조선·방산) grouped into stages by their filed revenue mix. Returns and weights are fractions
+// rounded to six digits, amounts are KRW, chain revenue shares are percents. Chains and stages come in the
+// classification's order. The batch computes every number and sentence; the screen only picks and formats. A value it
+// could not compute is null, never 0.
+export type ValueChainPeriodId = "1d" | "1w" | "1m";
+/** aggregated: counted in the stage; thin: listed only (20-session average value under 1억); missing: no base-date price. */
+export type ValueChainStatus = "aggregated" | "thin" | "missing";
+
+export interface ValueChainPeriod {
+  key: ValueChainPeriodId;
+  label: string;
+  sessions: number;
+  /** The session the period's return starts from; null when the prices are shorter than the period. */
+  start: string | null;
+}
+
+export interface ValueChainCounts {
+  members: number;
+  aggregated: number;
+  thin: number;
+  missing: number;
+}
+
+/** One stage over one period, counted over the aggregated members with a return and a start cap (n). */
+export interface ValueChainStagePeriod {
+  n: number;
+  /** Weighted by start-of-period market cap. */
+  cap_weighted: number | null;
+  equal_weighted: number | null;
+  up_ratio: number | null;
+  /** Fewer than three stocks counted (n < 3), n = 0 included. */
+  few: boolean;
+  /** The stage's share of the chain's start-of-period cap. */
+  chain_weight: number | null;
+  contribution: number | null;
+  /** The largest member by start-of-period cap and its weight in the stage. */
+  top: { ticker: string; name: string; weight: number | null } | null;
+}
+
+export interface ValueChainDivergence {
+  sentence: string;
+  /** The stock with the largest (wᵢ − 1/n)·rᵢ term on the gap's side; equal_weight is 1/n. */
+  driver: {
+    ticker: string;
+    name: string;
+    /** null for a member whose stage the filing cannot settle. */
+    stage: string | null;
+    chain_weight: number | null;
+    equal_weight: number | null;
+    return: number | null;
+    term: number | null;
+  };
+}
+
+export interface ValueChainChainPeriod {
+  n: number;
+  cap_weighted: number | null;
+  equal_weighted: number | null;
+  gap: number | null;
+  up_ratio: number | null;
+  /** A stage key, or "unstaged" when the 단계 미정 block moved the chain most. */
+  lead_stage: string | null;
+  /** Always a real stage key (the 단계 미정 block is never a stage); null when no stage was counted. */
+  top_stage: string | null;
+  /** The chain sentence (§2); null when nothing could be counted in the period. */
+  sentence: string | null;
+  /** Only when the printed cap-weighted and equal-weighted returns are 3%p or more apart. */
+  divergence: ValueChainDivergence | null;
+}
+
+export interface ValueChainFlows {
+  frgn: number | null;
+  inst: number | null;
+  net: number | null;
+}
+
+export interface ValueChainStageFlows extends ValueChainFlows {
+  /** Foreign plus institutional net over the stage's base-date cap (aggregated members). */
+  net_to_cap: number | null;
+  covered: number;
+}
+
+export interface ValueChainStock {
+  ticker: string;
+  name: string;
+  status: ValueChainStatus;
+  /** Base-date market cap; null without a base-date price. */
+  mktcap: number | null;
+  value_20d: number | null;
+  returns: Record<ValueChainPeriodId, number | null>;
+  /** Foreign and institutional net over the last five flow sessions. */
+  flows: ValueChainFlows;
+  /** Chain revenue share in percent (50–100); the lower bound when bounds is set. */
+  chain_share_pct: number;
+  bounds: { lower: number; upper: number } | null;
+  period: string;
+  rcept_no: string;
+  /** The DART filing the share comes from. */
+  source_url: string;
+  reason: string;
+  /** A row with a chain but no stage mixes products of several stages without amounts (단계 미정 members only). */
+  basis: { item: string; share_pct: number; chain: string | null; stage: string | null }[];
+  /** The stages the filing leaves open, for a member whose largest stage it cannot settle; null otherwise. */
+  stage_candidates: string[] | null;
+}
+
+export interface ValueChainStage extends ValueChainCounts {
+  key: string;
+  name: string;
+  /** Base-date cap of the aggregated members; null when none. */
+  cap: number | null;
+  flows: ValueChainStageFlows;
+  periods: Record<ValueChainPeriodId, ValueChainStagePeriod>;
+  /** Aggregated first by cap, then thin, then missing. */
+  stocks: ValueChainStock[];
+}
+
+export interface ValueChainChain extends ValueChainCounts {
+  key: string;
+  name: string;
+  periods: Record<ValueChainPeriodId, ValueChainChainPeriod>;
+  stages: ValueChainStage[];
+  /**
+   * 단계 미정 — members in the chain whose largest stage the filing cannot settle. Counted in the chain's return and
+   * member counts, never in a stage. Same shape as a stage (key "unstaged"); null when the chain has none.
+   */
+  unstaged: ValueChainStage | null;
+}
+
+export interface InsightValueChain {
+  as_of: string;
+  calculation_version: string;
+  classification_version: string;
+  basis_period: string;
+  data_state: { status: "confirmed"; source: string; cadence: string };
+  periods: ValueChainPeriod[];
+  flows: { sessions: number; start: string | null; end: string | null; missing_sessions: string[] };
+  chains: ValueChainChain[];
+  coverage: ValueChainCounts & {
+    classification_version: string;
+    basis_period: string;
+    missing_members: { ticker: string; name: string; chain: string; stage: string | null }[];
+    excluded: { out: number; insufficient: number };
+    warnings: string[];
+  };
+  method: {
+    min_share_pct: number;
+    min_value: number;
+    value_sessions: number;
+    flow_sessions: number;
+    few: number;
+    gap_pp: number;
+    statuses: { id: ValueChainStatus; label: string }[];
+    notes: string[];
+  };
+}
+
+/** Before the first build the API answers 200 with only a null date. */
+export type InsightValueChainResponse = InsightValueChain | { as_of: null };
+
 export interface InsightBreadthRow {
   date: string;
   advances: number;
@@ -3941,6 +4102,9 @@ export const api = createApi({
     fetchInsightIndexPosition: builder.query<InsightIndexPositionResponse, void>({
       query: () => "/insight/index-position",
     }),
+    fetchInsightValueChain: builder.query<InsightValueChainResponse, void>({
+      query: () => "/insight/value-chain",
+    }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
       { days?: number; market: InsightMarket }
@@ -4180,6 +4344,7 @@ export const {
   useFetchInsightFlowsBriefQuery,
   useFetchInsightEtfFlowsQuery,
   useFetchInsightIndexPositionQuery,
+  useFetchInsightValueChainQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,

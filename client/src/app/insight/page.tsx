@@ -12,6 +12,7 @@ import IndexPositionSection from "./IndexPositionSection";
 import FlowsSection from "./FlowsSection";
 import EtfFlowsSection from "./EtfFlowsSection";
 import SectorSection from "./SectorSection";
+import ValueChainSection from "./ValueChainSection";
 import FactorSection from "./FactorSection";
 import ValuationSection from "./ValuationSection";
 import SignalsSection from "./SignalsSection";
@@ -40,7 +41,8 @@ const SECTIONS = [
   {
     id: "sectors",
     label: "섹터 · 테마",
-    description: "업종과 테마의 강약을 비교하고, 구성 종목에서 가격·수급의 근거를 확인합니다.",
+    description:
+      "업종과 테마의 강약을 비교하고, 구성 종목에서 가격·수급의 근거를 확인합니다. 아래에서 반도체·2차전지·조선·방산을 공급망 단계별로 봅니다.",
   },
   {
     id: "factors",
@@ -201,7 +203,12 @@ function InsightContent() {
               )}
               {selected.id === "flows" && <FlowsSection />}
               {selected.id === "etf_flows" && <EtfFlowsSection />}
-              {selected.id === "sectors" && <SectorSection />}
+              {selected.id === "sectors" && (
+                <>
+                  <SectorSection />
+                  <ValueChainSection />
+                </>
+              )}
               {selected.id === "factors" && <FactorSection />}
               {selected.id === "valuation" && <ValuationSection />}
               {selected.id === "signals" && <SignalsSection />}
