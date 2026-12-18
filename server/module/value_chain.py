@@ -76,8 +76,10 @@ krx_flows의 투자자별 순매수)을 읽어 build_report에 넘기고, 결과
   크게 내린 단계'를 쓴다. 두 단계가 같으면 둘째 문장은 '{단계}({±r%})가 가장 많이 오르며 체인을 이끌었습니다.'(내렸으면
   '가장 크게 내리며 체인 하락을 이끌었습니다.')다. 체인이 0이고 오른 단계도 없으면 둘째 문장을 쓰지 않는다.
 - 괴리 문장: 문장에 찍히는 체인 시총가중과 동일가중(소수 첫째 자리)의 차가 3%p 이상이면 '시총가중 {±a%}와 동일가중
-  {±b%}가 {d}%p 벌어집니다. {종목}(체인 시총의 {w}, {±r%})의 영향입니다.' 차는 시총가중 − 동일가중 = Σ(wᵢ − 1/n)·rᵢ
-  (wᵢ = 시작일 체인 시총 비중, n = 체인 집계 종목 수)이고, 차와 같은 부호로 가장 큰 항의 종목을 밝힌다.
+  {±b%}가 {d}%p 벌어집니다. 차이를 가장 크게 만든 종목은 {종목}({±r%})입니다. 이 종목의 비중은 시총가중에서 {w},
+  동일가중에서 {1/n}입니다.' 차는 시총가중 − 동일가중 = Σ(wᵢ − 1/n)·rᵢ(wᵢ = 시작일 체인 시총 비중, n = 체인 집계 종목
+  수)이고, 차와 같은 부호로 가장 큰 항의 종목을 밝힌다. 두 비중을 함께 적어, 시총이 작은 종목이 동일가중을 끌어올린
+  경우에도 왜 그 종목인지 읽히게 한다.
 - 비중 글자: 1% 이상은 정수(72%), 그 아래는 소수 첫째 자리(0.4%), 0.05% 아래는 '0.1% 미만'.
 
 null이 되는 경우(화면은 '—'):
@@ -119,6 +121,11 @@ FLOW_INVESTORS = ("frgn", "inst")
 FEW = 3  # 집계 종목이 이보다 적은 단계는 '종목 적음'
 GAP_PP = Decimal("3.0")  # 괴리 문장 문턱(%p)
 MIN_SHARE = 50.0  # 편입 문턱(체인 매출 비중 %)
+# 단계 미정 — 체인 편입은 확실하지만 공시에 단계별 금액이 없어 가장 큰 몫의 단계를 정할 수 없는 종목(stage=null).
+# 단계를 단정하지 않고 체인의 따로 칸에 두며, 체인 합계에는 넣고 단계 집계에서는 뺀다.
+UNSTAGED = "unstaged"
+UNSTAGED_NAME = "단계 미정"
+UNSTAGED_SENTENCE_NAME = "단계 미정 종목"  # 체인 문장에서 부르는 이름
 # 빌더가 읽을 거래일 수 — 1개월 수익률의 시작일(기준일 앞 21거래일)부터. 20일 평균 거래대금 창도 그 안에 든다.
 LOAD_SESSIONS = max(VALUE_SESSIONS, max(count for *_, count in PERIODS)) + 1
 
@@ -182,6 +189,8 @@ def _chain_keys(chains) -> dict:
             spot = f"{where}.stages[{j}]"
             stage_key = _text(_object(stage, spot), "key", spot)
             _text(stage, "name", spot)
+            if stage_key == UNSTAGED:
+                _fail(spot, f"단계 키 '{UNSTAGED}'는 '{UNSTAGED_NAME}' 칸에 씁니다")
             if stage_key in keys:
                 _fail(spot, f"단계 키 {stage_key} 중복")
             keys.append(stage_key)
@@ -197,9 +206,31 @@ def _chain_stage(chain, stage, stages_of: dict, where: str) -> None:
         _fail(where, f"단계 {stage!r}는 체인 {chain}에 없습니다")
 
 
+def _check_candidates(member: dict, stages_of: dict, where: str) -> None:
+    """단계 미정 종목: 체인을 알고, 공시가 가리키는 단계 후보가 그 체인의 서로 다른 단계 둘 이상이어야 한다."""
+    chain = member.get("chain")
+    if chain not in stages_of:
+        _fail(where, f"모르는 체인 {chain!r}")
+    candidates = member.get("stage_candidates")
+    if candidates is None:
+        _fail(where, "단계가 없으면 단계 후보(stage_candidates)가 있어야 합니다")
+    if not isinstance(candidates, list) or len(set(map(str, candidates))) < 2:
+        _fail(where, f"단계 후보가 둘 이상이어야 합니다: {candidates!r}")
+    if len(set(candidates)) != len(candidates):
+        _fail(where, f"단계 후보가 겹칩니다: {candidates!r}")
+    for candidate in candidates:
+        _chain_stage(chain, candidate, stages_of, where)
+
+
 def _check_member(member: dict, stages_of: dict, where: str) -> None:
     _text(member, "name", where)
-    _chain_stage(member.get("chain"), member.get("stage"), stages_of, where)
+    unstaged = member.get("stage") is None
+    if unstaged:
+        _check_candidates(member, stages_of, where)
+    else:
+        _chain_stage(member.get("chain"), member.get("stage"), stages_of, where)
+        if member.get("stage_candidates") is not None:
+            _fail(where, "단계를 정한 종목에는 stage_candidates를 두지 않습니다")
     share = _number(member.get("chain_share_pct"), "chain_share_pct", where)
     if share < MIN_SHARE:
         _fail(where, f"체인 매출 비중 {share:g}%가 {MIN_SHARE:g} 미만입니다")
@@ -224,12 +255,18 @@ def _check_member(member: dict, stages_of: dict, where: str) -> None:
     basis = member.get("basis")
     if not isinstance(basis, list) or not basis:
         _fail(where, "근거 행(basis)이 없습니다")
+    unknown_rows = 0
     for k, row in enumerate(basis):
         spot = f"{where}.basis[{k}]"
         _text(_object(row, spot), "item", spot)
         _number(row.get("share_pct"), "share_pct", spot)
+        if unstaged and row.get("chain") == member["chain"] and row.get("stage") is None:
+            unknown_rows += 1  # 여러 단계 품목이 섞여 단계를 모르는 행
+            continue
         if row.get("chain") is not None or row.get("stage") is not None:
             _chain_stage(row.get("chain"), row.get("stage"), stages_of, spot)
+    if unstaged and not unknown_rows:
+        _fail(where, "단계 미정인데 단계를 모르는 근거 행이 없습니다")
 
 
 def _check_excluded(row: dict, stages_of: dict, where: str) -> None:
@@ -427,10 +464,14 @@ def josa(word: str, closed: str, open_: str) -> str:
 
 
 def _lead_and_top(stages: list, falling: bool) -> tuple:
-    """(체인을 좌우한 단계, 가장 많이 오른 단계). 내린 체인이면 기여도·수익률이 가장 작은 쪽. 같으면 앞 단계."""
+    """(체인을 좌우한 단계, 가장 많이 오른 단계). 내린 체인이면 기여도·수익률이 가장 작은 쪽. 같으면 앞 단계.
+
+    단계 미정 칸은 체인을 좌우할 수는 있어도 단계가 아니라서 '가장 많이 오른 단계'로는 고르지 않는다(없으면 None).
+    """
     pick = min if falling else max
     lead = pick(stages, key=lambda stage: stage["contribution"])
-    top = pick(stages, key=lambda stage: stage["cap_weighted"])
+    real = [stage for stage in stages if stage.get("key") != UNSTAGED]
+    top = pick(real, key=lambda stage: stage["cap_weighted"]) if real else None
     return lead, top
 
 
@@ -438,7 +479,8 @@ def chain_sentence(chain: str, label: str, chain_return, stages: list):
     """§2 체인 문장. stages: 그 기간 값이 있는 단계 {name, chain_weight, cap_weighted, contribution}(단계 순서)."""
     if chain_return is None or not stages:
         return None
-    falling = chain_return < 0
+    # 판정은 문장에 찍히는 값으로 한다: (−0.05%, 0) 수익률은 '0.0%'로 찍히니 하락 문장을 쓰지 않는다.
+    falling = _signed(chain_return) < 0
     lead, top = _lead_and_top(stages, falling)
     total = signed_pct(chain_return)
     lead_text = (
@@ -449,7 +491,9 @@ def chain_sentence(chain: str, label: str, chain_return, stages: list):
         f"{chain} 체인 {label} {total}(시총가중){josa(total, '은', '는')} "
         f"{lead_text}{josa(lead_text, '이', '가')} 좌우했습니다."
     )
-    moved = top["cap_weighted"] < 0 if falling else top["cap_weighted"] > 0
+    if top is None:
+        return first
+    moved = _signed(top["cap_weighted"]) < 0 if falling else _signed(top["cap_weighted"]) > 0
     if not moved:
         return first
     top_text = f"{top['name']}({signed_pct(top['cap_weighted'])})"
@@ -467,8 +511,8 @@ def chain_sentence(chain: str, label: str, chain_return, stages: list):
 def divergence_sentence(cap_weighted, equal_weighted, driver):
     """§2 괴리 문장 — 문장에 찍히는 두 값(소수 첫째 자리)의 차가 3%p 이상일 때만, 아니면 None.
 
-    driver: 차를 가장 크게 만든 종목 {name, chain_weight, return}(gap_driver). 판정을 찍힌 값으로 하므로 문장 속 두 값의
-    차는 언제나 3.0%p 이상이다.
+    driver: 차를 가장 크게 만든 종목 {name, chain_weight, equal_weight, return}(gap_driver). 판정을 찍힌 값으로 하므로
+    문장 속 두 값의 차는 언제나 3.0%p 이상이다.
     """
     if cap_weighted is None or equal_weighted is None or driver is None:
         return None
@@ -476,13 +520,11 @@ def divergence_sentence(cap_weighted, equal_weighted, driver):
     if gap < GAP_PP:
         return None
     cap_text, equal_text = signed_pct(cap_weighted), signed_pct(equal_weighted)
-    who = (
-        f"{driver['name']}(체인 시총의 {share_text(driver['chain_weight'])}, "
-        f"{signed_pct(driver['return'])})"
-    )
     return (
         f"시총가중 {cap_text}{josa(cap_text, '과', '와')} 동일가중 {equal_text}"
-        f"{josa(equal_text, '이', '가')} {gap}%p 벌어집니다. {who}의 영향입니다."
+        f"{josa(equal_text, '이', '가')} {gap}%p 벌어집니다. 차이를 가장 크게 만든 종목은 "
+        f"{driver['name']}({signed_pct(driver['return'])})입니다. 이 종목의 비중은 시총가중에서 "
+        f"{share_text(driver['chain_weight'])}, 동일가중에서 {share_text(driver['equal_weight'])}입니다."
     )
 
 
@@ -500,6 +542,7 @@ def gap_driver(rows: pd.DataFrame, sign: int) -> dict:
         "name": rows.at[ticker, "name"],
         "stage": rows.at[ticker, "stage"],
         "chain_weight": _round(weight[ticker]),
+        "equal_weight": _round(1.0 / len(rows)),
         "return": _round(rows.at[ticker, "ret"]),
         "term": _round(term[ticker]),
     }
@@ -591,13 +634,18 @@ def _rounded(block: dict) -> dict:
     return {**block, **{key: _round(block[key]) for key in keys}}
 
 
-def _chain_period(chain: dict, label: str, rows: pd.DataFrame) -> tuple:
-    """한 체인·한 기간 → (체인 기간 값, 단계 key → 단계 기간 값). rows: 체인의 그 기간 집계 종목."""
+def _chain_period(chain: dict, label: str, rows: pd.DataFrame, unstaged: bool = False) -> tuple:
+    """한 체인·한 기간 → (체인 기간 값, 단계 key → 단계 기간 값). rows: 체인의 그 기간 집계 종목.
+
+    unstaged: 체인에 단계 미정 종목이 있으면 그 칸(UNSTAGED)도 단계처럼 셈해 체인 합계에 넣는다.
+    """
     chain_cap0 = rows["cap0"].sum()
     raw = {
         stage["key"]: _stage_period(rows[rows["stage"].eq(stage["key"])], chain_cap0)
         for stage in chain["stages"]
     }
+    if unstaged:
+        raw[UNSTAGED] = _stage_period(rows[rows["stage"].isna()], chain_cap0)
     stages = {key: _rounded(block) for key, block in raw.items()}
     if rows.empty:
         return dict(_EMPTY_CHAIN), stages
@@ -610,6 +658,8 @@ def _chain_period(chain: dict, label: str, rows: pd.DataFrame) -> tuple:
         for stage in chain["stages"]
         if stages[stage["key"]]["n"]
     ]
+    if unstaged and stages[UNSTAGED]["n"]:
+        shown.append({"key": UNSTAGED, "name": UNSTAGED_SENTENCE_NAME, **stages[UNSTAGED]})
     lead, top = _lead_and_top(shown, cap_r < 0)
     gap = _signed(cap_r) - _signed(equal_r)
     divergence = None
@@ -623,7 +673,7 @@ def _chain_period(chain: dict, label: str, rows: pd.DataFrame) -> tuple:
         "gap": _round(cap_weighted - equal_weighted),
         "up_ratio": _round(rows["ret"].gt(0).mean()),
         "lead_stage": lead["key"],
-        "top_stage": top["key"],
+        "top_stage": top["key"] if top else None,
         "sentence": chain_sentence(chain["name"], label, cap_r, shown),
         "divergence": divergence,
     }, stages
@@ -658,6 +708,8 @@ def method_notes(basis_period: str) -> list:
         f"시총가중과 동일가중이 {float(GAP_PP):g}%p 이상 벌어지면 그 차를 가장 크게 만든 종목을 밝힙니다. 차는 "
         "종목마다 (체인 시총 비중 − 1/종목 수) × 수익률을 더한 값입니다.",
         f"집계 종목이 {FEW}개 미만인 단계에는 '종목 적음'을 붙입니다.",
+        "체인 편입은 확실하지만 공시에 단계별 매출 금액이 없어 가장 큰 몫의 단계를 정할 수 없는 회사는 단계를 단정하지 "
+        f"않고 '{UNSTAGED_NAME}'으로 따로 보입니다. 체인 수익률과 종목 수에는 넣고, 단계 집계에서는 뺍니다.",
     ]
 
 
@@ -742,6 +794,7 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
             "source_url": DART_URL.format(member["rcept_no"]),
             "reason": member["reason"],
             "basis": member["basis"],
+            "stage_candidates": member.get("stage_candidates"),
         }
 
     def stock_order(row: dict) -> tuple:
@@ -765,32 +818,41 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
         frame = info.assign(ret=returns[period], cap0=start_caps[period])
         period_rows[period] = frame[aggregated & frame["ret"].notna() & frame["cap0"].notna()]
 
+    def block(key: str, name: str, here: pd.Index, periods: dict) -> dict:
+        """단계(또는 단계 미정 칸) 하나 — 종목 수, 시총, 수급, 기간 값, 종목 목록."""
+        pooled = here[aggregated[here].to_numpy()]
+        stage_cap = float(last_cap[pooled].sum())
+        stocks = [stock(member) for member in members if member["ticker"] in here]
+        return {
+            "key": key,
+            "name": name,
+            **counts(here),
+            "cap": _won(stage_cap) if len(pooled) else None,
+            "flows": _stage_flows(sums.loc[pooled], net[pooled], stage_cap),
+            "periods": periods,
+            "stocks": sorted(stocks, key=stock_order),
+        }
+
     chains = []
     for chain in classification["chains"]:
         in_chain = info["chain"].eq(chain["key"])
-        chain_periods, stage_periods = {}, {stage["key"]: {} for stage in chain["stages"]}
+        loose = info.index[in_chain & info["stage"].isna()]
+        keys = [stage["key"] for stage in chain["stages"]] + ([UNSTAGED] if len(loose) else [])
+        chain_periods, stage_periods = {}, {key: {} for key in keys}
         for period, label, _ in PERIODS:
             rows = period_rows[period][period_rows[period]["chain"].eq(chain["key"])]
-            chain_periods[period], blocks = _chain_period(chain, label, rows)
-            for key, block in blocks.items():
-                stage_periods[key][period] = block
-        stages = []
-        for stage in chain["stages"]:
-            here = info.index[in_chain & info["stage"].eq(stage["key"])]
-            pooled = here[aggregated[here].to_numpy()]
-            stage_cap = float(last_cap[pooled].sum())
-            stocks = [stock(member) for member in members if member["ticker"] in here]
-            stages.append(
-                {
-                    "key": stage["key"],
-                    "name": stage["name"],
-                    **counts(here),
-                    "cap": _won(stage_cap) if len(pooled) else None,
-                    "flows": _stage_flows(sums.loc[pooled], net[pooled], stage_cap),
-                    "periods": stage_periods[stage["key"]],
-                    "stocks": sorted(stocks, key=stock_order),
-                }
+            chain_periods[period], blocks = _chain_period(chain, label, rows, unstaged=bool(len(loose)))
+            for key, values in blocks.items():
+                stage_periods[key][period] = values
+        stages = [
+            block(
+                stage["key"],
+                stage["name"],
+                info.index[in_chain & info["stage"].eq(stage["key"])],
+                stage_periods[stage["key"]],
             )
+            for stage in chain["stages"]
+        ]
         chains.append(
             {
                 "key": chain["key"],
@@ -798,6 +860,9 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
                 **counts(info.index[in_chain]),
                 "periods": chain_periods,
                 "stages": stages,
+                "unstaged": (
+                    block(UNSTAGED, UNSTAGED_NAME, loose, stage_periods[UNSTAGED]) if len(loose) else None
+                ),
             }
         )
 

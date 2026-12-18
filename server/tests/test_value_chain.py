@@ -380,12 +380,21 @@ def test_chain_sentence_skips_the_second_sentence_when_nothing_rose():
     assert vc.chain_sentence("방산", "1일", None, stages) is None
 
 
-DRIVER = {"name": "합성소자1", "chain_weight": 0.72, "return": 0.15}
+def test_chain_sentence_reads_the_printed_value_not_the_raw_sign():
+    # −0.03%는 '0.0%'로 찍힌다: 하락 문장('가장 크게 내리며…')을 쓰면 찍힌 값과 어긋난다.
+    stages = _stages(("소재", 0.5, -0.0002), ("장비", 0.5, -0.0004))
+    assert vc.chain_sentence("반도체", "1일", -0.0003, stages) == (
+        "반도체 체인 1일 0.0%(시총가중)는 소재(체인 시총의 50%, 0.0%)가 좌우했습니다."
+    )
+
+
+DRIVER = {"name": "합성소자1", "chain_weight": 0.72, "equal_weight": 0.2, "return": 0.15}
 
 
 def test_divergence_sentence_needs_three_points_between_the_printed_values():
     assert vc.divergence_sentence(0.05, 0.02, DRIVER) == (
-        "시총가중 +5.0%와 동일가중 +2.0%가 3.0%p 벌어집니다. 합성소자1(체인 시총의 72%, +15.0%)의 영향입니다."
+        "시총가중 +5.0%와 동일가중 +2.0%가 3.0%p 벌어집니다. 차이를 가장 크게 만든 종목은 합성소자1(+15.0%)입니다. "
+        "이 종목의 비중은 시총가중에서 72%, 동일가중에서 20%입니다."
     )
     # 4.99%는 +5.0%로 찍히므로 문장 속 차는 3.0%p다 — 판정도 찍힌 값으로 한다
     assert vc.divergence_sentence(0.0499, 0.02, DRIVER).startswith(
@@ -393,7 +402,8 @@ def test_divergence_sentence_needs_three_points_between_the_printed_values():
     )
     assert vc.divergence_sentence(0.0494, 0.02, DRIVER) is None
     assert vc.divergence_sentence(-0.01, 0.025, DRIVER) == (
-        f"시총가중 {MINUS}1.0%와 동일가중 +2.5%가 3.5%p 벌어집니다. 합성소자1(체인 시총의 72%, +15.0%)의 영향입니다."
+        f"시총가중 {MINUS}1.0%와 동일가중 +2.5%가 3.5%p 벌어집니다. 차이를 가장 크게 만든 종목은 합성소자1(+15.0%)입니다. "
+        "이 종목의 비중은 시총가중에서 72%, 동일가중에서 20%입니다."
     )
 
 
@@ -606,10 +616,12 @@ def test_chain_sentence_and_divergence_driven_by_the_largest_stock(report):
     )
     divergence = one_month["divergence"]
     assert divergence["sentence"] == (
-        "시총가중 +10.8%와 동일가중 +2.2%가 8.6%p 벌어집니다. 합성소자1(체인 시총의 79%, +12.0%)의 영향입니다."
+        "시총가중 +10.8%와 동일가중 +2.2%가 8.6%p 벌어집니다. 차이를 가장 크게 만든 종목은 합성소자1(+12.0%)입니다. "
+        "이 종목의 비중은 시총가중에서 79%, 동일가중에서 17%입니다."
     )
     assert divergence["driver"]["ticker"] == "Z10007"
     assert divergence["driver"]["term"] == pytest.approx((5000 / 6300 - 1 / 6) * 0.12, abs=1e-6)
+    assert divergence["driver"]["equal_weight"] == pytest.approx(1 / 6, abs=1e-6)
 
 
 def test_divergence_names_the_term_with_the_gaps_sign_not_the_largest_stock(report):
@@ -623,7 +635,8 @@ def test_divergence_names_the_term_with_the_gaps_sign_not_the_largest_stock(repo
     assert driver["ticker"] == "Z20002"  # 체인 시총 1위(Z20003)가 아니다
     assert driver["term"] < 0
     assert one_month["divergence"]["sentence"] == (
-        "시총가중 +2.0%와 동일가중 +11.4%가 9.4%p 벌어집니다. 합성엔진2(체인 시총의 1%, +40.0%)의 영향입니다."
+        "시총가중 +2.0%와 동일가중 +11.4%가 9.4%p 벌어집니다. 차이를 가장 크게 만든 종목은 합성엔진2(+40.0%)입니다. "
+        "이 종목의 비중은 시총가중에서 1%, 동일가중에서 25%입니다."
     )
 
 
@@ -928,3 +941,141 @@ def test_data_trust_warns_while_a_member_has_no_price_on_the_base_date(monkeypat
 
     assert row["level"] == "warn"
     assert row["detail"] == "기준일 시세 없는 편입 종목 1개: 합성설계4(Z10008)"
+
+
+# ---------------------------------------------------------------- 단계 미정 (§1·§2)
+# 체인 편입은 확실하지만 공시에 단계별 금액이 없어 가장 큰 몫의 단계를 정할 수 없는 종목. 단계를 단정하지 않고
+# stage=null·stage_candidates로 두며, 체인 합계에는 넣고 단계 집계에서는 뺀다.
+
+
+def _unstaged_member(ticker="Z20005", name="합성미정1", candidates=("H1", "H3")):
+    member = _member(ticker, name, "ship", None)
+    member["stage_candidates"] = list(candidates)
+    member["basis"] = [
+        {"item": "엔진 부품과 선체 블록이 섞인 품목", "share_pct": 70.0, "chain": "ship", "stage": None},
+        {"item": "합성 엔진 부품", "share_pct": 10.0, "chain": "ship", "stage": "H1"},
+        {"item": "기타", "share_pct": 20.0, "chain": None, "stage": None},
+    ]
+    return member
+
+
+def _with_unstaged() -> dict:
+    data = _classification()
+    data["members"].append(_unstaged_member())
+    return data
+
+
+def _broken_unstaged(mutate):
+    data = _with_unstaged()
+    mutate(data["members"][-1])
+    return data
+
+
+def test_validator_accepts_a_member_whose_stage_the_filing_cannot_settle():
+    data = _with_unstaged()
+    assert vc.validate_classification(data) is data
+
+
+@pytest.mark.parametrize(
+    "mutate, message",
+    [
+        (lambda m: m.pop("stage_candidates"), "단계 후보"),
+        (lambda m: m.update(stage_candidates=["H1"]), "단계 후보가 둘 이상"),
+        (lambda m: m.update(stage_candidates=["H1", "H1"]), "단계 후보가 둘 이상"),
+        (lambda m: m.update(stage_candidates=["H1", "S1"]), "단계 'S1'는 체인 ship에 없습니다"),
+        (lambda m: m.update(stage="H1"), "stage_candidates"),
+        (lambda m: m["basis"][0].update(chain="semi"), r"basis\[0\]"),
+        (lambda m: m["basis"][0].update(stage="H3"), "단계를 모르는 근거 행이 없습니다"),
+    ],
+)
+def test_validator_refuses_a_broken_unstaged_member(mutate, message):
+    with pytest.raises(ValueError, match=message):
+        vc.validate_classification(_broken_unstaged(mutate))
+
+
+def test_a_staged_member_may_not_leave_a_chain_row_without_a_stage():
+    data = _broken(lambda d: d["members"][0]["basis"][0].update(stage=None))
+    with pytest.raises(ValueError, match=r"members\[0\] Z10001\.basis\[0\]"):
+        vc.validate_classification(data)
+
+
+def test_the_unstaged_key_is_reserved():
+    data = _broken(lambda d: d["chains"][1]["stages"].append({"key": "unstaged", "name": "미정"}))
+    with pytest.raises(ValueError, match="'unstaged'"):
+        vc.validate_classification(data)
+
+
+UNSTAGED_SPEC = {**SPEC, "Z20005": ((0.10, 0.05, 0.03), (1500, 1500, 1500, 1500), 5e9)}
+
+
+@pytest.fixture(scope="module")
+def unstaged_report():
+    return vc.build_report(_with_unstaged(), _prices(spec=UNSTAGED_SPEC), _flows())
+
+
+def test_an_unstaged_member_is_listed_apart_from_the_stations(unstaged_report):
+    ship = _chain(unstaged_report, "ship")
+    for stage in ship["stages"]:
+        assert "Z20005" not in [row["ticker"] for row in stage["stocks"]]
+    block = ship["unstaged"]
+    assert block["key"] == "unstaged" and block["name"] == "단계 미정"
+    assert [row["ticker"] for row in block["stocks"]] == ["Z20005"]
+    assert block["stocks"][0]["stage_candidates"] == ["H1", "H3"]
+    assert (block["members"], block["aggregated"]) == (1, 1)
+    assert ship["members"] == 5
+    assert _chain(unstaged_report, "semi")["unstaged"] is None
+    assert _stock(unstaged_report, "Z20001")["stage_candidates"] is None
+
+
+@pytest.mark.parametrize("period", ["1d", "1w", "1m"])
+def test_the_chain_return_counts_the_unstaged_member(unstaged_report, period):
+    ship = _chain(unstaged_report, "ship")
+    blocks = [stage["periods"][period] for stage in ship["stages"]] + [ship["unstaged"]["periods"][period]]
+    assert sum(b["contribution"] for b in blocks if b["n"]) == pytest.approx(
+        ship["periods"][period]["cap_weighted"], abs=5e-6
+    )
+    assert sum(b["chain_weight"] for b in blocks if b["n"]) == pytest.approx(1.0, abs=5e-6)
+    index = {"1m": 0, "1w": 1, "1d": 2}[period]
+    pooled = [(UNSTAGED_SPEC[t][1][index], UNSTAGED_SPEC[t][0][index]) for t in ("Z20001", "Z20002", "Z20003", "Z20004", "Z20005")]
+    expected = sum(cap * ret for cap, ret in pooled) / sum(cap for cap, _ in pooled)
+    assert ship["periods"][period]["cap_weighted"] == pytest.approx(expected, abs=1e-6)
+
+
+def test_the_unstaged_block_can_lead_the_chain_but_is_never_the_top_stage(unstaged_report):
+    month = _chain(unstaged_report, "ship")["periods"]["1m"]
+    assert (month["lead_stage"], month["top_stage"]) == ("unstaged", "H1")
+    assert month["sentence"] == (
+        "조선 체인 1개월 +4.1%(시총가중)는 단계 미정 종목(체인 시총의 27%, +10.0%)이 좌우했습니다. "
+        "가장 많이 오른 단계는 엔진·기계(+2.9%)입니다."
+    )
+
+
+def test_method_notes_explain_the_unstaged_block():
+    assert any("단계 미정" in note for note in vc.method_notes("합성 기간"))
+
+
+# pandas 3은 문자열 열의 None을 NaN으로 바꾼다(future.infer_string). 단계 미정 종목의 빈 단계가 응답에 NaN으로 새면
+# report_json(allow_nan=False)이 멈추므로, 두 길(기준일 시세 없음 목록·괴리 문장의 종목)을 pandas 3 방식으로도 잰다.
+@pytest.fixture(params=[False, True], ids=["pandas2-strings", "pandas3-strings"])
+def string_inference(request):
+    with pd.option_context("future.infer_string", request.param):
+        yield
+
+
+def test_an_unstaged_member_without_a_base_date_price_keeps_a_null_stage(string_inference):
+    report = vc.build_report(_with_unstaged(), _prices(spec=UNSTAGED_SPEC, gone=("Z10008", "Z20005")), _flows())
+    gone = [row for row in report["coverage"]["missing_members"] if row["ticker"] == "Z20005"]
+    assert gone == [{"ticker": "Z20005", "name": "합성미정1", "chain": "ship", "stage": None}]
+    assert json.loads(vc.report_json(report))["coverage"]["missing_members"][-1]["stage"] is None
+
+
+# 시총이 작고 크게 오른 단계 미정 종목이 동일가중을 끌어올려 괴리 문장의 종목이 된다
+DRIVER_SPEC = {**SPEC, "Z20005": ((0.80, 0.05, 0.03), (50, 50, 50, 50), 5e8)}
+
+
+def test_an_unstaged_gap_driver_keeps_a_null_stage(string_inference):
+    report = vc.build_report(_with_unstaged(), _prices(spec=DRIVER_SPEC), _flows())
+    driver = _chain(report, "ship")["periods"]["1m"]["divergence"]["driver"]
+    assert (driver["ticker"], driver["stage"]) == ("Z20005", None)
+    text = vc.report_json(report)
+    assert json.loads(text)["chains"][1]["periods"]["1m"]["divergence"]["driver"]["stage"] is None
