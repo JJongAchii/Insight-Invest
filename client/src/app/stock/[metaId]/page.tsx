@@ -7,6 +7,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import {
   useFetchInsightFactorExposureQuery,
   useFetchInsightFlowsTickerQuery,
+  useFetchInsightStockPositionQuery,
   useFetchPriceHistoryQuery,
   useFetchStockDetailQuery,
   useFetchStockFundamentalsQuery,
@@ -26,6 +27,8 @@ import { fmtEok, fmtJo, Segmented } from "../../insight/format";
 import { fmtNumber, fmtPct, fmtRatioPct, fmtSignedRatio } from "@/components/info/format";
 import StockPriceFlowsChart from "./StockPriceFlowsChart";
 import FundamentalsCard from "./FundamentalsCard";
+import StockPositionSection from "./StockPositionSection";
+import { answerState } from "@/lib/stockPosition.mjs";
 import {
   formatDate,
   formatMarketCap,
@@ -144,6 +147,16 @@ const StockDetailPage = () => {
   } = useFetchStockFundamentalsQuery(metaId, {
     skip: isKr || isEtf || !Number.isFinite(metaId) || metaId <= 0,
   });
+
+  // 종목 위치·수급(KR 주식). 같은 요청을 StockPositionSection도 쓴다(RTK가 한 번만 부른다). 예전 '최근 수급 ·
+  // 20거래일' 카드는 이 수급 표가 설 수 없을 때만(ETF, 첫 빌드 전, 파일에 없는 종목, 요청 실패) 남긴다.
+  const positionAsked = isKr && !isEtf && !!meta?.ticker;
+  const { currentData: positionData, error: positionError } = useFetchInsightStockPositionQuery(meta?.ticker ?? "", {
+    skip: !positionAsked,
+  });
+  const positionState = answerState(positionData);
+  const flowTableShown = positionAsked && (positionState === "ready" || positionState === "excluded");
+  const oldFlowCard = !positionAsked || (!flowTableShown && (positionData !== undefined || !!positionError));
 
   if (!Number.isFinite(metaId) || metaId <= 0) {
     return (
@@ -429,6 +442,8 @@ const StockDetailPage = () => {
         </div>
       </section>
 
+      {positionAsked && <StockPositionSection ticker={meta.ticker} />}
+
       {!isKr && !isEtf && (
         <FundamentalsCard
           facts={fundamentalData?.facts}
@@ -441,8 +456,8 @@ const StockDetailPage = () => {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* KR flow summary */}
-        {isKr && flows && (
+        {/* KR flow summary — only where the investor flow table above cannot stand (ETF, not built, failed) */}
+        {isKr && flows && oldFlowCard && (
           <Card
             className="only:lg:col-span-2"
             title={
