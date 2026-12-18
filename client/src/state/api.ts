@@ -2711,6 +2711,127 @@ export interface InsightIndexPosition {
 /** Before the first build the API answers 200 with only a null date. */
 export type InsightIndexPositionResponse = InsightIndexPosition | { as_of: null };
 
+// ---- Stock position card and flow columns (/stock, spec 2026-12-11 §2·§3; server/module/stock_position.py)
+
+export type StockPositionKind = "common" | "preferred" | "spac";
+/** Why a ratio has or lacks a position today. */
+export type StockRatioState = "ok" | "short" | "loss" | "no_book" | "unpublished" | "missing";
+export type StockWindowBasis = "ten_years" | "listing" | "spac_merger";
+
+/** Price position: levels are adjusted prices in today's won (price return, no dividends); `close` is today's close. */
+export interface InsightStockPrice {
+  close: number | null;
+  basis: StockWindowBasis;
+  /** First session of the stock's own history (listing or SPAC merger); null when the ten years are full. */
+  origin: string | null;
+  window_start: string;
+  years: number;
+  sessions: number;
+  /** Window under three years: no position, median or 5% line. */
+  short: boolean;
+  pctile: number | null;
+  median: number | null;
+  p05: number | null;
+  high: number | null;
+  high_date: string;
+  /** Fraction, 0 or below. */
+  from_high: number | null;
+  range52: number | null;
+  range52_low: number | null;
+  range52_high: number | null;
+  range52_since_origin: boolean;
+  year_ago_date: string | null;
+  year_ago: number | null;
+  chg_1y: number | null;
+}
+
+/** PER or PBR position on KRX's published values (trailing), days at or below zero dropped. */
+export interface InsightStockRatio {
+  state: StockRatioState;
+  value: number | null;
+  pctile: number | null;
+  median: number | null;
+  p05: number | null;
+  /** Days with a value above zero in the window, and days dropped for being at or below zero. */
+  days: number | null;
+  dropped: number | null;
+  /** For `short`: the price window is under three years, or fewer such days than three years of sessions. */
+  short_reason: "listing" | "days" | null;
+}
+
+export type StockFlowInvestor = "frgn" | "inst" | "indiv";
+
+/** One investor's net buying in won; a sum is null before the first recorded session after listing. */
+export interface InsightStockFlowRow {
+  investor: StockFlowInvestor;
+  name: string;
+  d1: number | null;
+  d5: number | null;
+  d20: number | null;
+  /** 20-session sum over the last session's market cap, as a fraction. */
+  pct20: number | null;
+  /** Sessions in a row with the last session's sign (+ buying, − selling), up to 260. */
+  streak: number;
+}
+
+export interface InsightStockFlows {
+  as_of: string;
+  /** Recorded sessions of the last 20 on which the stock was listed. */
+  observed: number;
+  rows: InsightStockFlowRow[];
+  sentence: string | null;
+}
+
+export interface InsightStockPosition {
+  as_of: string;
+  calculation_version: string;
+  data_state: {
+    status: "confirmed";
+    source: string;
+    cadence: string;
+    fundamental_as_of: string | null;
+    flows_as_of: string;
+    flows_source: string;
+  };
+  /** Price sessions inside the 20-session flow span that have no flows at all; they are skipped, not zero. */
+  flows_missing: string[];
+  coverage: {
+    listed: number;
+    common: number;
+    preferred: number;
+    spac: number;
+    short: number;
+    ten_years: number;
+    listing: number;
+    spac_merger: number;
+    per: Record<StockRatioState, number>;
+    pbr: Record<StockRatioState, number>;
+  };
+  method: { notes: string[] };
+  ticker: string;
+  name: string;
+  market: string;
+  kind: StockPositionKind;
+  /** '우선주' or '스팩' for the flow table; null for common stock. */
+  tag: string | null;
+  status: "ok" | "excluded";
+  sentence: string;
+  price: InsightStockPrice | null;
+  per: InsightStockRatio | null;
+  pbr: InsightStockRatio | null;
+  flows: InsightStockFlows;
+}
+
+/** A built file without this ticker (no price on the as-of date: delisted, ETF, US). */
+export interface InsightStockPositionUnknown {
+  as_of: string | null;
+  ticker: string;
+  status: "unknown";
+}
+
+/** Before the first build the API answers 200 with only a null date. */
+export type InsightStockPositionResponse = InsightStockPosition | InsightStockPositionUnknown | { as_of: null };
+
 export interface InsightBreadthRow {
   date: string;
   advances: number;
@@ -3941,6 +4062,9 @@ export const api = createApi({
     fetchInsightIndexPosition: builder.query<InsightIndexPositionResponse, void>({
       query: () => "/insight/index-position",
     }),
+    fetchInsightStockPosition: builder.query<InsightStockPositionResponse, string>({
+      query: (ticker) => `/insight/stock-position/${encodeURIComponent(ticker)}`,
+    }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
       { days?: number; market: InsightMarket }
@@ -4180,6 +4304,7 @@ export const {
   useFetchInsightFlowsBriefQuery,
   useFetchInsightEtfFlowsQuery,
   useFetchInsightIndexPositionQuery,
+  useFetchInsightStockPositionQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,
