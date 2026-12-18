@@ -186,7 +186,7 @@ def test_short_listing_keeps_change_and_drawdown_but_not_position():
     assert stats["short"] and stats["basis"] == "listing"
     assert stats["pctile"] is None and stats["median"] is None and stats["p05"] is None
     assert stats["from_high"] == 0.0  # 오늘이 상장 뒤 최고
-    prior = adj[adj.index <= AS_OF - pd.Timedelta(days=365)]
+    prior = adj[adj.index <= AS_OF - pd.DateOffset(days=365)]
     assert stats["year_ago_date"] == prior.index[-1]
     assert stats["chg_1y"] == round(adj.iloc[-1] / prior.iloc[-1] - 1, 6)
     assert stats["range52"] == 1.0
@@ -197,7 +197,7 @@ def test_three_years_exactly_is_enough_sample():
     days = pd.bdate_range(origin, AS_OF)
     adj = pd.Series(1000.0 + np.arange(len(days)), index=days)
     assert not sp.price_stats(adj, adj.iloc[-1], origin, AS_OF)["short"]
-    assert sp.price_stats(adj, adj.iloc[-1], origin + pd.Timedelta(days=1), AS_OF)["short"]
+    assert sp.price_stats(adj, adj.iloc[-1], origin + pd.DateOffset(days=1), AS_OF)["short"]
 
 
 def test_spac_era_prices_are_cut_at_the_merger():
@@ -516,15 +516,39 @@ def test_flows_sentence_handles_one_side_short_history_and_tiny_shares():
     rows = _flow_rows((3e8, 1e8, 0.0), streak=(2, 1, 0), pct=(0.00004, 0.00001, 0.0))
     assert (
         sp.flows_sentence(rows, 4)
-        == "상장 뒤 4거래일 외국인이 +3억(시총의 0.01% 미만) 순매수했습니다."
+        == "상장 뒤 4거래일 외국인이 +3.0억(시총의 0.01% 미만) 순매수했습니다."
     )
 
 
-def test_flows_sentence_when_everything_rounds_to_zero():
-    rows = _flow_rows((2e7, -1e7, 0.0), streak=(3, 0, 0), pct=(0.0, 0.0, 0.0))
+def test_flows_sentence_keeps_small_amounts_and_says_zero_only_for_zero():
+    rows = _flow_rows((2.3e7, -1.2e6, 0.0), streak=(3, 0, 0), pct=(0.0012, -0.0001, 0.0))
     assert sp.flows_sentence(rows, 20) == (
-        "최근 20거래일 세 주체 모두 순매수·순매도가 0억 부근입니다. 외국인은 3거래일째 순매수 중입니다."
+        "최근 20거래일 외국인이 +2,300만(시총의 0.12%) 순매수, 기관이 −120만(시총의 0.01%) 순매도했습니다. "
+        "외국인은 3거래일째 순매수 중입니다."
     )
+    rows = _flow_rows((0, 0, 0), pct=(0.0, 0.0, 0.0))
+    assert sp.flows_sentence(rows, 20) == "최근 20거래일 세 주체 모두 순매수가 0원입니다."
+    rows = _flow_rows((0.3, -0.2, 0.0), pct=(0.0, 0.0, 0.0))
+    assert sp.flows_sentence(rows, 20) == "최근 20거래일 세 주체 모두 순매수가 0원입니다."
+
+
+@pytest.mark.parametrize(
+    "won, text",
+    [
+        (1.15e12, "+1.2조"),
+        (-2.9535e12, "−3.0조"),
+        (-8.12e11, "−8,120억"),
+        (9.996e9, "+100억"),
+        (9.994e9, "+99.9억"),
+        (1.234e9, "+12.3억"),
+        (-9.4e7, "−9,400만"),
+        (-2.3e6, "−230만"),
+        (153_000, "+153,000원"),
+        (0.4, "0원"),
+    ],
+)
+def test_format_change_matches_the_screen(won, text):
+    assert sp.format_change(won) == text
 
 
 # ---------------------------------------------------------------- 합성 레이크 전체
@@ -724,7 +748,7 @@ def test_built_price_position_uses_adjusted_prices(built, lake):
     # 분할 전 종가(두 배)로 쟀다면 위치가 크게 낮아진다
     raw = mine.loc[window.index, "close"]
     assert round(100 * float((raw <= today).mean()), 1) != report["price"]["pctile"]
-    prior = mine.loc[mine.index <= AS_OF - pd.Timedelta(days=365), "adj_close"]
+    prior = mine.loc[mine.index <= AS_OF - pd.DateOffset(days=365), "adj_close"]
     assert report["price"]["chg_1y"] == round(today / prior.iloc[-1] - 1, 6)
 
 
@@ -835,7 +859,7 @@ def test_builder_reads_ten_years_and_the_app_flows_file(monkeypatch, tmp_path, c
     assert seen["fundamental"][1] == ["per", "pbr"]
     assert seen["master"] == "2026-12-17"
     start = pd.Timestamp(seen["prices"][0])
-    assert start <= pd.Timestamp.today() - pd.DateOffset(years=10) - pd.Timedelta(days=44)
+    assert start <= pd.Timestamp.today() - pd.DateOffset(years=10, days=44)
     # 이름은 기준일 종목 마스터가 업종 스냅샷보다 먼저다
     assert (
         json.loads(df.loc[df["ticker"] == "000010", "report_json"].iloc[0])["name"]

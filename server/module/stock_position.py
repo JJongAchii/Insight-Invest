@@ -102,9 +102,10 @@ METHOD_NOTES = (
     "PER·PBR은 KRX가 매일 내는 값으로, 지난 결산 이익·순자산 기준입니다. 컨센서스 선행 이익은 쓰지 않습니다. 적자로 PER이 "
     "없던 날과 자본이 0 이하로 PBR이 없던 날은 분포에서 뺍니다. 남은 날이 최근 3년 거래일 수보다 적으면 위치를 내지 "
     "않습니다.",
-    "수급은 /insight 수급 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 빠진 날은 건너뜁니다. 기록된 날 그 "
-    "종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 "
-    "방향이 이어진 기록일 수이고 260일에서 멈춥니다.",
+    "수급은 한국 시장 투자자 수급 탭의 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 "
+    "빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 "
+    "합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 방향이 이어진 기록일 수이고 260일에서 "
+    "멈춥니다.",
     "우선주와 스팩은 위치를 내지 않습니다. 수급은 '우선주'·'스팩' 꼬리표를 붙여 보입니다.",
 )
 
@@ -297,7 +298,7 @@ def price_stats(adj: pd.Series, close_today, origin, as_of, merged: bool = False
         "from_high": _half_up(today / high - 1, 6),
     }
 
-    weeks_back = as_of - pd.Timedelta(weeks=RANGE_WEEKS)
+    weeks_back = as_of - pd.DateOffset(weeks=RANGE_WEEKS)
     recent = post[post.index >= max(origin, weeks_back)]
     low52, high52 = float(recent.min()), float(recent.max())
     stats.update(
@@ -309,7 +310,7 @@ def price_stats(adj: pd.Series, close_today, origin, as_of, merged: bool = False
         }
     )
 
-    target = as_of - pd.Timedelta(days=YEAR_AGO_DAYS)
+    target = as_of - pd.DateOffset(days=YEAR_AGO_DAYS)
     prior = post[post.index <= target] if target >= origin else post.iloc[0:0]
     year_ago = float(prior.iloc[-1]) if len(prior) else None
     stats.update(
@@ -511,10 +512,37 @@ def flow_blocks(panels: dict, cap: pd.DataFrame) -> dict:
     return blocks
 
 
+def format_change(won) -> str:
+    """원 금액 → 문장 속 부호 있는 금액. 화면 fmtKrwChange(lib/money.mjs)와 글자까지 같다.
+
+    작은 금액이 '0억'으로 사라지지 않게 크기에 맞춰 단위를 고른다(설계 층 2 §2): 조 한 자리(1조부터), 억 정수(100억부터),
+    억 한 자리(1억부터), 만 정수(100만부터), 그 아래는 원. 반올림해 0원이면 '0원'이다. 각 단계는 아래 단계가 보일
+    반올림으로 고른다(99.96억은 '100억').
+    """
+    value = float(won)
+    size = abs(value)
+    eok = math.floor(size / 1e8 + 0.5)
+    tenths = math.floor(size / 1e7 + 0.5) / 10
+    man = math.floor(size / 1e4 + 0.5)
+    if eok >= 10_000:
+        text = f"{math.floor(size / 1e11 + 0.5) / 10:,.1f}조"
+    elif tenths >= 100:
+        text = f"{eok:,}억"
+    elif tenths >= 1:
+        text = f"{tenths:,.1f}억"
+    elif man >= 100:
+        text = f"{man:,}만"
+    elif math.floor(size + 0.5) >= 1:
+        text = f"{math.floor(size + 0.5):,}원"
+    else:
+        return "0원"
+    return f"{'+' if value > 0 else '−'}{text}"
+
+
 def flows_sentence(rows: list, observed: int) -> str | None:
     """수급 결론 문장 — 20일 최대 순매수·순매도 주체(금액과 시총 대비), 3세션 이상 가장 긴 연속.
 
-    20일 합이 모두 없으면(기록 전) None. 금액은 format_amount(화면과 같은 글자)로 쓴다.
+    20일 합이 모두 없으면(기록 전) None. 금액은 format_change(화면 fmtKrwChange와 같은 글자)로 쓴다.
     """
     known = [row for row in rows if row["d20"] is not None]
     if not known:
@@ -527,19 +555,20 @@ def flows_sentence(rows: list, observed: int) -> str | None:
         if row["pct20"] is not None:
             digits = fixed(row["pct20"] * 100, 2)
             share = "(시총의 0.01% 미만)" if Decimal(digits) == 0 else f"(시총의 {digits}%)"
-        return f"{subject} {flows_brief.format_amount(row['d20'])}{share} {word}"
+        return f"{subject} {format_change(row['d20'])}{share} {word}"
 
     buyer = max(known, key=lambda row: row["d20"])
     seller = min(known, key=lambda row: row["d20"])
     parts = []
-    if buyer["d20"] > 0 and flows_brief.format_amount(buyer["d20"]) != "0억":
+    # 원 단위 합이라 0이 아니면 '0원'으로 사라지지 않지만, 그래도 0원이면 순매수·순매도로 부르지 않는다
+    if buyer["d20"] > 0 and format_change(buyer["d20"]) != "0원":
         parts.append(part(buyer, "순매수"))
-    if seller["d20"] < 0 and flows_brief.format_amount(seller["d20"]) != "0억":
+    if seller["d20"] < 0 and format_change(seller["d20"]) != "0원":
         parts.append(part(seller, "순매도"))
     if parts:
         text = f"{span} {', '.join(parts)}했습니다."
     else:
-        text = f"{span} 세 주체 모두 순매수·순매도가 0억 부근입니다."
+        text = f"{span} 세 주체 모두 순매수가 0원입니다."
 
     longest = max(rows, key=lambda row: abs(row["streak"]))
     if abs(longest["streak"]) >= STREAK_MIN:

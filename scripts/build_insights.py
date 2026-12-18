@@ -895,8 +895,9 @@ def build_stock_position() -> pd.DataFrame:
     업종 스냅샷 전체의 이름(스팩 시절)과 기준일 종목 마스터의 이름을 읽는다. 기준일은 시세의 마지막 거래일이고 벽시계는
     읽기 시작점에만 쓴다. 수급은 같은 회차 KR 빌드가 먼저 쓴 insight/flows_by_ticker.parquet(최근 3년)을 읽는다.
     """
-    start = pd.Timestamp.today().normalize() - pd.DateOffset(years=stock_position.WINDOW_YEARS)
-    start -= pd.Timedelta(days=stock_position.LOAD_MARGIN_DAYS)
+    start = pd.Timestamp.today().normalize() - pd.DateOffset(
+        years=stock_position.WINDOW_YEARS, days=stock_position.LOAD_MARGIN_DAYS
+    )
     prices = qdata_api.load_krx_prices(
         start=start.strftime("%Y-%m-%d"), columns=list(stock_position.PRICE_COLUMNS)
     )
