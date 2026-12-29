@@ -2,17 +2,15 @@
 
 import Link from "next/link";
 import { ArrowRight, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useAcknowledgeDeskNewsSeenMutation,
   useFetchDeskNewsQuery,
   type DeskNewsItem,
 } from "@/state/api";
-import { PublicationText, Sources, checked, date, dayOf, refresh } from "../home/deskParts";
+import { PublicationText, Sources, checked, date, refresh } from "../home/deskParts";
+import { Days, clock, useVisit } from "./newsList";
 import styles from "./news.module.css";
-
-const clock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const longDay = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" });
 
 const TOPICS = [
   // 장중 노트가 근거로 인용한 시황·특징주 원문(데스크 글).
@@ -80,30 +78,21 @@ function Row({ item, open, fresh, dated, target }: {
   </li>;
 }
 
-/** 뉴스 화면: 날짜별 전체 목록. 화면을 열면 여기까지 본 것으로 기록한다. */
+/** 주요 뉴스 탭: 날짜별 전체 목록. 화면을 열면 여기까지 본 것으로 기록한다. */
 export default function NewsFeed({ itemId }: { itemId?: string }) {
   const { data, error, isLoading, refetch, fulfilledTimeStamp } = useFetchDeskNewsQuery(undefined, refresh);
   const [acknowledge] = useAcknowledgeDeskNewsSeenMutation();
-  const recorded = useRef<string | undefined>(undefined);
   const [topic, setTopic] = useState<Topic | "all">("all");
-  // What was unseen when this visit began stays marked while it is being read.
-  const [seenAtEntry, setSeenAtEntry] = useState<string | null | undefined>(undefined);
-  if (data && seenAtEntry === undefined) setSeenAtEntry(data.seen_through);
   const selected = useRef<HTMLLIElement>(null);
   const items = data?.items ?? [];
-  const newest = items[0]?.published_at;
-  const seenThrough = data?.seen_through;
   const found = Boolean(itemId && items.some(item => item.id === itemId));
 
-  // Record the visit once per newest article. A failed record is tried again when the list is next read.
-  useEffect(() => {
-    if (!newest || recorded.current === newest) return;
-    if (seenThrough && Date.parse(newest) <= Date.parse(seenThrough)) return;
-    recorded.current = newest;
-    acknowledge({ through: newest }).unwrap().catch(() => { recorded.current = undefined; });
+  const record = useCallback((through: string) => {
     const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
     nav.clearAppBadge?.().catch(() => undefined);
-  }, [acknowledge, newest, seenThrough, fulfilledTimeStamp]);
+    return acknowledge({ through }).unwrap();
+  }, [acknowledge]);
+  const fresh = useVisit({ newest: items[0]?.published_at, seenThrough: data?.seen_through, readAt: fulfilledTimeStamp, record });
   useEffect(() => {
     if (found) selected.current?.scrollIntoView({ block: "start" });
   }, [found]);
@@ -113,12 +102,7 @@ export default function NewsFeed({ itemId }: { itemId?: string }) {
   // A topic whose last article has aged out of the list falls back to everything.
   const active = counts.some(entry => entry.key === topic) ? topic : "all";
   const shown = active === "all" ? items : items.filter(item => topicOf(item) === active);
-  const fresh = (item: DeskNewsItem) => seenAtEntry !== undefined &&
-    (seenAtEntry === null || Date.parse(item.published_at) > Date.parse(seenAtEntry));
-  const unseen = items.filter(fresh).length;
-  const today = dayOf(new Date());
-  const yesterday = dayOf(new Date(Date.parse(`${today}T00:00:00+09:00`) - 12 * 60 * 60_000));
-  const days = [...new Set(shown.map(item => dayOf(item.published_at)))];
+  const unseen = items.filter(item => fresh(item.published_at)).length;
 
   return <section className={styles.feed} aria-label="뉴스 목록">
     {data && <header className={styles.header}>
@@ -131,17 +115,8 @@ export default function NewsFeed({ itemId }: { itemId?: string }) {
         aria-pressed={active === entry.key} onClick={() => setTopic(entry.key)}>{entry.label} {entry.count}</button>)}
     </div>}
     {itemId && data && !found && <p className={styles.empty}>선택한 뉴스는 최근 목록에서 지나갔습니다.</p>}
-    {items.length ? days.map(day => {
-      const rows = shown.filter(item => dayOf(item.published_at) === day);
-      return <section key={day} aria-labelledby={`news-day-${day}`}>
-        <h2 className={styles.day} id={`news-day-${day}`}>
-          {day === today ? "오늘 · " : day === yesterday ? "어제 · " : ""}{longDay.format(new Date(rows[0].published_at))}
-          <span>{rows.length}건</span>
-        </h2>
-        <ul className={styles.list}>{rows.map(item => <Row key={item.id} item={item} fresh={fresh(item)}
-          open={item.id === itemId} target={item.id === itemId ? selected : undefined} />)}</ul>
-      </section>;
-    }) : <p className={styles.empty}>
+    {items.length ? <Days items={shown} stamp={item => item.published_at}>{item => <Row key={item.id} item={item}
+      fresh={fresh(item.published_at)} open={item.id === itemId} target={item.id === itemId ? selected : undefined} />}</Days> : <p className={styles.empty}>
       {error ? <>뉴스를 불러오지 못했습니다. <button type="button" onClick={() => refetch()}>다시 불러오기</button></>
         : isLoading ? "뉴스를 불러오는 중입니다."
         : "최근 발행된 뉴스가 없습니다. 원문 확인을 마친 소식이 올라오면 여기에 표시됩니다."}

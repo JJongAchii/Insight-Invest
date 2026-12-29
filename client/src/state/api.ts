@@ -170,6 +170,26 @@ export interface DeskNewsResponse {
   unseen: number;
 }
 
+/** 기술 블로그·커뮤니티 글 한 건. 제목과 설명은 피드의 원문 그대로다. */
+export interface TechPost {
+  source: string;
+  title: string;
+  summary: string;
+  url: string;
+  published_at: string;
+  /** 피드에서 받은 시각. 목록의 순서와 새 글은 이 시각으로 정한다. */
+  received_at: string;
+}
+
+export interface TechFeedResponse {
+  state: "ready" | "awaiting" | "stale";
+  checked_at: string | null;
+  items: TechPost[];
+  /** stopped: 다른 소스는 받아지는데 하루 넘게 받지 못한 소스. */
+  sources: { id: string; publisher: string; last_success: string | null; stopped: boolean }[];
+  seen_through: string | null;
+}
+
 
 // Types for price/stock search operations
 export interface StockMetrics {
@@ -3298,6 +3318,7 @@ export const api = createApi({
     "Strategy",
     "Portfolio",
     "DeskNews",
+    "TechFeed",
     "Watchlist",
     "Holdings",
     "Attention",
@@ -3906,6 +3927,14 @@ export const api = createApi({
       // A failed record changes nothing on the server, so there is nothing to read again.
       invalidatesTags: (_result, error) => (error ? [] : ["DeskNews"]),
     }),
+    fetchTechFeed: builder.query<TechFeedResponse, void>({
+      query: () => "/market-desk/tech",
+      providesTags: ["TechFeed"],
+    }),
+    acknowledgeTechFeedSeen: builder.mutation<{ seen_through: string }, { through: string }>({
+      query: (body) => ({ url: "/market-desk/tech/seen", method: "PUT", body }),
+      invalidatesTags: (_result, error) => (error ? [] : ["TechFeed"]),
+    }),
 
     // KR insight endpoints (수급·시장폭·신호)
     fetchInsightFlowsTop: builder.query<
@@ -4173,6 +4202,8 @@ export const {
   useFetchDeskNewsQuery,
   useFetchDeskNewsStatusQuery,
   useAcknowledgeDeskNewsSeenMutation,
+  useFetchTechFeedQuery,
+  useAcknowledgeTechFeedSeenMutation,
   // KR insight hooks
   useFetchInsightFlowsTopQuery,
   useFetchInsightFlowsMarketQuery,
