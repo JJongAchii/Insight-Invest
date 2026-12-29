@@ -96,7 +96,7 @@ try {
     // The time is when the feed delivered it; the publisher's date is added only when it is another day.
     assert.equal(await text(row(page, "Introducing")),
       "14:31 새 글 OpenAI Introducing a new open-weight model A smaller model that runs on a laptop.");
-    assert.equal(await text(row(page, "coding agents")), "02:10 OpenAI 12월 28일 발행 How we monitor internal coding agents");
+    assert.equal(await text(row(page, "coding agents")), "02:10 OpenAI 12월 28일 글 How we monitor internal coding agents");
     const link = row(page, "카카오클라우드").getByRole("link");
     assert.equal(await link.getAttribute("href"), posts[1].url);
     assert.equal(await link.getAttribute("target"), "_blank");

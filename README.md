@@ -30,7 +30,7 @@ ai-company가 이 지도를 근거로 정시·급변 시 쓰는 장중 노트가
 
 같은 화면의 `테크 피드` 탭(`/news?tab=tech`)은 기술 블로그와 커뮤니티 12곳의 최근 7일 글을 받은 순서로 보여주고 원문을 연다.
 ai-company가 모아 `app/market_desk/tech.json`으로 넘긴 제목과 설명을 그대로 쓰며, `주요 뉴스` 목록·새 소식 수·알림과 섞지 않는다.
-며칠째 받지 못하는 소스가 있으면 이름과 끊긴 시각을 적는다([ADR-0044](docs/adr/0044-tech-feed-tab.md)).
+24시간 넘게 받지 못한 소스는 이름과 끊긴 시각을 적는다([ADR-0044](docs/adr/0044-tech-feed-tab.md)).
 
 운영 편집기는 전용 인증서로 1시간짜리 AWS 자격을 받아 시세 파일을 읽고 해설 파일을 게시한다. 공개 인증서를 등록할 때 사용할 정책 이름은 CloudFormation `insight-invest-api` 스택의 `MarketDeskCertificatePolicy` 출력에서 확인한다.
 

@@ -21,7 +21,7 @@ function Post({ post, publisher, fresh }: { post: TechPost; publisher: string; f
       {fresh && <span className={styles.fresh}><span className="sr-only">새 글</span></span>}
       <span>{publisher}</span>
       {dayOf(post.published_at) !== dayOf(post.received_at) &&
-        <span className={styles.publisher}>{monthDay.format(new Date(post.published_at))} 발행</span>}
+        <span className={styles.publisher}>{monthDay.format(new Date(post.published_at))} 글</span>}
     </span>
     <a href={post.url} target="_blank" rel="noopener noreferrer">{post.title}</a>
     {post.summary && <p>{post.summary}</p>}
