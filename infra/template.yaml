@@ -92,7 +92,9 @@ Resources:
             Resource: !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/market_desk/input.json
           - Effect: Allow
             Action: s3:PutObject
-            Resource: !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/market_desk/board.json
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/market_desk/board.json
+              - !Sub arn:${AWS::Partition}:s3:::${DataBucket}/app/market_desk/tech.json
 
   MarketDeskRoleAlias:
     Type: AWS::IoT::RoleAlias
@@ -203,6 +205,7 @@ Resources:
                   - !Sub arn:aws:s3:::${DataBucket}/app/research_read_state.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/research_seen_state.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/news_seen.json
+                  - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/tech_seen.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/decision_journal_reviews.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/institutions_read_state.parquet

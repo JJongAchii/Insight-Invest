@@ -236,6 +236,14 @@ jobs:
           curl -fsS --max-time 110 -b "$cookies" -X PUT -H 'Content-Type: application/json' \
             --data '{"through":"2000-01-01T00:00:00+00:00"}' "$site/api/backend/market-desk/news/seen" |
             jq -ce 'select(.seen_through | type == "string") | {unseen, seen_through}'
+          # 테크 피드도 같은 방식으로 확인한다. ai-company가 첫 파일을 쓰기 전에는 awaiting이다.
+          curl -fsS --max-time 110 -b "$cookies" "$site/api/backend/market-desk/tech" |
+            jq -ce 'select((.state == "ready" or .state == "stale" or .state == "awaiting")
+              and (.items | type == "array") and (.sources | type == "array"))
+              | {state, posts: (.items | length), stopped: [.sources[] | select(.stopped) | .publisher]}'
+          curl -fsS --max-time 110 -b "$cookies" -X PUT -H 'Content-Type: application/json' \
+            --data '{"through":"2000-01-01T00:00:00+00:00"}' "$site/api/backend/market-desk/tech/seen" |
+            jq -ce 'select(.seen_through | type == "string")'
 
       - name: Smoke test
         run: |
