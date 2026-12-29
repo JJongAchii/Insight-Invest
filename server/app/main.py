@@ -38,6 +38,7 @@ from .routers import (
     regime,
     regimes,
     research,
+    tech_feed,
     watchlist,
 )
 
@@ -102,6 +103,7 @@ app.include_router(journal.router)
 app.include_router(portfolio_ledger.router)
 app.include_router(ipo.router)
 app.include_router(market_desk.router)
+app.include_router(tech_feed.router)
 
 
 @app.get("/")

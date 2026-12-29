@@ -165,7 +165,7 @@ try {
   });
   await check("The news page groups a week by day, explains each article and records the visit", async () => {
     await page.getByRole("region", { name: "주요 뉴스" }).getByRole("link", { name: /새 소식 4건 · 전체 보기/ }).click();
-    await page.getByRole("heading", { name: "주요 뉴스", level: 1 }).waitFor();
+    await page.getByRole("heading", { name: "뉴스", level: 1, exact: true }).waitFor();
     const feed = page.getByRole("region", { name: "뉴스 목록" });
     await feed.getByText("최근 뉴스 5건").waitFor();
     assert.deepEqual(await feed.getByRole("heading", { level: 2 }).allTextContents(), ["9월 7일 월요일4건", "9월 6일 일요일1건"]);

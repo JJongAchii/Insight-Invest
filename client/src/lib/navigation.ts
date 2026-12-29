@@ -36,8 +36,8 @@ export const dailyNavigation: NavigationItem[] = [
   { href: "/ipo", label: "공모주 신호", hint: "상장일 매수·매도 신호", mobileLabel: "공모주", icon: Rocket },
   {
     href: "/news",
-    label: "주요 뉴스",
-    hint: "경제 · 세계 · 공시",
+    label: "뉴스",
+    hint: "경제 · 공시 · 테크",
     mobileLabel: "뉴스",
     icon: Newspaper,
     badge: "news",
