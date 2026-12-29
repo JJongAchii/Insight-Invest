@@ -482,7 +482,8 @@ def flow_blocks(panels: dict, cap: pd.DataFrame) -> dict:
     """
     cap = cap.astype("float64")
     last_cap = cap.iloc[-1].where(cap.iloc[-1] > 0)
-    observed = cap.iloc[-FLOW_WINDOWS["d20"] :].notna().sum()
+    # 시총이 처음 나온 날부터 상장으로 센다 — 상장 뒤 시총이 하루 빠져도 '상장 뒤 19거래일'이 되지 않게
+    observed = cap.notna().cummax().iloc[-FLOW_WINDOWS["d20"] :].sum()
     numbers = {}
     for investor in INVESTORS:
         net = flows_brief.fill_untraded(panels[investor], cap)

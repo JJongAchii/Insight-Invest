@@ -98,7 +98,7 @@ export function priceBaseline(price) {
 
 /**
  * PER·PBR 기준값 말(§2.2): "10년 중앙값 11.2배보다 낮음 · 하위 18%". 비교는 화면에 보이는 반올림 값끼리 하고(서버
- * 문장과 같다), 같으면 "… 부근"이다. 위치가 정확히 가운데면 "중간".
+ * 문장과 같다), 같거나 위치가 정확히 가운데("중간")면 "… 부근"이다.
  * @param {"per" | "pbr"} metric
  * @param {{ value: number | null, median: number | null, pctile: number | null }} ratio
  * @param {Basis} basis
@@ -109,8 +109,9 @@ export function ratioBaseline(metric, ratio, basis) {
   const today = grouped(ratio.value, digits);
   const median = grouped(ratio.median, digits);
   const gap = Number(today.replace(/,/g, "")) - Number(median.replace(/,/g, ""));
-  const relation = gap < 0 ? "보다 낮음" : gap > 0 ? "보다 높음" : " 부근";
-  return `${medianSpan(basis)} 중앙값 ${median}배${relation} · ${percentileWords(ratio.pctile)}`;
+  const words = percentileWords(ratio.pctile);
+  const relation = words === "중간" || gap === 0 ? " 부근" : gap < 0 ? "보다 낮음" : "보다 높음";
+  return `${medianSpan(basis)} 중앙값 ${median}배${relation} · ${words}`;
 }
 
 /**

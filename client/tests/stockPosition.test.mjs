@@ -60,6 +60,11 @@ test("baselines read the way the spec writes them", () => {
     "Equal once rounded to the shown digits",
   );
   assert.equal(ratioBaseline("pbr", { value: 0.9, median: 3.54, pctile: 0.5 }, "spac_merger"), "스팩 합병 이후 중앙값 3.54배보다 낮음 · 하위 1%");
+  assert.equal(
+    ratioBaseline("per", { value: 11.0, median: 11.2, pctile: 50 }, "ten_years"),
+    "10년 중앙값 11.2배 부근 · 중간",
+    "The server sentence calls the exact middle 부근 too",
+  );
   assert.equal(ratioBaseline("per", { value: null, median: 11.2, pctile: null }, "ten_years"), "—");
 });
 

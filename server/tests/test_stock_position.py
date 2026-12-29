@@ -235,6 +235,41 @@ def test_own_history_restarts_after_a_long_gap():
     assert sp.own_history_start(holidays) == _ts("2016-01-04")
 
 
+def test_own_history_splits_only_on_a_gap_longer_than_thirty_days():
+    """공백 30일은 이어진 이력, 31일은 새 이력이다(RELIST_GAP_DAYS)."""
+    assert sp.own_history_start([_ts("2026-10-01"), _ts("2026-10-31")]) == _ts("2026-10-01")
+    assert sp.own_history_start([_ts("2026-10-01"), _ts("2026-11-01")]) == _ts("2026-11-01")
+
+
+def test_a_listing_exactly_ten_years_ago_has_the_full_window():
+    adj = _points([("2016-12-17", 1_000), ("2020-01-02", 2_000), ("2026-12-17", 1_500)])
+    stats = sp.price_stats(adj, 1_500, "2016-12-17", AS_OF)
+    assert stats["basis"] == "ten_years" and stats["origin"] is None
+    later = sp.price_stats(adj.iloc[1:], 1_500, "2016-12-18", AS_OF)
+    assert later["basis"] == "listing"
+
+
+def test_the_52_week_range_starts_exactly_52_weeks_back():
+    """2026-12-17의 52주 앞은 2025-12-18이다 — 그날은 넣고 하루 앞은 넣지 않는다."""
+    adj = _points(
+        [
+            ("2015-01-02", 5_000),
+            ("2025-12-17", 100),
+            ("2025-12-18", 1_000),
+            ("2026-06-01", 3_000),
+            ("2026-12-17", 2_000),
+        ]
+    )
+    stats = sp.price_stats(adj, 2_000, "2015-01-02", AS_OF)
+    assert (stats["range52_low"], stats["range52_high"], stats["range52"]) == (1_000, 3_000, 0.5)
+
+
+def test_a_year_ago_price_on_the_listing_day_still_counts():
+    adj = _points([("2025-12-17", 1_000), ("2026-12-17", 1_500)])
+    stats = sp.price_stats(adj, 1_500, "2025-12-17", AS_OF)
+    assert stats["year_ago_date"] == _ts("2025-12-17") and stats["chg_1y"] == 0.5
+
+
 def test_ten_year_window_does_not_report_an_origin():
     days = pd.bdate_range("2015-01-02", AS_OF)
     adj = pd.Series(1000.0 + np.arange(len(days)) % 300, index=days)
@@ -477,6 +512,28 @@ def test_flow_blocks_fill_untraded_days_and_leave_pre_listing_empty():
     second = {row["investor"]: row for row in blocks["000020"]["rows"]}
     assert blocks["000020"]["observed"] == 3
     assert second["frgn"]["d20"] == 3_000_000_000 and second["frgn"]["streak"] == 3
+
+
+def test_a_day_without_market_cap_does_not_shorten_the_listing():
+    """상장 뒤 시총이 하루 빠져도 '상장 뒤 19거래일'이 되지 않는다. 상장일은 시총이 처음 나온 날로 센다."""
+    axis = _flow_axis()
+    cap = pd.DataFrame(1e12, index=axis, columns=["000010"])
+    cap.loc[axis[-4], "000010"] = np.nan
+    panel = pd.DataFrame(1e9, index=axis, columns=["000010"])
+    block = sp.flow_blocks({"frgn": panel, "inst": panel, "indiv": panel}, cap)["000010"]
+    assert block["observed"] == 20
+    assert sp.flows_sentence(block["rows"], block["observed"]).startswith("최근 20거래일 ")
+
+
+def test_a_halted_stock_without_any_flow_row_reads_zero():
+    """기록된 세션에 행이 없으면 아무 주체도 거래하지 않은 것이다 — 거래정지 종목은 창 전체에 행이 없어도 0원이 맞다."""
+    axis = _flow_axis()
+    cap = pd.DataFrame(1e12, index=axis, columns=["000010"])
+    empty = pd.DataFrame(np.nan, index=axis, columns=["000010"])
+    block = sp.flow_blocks({"frgn": empty, "inst": empty, "indiv": empty}, cap)["000010"]
+    assert [row["d20"] for row in block["rows"]] == [0, 0, 0]
+    sentence = sp.flows_sentence(block["rows"], block["observed"])
+    assert sentence == "최근 20거래일 세 주체 모두 순매수가 0원입니다."
 
 
 def test_flow_blocks_without_a_listing_on_the_axis_are_empty():
@@ -765,6 +822,17 @@ def test_built_per_drops_the_loss_year(built, lake):
         report["sentence"].startswith("주가는 10년 중 ")
         and ", PER은 10년 중앙값 " in report["sentence"]
     )
+
+
+def test_built_ratio_missing_on_the_last_day_is_not_filled_with_an_older_one(lake):
+    fund = lake["fundamentals"]
+    last = (fund["ticker"] == "000010") & (fund["date"] == fund["date"].max())
+    rows = sp.build_rows(
+        lake["prices"], fund[~last], lake["flows"], lake["sectors"], lake["names"]
+    )
+    report = _report(rows, "000010")
+    assert (report["per"]["state"], report["per"]["value"]) == ("missing", None)
+    assert report["pbr"]["state"] == "missing"
 
 
 def test_built_short_listing_and_loss_making_per(built):
