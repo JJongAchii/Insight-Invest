@@ -190,6 +190,11 @@ try {
     const page = await open(DESKTOP, "/news?tab=tech", AWAITING);
     await list(page).getByText("아직 받은 글이 없습니다.", { exact: false }).waitFor();
     assert.deepEqual(visits(), []);
+    // The collector stopped more than a week ago: late, and nothing from the week.
+    feed = techFeed({ state: "stale", items: [], checked_at: "2026-12-20T09:00:00+09:00" });
+    await page.reload();
+    await list(page).getByText("최근 7일 동안 받은 글이 없습니다.").waitFor();
+    await list(page).getByText("갱신 지연 · 마지막 확인", { exact: false }).waitFor();
     failure = true;
     await page.reload();
     await list(page).getByText("테크 피드를 불러오지 못했습니다.", { exact: false }).waitFor();
@@ -208,6 +213,8 @@ try {
     const [time, title] = await Promise.all([row(page, "카카오클라우드").locator("time").boundingBox(),
       row(page, "카카오클라우드").getByRole("link").boundingBox()]);
     assert.ok(title.y >= time.y + time.height - 1 && title.x <= time.x + 1, "The title takes the full width under the time");
+    const summary = await row(page, "Show GN").locator("p").boundingBox();
+    assert.ok(summary.height < 50, "A long description is cut at two lines on a phone");
     await noOverflow(page);
     await noSmallText(page);
     await capture(page, output, "mobile-tech");

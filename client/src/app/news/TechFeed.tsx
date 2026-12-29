@@ -67,6 +67,7 @@ export default function TechFeed() {
       fresh={unseen < items.length && fresh(post.received_at)} />}</Days> : <p className={styles.empty}>
       {error ? <>테크 피드를 불러오지 못했습니다. <button type="button" onClick={() => refetch()}>다시 불러오기</button></>
         : isLoading ? "테크 피드를 불러오는 중입니다."
+        : data?.checked_at ? "최근 7일 동안 받은 글이 없습니다."
         : "아직 받은 글이 없습니다. 새 글이 들어오면 여기에 표시됩니다."}
     </p>}
   </section>;

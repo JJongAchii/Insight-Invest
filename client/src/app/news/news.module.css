@@ -63,5 +63,7 @@ section + section > .day { border-top: 1px solid var(--border); }
   .row > summary > time, .dated .row > summary > time, .post > time { grid-row: 1; padding-top: 0; font-size: 12px; line-height: 1.5; }
   .row > summary > strong, .post > a, .post > p { grid-column: 1 / 3; }
   .row > summary > svg { grid-row: 1 / span 3; }
+  /* 하루 수십 건을 훑는 목록이다. 좁은 화면에서 설명이 네다섯 줄이 되면 제목이 멀어진다. */
+  .post > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .article { margin-left: 0; padding-inline: 16px; }
 }
