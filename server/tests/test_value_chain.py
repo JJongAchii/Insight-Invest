@@ -993,9 +993,29 @@ def test_validator_refuses_a_broken_unstaged_member(mutate, message):
         vc.validate_classification(_broken_unstaged(mutate))
 
 
-def test_a_staged_member_may_not_leave_a_chain_row_without_a_stage():
-    data = _broken(lambda d: d["members"][0]["basis"][0].update(stage=None))
-    with pytest.raises(ValueError, match=r"members\[0\] Z10001\.basis\[0\]"):
+def _settled_with_a_loose_row(settled, loose, rival=0.0) -> dict:
+    """단계를 정한 종목(H1)인데 체인 행 하나는 어느 단계인지 공시가 적지 않은 경우."""
+    data = _classification()
+    member = _member("Z20006", "합성정함1", "ship", "H1")
+    member["basis"] = [
+        {"item": "합성 엔진 부품", "share_pct": settled, "chain": "ship", "stage": "H1"},
+        {"item": "합성 선체 블록", "share_pct": rival, "chain": "ship", "stage": "H3"},
+        {"item": "단계를 적지 않은 선박 품목", "share_pct": loose, "chain": "ship", "stage": None},
+    ]
+    data["members"].append(member)
+    return data
+
+
+def test_a_staged_member_may_keep_a_loose_row_too_small_to_change_its_stage():
+    """단계를 모르는 행을 다른 단계에 모두 더해도 정한 단계가 가장 크면 단계는 금액으로 정해진 것이다."""
+    data = _settled_with_a_loose_row(settled=52.0, loose=11.0, rival=20.0)
+    assert vc.validate_classification(data) is data
+
+
+@pytest.mark.parametrize("settled, loose, rival", [(40.0, 40.0, 0.0), (40.0, 25.0, 20.0), (0.0, 60.0, 0.0)])
+def test_a_staged_member_may_not_keep_a_loose_row_that_could_change_its_stage(settled, loose, rival):
+    data = _settled_with_a_loose_row(settled, loose, rival)
+    with pytest.raises(ValueError, match=r"Z20006.*단계를 모르는 근거 행"):
         vc.validate_classification(data)
 
 
@@ -1048,6 +1068,14 @@ def test_the_unstaged_block_can_lead_the_chain_but_is_never_the_top_stage(unstag
         "조선 체인 1개월 +4.1%(시총가중)는 단계 미정 종목(체인 시총의 27%, +10.0%)이 좌우했습니다. "
         "가장 많이 오른 단계는 엔진·기계(+2.9%)입니다."
     )
+
+
+def test_method_notes_count_the_companies_the_filings_cannot_settle(report):
+    """판정 불가 회사는 화면에 없으므로 몇 곳을 왜 뺐는지 방법 설명이 말한다."""
+    count = report["coverage"]["excluded"]["insufficient"]
+    assert count > 0
+    assert any(f"회사 {count}곳은 넣지 않았습니다" in note for note in report["method"]["notes"])
+    assert not any("넣지 않았습니다" in note for note in vc.method_notes("합성 기간", undecided=0))
 
 
 def test_method_notes_explain_the_unstaged_block():

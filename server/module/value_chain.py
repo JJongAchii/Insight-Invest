@@ -36,7 +36,8 @@ krx_flows의 투자자별 순매수)을 읽어 build_report에 넘기고, 결과
 
 - 키: 체인 키는 화면 URL에 쓰는 낱말이고, 단계 키는 체인 안에서 겹치지 않는다(판정 규칙의 단계 코드 S1…·B1…·H1…·D1…를
   쓰면 된다). members의 chain·stage와 basis의 chain·stage는 이 키를 쓴다. basis에서 어느 체인에도 들지 않는 행은 chain과
-  stage가 둘 다 null이다. 화면의 체인·단계 순서는 chains와 stages의 순서다.
+  stage가 둘 다 null이다. 체인에는 들지만 공시가 단계를 적지 않은 행은 stage만 null이다 — 단계를 정한 종목이면 그 행을
+  다른 단계에 모두 더해도 정한 단계가 가장 커야 한다. 화면의 체인·단계 순서는 chains와 stages의 순서다.
 - ticker: 6자(숫자·대문자) 문자열. 숫자로 적으면 앞의 0이 사라지므로 문자열만 받는다.
 - chain_share_pct: 체인 매출 비중(%) — 50 이상 100 이하(정확히 50도 넣는다, §1.1). 섞인 행 때문에 하한·상한을 따로
   구했으면 bounds에 {"lower", "upper"}로 적고(규칙 v1.1 §6.1: 둘 다 50 이상이어야 넣고 chain_share_pct는 하한이다),
@@ -255,18 +256,27 @@ def _check_member(member: dict, stages_of: dict, where: str) -> None:
     basis = member.get("basis")
     if not isinstance(basis, list) or not basis:
         _fail(where, "근거 행(basis)이 없습니다")
-    unknown_rows = 0
+    unknown_rows, loose, shares = 0, 0.0, {}
     for k, row in enumerate(basis):
         spot = f"{where}.basis[{k}]"
         _text(_object(row, spot), "item", spot)
-        _number(row.get("share_pct"), "share_pct", spot)
-        if unstaged and row.get("chain") == member["chain"] and row.get("stage") is None:
-            unknown_rows += 1  # 여러 단계 품목이 섞여 단계를 모르는 행
+        row_share = _number(row.get("share_pct"), "share_pct", spot)
+        if row.get("chain") == member["chain"] and row.get("stage") is None:
+            unknown_rows += 1  # 여러 단계 품목이 섞였거나 단계를 적지 않아 단계를 모르는 행
+            loose += row_share
             continue
         if row.get("chain") is not None or row.get("stage") is not None:
             _chain_stage(row.get("chain"), row.get("stage"), stages_of, spot)
+        if row.get("chain") == member["chain"]:
+            shares[row["stage"]] = shares.get(row["stage"], 0.0) + row_share
     if unstaged and not unknown_rows:
         _fail(where, "단계 미정인데 단계를 모르는 근거 행이 없습니다")
+    if not unstaged and unknown_rows:
+        # 모르는 행을 다른 단계에 모두 더해도 정한 단계가 가장 커야 단계가 금액으로 정해진 것이다.
+        rival = max((share for stage, share in shares.items() if stage != member["stage"]), default=0.0)
+        settled = shares.get(member["stage"], 0.0)
+        if not settled > rival + loose:
+            _fail(where, f"단계를 모르는 근거 행({loose:g}%) 때문에 단계 {member['stage']}가 가장 크다고 할 수 없습니다")
 
 
 def _check_excluded(row: dict, stages_of: dict, where: str) -> None:
@@ -691,10 +701,16 @@ def _stage_flows(sums: pd.DataFrame, net: pd.Series, cap: float) -> dict:
     }
 
 
-def method_notes(basis_period: str) -> list:
+def method_notes(basis_period: str, undecided: int = 0) -> list:
+    """방법 설명. undecided = 판정 불가(insufficient) 회사 수 — 화면에 없는 회사라 몇 곳을 왜 뺐는지 여기서 말한다."""
+    left_out = (
+        f"제외: 공시가 용도별 매출을 나눠 적지 않아 체인 매출이 {MIN_SHARE:g}%를 넘는지 가릴 수 없는 회사 "
+        f"{undecided}곳은 넣지 않았습니다. 체인 회사로 알려진 회사도 여기 들 수 있습니다."
+    )
     return [
         f"편입: {basis_period}의 매출 구성으로 체인 관련 매출이 총매출의 {MIN_SHARE:g}% 이상인 회사만 넣고, "
         "한 회사는 한 체인·한 단계에만 둡니다. 단계는 체인 매출 가운데 가장 큰 몫이 속한 단계입니다.",
+        *([left_out] if undecided else []),
         f"집계: 기준일에 시세가 있고 최근 {VALUE_SESSIONS}거래일 평균 거래대금이 1억 원 이상인 종목만 셉니다. "
         "나머지는 목록에만 두고 '거래 적음'으로 표시합니다. 기준일 시세가 없는 편입 종목은 빼지 않고 경고로 띄웁니다.",
         "기간: 1일·1주(5거래일)·1개월(21거래일)이고, 기준일은 데이터의 마지막 거래일입니다. 수익률은 수정주가로 잰 "
@@ -892,6 +908,9 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
             f"수급 마지막 세션({window['end']:%Y-%m-%d})이 기준일({as_of:%Y-%m-%d})보다 앞섭니다."
         )
     excluded = classification["excluded"]
+    excluded_counts = {
+        decision: sum(row["decision"] == decision for row in excluded) for decision in DECISIONS
+    }
     report = {
         "as_of": as_of,
         "calculation_version": CALCULATION_VERSION,
@@ -914,10 +933,7 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
             "basis_period": classification["basis_period"],
             **counts(tickers),
             "missing_members": missing,
-            "excluded": {
-                decision: sum(row["decision"] == decision for row in excluded)
-                for decision in DECISIONS
-            },
+            "excluded": excluded_counts,
             "warnings": warnings,
         },
         "method": {
@@ -928,7 +944,7 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
             "few": FEW,
             "gap_pp": float(GAP_PP),
             "statuses": [{"id": status, "label": label} for status, label in STATUSES],
-            "notes": method_notes(classification["basis_period"]),
+            "notes": method_notes(classification["basis_period"], excluded_counts["insufficient"]),
         },
     }
     return _clean(report)

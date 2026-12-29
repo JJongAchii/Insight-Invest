@@ -626,7 +626,7 @@ try {
     assert.equal(await open.getAttribute("aria-controls"), await block.getAttribute("id"));
     assert.deepEqual(await reasonFacts(page), expectedReason(first));
     assert.deepEqual((await reasonFacts(page)).rows,
-      ["합성 설계 용역 71.43% · 반도체 · 설계", "합성 시험 소재 18.2% · 반도체 · 소재·부품", "기타 합성 매출 10.37% · 체인 밖"]);
+      ["합성 설계 용역 71.43% · 반도체 · 설계", "합성 시험 소재 18.2% · 반도체 · 소재·부품", "기타 합성 매출 10.37% · 체인 비중에서 제외"]);
     assert.equal((await reasonFacts(page)).filing, "2026년 1~3분기 누계 · 접수번호 20261114000001");
     const next = await stocks(page).locator('tr[data-ticker="Z10001"]').evaluate((row) => row.nextElementSibling?.dataset.reasonFor);
     assert.equal(next, "Z10001", "The reason row sits right under its stock");
@@ -640,7 +640,7 @@ try {
     await stationButton(page, "S3").click();
     await reasonToggle(page, stockOf("Z10022")).click();
     assert.deepEqual((await reasonFacts(page)).rows,
-      ["합성 식각 장비 64% · 반도체 · 전공정 장비·설비", "합성 2차전지 장비 20% · 2차전지 · 장비", "기타 16% · 체인 밖"],
+      ["합성 식각 장비 64% · 반도체 · 전공정 장비·설비", "합성 2차전지 장비 20% · 2차전지 · 장비", "기타 16% · 체인 비중에서 제외"],
       "A row in another chain names that chain");
     await stationButton(page, "S3").click();
     assert.equal(await section(page).getByTestId("value-chain-reason").count(), 0, "Closing the station closes its reason");
@@ -681,7 +681,7 @@ try {
     await reasonToggle(page, row).click();
     assert.deepEqual(await reasonFacts(page), expectedReason(row));
     assert.deepEqual((await reasonFacts(page)).rows,
-      ["합성 블록·선체 혼합 64% · 조선 · 단계 미정", "합성 선박 수리 6% · 조선 · 사후 서비스", "기타 30% · 체인 밖"]);
+      ["합성 블록·선체 혼합 64% · 조선 · 단계 미정", "합성 선박 수리 6% · 조선 · 사후 서비스", "기타 30% · 체인 비중에서 제외"]);
     assert.equal(flat(await section(page).getByTestId("value-chain-stage-candidates").innerText()),
       "단계: 기자재 또는 조선소 — 공시에 단계별 매출 금액이 없어 정하지 않았습니다.");
     await noPlaceholders(page);
@@ -907,7 +907,7 @@ try {
     await stationButton(phone, "B1").click();
     await reasonToggle(phone, stockOf("Z20001")).click();
     assert.deepEqual((await reasonFacts(phone)).rows,
-      ["합성 전구체 66.67% · 2차전지 · 원료·전구체·재활용", "합성 리튬 가공 20% · 2차전지 · 원료·전구체·재활용", "기타 13.33% · 체인 밖"]);
+      ["합성 전구체 66.67% · 2차전지 · 원료·전구체·재활용", "합성 리튬 가공 20% · 2차전지 · 원료·전구체·재활용", "기타 13.33% · 체인 비중에서 제외"]);
     await noPlaceholders(phone);
     await tones(phone);
     await noOverflow(phone);

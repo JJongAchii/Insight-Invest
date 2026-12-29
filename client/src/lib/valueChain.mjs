@@ -183,12 +183,13 @@ export function basisShareText(pct) {
 }
 
 /**
- * 매출 구성 행의 자리 → '조선 · 기자재'. 체인에 넣지 않은 행은 '체인 밖'.
+ * 매출 구성 행의 자리 → '조선 · 기자재'. 체인 비중에 세지 않은 행은 '체인 비중에서 제외' — 체인 밖 매출과,
+ * 체인 밖 매출이 섞여 상한에만 센 행이 함께 여기 든다(어느 쪽인지는 행 이름이 말한다).
  * @param {{ chain: string | null, stage: string | null }} row
  * @param {ReadonlyArray<{ key: string, name: string, stages: ReadonlyArray<{ key: string, name: string }> }>} chains
  * @returns {string}
  */
 export function basisPlace(row, chains) {
-  if (!row.chain) return "체인 밖";
+  if (!row.chain) return "체인 비중에서 제외";
   return placeOf({ chain: row.chain, stage: row.stage }, chains);
 }

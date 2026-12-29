@@ -154,7 +154,7 @@ test("revenue rows keep two decimals at most, so they add up to the printed chai
 
 test("a revenue row is placed by its chain and stage names, and a row outside every chain says so", () => {
   assert.equal(basisPlace({ chain: "shipbuilding", stage: "H3" }, CHAINS), "조선 · 조선소");
-  assert.equal(basisPlace({ chain: null, stage: null }, CHAINS), "체인 밖");
+  assert.equal(basisPlace({ chain: null, stage: null }, CHAINS), "체인 비중에서 제외");
   assert.equal(basisPlace({ chain: "aerospace", stage: "A1" }, CHAINS), "aerospace · A1");
 });
 
