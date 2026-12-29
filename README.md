@@ -28,6 +28,10 @@ ai-company가 이 지도를 근거로 정시·급변 시 쓰는 장중 노트가
 발행된 글 수를 탐색에 표시한다. 장중 노트가 인용한 시황 원문은 `시장` 분야로 실린다. 편집기가 긴급으로 분류한 뉴스와
 시장 급변(사이드카·서킷브레이커 보도, 코스피 ±2%·코스닥 ±3% 첫 돌파, 하루 3건)만 Web Push로 알린다.
 
+같은 화면의 `테크 피드` 탭(`/news?tab=tech`)은 기술 블로그와 커뮤니티 12곳의 최근 7일 글을 받은 순서로 보여주고 원문을 연다.
+ai-company가 모아 `app/market_desk/tech.json`으로 넘긴 제목과 설명을 그대로 쓰며, `주요 뉴스` 목록·새 소식 수·알림과 섞지 않는다.
+며칠째 받지 못하는 소스가 있으면 이름과 끊긴 시각을 적는다([ADR-0044](docs/adr/0044-tech-feed-tab.md)).
+
 운영 편집기는 전용 인증서로 1시간짜리 AWS 자격을 받아 시세 파일을 읽고 해설 파일을 게시한다. 공개 인증서를 등록할 때 사용할 정책 이름은 CloudFormation `insight-invest-api` 스택의 `MarketDeskCertificatePolicy` 출력에서 확인한다.
 
 `Action Center`는 기존 Attention·Watchlist·Holdings·Journal·Strategy·Data Trust를
@@ -153,6 +157,7 @@ iPhone Safari와 홈 화면 PWA에서는 페이지 최상단에서 아래로 당
 | US 실적 일정·발표 | Finnhub Earnings Calendar + qdata 활성 US 종목 참조 + SEC 공식 제출 페이지 | 평일 09:00·21:00 KST 우선 배치 · 주요 기업 50개 + 내 종목, 과거 결과 누적 |
 | 앱 자산 ID / 포트폴리오 | `app/asset_id_registry.parquet` / `app/portfolio/` | 신규 상장·앱 저장 시 |
 | 뉴스 | ai-company 편집 발행본 `app/market_desk/board.json` | 뉴스 게시 직후, 그 밖에는 5분(야간·주말 30분)마다 |
+| 테크 피드 | ai-company가 모은 기술 블로그·커뮤니티 피드 `app/market_desk/tech.json` | 수집 10분, 게시 5분마다 |
 | 장중 시장 지도 | KRX 장중 스냅샷 → `app/kr_intraday_map.json`(당일만), 거래대금 기준선 `insight/kr_value_baseline.parquet` | 장중 10분 · 기준선은 야간 배치 |
 | 퀀트 문헌 피드 | qdata Research Radar 공개 출처 watchlist | 수집 10분, 앱 투영 최대 약 5분 후 |
 
@@ -233,6 +238,7 @@ docs/superpowers/          # 설계·구현계획 기록 (폐기된 것 포함)
 
 ## 이력
 
+- **v3.7 (2026-12-29)**: Slack `#tech-feeds`로 받던 기술 글을 뉴스 화면의 `테크 피드` 탭으로 옮김. 메뉴 이름은 `뉴스`로 바꿈.
 - **v3.6 (2026-11-27)**: 장중해설을 `지금 시장` 지도로 바꾸고, ai-company 장중 노트(시험 운영 `/notes`),
   `노트 이후` 변화, 시장 급변 Web Push, 주요 뉴스 `시장` 분야와 지도 종목별 기사 수를 추가.
 - **v3.5 (2026-11-27)**: 뉴스를 ai-company 편집 발행본으로 일원화. `주요 뉴스` 화면과 미확인 표시,
