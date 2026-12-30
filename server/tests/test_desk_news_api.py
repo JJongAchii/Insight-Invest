@@ -24,10 +24,10 @@ def issue(identity, minutes_ago, *, kind="news", origin="reporter", now=None):
             "published_at": published, "observed_at": published if kind == "move" else None, "sources": []}
 
 
-def publish(issues, checked_minutes_ago=0):
+def publish(issues, checked_minutes_ago=0, **fields):
     checked = (datetime.now(KST) - timedelta(minutes=checked_minutes_ago)).isoformat()
     storage.write_json({"version": 1, "checked_at": checked, "market_at": None, "filings_at": None,
-                        "issues": issues, "briefings": []}, "market_desk", "board.json")
+                        "issues": issues, "briefings": [], **fields}, "market_desk", "board.json")
     return checked
 
 
@@ -42,10 +42,30 @@ def test_news_lists_published_articles_newest_first_without_market_moves(client)
 
 def test_news_reports_a_late_board_and_an_absent_one_without_failing(client):
     assert client.get("/market-desk/news").json() == {
-        "state": "awaiting", "checked_at": None, "items": [], "seen_through": None, "unseen": 0}
+        "state": "awaiting", "checked_at": None, "items": [], "seen_through": None, "unseen": 0,
+        "filings": {"stopped": False, "last_success": None}}
     publish([issue("only", 60 * 80)], checked_minutes_ago=60 * 72)
     late = client.get("/market-desk/news").json()
     assert late["state"] == "stale" and [item["id"] for item in late["items"]] == ["only"]
+
+
+@pytest.mark.parametrize(("read", "tried", "stopped"), [
+    ("2026-12-30T10:00:00+09:00", "2026-12-30T10:00:00+09:00", False),
+    ("2026-12-30T10:00:00+09:00", "2026-12-30T10:25:00+09:00", False),
+    ("2026-12-30T10:00:00+09:00", "2026-12-30T10:30:00+09:00", True),
+    # 마지막 시도가 장중이었으면 저녁과 주말에도 같은 답이다.
+    ("2026-12-09T15:30:22+09:00", "2026-12-30T15:35:00+09:00", True),
+    (None, "2026-12-30T10:00:00+09:00", True),
+    # 밤새 묻지 않은 시간은 세지 않는다. 아침 첫 시도가 한 번 실패했다고 끊긴 것은 아니다.
+    ("2026-12-29T15:35:00+09:00", "2026-12-30T07:04:00+09:00", False),
+    ("2026-12-29T15:35:00+09:00", "2026-12-30T07:31:00+09:00", True),
+    (None, "2026-12-29T22:04:00+00:00", False),
+    # 시도한 때를 적지 않는 이전 발행본에서는 알 수 없다.
+    ("2026-12-09T15:30:22+09:00", None, False),
+])
+def test_news_says_when_company_filings_stopped_arriving(client, read, tried, stopped):
+    publish([issue("only", 5)], filings_at=read, **({"filings_tried_at": tried} if tried else {}))
+    assert client.get("/market-desk/news").json()["filings"] == {"stopped": stopped, "last_success": read}
 
 
 def test_unreadable_board_is_an_error_for_the_news_page_but_not_for_the_badge(client, tmp_path):

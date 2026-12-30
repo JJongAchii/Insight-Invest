@@ -1,7 +1,7 @@
 """Serve finished publications. These endpoints have no access to an editorial runtime."""
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -296,13 +296,28 @@ class NewsSeen(BaseModel):
 class Edition(BaseModel):
     version: Literal[1]
     checked_at: AwareDatetime
+    filings_at: AwareDatetime | None = None
+    filings_tried_at: AwareDatetime | None = None
 
 
 NEWS_LIMIT = 200
+# On trading days the publisher asks DART every five minutes from seven. Half an hour without an answer is an outage.
+FILINGS_FROM = time(7)
+FILINGS_STOPPED = timedelta(minutes=30)
+
+
+def _filings(edition):
+    """Whether company filings stopped arriving, by the publisher's last try rather than the clock: it asks only on
+    trading days, so a quiet evening is not an outage and an outage is still told that evening."""
+    read, tried = edition.filings_at, edition.filings_tried_at
+    if tried is None:
+        return {"stopped": False, "last_success": read}
+    asked_from = datetime.combine(tried.astimezone(KST).date(), FILINGS_FROM, KST)
+    return {"stopped": tried - max(read or asked_from, asked_from) >= FILINGS_STOPPED, "last_success": read}
 
 
 def saved_news(now):
-    """News articles of the saved publication, its freshness and when it was checked.
+    """News articles of the saved publication, its freshness, when it was checked and whether filings still arrive.
 
     Raises when the publication itself cannot be read. News does not depend on the briefings or the market
     explanation beside it, and one malformed article is left out instead of taking the others with it.
@@ -310,7 +325,7 @@ def saved_news(now):
     try:
         raw = storage.read_json("market_desk", "board.json")
     except FileNotFoundError:
-        return [], "awaiting", None
+        return [], "awaiting", None, {"stopped": False, "last_success": None}
     edition = Edition.model_validate(raw)
     # The week list is the news page. A publisher that has not learned it still lists news for the home.
     listed = raw["news"] if isinstance(raw.get("news"), list) else raw["issues"]
@@ -322,7 +337,7 @@ def saved_news(now):
             logger.warning("뉴스 발행 형식 오류 — 한 건 제외: %s", issue.get("id") if isinstance(issue, dict) else None)
         else:
             articles.append(issue)
-    return desk_news.normalize(articles), _freshness(edition.checked_at, now), raw["checked_at"]
+    return desk_news.normalize(articles), _freshness(edition.checked_at, now), raw["checked_at"], _filings(edition)
 
 
 def _news_status(items, seen):
@@ -344,12 +359,12 @@ def _news_for_badge(now):
 @router.get("/news")
 def get_desk_news():
     try:
-        items, state, checked_at = saved_news(datetime.now(KST))
+        items, state, checked_at, filings = saved_news(datetime.now(KST))
     except Exception:
         logger.exception("뉴스 발행본 조회 실패")
         raise HTTPException(503, "뉴스를 불러올 수 없습니다.") from None
     status = _news_status(items, news_store.load_seen_through())
-    return {"state": state, "checked_at": checked_at, "items": items,
+    return {"state": state, "checked_at": checked_at, "items": items, "filings": filings,
             "seen_through": status["seen_through"], "unseen": status["unseen"]}
 
 

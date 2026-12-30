@@ -5,6 +5,9 @@ import styles from "./news.module.css";
 /* 뉴스 화면의 두 탭이 함께 쓰는 것: 날짜별 묶음과 방문 기록. */
 
 export const clock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+export const monthDayTime = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 const longDay = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" });
 
 /** 날짜 제목 아래 묶은 목록. items는 stamp의 최신순이고, children이 한 줄(li)을 그린다. */
