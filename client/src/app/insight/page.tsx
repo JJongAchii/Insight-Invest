@@ -15,6 +15,7 @@ import SectorSection from "./SectorSection";
 import ValueChainSection from "./ValueChainSection";
 import FactorSection from "./FactorSection";
 import ValuationSection from "./ValuationSection";
+import SectorEarningsSection from "./SectorEarningsSection";
 import SignalsSection from "./SignalsSection";
 import BreadthHistory from "./BreadthHistory";
 import IntradayTab from "./intraday/IntradayTab";
@@ -52,7 +53,7 @@ const SECTIONS = [
   {
     id: "valuation",
     label: "밸류에이션",
-    description: "현재 가격 수준을 과거 분포와 비교합니다.",
+    description: "현재 가격 수준을 과거 분포와 비교하고, 업종 주가를 이익과 PER로 나눠 봅니다.",
   },
   {
     id: "signals",
@@ -210,7 +211,12 @@ function InsightContent() {
                 </>
               )}
               {selected.id === "factors" && <FactorSection />}
-              {selected.id === "valuation" && <ValuationSection />}
+              {selected.id === "valuation" && (
+                <div className="flex min-w-0 flex-col gap-10">
+                  <ValuationSection />
+                  <SectorEarningsSection />
+                </div>
+              )}
               {selected.id === "signals" && <SignalsSection />}
             </section>
           </>
