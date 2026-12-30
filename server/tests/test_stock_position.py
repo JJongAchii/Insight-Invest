@@ -929,17 +929,20 @@ def test_built_foreign_holding_sits_beside_the_other_positions(built, lake):
 
 
 @pytest.mark.parametrize(
-    ("rate", "adj", "state"),
+    ("rate", "adj", "shares", "state"),
     [
-        (64.04, 0.2, "rebased"),  # 5:1 병합 첫날, 보유 수량은 아직 옛 주식 수
-        (13.5, 0.2, "ok"),  # 병합이지만 KRX가 같은 날 맞춰 냈다
-        (64.04, 1.0, "ok"),  # 주식 수가 그대로면 발표값을 쓴다
+        (64.04, 0.2, 5.0, "rebased"),  # 5:1 병합 첫날, 보유 수량은 아직 옛 주식 수
+        (13.5, 0.2, 5.0, "ok"),  # 병합이지만 KRX가 같은 날 맞춰 냈다
+        (64.04, 2.0, 1.0, "ok"),  # 권리락: 기준가만 바뀌고 주식 수는 그대로다
+        (64.04, 1.0, 0.5, "ok"),  # 새 주식이 상장됐지만 기준가는 그대로다
+        (64.04, 1.0, 1.0, "ok"),
     ],
 )
-def test_built_foreign_rate_on_a_split_or_merge_day(lake, rate, adj, state):
+def test_built_foreign_rate_on_a_split_or_merge_day(lake, rate, adj, shares, state):
     prices, foreign = lake["prices"].copy(), lake["foreign"].copy()
     before = (prices["ticker"] == "000010") & (prices["date"] < AS_OF)
     prices.loc[before, "close"] = prices.loc[before, "adj_close"] * adj
+    prices.loc[before, "mktcap"] = prices.loc[before, "close"] * 1e7 * shares
     foreign.loc[foreign["ticker"] == "000010", "foreign_pct"] = 13.0
     today = (foreign["ticker"] == "000010") & (foreign["date"] == AS_OF)
     foreign.loc[today, "foreign_pct"] = rate

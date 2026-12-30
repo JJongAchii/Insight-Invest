@@ -87,7 +87,7 @@ RATIO_STATES = ("ok", "short", "loss", "no_book", "unpublished", "missing")
 FOREIGN_STATES = ("ok", "short", "collecting", "rebased", "awaiting", "missing")
 FOREIGN_DIGITS = 2  # KRX가 지분율을 내는 자릿수
 # KRX 지분율은 하루만 어긋나는 날이 있다(10년 649만 행에서 3%p 넘게 튀었다 돌아온 날이 42번). 그중 12번은 주식 병합
-# 첫날로, 옛 보유 수량이 남아 부풀거나 0주로 나온다. 지난 날은 앞뒤를 보고 빼고, 오늘은 기준가 변경으로 알아챈다.
+# 첫날로, 옛 보유 수량이 남아 부풀거나 0주로 나온다. 지난 날은 앞뒤를 보고 빼고, 오늘은 기준가와 주식 수로 알아챈다.
 FOREIGN_SPIKE_PP, FOREIGN_BACK_PP = 3.0, 0.5
 FOREIGN_REBASE_RATIO, FOREIGN_REBASE_PP = 1.2, 1.0
 BASES = ("ten_years", "listing", "spac_merger")
@@ -110,7 +110,7 @@ METHOD_NOTES = (
     "않습니다.",
     "외국인 지분율은 KRX가 거래일마다 내는 값(외국인 보유 수량 ÷ 상장주식수, 소수 둘째 자리)입니다. 1년 전 대비는 두 "
     "지분율의 차이(%p)입니다. 창 안의 모든 거래일을 받기 전에는 위치·중앙값·하위 5% 선을 내지 않습니다. 하루만 3%p 넘게 "
-    "튀었다가 돌아온 값은 비교에서 뺍니다. 주식 분할·병합으로 기준가가 크게 바뀐 날 지분율도 1%p 넘게 움직였으면 그날은 "
+    "튀었다가 돌아온 값은 비교에서 뺍니다. 주식 분할·병합 첫날 지분율도 1%p 넘게 움직였으면 그날은 "
     "지분율을 내지 않습니다. 보유 수량이 아직 새 주식 수에 맞춰지지 않은 값이 나오는 일이 있기 때문입니다.",
     "수급은 한국 시장 투자자 수급 탭의 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 "
     "빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 "
@@ -405,19 +405,23 @@ def without_spikes(values: pd.Series) -> pd.Series:
 
 
 def rebased_today(prices: pd.DataFrame, foreign_wide: pd.DataFrame, tickers) -> pd.Series:
-    """종목 → 보유 표의 마지막 날이 '기준가가 20% 넘게 바뀌고 지분율도 1%p 넘게 움직인 날'인지.
+    """종목 → 보유 표의 마지막 날이 분할·병합 첫날이고 지분율도 1%p 넘게 움직였는지.
 
-    수정주가 ÷ 종가의 비가 바뀌면 기준가가 바뀐 것이다(분할·병합·큰 증자). 바로 앞 거래일과 견준다.
+    바로 앞 거래일과 견줘 기준가(수정주가 ÷ 종가)와 상장주식수(시총 ÷ 종가)가 둘 다 20% 넘게 바뀐 날이다. 권리락은
+    기준가만, 새 주식 상장은 주식 수만 바뀐다.
     """
     days = foreign_wide.index[-2:]
     if len(days) < 2:
         return pd.Series(False, index=tickers)
     recent = prices[prices["date"].isin(days) & prices["close"].gt(0)]
-    factor = recent.assign(factor=recent["adj_close"] / recent["close"])
-    factor = _wide(factor, "factor", tickers).reindex(days)
-    change = np.log(factor.iloc[1] / factor.iloc[0]).abs()
     moved = (foreign_wide.loc[days[1]] - foreign_wide.loc[days[0]]).abs()
-    return change.gt(math.log(FOREIGN_REBASE_RATIO)) & moved.gt(FOREIGN_REBASE_PP)
+    out = moved.gt(FOREIGN_REBASE_PP)
+    for field in ("adj_close", "mktcap"):
+        per_won = _wide(recent.assign(ratio=recent[field] / recent["close"]), "ratio", tickers)
+        per_won = per_won.reindex(days)
+        change = np.log(per_won.iloc[1] / per_won.iloc[0]).abs()
+        out &= change.gt(math.log(FOREIGN_REBASE_RATIO))
+    return out
 
 
 def foreign_stats(
