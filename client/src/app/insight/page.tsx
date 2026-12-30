@@ -58,7 +58,7 @@ const SECTIONS = [
   {
     id: "signals",
     label: "수급 신호",
-    description: "연속 매수와 수급 강도, 가격과 수급의 엇갈림을 탐색합니다.",
+    description: "외국인과 기관이 많이 사고판 종목을 네 가지 조건으로 고르고, 그런 종목이 그 뒤 실제로 어땠는지 봅니다.",
   },
 ];
 

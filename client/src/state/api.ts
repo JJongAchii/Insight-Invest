@@ -2391,7 +2391,7 @@ export interface CorrelationResponse {
 export type InsightWindow = "1d" | "1w" | "1m";
 export type InsightInvestor = "frgn" | "inst";
 export type InsightMarket = "KOSPI" | "KOSDAQ";
-export type InsightSignalType = "streak" | "intensity" | "divergence";
+export type InsightSignalType = "streak" | "intensity" | "divergence" | "amount";
 
 export interface InsightFlowTopRow {
   rank: number;
@@ -3254,6 +3254,9 @@ export interface InsightSignalRow {
   intensity_20d: number;
   ret_20d: number;
   divergence: "bull" | "bear" | null;
+  /** Five-day net value (KRW) and whether it passes the record's line; absent in files built before 2026-12-30. */
+  net_5d?: number | null;
+  amount?: "buy" | "sell" | null;
 }
 
 export interface InsightSignalsResponse {
@@ -3414,54 +3417,57 @@ export interface InsightIndexResponse {
   rows: InsightIndexRow[];
 }
 
-// Types for signal event-study, factor lens & factor exposure (Track B)
-export type SignalStudyType =
-  /** 조건 없는 유동성 전 종목-일 — 다른 모든 행의 비교 기준. */
-  | "baseline"
-  | "bull_divergence"
-  | "frgn_streak10"
-  | "high_intensity"
-  | "spike_1d_5"
-  | "spike_1d_5_10"
-  | "spike_1d_10"
-  | "drop_1d_5"
-  | "spike_5d_15"
-  | "spike_20d_20"
-  | "spike_20d_50"
-  | "near_52w_high_entry"
-  | "near_52w_high_hold";
+/** GET /insight/signals/record (spec 2026-12-30): what followed each flow signal shown in the list, after costs. */
+export type FlowRecordSignal = "streak" | "strength" | "divergence" | "amount";
+export type FlowRecordSide = "buy" | "sell";
+export type FlowRecordOutcome = "more" | "less" | "unclear" | "short";
 
-export interface SignalStudyRow {
-  signal_type: SignalStudyType;
-  horizon: 5 | 20 | 60;
-  /**
-   * 이벤트 수. 신호 간 비교 불가 — 상태형 신호에만 20일 쿨다운이 걸리고
-   * 1일 급등/급락과 baseline에는 걸리지 않는다.
-   */
-  n_events: number;
-  /** Mean forward excess return vs equal-weight cross-sectional mean, %. */
-  mean_excess: number;
-  /**
-   * Median forward excess return vs equal-weight cross-sectional mean, %.
-   * 벤치마크가 평균이고 수익률 분포가 우편향이라 baseline조차 음수다 —
-   * 절대값이 아니라 baseline 행과의 차이로만 판정할 것.
-   */
-  median_excess: number;
-  /** Share of events with positive excess return, %. */
-  hit_rate: number;
-  /** Mean absolute forward return, %. */
-  avg_fwd_ret: number;
+export interface FlowRecordRow {
+  signal: FlowRecordSignal;
+  side: FlowRecordSide;
+  investor: InsightInvestor;
+  horizon: number;
+  /** Signals whose sale day has come; `closed` of them could be bought and sold. */
+  events: number;
+  closed: number;
+  no_entry: number;
+  no_exit: number;
+  quarters: number;
+  /** Mean return over the same day's equal-weight mean, %p, with its 95% interval. Null without a closed signal. */
+  mean: number | null;
+  low: number | null;
+  high: number | null;
+  outside: boolean;
+  /** Bought side only: the mean less the round-trip cost. */
+  net: number | null;
+  median_vs_all: number | null;
+  periods: { id: string; n: number; mean: number | null }[];
+  verdict: "edge" | "reverse" | "unclear" | "short";
+  outcome: FlowRecordOutcome;
 }
 
-export interface SignalStudyResponse {
-  as_of: string | null;
-  rows: SignalStudyRow[];
-  return_basis: string | null;
-  execution_rule: string | null;
-  calculation_version: string | null;
-  status?: "rebuild_required_or_unavailable";
+export interface FlowSignalRecord {
+  as_of: string;
+  start: string;
+  data_state: { status: "confirmed"; source: string; cadence: string };
+  labels: {
+    signals: Record<FlowRecordSignal, string>;
+    sides: Record<FlowRecordSide, string>;
+    investors: Record<InsightInvestor, string>;
+    periods: Record<string, string>;
+    conditions: Record<FlowRecordSignal, string>;
+  };
+  cost: { tax: number; fee: number; slippage: number; round_trip: number };
+  cells: { total: number; judged: number; outside: number; by_chance: number };
+  headline: string;
+  texts: { signal: FlowRecordSignal; investor: InsightInvestor; buy: string; sell: string; note: string | null }[];
+  rows: FlowRecordRow[];
+  method: { notes: string[] };
 }
 
+export type FlowSignalRecordResponse = FlowSignalRecord | { as_of: null };
+
+// Types for factor lens & factor exposure (Track B)
 export type FactorName = "momentum" | "value" | "size" | "lowvol";
 
 export interface FactorCurrentRow {
@@ -4529,8 +4535,8 @@ export const api = createApi({
     >({
       query: ({ market }) => `/insight/valuation?market=${market}`,
     }),
-    fetchInsightSignalStudy: builder.query<SignalStudyResponse, void>({
-      query: () => "/insight/signals/study",
+    fetchFlowSignalRecord: builder.query<FlowSignalRecordResponse, void>({
+      query: () => "/insight/signals/record",
     }),
     fetchInsightFactors: builder.query<FactorLensResponse, void>({
       query: () => "/insight/factors",
@@ -4729,7 +4735,7 @@ export const {
   useFetchMarketGroupDetailQuery,
   useFetchInsightSectorRotationQuery,
   useFetchInsightValuationQuery,
-  useFetchInsightSignalStudyQuery,
+  useFetchFlowSignalRecordQuery,
   useFetchInsightFactorsQuery,
   useFetchInsightFactorExposureQuery,
   // Rebalancing signals hook
