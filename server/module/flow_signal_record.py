@@ -41,6 +41,8 @@ COST = {
 ROUND_TRIP = round(sum(COST.values()), 2)
 BOOTSTRAP_N = 1000
 BOOTSTRAP_SEED = 20261230
+SOURCE = "KRX"
+CADENCE = "매일 21시"
 MIN_EVENTS = 100
 MIN_QUARTERS = 20
 
@@ -243,6 +245,44 @@ def headline(rows: list) -> str:
     return " ".join(sentences)
 
 
+def condition_texts() -> dict:
+    """성적이 센 조건. 화면은 이 문장을 그대로 쓴다."""
+    amount = f"{AMOUNT_WON / 1e8:.0f}억 원과 시가총액의 {AMOUNT_SHARE * 100:g}% 중 큰 금액"
+    return {
+        "streak": f"{STREAK_DAYS}거래일 이상 이어서 사거나 판 종목",
+        "strength": f"20거래일 동안 시가총액의 {STRENGTH_PCT:g}% 이상 사거나 판 종목",
+        "divergence": (
+            f"20거래일 동안 주가가 내렸는데 시가총액의 {DIVERGENCE_PCT:g}% 넘게 샀거나, "
+            "주가가 올랐는데 그만큼 판 종목"
+        ),
+        "amount": f"5거래일 동안 {amount} 이상 사거나 판 종목",
+    }
+
+
+def _notes(rows: list, cells: dict) -> list:
+    days = "·".join(map(str, HORIZONS))
+    longest = HORIZONS[-1]
+    lost = sum(r["no_exit"] for r in rows if r["horizon"] == longest)
+    return [
+        f"신호가 처음 나온 날만 세고, 같은 종목은 {COOLDOWN}거래일 안에 다시 세지 않습니다. 수급은 장이 끝난 "
+        f"뒤 나오므로 다음 거래일 시가에 사서 {days}거래일 뒤 시가에 판 것으로 잽니다.",
+        f"평균은 같은 날 거래된 시가총액 {MKTCAP_FLOOR / 1e8:.0f}억 원 이상 종목(스팩 제외)을 똑같은 금액씩 산 "
+        "결과입니다. 그 뒤 상장폐지된 종목도 들어 있습니다.",
+        f"비용은 왕복 {ROUND_TRIP:.2f}%입니다: 세금 {COST['tax']:.2f}%, 수수료 {COST['fee']:.2f}%, 호가 차이와 "
+        f"충격 {COST['slippage']:.2f}%(가정). 지난 기간에도 지금 비용을 적용합니다. 판 종목은 공매도 수익이 "
+        "아니라 그 뒤 주가만 보므로 비용을 빼지 않습니다.",
+        f"95% 구간은 같은 분기에 나온 신호를 한 덩어리로 묶어 {BOOTSTRAP_N:,}번 다시 뽑아 냈습니다. 구간이 0을 "
+        "벗어나고 세 기간의 방향이 모두 같을 때만 더 올랐다, 덜 올랐다고 적습니다. 산 종목이 더 올랐다고 "
+        f"하려면 비용까지 넘어야 합니다. {longest}일 결과는 이웃한 분기와 겹쳐 구간이 실제보다 조금 좁을 수 있습니다.",
+        f"모두 {cells['total']}칸을 함께 쟀고 {cells['outside']}칸의 구간이 0을 벗어났습니다. 아무 차이가 없어도 "
+        f"{cells['by_chance']:g}칸쯤은 우연히 벗어납니다. 조건과 판정 기준은 결과를 보기 전에 정했습니다.",
+        "평균은 크게 오른 몇 종목에 끌립니다. 중앙값 차이는 신호 종목의 가운데 값과 전체 종목의 가운데 값을 "
+        "견준 것이고, 판정에는 쓰지 않습니다.",
+        f"거래가 멈추거나 상장폐지돼 팔 시가가 없던 신호는 뺐습니다({longest}일 기준 {lost:,}건). 그런 종목의 "
+        "손실은 이 숫자에 들어 있지 않습니다.",
+    ]
+
+
 def _texts(rows: list) -> list:
     found = []
     for signal, _ in SIGNALS:
@@ -280,16 +320,14 @@ def _cell(side, excess, days, base_median) -> dict:
             (key, int(inside.sum()), float(excess[inside].mean()) if inside.any() else None)
         )
     count = len(np.unique(quarter))
-    median = float(np.median(excess))
     return {
         "quarters": count,
         "mean": _round(mean),
         "low": _round(low),
         "high": _round(high),
+        "outside": low > 0 or high < 0,  # 반올림하기 전 값으로
         "net": _round(mean - ROUND_TRIP) if side == "buy" else None,
-        "median": _round(median),
-        "median_vs_all": _round(median - base_median),
-        "win": _round(100 * float((excess > 0).mean()), 1),
+        "median_vs_all": _round(float(np.median(excess)) - base_median),
         "periods": [dict(id=key, n=size, mean=_round(value)) for key, size, value in parts],
         "verdict": verdict(side, n, count, low, high, [value for _, _, value in parts]),
     }
@@ -345,38 +383,30 @@ def build_report(close, open_, mktcap, volume, spac, flows, shift: int = 0) -> d
                 }
             )
     judged = [row for row in rows if row["verdict"] != "short"]
-    outside = [row for row in judged if row["low"] > 0 or row["high"] < 0]
+    outside = [row for row in judged if row["outside"]]
+    cells = {
+        "total": len(rows),
+        "judged": len(judged),
+        "outside": len(outside),
+        "by_chance": round(0.05 * len(judged), 1),
+    }
     return {
         "as_of": dates[-1].date().isoformat(),
+        "data_state": {"status": "confirmed", "source": SOURCE, "cadence": CADENCE},
         "start": dates[first].date().isoformat(),
         "labels": {
             "signals": dict(SIGNALS),
             "sides": dict(SIDES),
             "investors": dict(INVESTORS),
             "periods": {key: label for key, label, *_ in PERIODS},
+            "conditions": condition_texts(),
         },
         "cost": {**COST, "round_trip": ROUND_TRIP},
-        "cells": {
-            "total": len(rows),
-            "judged": len(judged),
-            "outside": len(outside),
-            "by_chance": round(0.05 * len(judged), 1),
-        },
+        "cells": cells,
         "headline": headline(rows),
         "texts": _texts(rows),
         "rows": [{**row, "outcome": outcome(row["side"], row["verdict"])} for row in rows],
-        "method": {
-            "streak_days": STREAK_DAYS,
-            "strength_pct": STRENGTH_PCT,
-            "divergence_pct": DIVERGENCE_PCT,
-            "amount_won": AMOUNT_WON,
-            "amount_share": AMOUNT_SHARE,
-            "cooldown": COOLDOWN,
-            "mktcap_floor": MKTCAP_FLOOR,
-            "bootstrap_n": BOOTSTRAP_N,
-            "min_events": MIN_EVENTS,
-            "min_quarters": MIN_QUARTERS,
-        },
+        "method": {"notes": _notes(rows, cells)},
     }
 
 

@@ -345,6 +345,28 @@ def test_the_headline_counts_every_kind_of_cell():
     )
 
 
+def test_an_interval_that_rounds_to_zero_is_still_outside_zero():
+    days = pd.DatetimeIndex(np.repeat(pd.date_range("2016-02-01", periods=40, freq="QS"), 5))
+    cell = fr._cell("buy", np.full(200, -0.004), days, 0.0)
+    assert (cell["high"], cell["outside"]) == (0.0, True)
+
+
+def test_conditions_and_notes_are_written_from_the_constants(monkeypatch):
+    monkeypatch.setattr(fr, "STREAK_DAYS", 12)
+    monkeypatch.setattr(fr, "COST", {"tax": 0.3, "fee": 0.03, "slippage": 0.2})
+    monkeypatch.setattr(fr, "ROUND_TRIP", 0.53)
+    rep = fr.build_report(**flat_inputs())
+    assert rep["labels"]["conditions"]["streak"] == "12거래일 이상 이어서 사거나 판 종목"
+    assert "30억 원과 시가총액의 0.2% 중 큰 금액" in rep["labels"]["conditions"]["amount"]
+    notes = " ".join(rep["method"]["notes"])
+    assert "왕복 0.53%" in notes and "세금 0.30%" in notes
+    assert (
+        f"모두 {rep['cells']['total']}칸" in notes
+        and f"{rep['cells']['outside']}칸의 구간" in notes
+    )
+    assert rep["data_state"]["status"] == "confirmed"
+
+
 # ---------------------------------------------------------------- 오늘 목록의 금액 신호
 
 
