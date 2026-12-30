@@ -13,7 +13,7 @@ from functools import lru_cache
 from typing import List, Literal, Optional
 
 import pandas as pd
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.abspath(__file__), "../../../")))
@@ -23,6 +23,7 @@ from datastore import storage
 from datastore import watchlist as watchlist_store
 from module import signal_stats
 from module import spotlight as spotlight_mod
+from module import stock_position as stock_position_mod
 
 router = APIRouter(prefix="/insight", tags=["Insight"])
 
@@ -172,6 +173,37 @@ async def get_index_position():
     if df is None or df.empty:
         return {"as_of": None}
     return json.loads(df["report_json"].iloc[0])
+
+
+@router.get("/stock-position/{ticker}")
+async def get_stock_position(ticker: str = Path(..., pattern=r"^[0-9A-Z]{6}$")):
+    """종목 위치 카드·종목 수급 열 — stock_position.parquet에서 그 종목 한 행만 읽어 돌려준다.
+
+    10년 창·PER·PBR 상태·수급 합·결론 문장은 전부 배치(build_stock_position)가 계산했다. 티커 순 작은 로우그룹이라
+    필터가 한 그룹만 읽는다. 파일이 없으면(첫 빌드 전) {"as_of": null}. 기준일에 시세가 없는 종목(상장폐지·ETF·미국 종목
+    등)은 status='unknown'으로 답하고, 그때 as_of는 상태표의 stock_position 기준일이다.
+    """
+    df = _read(
+        "stock_position.parquet",
+        columns=["ticker", "report_json", "common_json"],
+        filters=[("ticker", "==", ticker)],
+    )
+    if df is None:
+        return {"as_of": None}
+    if df.empty:
+        return {"as_of": _dataset_as_of("stock_position"), "ticker": ticker, "status": "unknown"}
+    row = df.iloc[0]
+    return stock_position_mod.merge(row["report_json"], row["common_json"])
+
+
+def _dataset_as_of(dataset: str) -> Optional[str]:
+    """상태표(data_status)에 적힌 그 산출물의 기준일. 모르면 None."""
+    try:
+        status = storage.read_parquet("data_status.parquet", columns=["dataset", "as_of"])
+    except (FileNotFoundError, OSError):
+        return None
+    days = status.loc[status["dataset"] == dataset, "as_of"].dropna()
+    return str(days.iloc[-1])[:10] if not days.empty else None
 
 
 @router.get("/flows/ticker/{ticker}")
