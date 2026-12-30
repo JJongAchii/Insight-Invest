@@ -154,6 +154,8 @@ export function holdingStateText(holding, price) {
       return { title: "과거 기록을 모으는 중", detail: "창 안의 모든 거래일을 받은 뒤에 위치와 중앙값을 냅니다." };
     case "short":
       return { title: "표본 부족", detail: price.basis === "spac_merger" ? "스팩 합병 3년 미만" : "상장 3년 미만" };
+    case "rebased":
+      return { title: "주식 수가 바뀐 날", detail: "KRX 지분율이 새 주식 수에 맞춰지면 보여 드립니다." };
     case "missing":
       return { title: "KRX 발표값 없음", detail: "KRX가 이 종목의 외국인 보유를 내지 않았습니다." };
     default:

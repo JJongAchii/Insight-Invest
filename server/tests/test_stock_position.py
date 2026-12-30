@@ -377,7 +377,7 @@ def test_foreign_holding_position_covers_ten_years_of_published_rates():
 
 def test_foreign_change_is_the_difference_of_the_two_published_rates():
     values = _foreign(value=lambda i: 25.70)
-    values["2025-12-17"] = 20.10
+    values[:"2025-12-17"] = 20.10
     assert _foreign_stats(values)["chg_1y"] == 5.6  # 25.7 − 20.1은 실수로 5.599999…이다
 
 
@@ -397,6 +397,50 @@ def test_foreign_holding_uses_its_own_last_day():
     values = _foreign(end="2026-12-16")
     out = _foreign_stats(values)
     assert out["state"] == "ok" and out["value"] == values.iloc[-1]
+
+
+def test_a_one_day_jump_that_came_back_is_left_out_of_the_comparisons():
+    values = _foreign(value=lambda i: 13.0 + (i % 4) / 10)
+    values["2025-12-17"] = 64.04  # 병합 첫날 KRX가 새 주식 수로 옛 보유 수량을 나눈 값
+    out = _foreign_stats(values)
+    assert (out["year_ago_date"], out["year_ago"]) == (_ts("2025-12-16"), values["2025-12-16"])
+    assert out["days"] == len(values["2016-12-17":]) - 1
+    assert out["chg_1y"] == round(values.iloc[-1] - values["2025-12-16"], 2)
+
+
+def test_a_change_that_stays_or_a_small_wobble_is_kept():
+    stayed = _foreign(value=lambda i: 13.0)
+    stayed["2025-12-17":] = 45.0
+    assert _foreign_stats(stayed)["year_ago"] == 45.0
+    wobble = _foreign(value=lambda i: 13.0)
+    wobble["2025-12-17"] = 15.9  # 2.9%p — 작은 종목에서는 실제 매매로 이만큼 움직인다
+    assert _foreign_stats(wobble)["year_ago"] == 15.9
+    last = _foreign(value=lambda i: 13.0)
+    last.iloc[-1] = 60.0  # 오늘은 아직 돌아왔는지 모른다
+    assert _foreign_stats(last)["value"] == 60.0
+
+
+def test_a_day_without_a_published_rate_steps_back_one_session_only():
+    hole = _foreign(value=lambda i: 13.0)
+    hole["2025-12-16"] = 12.0
+    hole["2025-12-17"] = np.nan
+    assert _foreign_stats(hole)["year_ago"] == 12.0
+    hole["2025-12-16"] = np.nan
+    assert _foreign_stats(hole)["year_ago"] is None
+
+
+def test_foreign_rate_waits_when_the_share_count_was_just_reset():
+    out = sp.foreign_stats(
+        _foreign(),
+        _ts("2014-01-02"),
+        _ts("2026-12-17"),
+        pd.bdate_range("2014-01-02", "2026-12-17"),
+        _foreign().index,
+        False,
+        rebased=True,
+    )
+    assert out["state"] == "rebased"
+    assert all(value is None for key, value in out.items() if key != "state")
 
 
 def test_foreign_states_without_a_position():
@@ -874,7 +918,35 @@ def test_built_foreign_holding_sits_beside_the_other_positions(built, lake):
     assert _report(built, "000050")["foreign"]["state"] == "missing"
     assert _report(built, "000035")["foreign"] is None  # 우선주
     counts = json.loads(built["common_json"].iloc[0])["coverage"]["foreign"]
-    assert counts == {"ok": 2, "short": 2, "collecting": 0, "awaiting": 0, "missing": 1}
+    assert counts == {
+        "ok": 2,
+        "short": 2,
+        "collecting": 0,
+        "rebased": 0,
+        "awaiting": 0,
+        "missing": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("rate", "adj", "state"),
+    [
+        (64.04, 0.2, "rebased"),  # 5:1 병합 첫날, 보유 수량은 아직 옛 주식 수
+        (13.5, 0.2, "ok"),  # 병합이지만 KRX가 같은 날 맞춰 냈다
+        (64.04, 1.0, "ok"),  # 주식 수가 그대로면 발표값을 쓴다
+    ],
+)
+def test_built_foreign_rate_on_a_split_or_merge_day(lake, rate, adj, state):
+    prices, foreign = lake["prices"].copy(), lake["foreign"].copy()
+    before = (prices["ticker"] == "000010") & (prices["date"] < AS_OF)
+    prices.loc[before, "close"] = prices.loc[before, "adj_close"] * adj
+    foreign.loc[foreign["ticker"] == "000010", "foreign_pct"] = 13.0
+    today = (foreign["ticker"] == "000010") & (foreign["date"] == AS_OF)
+    foreign.loc[today, "foreign_pct"] = rate
+    parts = [lake[k] for k in ("fundamentals", "flows", "sectors", "names")]
+    built = sp.build_rows(prices, *parts, foreign)
+    out = _report(built, "000010")["foreign"]
+    assert out["state"] == state and out["value"] == (None if state == "rebased" else rate)
 
 
 def test_built_without_foreign_holdings_says_it_is_waiting(lake):

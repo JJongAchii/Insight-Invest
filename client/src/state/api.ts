@@ -2843,8 +2843,11 @@ export interface InsightStockRatio {
 
 /** Foreign holding as a share of listed stock, on the two-decimal rate KRX publishes (spec §5). */
 export interface InsightStockForeign {
-  /** `collecting`: some trading day of the window is not collected yet, so there is no position. */
-  state: "ok" | "short" | "collecting" | "awaiting" | "missing";
+  /**
+   * `collecting`: some trading day of the window is not collected yet, so there is no position.
+   * `rebased`: the share count was reset today and KRX's rate moved with it, so no rate is shown.
+   */
+  state: "ok" | "short" | "collecting" | "rebased" | "awaiting" | "missing";
   value: number | null;
   pctile: number | null;
   median: number | null;

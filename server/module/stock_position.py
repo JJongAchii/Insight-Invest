@@ -84,8 +84,12 @@ RATIOS = ("per", "pbr")
 RATIO_NAMES = {"per": "PER", "pbr": "PBR"}
 RATIO_DIGITS = {"per": 1, "pbr": 2}
 RATIO_STATES = ("ok", "short", "loss", "no_book", "unpublished", "missing")
-FOREIGN_STATES = ("ok", "short", "collecting", "awaiting", "missing")
+FOREIGN_STATES = ("ok", "short", "collecting", "rebased", "awaiting", "missing")
 FOREIGN_DIGITS = 2  # KRX가 지분율을 내는 자릿수
+# KRX 지분율은 하루만 어긋나는 날이 있다(10년 649만 행에서 3%p 넘게 튀었다 돌아온 날이 42번). 그중 12번은 주식 병합
+# 첫날로, 옛 보유 수량이 남아 부풀거나 0주로 나온다. 지난 날은 앞뒤를 보고 빼고, 오늘은 기준가 변경으로 알아챈다.
+FOREIGN_SPIKE_PP, FOREIGN_BACK_PP = 3.0, 0.5
+FOREIGN_REBASE_RATIO, FOREIGN_REBASE_PP = 1.2, 1.0
 BASES = ("ten_years", "listing", "spac_merger")
 
 INVESTORS = flows_brief.INVESTORS
@@ -105,7 +109,9 @@ METHOD_NOTES = (
     "없던 날과 자본이 0 이하로 PBR이 없던 날은 분포에서 뺍니다. 남은 날이 최근 3년 거래일 수보다 적으면 위치를 내지 "
     "않습니다.",
     "외국인 지분율은 KRX가 거래일마다 내는 값(외국인 보유 수량 ÷ 상장주식수, 소수 둘째 자리)입니다. 1년 전 대비는 두 "
-    "지분율의 차이(%p)입니다. 창 안의 모든 거래일을 받기 전에는 위치·중앙값·하위 5% 선을 내지 않습니다.",
+    "지분율의 차이(%p)입니다. 창 안의 모든 거래일을 받기 전에는 위치·중앙값·하위 5% 선을 내지 않습니다. 하루만 3%p 넘게 "
+    "튀었다가 돌아온 값은 비교에서 뺍니다. 주식 분할·병합으로 기준가가 크게 바뀐 날 지분율도 1%p 넘게 움직였으면 그날은 "
+    "지분율을 내지 않습니다. 보유 수량이 아직 새 주식 수에 맞춰지지 않은 값이 나오는 일이 있기 때문입니다.",
     "수급은 한국 시장 투자자 수급 탭의 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 "
     "빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 "
     "합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 방향이 이어진 기록일 수이고 260일에서 "
@@ -386,11 +392,42 @@ def ratio_stats(
 # ---------------------------------------------------------------- 외국인 지분율 (§5)
 
 
-def foreign_stats(values: pd.Series, origin, as_of, price_days, have_days, short: bool) -> dict:
+def without_spikes(values: pd.Series) -> pd.Series:
+    """값이 있는 날만 남기고, 하루만 튀었다가 제자리로 돌아온 날을 뺀다. 마지막 날은 돌아왔는지 모르므로 둔다."""
+    known = values.dropna()
+    before, after = known.shift(1), known.shift(-1)
+    spike = (
+        (known - before).abs().gt(FOREIGN_SPIKE_PP)
+        & (known - after).abs().gt(FOREIGN_SPIKE_PP)
+        & (before - after).abs().lt(FOREIGN_BACK_PP)
+    )
+    return known[~spike]
+
+
+def rebased_today(prices: pd.DataFrame, foreign_wide: pd.DataFrame, tickers) -> pd.Series:
+    """종목 → 보유 표의 마지막 날이 '기준가가 20% 넘게 바뀌고 지분율도 1%p 넘게 움직인 날'인지.
+
+    수정주가 ÷ 종가의 비가 바뀌면 기준가가 바뀐 것이다(분할·병합·큰 증자). 바로 앞 거래일과 견준다.
+    """
+    days = foreign_wide.index[-2:]
+    if len(days) < 2:
+        return pd.Series(False, index=tickers)
+    recent = prices[prices["date"].isin(days) & prices["close"].gt(0)]
+    factor = recent.assign(factor=recent["adj_close"] / recent["close"])
+    factor = _wide(factor, "factor", tickers).reindex(days)
+    change = np.log(factor.iloc[1] / factor.iloc[0]).abs()
+    moved = (foreign_wide.loc[days[1]] - foreign_wide.loc[days[0]]).abs()
+    return change.gt(math.log(FOREIGN_REBASE_RATIO)) & moved.gt(FOREIGN_REBASE_PP)
+
+
+def foreign_stats(
+    values: pd.Series, origin, as_of, price_days, have_days, short: bool, rebased: bool = False
+) -> dict:
     """외국인 지분율 위치. values는 날짜 → KRX 발표 지분율(%), have_days는 보유 표를 받은 거래일 전부다(오름차순).
 
     기준일은 받은 마지막 날이다. 창(max(origin, as_of − 10년)부터)의 거래일을 하나라도 받지 못했으면 'collecting'이다 —
-    일부 해만으로 '10년 중'이라 말하지 않는다. short는 주가 창이 표본 부족인지다.
+    일부 해만으로 '10년 중'이라 말하지 않는다. short는 주가 창이 표본 부족인지, rebased는 rebased_today의 답이다.
+    1년 전 그날 쓸 값이 없으면 바로 앞 거래일까지만 물러난다.
     """
     out = dict.fromkeys(
         ("value", "pctile", "median", "p05", "days", "year_ago_date", "year_ago", "chg_1y")
@@ -401,12 +438,16 @@ def foreign_stats(values: pd.Series, origin, as_of, price_days, have_days, short
     today = _finite(values.get(end))
     if today is None:
         return {"state": "missing", **out}
+    if rebased:
+        return {"state": "rebased", **out}
     out["value"] = _half_up(today, FOREIGN_DIGITS)
+    values = without_spikes(values)
 
     target = end - pd.DateOffset(days=YEAR_AGO_DAYS)
-    before = price_days[price_days <= target] if target >= origin else price_days[:0]
-    year_ago = _finite(values.get(before[-1])) if len(before) else None
-    if year_ago is not None:
+    before = price_days[(price_days >= origin) & (price_days <= target)][-2:]
+    before = before[before.isin(values.index)]
+    if len(before):
+        year_ago = float(values[before[-1]])
         change = _decimal(today, FOREIGN_DIGITS) - _decimal(year_ago, FOREIGN_DIGITS)
         out.update(
             year_ago_date=before[-1],
@@ -419,7 +460,7 @@ def foreign_stats(values: pd.Series, origin, as_of, price_days, have_days, short
     needed = price_days[(price_days >= start) & (price_days <= end)]
     if not needed.isin(have_days).all():
         return {"state": "collecting", **out}
-    window = values[(values.index >= start) & (values.index <= end)].dropna()
+    window = values[(values.index >= start) & (values.index <= end)]
     out.update(
         pctile=percentile(window, today),
         median=_half_up(window.median(), FOREIGN_DIGITS),
@@ -683,6 +724,7 @@ def build_rows(
     foreign = foreign.assign(date=_ns(foreign["date"]))
     foreign_wide = _wide(foreign[foreign["date"] <= as_of], "foreign_pct", tickers)
     foreign_days = pd.DatetimeIndex(foreign_wide.index)
+    rebased = rebased_today(prices, foreign_wide, tickers)
 
     flow_sessions = pd.DatetimeIndex(np.sort(_ns(flows["date"]).unique()))
     if flow_sessions.empty:
@@ -742,6 +784,7 @@ def build_rows(
                 price_dates,
                 foreign_days,
                 price["short"],
+                bool(rebased[ticker]),
             )
             counts["foreign"][holding["state"]] += 1
         block = blocks[ticker]
