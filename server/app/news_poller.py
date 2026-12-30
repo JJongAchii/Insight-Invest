@@ -126,7 +126,7 @@ def _company_names() -> dict[str, str]:
 
 
 def _stock_news(now: datetime) -> dict:
-    articles, state, _ = saved_news(now)
+    articles, state, *_ = saved_news(now)
     if state == "awaiting":
         return {"stock_news": state}
     notes = [note.model_dump(mode="json") for note in _today_notes(storage.read_json("market_desk", "board.json"), now)]
