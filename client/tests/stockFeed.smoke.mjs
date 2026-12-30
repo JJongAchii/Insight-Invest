@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
-import { EMPTY_FEED, FEED, OWNERSHIP_ONLY, WAITING_FEED } from "./stockFeed.fixtures.mjs";
+import { EMPTY_FEED, FEED, OWNERSHIP_ONLY, PARTIAL_EMPTY, PARTIAL_FEED, WAITING_FEED } from "./stockFeed.fixtures.mjs";
 import { localBaseURL, newSmokeContext, noAsciiMinus, noOverflow, noSmallText, outputDir } from "./smokeKit.mjs";
 
 const baseURL = localBaseURL("http://127.0.0.1:3171");
@@ -146,7 +146,7 @@ try {
       ["지분공시 1,204건", "거래소공시 14건", "주요사항보고 9건", "정기공시 4건"]);
     let list = await rows(card, "filing");
     assert.equal(list.length, 8, "The first eight");
-    assert.equal(list[0], "단일판매·공급계약체결 12월 16일 · 거래소공시 기재정정");
+    assert.equal(list[0], "단일판매·공급계약체결 합성 장비 공급(2차) 12월 16일 · 거래소공시 기재정정");
     assert.equal(list[1], "현금·현물배당결정 12월 15일 · 거래소공시 이후 정정됨");
     assert.equal(await card.locator('li[data-kind="filing"] a').first().getAttribute("href"), "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216000002");
     await card.getByRole("button", { name: "나머지 3건 보기" }).click();
@@ -178,6 +178,19 @@ try {
     assert.equal(await newsCard(page).getByRole("heading", { level: 2 }).innerText(), "12월 1일부터 이 종목이 제목에 나온 뉴스가 없습니다");
     assert.equal(await filingsCard(page).getByRole("heading", { level: 2 }).innerText(), "최근 1년 접수된 공시가 없습니다");
     await readable(page);
+  });
+
+  await check("Until a year is collected the card says since when, and never calls it a year", async () => {
+    for (const [answer, title] of [[PARTIAL_FEED, PARTIAL_FEED.filings.sentence], [PARTIAL_EMPTY, "12월 10일부터 접수된 공시가 없습니다"]]) {
+      feed = answer;
+      await open(page, KR);
+      await filingsCard(page).waitFor();
+      assert.equal(await filingsCard(page).getByRole("heading", { level: 2 }).innerText(), title);
+      const text = flat(await filingsCard(page).innerText());
+      assert.match(text, /공시 · 12월 10일부터/);
+      assert.doesNotMatch(text, /1년/);
+      await readable(page);
+    }
   });
 
   await check("Before the first collection each card says it is waiting; only ownership filings are listed as they are", async () => {

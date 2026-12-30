@@ -1,7 +1,7 @@
 """종목별 공시 목록 — 최근 1년 DART 접수 공시의 제목 (설계 2026-12-11 §4).
 
-레이크 `dart_disclosures`(quant-data ADR-0051)를 종목마다 한 행으로 묶는다. 제목은 원문 그대로이고 가운뎃점만 화면 글자로
-바꾼다. 본문은 읽지 않으므로 공시의 내용·중요도를 판단하지 않는다. 임원·주요주주 보고처럼 수가 많은 지분공시만 따로 세고,
+레이크 `dart_disclosures`(quant-data ADR-0051)를 종목마다 한 행으로 묶는다. 제목은 원문의 글자 그대로이고(가운뎃점만 화면
+글자로 바꾼다), 말머리와 부제만 떼어 따로 싣는다. 본문은 읽지 않으므로 공시의 내용·중요도를 판단하지 않는다. 임원·주요주주 보고처럼 수가 많은 지분공시만 따로 세고,
 최근 것만 싣는다.
 
 첫 1년치는 여러 저녁에 나눠 받는다. 빠진 거래일이 있으면 그 앞은 쓰지 않고 '언제부터'인지 밝힌다 — 있는 날만 센 건수를
@@ -22,25 +22,30 @@ VIEWER = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo="
 _TAGS = re.compile(r"^((?:\[[^\]]+\]\s*)+)")
 
 
-def _title(report_nm: str) -> tuple[str, str | None]:
-    """('단일판매·공급계약체결', '기재정정') — 앞의 대괄호 말머리는 꼬리표로 뗀다."""
-    name = report_nm.replace("ㆍ", "·").strip()
-    head = _TAGS.match(name)
-    if not head or head.end() == len(name):
-        return name, None
-    return name[head.end() :], "·".join(re.findall(r"\[([^\]]+)\]", head[1]))
+def _title(report_nm: str) -> tuple[str, str | None, list[str]]:
+    """(서식 이름, 회사가 덧붙인 부제, 앞의 대괄호 말머리). 원천은 서식 이름과 부제 사이를 긴 공백으로 띄운다."""
+    form, *rest = re.split(r"\s{2,}", report_nm.replace("ㆍ", "·").strip())
+    detail = " ".join(rest)
+    if detail.startswith("(") and detail.endswith(")"):
+        detail = detail[1:-1].strip()
+    head = _TAGS.match(form)
+    if not head or head.end() == len(form):
+        return form, detail or None, []
+    return form[head.end() :], detail or None, re.findall(r"\[([^\]]+)\]", head[1])
 
 
 def _filing(row) -> dict:
-    title, tag = _title(row.report_nm)
+    title, detail, marks = _title(row.report_nm)
+    # 비고의 '정'·'철'은 접수된 뒤 정정 신고가 있었거나 철회된 공시에 원천이 붙인다
+    later = [mark for sign, mark in (("정", "이후 정정됨"), ("철", "철회됨")) if sign in (row.rm or "")]
     return {
         "id": row.rcept_no,
         "date": f"{row.date:%Y-%m-%d}",
         "type": row.type_name,
         "ownership": row.type_code == OWNERSHIP,
         "title": title,
-        "tag": tag,
-        "corrected_later": "정" in (row.rm or ""),
+        "detail": detail,
+        "marks": marks + later,
         "filer": None if row.flr_nm == row.corp_name else row.flr_nm,
         "url": VIEWER + row.rcept_no,
     }
@@ -52,7 +57,8 @@ def _day(stamp: pd.Timestamp, as_of: pd.Timestamp) -> str:
 
 
 def _latest(row: pd.Series, as_of: pd.Timestamp) -> str:
-    return f"가장 최근은 {_day(row['date'], as_of)} {_title(row['report_nm'])[0]}입니다."
+    title, _, marks = _title(row["report_nm"])
+    return f"가장 최근은 {_day(row['date'], as_of)} {' '.join([title, *marks])}입니다."
 
 
 def _sentence(g: pd.DataFrame, as_of: pd.Timestamp, since: pd.Timestamp) -> str:

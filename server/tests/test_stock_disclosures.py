@@ -40,19 +40,37 @@ def test_each_stock_lists_its_filings_newest_first():
 
 
 @pytest.mark.parametrize(
-    ("raw", "title", "tag"),
-    [("[기재정정]단일판매ㆍ공급계약체결", "단일판매·공급계약체결", "기재정정"),
-     ("[첨부정정]주요사항보고서(유상증자결정)", "주요사항보고서(유상증자결정)", "첨부정정"),
-     ("영업(잠정)실적(공정공시)", "영업(잠정)실적(공정공시)", None)],
+    ("raw", "title", "marks"),
+    [("[기재정정]단일판매ㆍ공급계약체결", "단일판매·공급계약체결", ["기재정정"]),
+     ("[첨부정정]주요사항보고서(유상증자결정)", "주요사항보고서(유상증자결정)", ["첨부정정"]),
+     ("영업(잠정)실적(공정공시)", "영업(잠정)실적(공정공시)", [])],
 )
-def test_a_correction_is_a_tag_not_part_of_the_title(raw, title, tag):
+def test_a_correction_is_a_mark_not_part_of_the_title(raw, title, marks):
     f = report(table(filing("20261229000009", "2026-12-29", title=raw)))["filings"][0]
-    assert (f["title"], f["tag"]) == (title, tag)
+    assert (f["title"], f["marks"], f["detail"]) == (title, marks, None)
 
 
-def test_a_filing_corrected_later_says_so():
-    df = table(filing("20261201000001", "2026-12-01", rm="코정"), filing("20261202000001", "2026-12-02"))
-    assert [f["corrected_later"] for f in report(df)["filings"]] == [False, True]
+@pytest.mark.parametrize(
+    ("raw", "detail"),
+    [("투자판단관련주요경영사항              (합성 신약(임상 2상) 승인)", "합성 신약(임상 2상) 승인"),
+     ("투자판단관련주요경영사항              (국책과제 선정 (모델 개발,        1단계))", "국책과제 선정 (모델 개발, 1단계)"),
+     ("투자판단관련주요경영사항     안내", "안내")],
+)
+def test_what_the_company_added_after_the_form_name_is_a_second_line(raw, detail):
+    r = report(table(filing("20261229000009", "2026-12-29", title=raw)))
+    assert (r["filings"][0]["title"], r["filings"][0]["detail"]) == ("투자판단관련주요경영사항", detail)
+    assert r["sentence"].endswith("가장 최근은 12월 29일 투자판단관련주요경영사항입니다.")
+
+
+def test_a_filing_corrected_or_withdrawn_later_says_so():
+    df = table(filing("20261201000001", "2026-12-01", rm="코정"), filing("20261202000001", "2026-12-02"),
+               filing("20261203000001", "2026-12-03", title="[기재정정]투자설명서", rm="정철"))
+    assert [f["marks"] for f in report(df)["filings"]] == [["기재정정", "이후 정정됨", "철회됨"], [], ["이후 정정됨"]]
+
+
+def test_the_sentence_says_when_the_latest_is_a_correction():
+    df = table(filing("20261229000001", "2026-12-29", title="[기재정정]단일판매ㆍ공급계약체결"))
+    assert report(df)["sentence"].endswith("12월 29일 단일판매·공급계약체결 기재정정입니다.")
 
 
 def test_the_filer_is_shown_only_when_it_is_not_the_company():

@@ -25,7 +25,7 @@ import { signClass } from "../../insight/format";
 
 const FIRST_ROWS = 8;
 const ROW = "min-w-0 border-t border-edge py-3 first:border-t-0 first:pt-0 last:pb-0";
-const TITLE = "break-keep text-body font-medium text-ink underline-offset-2 hover:underline";
+const TITLE = "break-keep [overflow-wrap:anywhere] text-body font-medium text-ink underline-offset-2 hover:underline";
 const META = "mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta leading-5 text-ink-muted";
 
 function Original({ href, children }: { href: string; children: React.ReactNode }) {
@@ -123,13 +123,14 @@ function FilingRow({ filing, asOf }: { filing: StockFeedFiling; asOf: string }) 
   return (
     <li className={ROW} data-kind="filing">
       <Original href={filing.url}>{filing.title}</Original>
+      {filing.detail && <p className="mt-1 break-keep text-table leading-5 text-ink-secondary [overflow-wrap:anywhere]">{filing.detail}</p>}
       <p className={META}>
         <time dateTime={filing.date}>{dayText(filing.date, asOf)}</time>
         <span aria-hidden>·</span>
         <span>{filing.type}</span>
         {filing.filer && <><span aria-hidden>·</span><span>제출 {filing.filer}</span></>}
-        {[filing.tag, filing.corrected_later ? "이후 정정됨" : null].filter(Boolean).map((tag) => (
-          <span key={tag} className="rounded border border-edge-strong bg-raised px-1.5 text-ink-secondary">{tag}</span>
+        {filing.marks.map((mark) => (
+          <span key={mark} className="rounded border border-edge-strong bg-raised px-1.5 text-ink-secondary">{mark}</span>
         ))}
       </p>
     </li>
@@ -195,6 +196,7 @@ export default function StockFeedSection({ ticker }: { ticker: string }) {
           <p>세 글자 이하이거나 보통명사·그룹 이름과 같은 회사 이름은 다른 뜻과 헷갈릴 수 있어 연결하지 않는 경우가 있습니다. 그래서 빠진 뉴스가 있을 수 있습니다.</p>
           <p>스포츠단 경기 기사와, 증권사가 다른 종목에 의견을 낸 기사는 그 구단의 회사나 증권사에 연결하지 않습니다.</p>
           <p>장중 노트는 노트가 이 종목을 종목코드와 함께 다룬 경우에만 싣습니다. 뉴스와 노트는 30일 동안 보관합니다.</p>
+          <p>‘이후 정정됨’과 ‘철회됨’은 DART가 원래 공시에 붙인 표시입니다. 지난 공시는 요일마다 나눠 다시 읽으므로 며칠 늦게 붙을 수 있습니다.</p>
           <p>공시는 DART에 접수된 제목을 그대로 보여 주며 내용이나 중요도를 판단하지 않습니다. 지분공시는 최근 20건, 다른 공시는 최근 100건까지 싣고, 종류별 건수는 카드에 적힌 기간 전체를 셉니다. 1년치를 다 받기 전에는 언제부터인지 적습니다.</p>
         </MethodNote>
       </div>

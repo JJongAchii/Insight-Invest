@@ -16,13 +16,13 @@ const NEWS = [
 
 const filing = (day, i, extra = {}) => ({
   id: `202612${day}0000${String(i).padStart(2, "0")}`, date: `2026-12-${day}`, type: "거래소공시", ownership: false,
-  title: "단일판매·공급계약체결", tag: null, corrected_later: false, filer: null,
+  title: "단일판매·공급계약체결", detail: null, marks: [], filer: null,
   url: `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=202612${day}0000${String(i).padStart(2, "0")}`, ...extra,
 });
 const owned = (day, i) => filing(day, i, { type: "지분공시", ownership: true, title: "임원·주요주주특정증권등소유상황보고서", filer: "홍합성" });
 
 const FILINGS = [
-  owned(17, 1), filing(16, 2, { tag: "기재정정" }), owned(16, 1), filing(15, 1, { corrected_later: true, title: "현금·현물배당결정" }),
+  owned(17, 1), filing(16, 2, { marks: ["기재정정"], detail: "합성 장비 공급(2차)" }), owned(16, 1), filing(15, 1, { marks: ["이후 정정됨"], title: "현금·현물배당결정" }),
   ...Array.from({ length: 9 }, (_, i) => filing("0" + (9 - i), 1, { type: "주요사항보고", title: `합성 결정 ${i + 1}` })),
 ];
 
@@ -30,7 +30,7 @@ export const FEED = {
   news: { state: "ready", since: at("01", "09:00"), checked_at: at(17, "10:05"), days: 30, items: NEWS },
   filings: {
     state: "ready", as_of: "2026-12-17", period: "최근 1년", ticker: "000010",
-    sentence: "최근 30일 공시 13건(지분공시 2건 포함). 지분공시를 빼면 가장 최근은 12월 16일 단일판매·공급계약체결입니다.",
+    sentence: "최근 30일 공시 13건(지분공시 2건 포함). 지분공시를 빼면 가장 최근은 12월 16일 단일판매·공급계약체결 기재정정입니다.",
     counts: { 거래소공시: 14, 정기공시: 4, 주요사항보고: 9, 지분공시: 1204 }, filings: FILINGS,
   },
 };
@@ -39,6 +39,14 @@ export const EMPTY_FEED = {
   news: { ...FEED.news, items: [] },
   filings: { ...FEED.filings, state: "none", sentence: null, counts: {}, filings: [] },
 };
+
+// The first year is still being collected: only what came after the last missing day is listed.
+export const PARTIAL_FEED = {
+  news: FEED.news,
+  filings: { ...FEED.filings, period: "12월 10일부터", counts: { 거래소공시: 2, 지분공시: 2 }, filings: FILINGS.slice(0, 4),
+    sentence: "12월 10일부터 공시 4건(지분공시 2건 포함). 지분공시를 빼면 가장 최근은 12월 16일 단일판매·공급계약체결 기재정정입니다." },
+};
+export const PARTIAL_EMPTY = { news: FEED.news, filings: { ...EMPTY_FEED.filings, period: "12월 10일부터" } };
 
 export const WAITING_FEED = {
   news: { state: "awaiting", since: null, checked_at: null, days: 30, items: [] }, filings: { state: "awaiting" },

@@ -2887,9 +2887,12 @@ export interface StockFeedFiling {
   date: string;
   type: string;
   ownership: boolean;
+  /** The form's name. */
   title: string;
-  tag: string | null;
-  corrected_later: boolean;
+  /** What the company wrote after it. */
+  detail: string | null;
+  /** 기재정정, 이후 정정됨, 철회됨 … */
+  marks: string[];
   /** Who filed it, when it was not the company. */
   filer: string | null;
   url: string;
