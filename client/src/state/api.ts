@@ -2812,7 +2812,10 @@ export interface ValueChainStock {
   /** The DART filing the share comes from. */
   source_url: string;
   reason: string;
-  /** A row with a chain but no stage mixes products of several stages without amounts (단계 미정 members only). */
+  /**
+   * A row with a chain but no stage has products the filing does not tie to one stage. A member whose stage is
+   * settled may carry one only when it is too small to change that stage.
+   */
   basis: { item: string; share_pct: number; chain: string | null; stage: string | null }[];
   /** The stages the filing leaves open, for a member whose largest stage it cannot settle; null otherwise. */
   stage_candidates: string[] | null;
