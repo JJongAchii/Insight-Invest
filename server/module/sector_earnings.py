@@ -26,6 +26,7 @@ HORIZONS = (
 )
 TINY_PER = 200  # 이익이 시가총액의 0.5% 미만이면 이익 변화율이 뜻을 잃는다
 WINDOW_YEARS = 10
+LOAD_MARGIN_DAYS = 45  # 기준일은 레이크 마지막 날보다 앞선다 — 창 첫날이 잘리지 않게 넉넉히 읽는다
 MIN_PER_DAYS = 720  # 약 3년치 거래일
 NAMES_SHOWN = 3
 

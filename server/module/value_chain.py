@@ -66,7 +66,7 @@ krx_flows의 투자자별 순매수)을 읽어 build_report에 넘기고, 결과
   단순 평균이다.
 - 수급 = 기준일까지 마지막 5개 수급 세션(krx_flows에 있는 날짜)의 외국인·기관 순매수 합(원). 세션은 수급 브리프와 같게
   센다: 레이크가 비워 둔 날(정규장 스냅샷이 없던 날)은 0으로 채우지 않고 건너뛰며 flows.missing_sessions에 적는다.
-  기록된 세션에 종목·투자자 행이 없으면 그날 그 투자자의 매매가 없던 것이다(더할 것이 없다). 단계 합은 집계 대상만
+  기록된 세션에 종목·투자자 행이 없으면 그날 그 투자자의 매매가 없던 것이다(0원으로 센다). 단계 합은 집계 대상만
   더하고, 단계 시가총액(기준일, 집계 대상 합) 대비 비율(분수)도 낸다.
 
 문장(§2) — 숫자는 이 보고서에 실린 값(6자리로 반올림한 분수)을 화면 fmtSignedRatio(v, 1)과 같은 글자로 쓴다(값의 이진
@@ -87,8 +87,8 @@ null이 되는 경우(화면은 '—'):
 - 기간 수익률: 기준일이나 시작일 시세가 없을 때, 시세가 그 기간보다 짧을 때(periods[].start도 null).
 - 단계 기간 값(cap_weighted·equal_weighted·up_ratio·chain_weight·contribution·top): 그 기간 n = 0일 때.
 - 체인 기간 값과 문장: 그 기간 체인 n = 0일 때. divergence: 차가 3%p 미만일 때.
-- 수급: 기준일까지 수급 세션이 5개가 안 될 때(flows.start·end도 null). 종목 수급: 창 안에 그 종목·투자자 행이
-  하나도 없을 때. 단계 수급: 집계 대상 모두 null일 때. 비율: 단계 시가총액이 없거나 0일 때.
+- 수급: 기준일까지 수급 세션이 5개가 안 될 때(flows.start·end도 null). 종목 수급: 기준일 시세가 없고 창 안에 그
+  종목·투자자 행도 없을 때. 단계 수급: 집계 대상이 없을 때. 비율: 단계 시가총액이 없거나 0일 때.
 - 종목 mktcap: 기준일 시세가 없을 때. value_20d: 마지막 20거래일에 그 종목 행이 없을 때.
 """
 
@@ -718,7 +718,8 @@ def method_notes(basis_period: str, undecided: int = 0) -> list:
         "시총가중은 기간 시작일 시가총액 비중으로 가중하고, 동일가중은 단순 평균입니다. 시총 1위의 비중도 기간 시작일 "
         "시가총액으로 잽니다. 상승 비율은 기간 수익률이 0보다 큰 종목의 비율입니다.",
         f"수급은 기준일까지 마지막 {FLOW_SESSIONS}개 수급 세션의 외국인·기관 순매수 합계와, 그 값의 단계 시가총액"
-        "(기준일) 대비 비율입니다. 수급이 비어 있는 날은 0으로 채우지 않고 건너뜁니다.",
+        "(기준일) 대비 비율입니다. 수급이 통째로 비어 있는 날은 건너뛰고, 기록된 날 그 종목·투자자의 행이 없으면 0원으로 "
+        "셉니다.",
         "체인 수익률은 단계 시총 비중 × 단계 시총가중 수익률의 합이고, 그 곱이 단계 기여도입니다. 기여도를 모두 "
         "더하면 체인 수익률입니다.",
         f"시총가중과 동일가중이 {float(GAP_PP):g}%p 이상 벌어지면 그 차를 가장 크게 만든 종목을 밝힙니다. 차는 "
@@ -787,6 +788,8 @@ def build_report(classification: dict, prices: pd.DataFrame, flows: pd.DataFrame
         for investor in FLOW_INVESTORS:
             mine_flows = grouped[grouped.index.get_level_values("investor") == investor]
             sums[investor] = mine_flows.droplevel("investor").reindex(tickers)
+        # 기록된 세션에 행이 없으면 그 투자자가 거래하지 않은 것이다 — 종목 화면(stock_position)과 같이 0원이다
+        sums.loc[priced] = sums.loc[priced].fillna(0.0)
     net = sums.sum(axis=1, min_count=1)
 
     def stock(member: dict) -> dict:

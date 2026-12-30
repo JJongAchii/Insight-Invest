@@ -913,15 +913,19 @@ def build_index_position() -> pd.DataFrame:
 def build_sector_earnings() -> pd.DataFrame:
     """업종 이익·PER 분해 — 한 행 [as_of, calculation_version, report_json] (계산: module/sector_earnings.py).
 
-    읽기만 한다. 코스피(1001) 행으로 레이크의 마지막 거래일을 찾고, 그날 − 10년부터 모든 지수의 종가와 PER을 읽는다.
+    읽기만 한다. 코스피(1001) 행으로 레이크의 마지막 거래일을 찾고, 그날 − 10년 − 45일부터 모든 지수의 종가와 PER을
+    읽는다.
     거래소는 당일 PER을 밤늦게 내므로 as_of는 두 시장의 PER이 모두 나온 마지막 날이다(대개 하루 전).
     """
     kospi = qdata_api.load_krx_index_fundamental(codes=["1001"])
     if kospi.empty:
         raise RuntimeError("코스피(1001) PER이 없다")
     last = pd.Timestamp(pd.to_datetime(kospi["date"]).max())
-    start = (last - pd.DateOffset(years=sector_earnings.WINDOW_YEARS)).strftime("%Y-%m-%d")
-    values = qdata_api.load_krx_index_fundamental(start=start)[list(sector_earnings.VALUE_COLUMNS)]
+    start = last - pd.DateOffset(
+        years=sector_earnings.WINDOW_YEARS, days=sector_earnings.LOAD_MARGIN_DAYS
+    )
+    values = qdata_api.load_krx_index_fundamental(start=start.strftime("%Y-%m-%d"))
+    values = values[list(sector_earnings.VALUE_COLUMNS)]
     report = sector_earnings.build_report(_index_master_snapshot(last), values)
     year = [row["horizons"]["y1"]["state"] for row in report["rows"]]
     print(
