@@ -3051,6 +3051,35 @@ export interface ValueChainChain extends ValueChainCounts {
   unstaged: ValueChainStage | null;
 }
 
+// GET /insight/value-chain/news (spec §5, server/module/value_chain_news.py): the original articles that named a
+// stage's stocks inside each return window. Joined at request time, so it fails apart from the report.
+export interface ValueChainArticle {
+  ticker: string;
+  name: string;
+  /** The stock's return over the period (fraction). */
+  return: number;
+  title: string;
+  publisher: string;
+  url: string;
+  published_at: string;
+}
+export interface ValueChainNewsPeriod {
+  from: string;
+  to: string;
+  /** How much of the window the news was being collected for. */
+  covered: "full" | "partial" | "none";
+  /** chain key → stage key (or "unstaged") → articles counted and the ones picked (at most two). */
+  chains: Record<string, Record<string, { count: number; items: ValueChainArticle[] }>>;
+}
+export interface InsightValueChainNews {
+  state: "ready" | "stale" | "awaiting" | "unavailable";
+  as_of: string;
+  since: string | null;
+  checked_at: string | null;
+  periods: Partial<Record<ValueChainPeriodId, ValueChainNewsPeriod>>;
+}
+export type InsightValueChainNewsResponse = InsightValueChainNews | { as_of: null };
+
 export interface InsightValueChain {
   as_of: string;
   calculation_version: string;
@@ -4330,6 +4359,9 @@ export const api = createApi({
     fetchInsightValueChain: builder.query<InsightValueChainResponse, void>({
       query: () => "/insight/value-chain",
     }),
+    fetchInsightValueChainNews: builder.query<InsightValueChainNewsResponse, void>({
+      query: () => "/insight/value-chain/news",
+    }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
       { days?: number; market: InsightMarket }
@@ -4574,6 +4606,7 @@ export const {
   useFetchInsightStockPositionQuery,
   useFetchInsightStockFeedQuery,
   useFetchInsightValueChainQuery,
+  useFetchInsightValueChainNewsQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,
