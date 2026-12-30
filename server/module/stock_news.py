@@ -18,28 +18,57 @@ KEEP_DAYS = 30
 HEARTBEAT = timedelta(hours=1)  # 새 글이 없어도 살아 있다는 기록을 남기는 간격
 STALE = timedelta(hours=3)
 
-# 세 글자 이하인데 기사 제목에서 다른 뜻으로 쓰이지 않는 이름.
+# 세 글자 이하인데 기사 제목에 홀로 쓰여도 다른 뜻이 없는 이름. 목록에 없는 짧은 이름은 연결하지 않는다
+# (디오·레이·모비스·율촌·로젠처럼 사람·다른 회사로 읽히거나, 대상·나무가처럼 보통 말이 된다).
 _SHORT = set(
-    "안랩 쏘카 휴젤 루닛 뷰노 씨젠 엔켐 파두 웹젠 쿠콘 농심 한샘 한섬 영풍 풍산 기아 KT HMM "
-    "카카오 현대차 이마트 오뚜기 넷마블 하이브 빙그레 풀무원 종근당 녹십자 코웨이 진에어 팬오션 컴투스 신라젠 "
-    "인바디 덴티움 메지온 큐렉소 젬백스 쏠리드 솔루엠 이노션 한진칼 쇼박스 아난티 케어젠 펩트론 올릭스 모나미 "
-    "가비아 덱스터 클리오 파트론 테크윙 클로봇".split()
+    """
+    KT LF BYC DMS F&F GKL HLB HMM KCC NHN SFA SKC TYM 기아 농심 뉴온 노타 다날 닷밀 루닛 메쥬 멜콘 미코 바텍 베셀 뷰노 빅텍
+    삐아 삼립 센코 솔본 심텍 쎄크 쏘카 씨젠 아톤 안랩 알멕 알톤 앱코 앱튼 엑셈 엔젯 엔켐 엠로 영풍 오텍 원텍 웹젠 윈팩 이렘
+    인콘 인팩 제닉 컨텍 코셈 코칩 코콤 코텍 쿠콘 톱텍 툴젠 트윔 파두 팬젠 팸텍 퓨릿 풍산 핀텔 한샘 한섬 한싹 한컴 한켐 한탑
+    한텍 휴럼 휴젤 희림 가비아 골프존 국순당 글로본 나노팀 나이벡 네오뷰 네오셈 네오팜 네이블 네패스 넥스틴 넥스틸 넷마블
+    노머스 노바텍 녹십자 뉴로핏 뉴보텍 뉴인텍 다스코 덴티스 덴티움 듀오백 드림텍 디모아 디씨엠 디아이 디알젬 디알텍 디어유
+    디와이 디젠스 디지캡 디티씨 라닉스 라온텍 라이콤 라파스 래블업 루미르 리메드 링네트 마니커 매드업 매커스 메지온 메카로
+    모나미 모아텍 모토닉 모헨즈 미투온 민테크 바로팜 밸로프 버넥트 베뉴지 벨로크 부스타 뷰웍스 브릴스 브이씨 브이엠 브이티
+    블루콤 비나텍 비덴트 비엠티 비투엔 비피도 빅솔론 빅텐츠 빙그레 삼양사 새빗켐 샌즈랩 샤페론 세니젠 센서뷰 셀리드 셀비온
+    소마젠 솔루엠 쇼박스 수젠텍 스코넥 스페코 시디즈 시큐브 신라젠 신스틸 쎄노텍 쎄니트 쏘닉스 쏠리드 씨어스 씨이랩 씨큐브
+    아난티 아모텍 아바코 아바텍 아셈스 아스트 아이윈 아이진 아이텍 알루코 알체라 액트로 앤씨앤 앱클론 양지사 에넥스 에스넷
+    에스엘 에스엠 에스원 에스켐 에스텍 에이텀 에이텍 에코캡 엑시콘 엔비티 엔시스 엔알비 엔케이 엔텔스 엔투텍 엘디티 엘컴텍
+    엘티씨 엠게임 엠비디 엠오티 엠투엔 예림당 예스티 오디텍 오뚜기 오리온 오리콤 오브젠 오비고 오토앤 오픈놀 올릭스 옵티팜
+    와이랩 와이솔 와이씨 와이엠 우리넷 월덱스 웰크론 웹케시 위닉스 위드텍 위지트 윌비스 윙스풋 유니드 유니셈 유니슨 유니켐
+    유라클 유비온 유엔젤 이글벳 이노뎁 이노션 이노진 이녹스 이니텍 이랜텍 이루온 이마트 이엔셀 이엘씨 이엘피 이엠넷 이엠텍
+    이월드 이퓨쳐 인바디 인산가 인탑스 인터엠 인투셀 자이글 저스템 제너셈 제넥신 제노코 제이오 제이티 제테마 젬백스 져스텍
+    종근당 지누스 지씨셀 지엔코 진에어 체시스 카카오 카티스 캠시스 컴투스 케어젠 케이씨 케이엠 케일럼 코렌텍 코맥스 코메론
+    코미코 코미팜 코세스 코아스 코웨이 코위버 큐라클 큐렉소 큐로셀 큐알티 클로봇 클리오 테라뷰 테크엘 테크윙 토비스 트루엔
+    티쓰리 티앤엘 티엘비 티엠씨 파라텍 파미셀 파세코 파워넷 파인텍 파커스 파트론 팜스빌 팜스코 팬오션 퍼스텍 퍼시스 펨트론
+    펩트론 포메탈 폴레드 푸드웰 풀무원 퓨쳐켐 프로텍 플리토 피씨엘 피엔티 피엠티 하이딥 하이브 한네트 한진칼 한패스 해치텍
+    현대차 휴니드 휴맥스 휴비스 휴비츠 휴스틸 휴온스
+    """.split()
 )
 # 네 글자 이상인데 보통명사·그룹 이름·언론사·다른 기관으로 읽히는 이름.
 _UNSAFE = set(
-    "미래산업 우리산업 우리기술 우리바이오 하나기술 특수건설 평화산업 고려산업 부산산업 미래반도체 바이오플러스 디바이스 "
-    "모나리자 파라다이스 노브랜드 한국공항 한국석유 한국가구 한국철강 한국컴퓨터 대한과학 서울가스 메가스터디 HD현대 "
-    "HS효성 NICE KCTC SKAI 아시아경제 한국경제TV 디지틀조선 iMBC".split()
+    "미래산업 우리산업 우리기술 우리바이오 하나기술 특수건설 평화산업 고려산업 부산산업 진흥기업 미래반도체 바이오플러스 "
+    "디바이스 플래스크 알파AI 모나리자 파라다이스 노브랜드 코리아나 한국공항 한국석유 한국가구 한국철강 한국컴퓨터 대한과학 "
+    "서울가스 메가스터디 HD현대 HS효성 NICE KCTC SKAI 아시아경제 한국경제TV 디지틀조선 iMBC".split()
 )
 # 기사에서 쓰는 다른 이름 → 종목 마스터의 이름.
 _ALIASES = {
     "네이버": "NAVER", "삼성SDS": "삼성에스디에스", "에쓰오일": "S-Oil", "포스코홀딩스": "POSCO홀딩스",
-    "한국전력공사": "한국전력", "한전": "한국전력", "현대자동차": "현대차", "SKT": "SK텔레콤", "엔씨소프트": "NC",
-    "JYP엔터테인먼트": "JYP Ent.", "SM엔터테인먼트": "에스엠",
+    "한국전력공사": "한국전력", "한전": "한국전력", "현대자동차": "현대차", "SKT": "SK텔레콤", "하이닉스": "SK하이닉스",
+    "LG엔솔": "LG에너지솔루션", "LGD": "LG디스플레이", "SK이노": "SK이노베이션", "한화에어로": "한화에어로스페이스",
+    "한국항공우주산업": "한국항공우주", "KAI": "한국항공우주", "한국타이어": "한국타이어앤테크놀로지", "엔씨소프트": "NC",
+    "JYP엔터테인먼트": "JYP Ent.", "SM엔터테인먼트": "에스엠", "GC녹십자": "녹십자", "IBK기업은행": "기업은행",
+    "하나금융": "하나금융지주", "우리금융": "우리금융지주", "신한금융": "신한지주", "신한금융지주": "신한지주",
+    "KB금융지주": "KB금융", "BNK금융": "BNK금융지주",
 }
 # 함께 있어야 그 회사로 보는 말.
 _NEEDS = {"기아": re.compile(r"현대차|현대자동차|자동차|완성차|전기차|하이브리드|노조|임단협|리콜|SUV|PBV|EV\d")}
-_NOT_NEXT = {"KT": r"(?!\s?(?:위즈|롤스터|소닉붐))"}
+# 함께 있으면 그 회사가 아닌 말.
+_NOT_WITH = {"오리온": re.compile(r"우주|NASA|나사|달 탐사|아르테미스|별자리|성운")}
+# 경기 기사는 구단 이야기다 — 회사 소식으로 싣지 않는다.
+_SPORTS = re.compile(r"농구|배구|야구|축구|탁구|배드민턴|핸드볼|e스포츠|V리그|K리그|KBO|KBL|LCK|\d연패|전적\]|홈경기|[Kk][Tt] ?위즈|롤스터|소닉붐")
+# 증권사는 남의 종목에 의견을 낸 쪽으로 제목에 자주 나온다.
+_RATING = re.compile(r"목표가|목표주가|적정주가|투자의견")
+_QUOTES = "\"“”'‘’"
 
 _LETTER = "가-힣A-Za-z0-9&"
 _PARTICLES = (
@@ -48,6 +77,17 @@ _PARTICLES = (
 )
 # "연합뉴스: …" — 편집팀 제목 앞의 매체 표시.
 _CREDIT = re.compile(r"^[^:：\n]{1,40}[:：]\s+")
+
+
+def _is_subject(name: str, text: str) -> bool:
+    if name in _NEEDS:
+        return bool(_NEEDS[name].search(text))
+    if name in _NOT_WITH:
+        return not _NOT_WITH[name].search(text)
+    if not name.endswith("증권"):
+        return True
+    quoted = rf"{re.escape(name)}\s*[{_QUOTES}]|[{_QUOTES}][\s\-…·]*{re.escape(name)}"
+    return not (_RATING.search(text) or re.search(quoted, text))
 
 
 def matcher(names: dict[str, str]) -> Callable[[str], list[str]]:
@@ -63,12 +103,14 @@ def matcher(names: dict[str, str]) -> Callable[[str], list[str]]:
     tickers.update({alias: by_name[name] for alias, name in _ALIASES.items() if name in by_name})
     if not tickers:
         return lambda text: []
-    listed = "|".join(re.escape(name) + _NOT_NEXT.get(name, "") for name in sorted(tickers, key=len, reverse=True))
+    listed = "|".join(re.escape(name) for name in sorted(tickers, key=len, reverse=True))
     pattern = re.compile(f"(?<![{_LETTER}])({listed})(?=(?:{_PARTICLES})?(?![{_LETTER}]))")
 
     def find(text: str) -> list[str]:
-        found = (m[1] for m in pattern.finditer(text))
-        return list(dict.fromkeys(tickers[n] for n in found if n not in _NEEDS or _NEEDS[n].search(text)))
+        if _SPORTS.search(text):
+            return []
+        names_found = (m[1] for m in pattern.finditer(text))
+        return list(dict.fromkeys(tickers[name] for name in names_found if _is_subject(name, text)))
 
     return find
 
