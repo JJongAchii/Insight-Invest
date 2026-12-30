@@ -39,6 +39,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   (계산: module/value_chain.py). 분류표가 없으면 실패한다.
 - valuation_daily: 시장별 밸류에이션 집계 (시총가중 조화 PER·PBR, 배당수익률)
   — krx_fundamental 미수집 시 스킵.
+- flow_signal_record: 화면의 수급 신호(연속·강도·엇갈림·금액) × 사는 쪽·파는 쪽 × 외국인·기관의 과거 성적 한 행 —
+  비용을 빼고, 달력 분기를 묶어 다시 뽑은 95% 구간으로 판정한다 (계산: module/flow_signal_record.py).
 - signal_study: 신호 13종 × 지평선 3개 전방 초과성과. 벤치마크는 유동성 유니버스
   동일가중 횡단면 평균이고, 조건 없는 baseline 행이 비교 기준으로 함께 들어간다.
 - track_strategies: 저장된 전략의 실전(저장 후) NAV 추적 (P7)
@@ -97,6 +99,7 @@ from module import (  # noqa: E402
     earnings,
     etf_flows,
     external_events,
+    flow_signal_record,
     flows_brief,
     index_position,
     kr_universe,
@@ -704,6 +707,7 @@ def build_flows_signals() -> pd.DataFrame:
     streak: 마지막 거래일과 같은 부호의 연속 일수 (+매수 연속 / -매도 연속).
     intensity_20d: 20일 순매수 합 / 시총 (%). ret_20d: adj_close 20거래일 수익률(%).
     divergence: 가격↓+수급↑ = "bull", 가격↑+수급↓ = "bear".
+    amount: 5일 순매수(net_5d)가 30억 원과 시총 0.2% 중 큰 값을 넘으면 "buy", 순매도가 넘으면 "sell".
     """
     flows = _flows()
     dates = _trade_dates()
@@ -737,6 +741,7 @@ def build_flows_signals() -> pd.DataFrame:
                 "streak": streak.astype(int),
                 "net_1d": w.iloc[-1].to_numpy(),
                 "net_20d": w.iloc[-20:].sum().to_numpy(),
+                "net_5d": w.iloc[-5:].sum().to_numpy(),
             }
         )
         d["investor"] = inv
@@ -748,6 +753,11 @@ def build_flows_signals() -> pd.DataFrame:
     df["name"] = df["ticker"].map(names).fillna(df["ticker"])
     df["intensity_20d"] = df["net_20d"] / df["mktcap"] * 100
     df["ret_20d"] = df["ticker"].map(ret_20d)
+    # 5일 금액 신호 — 성적(module/flow_signal_record.py)과 같은 문턱. 최근 5거래일 중 수급이 통째로 없는
+    # 날이 있으면 모르는 것이라 비운다.
+    if not pd.DatetimeIndex(adates[-5:]).isin(w.index).all():
+        df["net_5d"] = np.nan
+    df["amount"] = flow_signal_record.amount_side(df["net_5d"], df["mktcap"])
     df["divergence"] = None
     df.loc[(df["ret_20d"] < 0) & (df["intensity_20d"] > 0.3), "divergence"] = "bull"
     df.loc[(df["ret_20d"] > 0) & (df["intensity_20d"] < -0.3), "divergence"] = "bear"
@@ -771,6 +781,8 @@ def build_flows_signals() -> pd.DataFrame:
             "intensity_20d",
             "ret_20d",
             "divergence",
+            "net_5d",
+            "amount",
         ]
     ].reset_index(drop=True)
     df["as_of"] = _as_of()
@@ -1781,6 +1793,60 @@ def build_signal_study():
         print("[warn] signal_study 실패 (비중단):", file=sys.stderr)
         traceback.print_exc()
         return None
+
+
+def build_flow_signal_record() -> pd.DataFrame:
+    """수급 신호 과거 성적 — 한 행 [as_of, calculation_version, report_json] (계산: module/flow_signal_record.py).
+
+    읽기만 한다. 신호일은 2016년부터 세고, 그 앞 반년은 20일 창을 채우는 데만 쓴다. 매일 모두 다시 계산한다
+    (수정주가는 새 분할·증자가 있으면 과거까지 바뀐다).
+    """
+    # 해마다 나눠 읽어 바로 넓은 표로 바꾼다 — 한 번에 읽으면 서버 메모리(7.6GB)의 절반을 넘는다.
+    names = ("adj_close", "adj_open", "mktcap", "volume")
+    investors = [investor for investor, _ in flow_signal_record.INVESTORS]
+    parts = {name: [] for name in (*names, *investors)}
+    since = pd.Timestamp(flow_signal_record.LOAD_FROM)
+    for year in range(since.year, pd.Timestamp.today().year + 1):
+        span = {
+            "start": max(since, pd.Timestamp(year, 1, 1)).strftime("%Y-%m-%d"),
+            "end": f"{year}-12-31",
+        }
+        px = qdata_api.load_krx_prices(
+            **span, columns=["open", "adj_factor", "adj_close", "mktcap", "volume"]
+        )
+        px["adj_open"] = px["open"] * px["adj_factor"]
+        for name in names:
+            parts[name].append(px.pivot(index="date", columns="ticker", values=name))
+        del px
+        raw = qdata_api.load_krx_flows(**span)
+        for investor in investors:
+            mine = raw[raw["investor"] == investor]
+            parts[investor].append(mine.pivot(index="date", columns="ticker", values="net_value"))
+        del raw
+    wide = {name: pd.concat(parts.pop(name)).sort_index().astype("float64") for name in list(parts)}
+    close = wide["adj_close"].sort_index(axis=1)
+    wide = {name: wide[name].reindex(index=close.index, columns=close.columns) for name in wide}
+    open_, mktcap, volume = (wide[name] for name in names[1:])
+    flows = {investor: wide[investor] for investor in investors}
+    del wide
+    spac = kr_universe.spac_panel(
+        qdata_api.load_krx_sector()[["date", "ticker", "name"]], close.index, close.columns
+    )
+    report = flow_signal_record.build_report(close, open_, mktcap, volume, spac, flows)
+    cells = report["cells"]
+    print(
+        f"[flow_signal_record] {report['start']}~{report['as_of']} {cells['total']}칸 중 판정 {cells['judged']}칸, "
+        f"구간이 0을 벗어남 {cells['outside']}칸. {report['headline']}"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": flow_signal_record.CALCULATION_VERSION,
+                "report_json": flow_signal_record.report_json(report),
+            }
+        ]
+    )
 
 
 FACTOR_NAMES = ("momentum", "value", "size", "lowvol")
@@ -2999,6 +3065,7 @@ BUILDERS = [
     ("insight/kr_value_baseline.parquet", build_value_baseline, {}),  # 장중 지도 거래대금 기준선
     ("insight/valuation_daily.parquet", build_valuation_daily, {}),
     ("insight/signal_study.parquet", build_signal_study, {}),  # Track B: 신호 이벤트 스터디
+    ("insight/flow_signal_record.parquet", build_flow_signal_record, {}),  # 수급 신호 과거 성적
     ("insight/factor_returns.parquet", build_factor_returns, {}),  # Track B: 팩터 렌즈
     ("insight/factor_current.parquet", build_factor_current, {}),  # (factor_returns 캐시 파생)
     (
