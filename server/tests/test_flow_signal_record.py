@@ -1,12 +1,24 @@
 """수급 신호의 과거 성적 (설계 2026-12-30-flow-signal-record-design.md). 자료는 모두 지어낸 값이다."""
 
 import json
+import os
+import sys
 
 import numpy as np
 import pandas as pd
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from app.routers import insight, overview
+from datastore import storage
 from module import flow_signal_record as fr
+
+_SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import build_insights as bi  # noqa: E402
 
 DAYS = pd.bdate_range("2016-01-04", periods=400)
 TICKERS = ["000010", "000020", "000030"]
@@ -256,3 +268,186 @@ def test_excess_is_measured_against_the_same_days_equal_weight_mean():
     )
     assert cell["mean"] == pytest.approx(20.0)  # 30% − 세 종목 평균 10%
     assert cell["net"] == pytest.approx(20.0 - 0.43)
+
+
+# ---------------------------------------------------------------- 문장
+
+
+def row(side, horizon, verdict, mean=0.0, signal="strength", investor="frgn"):
+    net = round(mean - 0.43, 2) if side == "buy" else None
+    return dict(
+        signal=signal,
+        side=side,
+        investor=investor,
+        horizon=horizon,
+        verdict=verdict,
+        mean=mean,
+        net=net,
+    )
+
+
+def test_outcomes_say_which_way_the_price_went():
+    assert [fr.outcome(*x) for x in (("buy", "edge"), ("sell", "reverse"))] == ["more", "more"]
+    assert [fr.outcome(*x) for x in (("buy", "reverse"), ("sell", "edge"))] == ["less", "less"]
+    assert fr.outcome("buy", "unclear") == "unclear" and fr.outcome("sell", "short") == "short"
+
+
+def test_the_sentence_names_the_horizons_and_the_last_number():
+    rows = [
+        row("sell", 5, "edge", -0.36),
+        row("sell", 20, "unclear", -0.2),
+        row("sell", 60, "edge", -1.73),
+    ]
+    assert (
+        fr.side_text("sell", rows)
+        == "판 종목은 5·60일 뒤 평균보다 덜 올랐습니다(60일 뒤 −1.73%p). 20일은 가르기 어렵습니다."
+    )
+    rows = [row("sell", h, "reverse", 0.89) for h in fr.HORIZONS]
+    assert (
+        fr.side_text("sell", rows)
+        == "판 종목은 5·20·60일 뒤 오히려 평균보다 더 올랐습니다(60일 뒤 +0.89%p)."
+    )
+    rows = [row("buy", h, "edge", 1.5) for h in fr.HORIZONS]
+    assert (
+        fr.side_text("buy", rows)
+        == "산 종목은 5·20·60일 뒤 비용을 빼고도 평균보다 더 올랐습니다(60일 뒤 비용 빼고 +1.07%p)."
+    )
+    rows = [row("buy", h, "unclear") for h in fr.HORIZONS]
+    assert (
+        fr.side_text("buy", rows) == "산 종목은 5·20·60일 뒤 모두 평균과 차이를 가르기 어렵습니다."
+    )
+    rows = [row("buy", h, "short") for h in fr.HORIZONS]
+    assert fr.side_text("buy", rows) == "산 종목은 표본이 적어 판단하지 않습니다."
+
+
+def test_a_note_warns_when_both_sides_fell_behind():
+    both = [row("buy", 60, "reverse", -0.8), row("sell", 60, "edge", -1.73)]
+    assert "방향보다" in fr.both_sides_note(both)
+    assert fr.both_sides_note([row("buy", 60, "unclear"), row("sell", 60, "edge", -1.7)]) is None
+    assert fr.both_sides_note([row("buy", 5, "reverse", -1), row("sell", 60, "edge", -1.7)]) is None
+
+
+def test_the_headline_counts_every_kind_of_cell():
+    buys = [row("buy", h, "unclear") for h in fr.HORIZONS]
+    sells = [row("sell", 5, "edge", -1), row("sell", 20, "edge", -1), row("sell", 60, "reverse", 1)]
+    assert fr.headline(buys + sells) == (
+        "산 종목은 3칸 가운데 비용을 빼고도 평균보다 더 오른 칸이 없습니다. "
+        "판 종목은 3칸 가운데 2칸에서 평균보다 덜 올랐고, 1칸에서는 오히려 더 올랐습니다."
+    )
+    buys[0]["verdict"], buys[1]["verdict"] = "edge", "reverse"
+    assert fr.headline(buys + sells[:2]) == (
+        "산 종목은 3칸 가운데 1칸에서 비용을 빼고도 평균보다 더 올랐고, 1칸에서는 덜 올랐습니다. "
+        "판 종목은 2칸 가운데 2칸에서 평균보다 덜 올랐습니다."
+    )
+    none = [row("sell", h, "unclear") for h in fr.HORIZONS]
+    assert fr.headline(buys[2:] + none).endswith(
+        "판 종목은 3칸 가운데 평균보다 덜 오른 칸이 없습니다."
+    )
+
+
+# ---------------------------------------------------------------- 오늘 목록의 금액 신호
+
+
+def test_the_list_and_the_record_share_the_amount_rule():
+    five = pd.Series([3e9, 2.99e9, -1e10, 9.9e9, np.nan])
+    cap = pd.Series([1e11, 1e11, 5e12, 5e12, 1e12])
+    side = fr.amount_side(five, cap)
+    assert [None if pd.isna(x) else x for x in side] == ["buy", None, "sell", None, None]
+
+
+# ---------------------------------------------------------------- 빌더와 API
+
+
+@pytest.fixture
+def lake(monkeypatch):
+    days = pd.bdate_range("2015-12-01", periods=300)
+    long = pd.MultiIndex.from_product([days, TICKERS], names=["date", "ticker"]).to_frame(
+        index=False
+    )
+    prices = long.assign(open=200.0, adj_factor=0.5, adj_close=100.0, mktcap=CAP, volume=10.0, market="KOSPI", close=200.0, chg_pct=0.0)  # fmt: skip
+    flows = pd.concat([long.assign(investor=i, net_value=1e9) for i in ("frgn", "inst", "indiv")])
+    quiet = (flows.ticker == "000020") & (flows.investor == "inst")
+    flows = flows[~quiet]  # 거래가 없던 투자자는 행이 없다
+    seen = []
+
+    def load(frame):
+        def loader(start=None, end=None, tickers=None, market=None, columns=None):
+            seen.append(start)
+            out = frame if start is None else frame[frame.date >= pd.Timestamp(start)]
+            return out[["date", "ticker", *columns]].copy() if columns else out.copy()
+
+        return loader
+
+    monkeypatch.setattr(bi.qdata_api, "load_krx_prices", load(prices))
+    monkeypatch.setattr(bi.qdata_api, "load_krx_flows", load(flows))
+    names = long[long.date == days[0]].assign(name="보통주", market="KOSPI", sector="기타")
+    monkeypatch.setattr(bi.qdata_api, "load_krx_sector", lambda **_: names)
+    monkeypatch.setattr(bi, "_cache", {})
+    return seen
+
+
+@pytest.fixture
+def today(lake, monkeypatch):
+    """목록 빌더가 쓰는 마지막 거래일 스냅샷 — 실제로는 오늘 앞 2주를 읽는다."""
+    snap = pd.DataFrame(dict(market="KOSPI", close=200.0, chg_pct=0.0, mktcap=CAP), index=TICKERS)
+    monkeypatch.setattr(bi, "_cache", {"snap": snap})
+
+
+def test_builder_writes_one_row_and_reads_from_before_the_start(lake, capsys):
+    df = bi.build_flow_signal_record()
+    assert list(df.columns) == ["as_of", "calculation_version", "report_json"] and len(df) == 1
+    assert df["calculation_version"].iloc[0] == "kr_flow_signal_record_v1"
+    assert min(lake) == fr.LOAD_FROM and pd.Timestamp(fr.LOAD_FROM) < fr.START
+    report = json.loads(df["report_json"].iloc[0])
+    assert (report["as_of"], report["start"]) == (df["as_of"].iloc[0], "2016-01-01")
+    assert "[flow_signal_record]" in capsys.readouterr().out
+
+
+def test_builder_api_and_data_trust_are_wired(lake, monkeypatch, tmp_path):
+    assert ("insight/flow_signal_record.parquet", bi.build_flow_signal_record, {}) in bi.BUILDERS
+    assert "flow_signal_record" not in bi._EXPLICIT_ONLY
+    assert overview.APP_DATASETS["flow_signal_record"]["label"] == "KR 수급 신호 과거 성적"
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    app = FastAPI()
+    app.include_router(insight.router)
+    client = TestClient(app)
+    assert client.get("/insight/signals/record").json() == {"as_of": None}
+    df = bi.build_flow_signal_record()
+    storage.write_parquet(df, "insight", "flow_signal_record.parquet")
+    assert client.get("/insight/signals/record").json() == json.loads(df["report_json"].iloc[0])
+
+
+def test_the_amount_list_shows_only_stocks_over_the_line_largest_first(
+    today, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    app = FastAPI()
+    app.include_router(insight.router)
+    client = TestClient(app)
+    df = bi.build_flows_signals()
+    assert df["net_5d"].max() == pytest.approx(5e9)
+    assert set(df.loc[df.investor == "frgn", "amount"]) == {"buy"}
+    df.loc[(df.investor == "frgn") & (df.ticker == "000030"), ["net_5d", "amount"]] = [-9e9, "sell"]
+    df.loc[(df.investor == "frgn") & (df.ticker == "000010"), ["net_5d", "amount"]] = [1e9, None]
+    storage.write_parquet(df, "insight", "flows_signals.parquet")
+    got = client.get(
+        "/insight/flows/signals", params={"type": "amount", "investor": "frgn"}
+    ).json()["rows"]
+    assert [(r["ticker"], r["amount"]) for r in got] == [("000030", "sell"), ("000020", "buy")]
+    old = df.drop(columns=["net_5d", "amount"])  # 새 빌더가 돌기 전의 파일
+    storage.write_parquet(old, "insight", "flows_signals.parquet")
+    assert client.get("/insight/flows/signals", params={"type": "amount"}).json()["rows"] == []
+
+
+def test_the_amount_flag_stays_empty_when_a_day_of_flows_is_missing(today, monkeypatch):
+    load = bi.qdata_api.load_krx_flows
+    gone = load()["date"].drop_duplicates().iloc[-3]
+
+    def without_a_day(**kwargs):
+        flows = load(**kwargs)
+        return flows[flows["date"] != gone]
+
+    monkeypatch.setattr(bi.qdata_api, "load_krx_flows", without_a_day)
+    df = bi.build_flows_signals()
+    assert len(df) == 5  # 기관이 한 번도 거래하지 않은 000020은 기관 목록에 없다
+    assert df["amount"].isna().all() and df["net_5d"].isna().all()

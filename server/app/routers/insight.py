@@ -288,7 +288,7 @@ async def get_breadth(days: int = 365, market: Optional[str] = None):
 async def get_flows_signals(
     signal_type: str = Query("streak", alias="type"), investor: str = "frgn"
 ):
-    """수급 신호 스냅샷 — type ∈ streak(연속일수)/intensity(20일 강도)/divergence."""
+    """수급 신호 스냅샷 — type ∈ streak(연속일수)/intensity(20일 강도)/divergence/amount(5일 금액)."""
     df = _read("flows_signals.parquet", filters=[("investor", "==", investor)])
     if df is None or df.empty:
         return {"as_of": None, "rows": []}
@@ -300,6 +300,13 @@ async def get_flows_signals(
     elif signal_type == "divergence":
         df = df[df["divergence"].notna()]
         df = df.reindex(df["intensity_20d"].abs().sort_values(ascending=False).index)
+    elif signal_type == "amount":
+        if "amount" not in df:  # 이 열이 생기기 전에 만든 파일
+            return {"as_of": _as_of(df), "rows": []}
+        df = df[df["amount"].notna()]
+        df = df.reindex(df["net_5d"].abs().sort_values(ascending=False).index).head(50)
+    if df.empty:
+        return {"as_of": None, "rows": []}
     rows = df.drop(columns=["as_of"]).to_dict(orient="records")
     return _round2({"as_of": _as_of(df), "rows": rows})
 
@@ -464,6 +471,18 @@ async def get_valuation(market: str = "KOSPI"):
             "percentile_scope": last.get("percentile_scope"),
         }
     )
+
+
+@router.get("/signals/record")
+async def get_flow_signal_record():
+    """화면의 수급 신호가 과거에 어땠나 — flow_signal_record.parquet 한 행의 report_json을 그대로 돌려준다.
+
+    통계·판정·문장은 전부 배치(build_flow_signal_record)가 계산했다. 파일이 없으면 {"as_of": null}.
+    """
+    df = _read("flow_signal_record.parquet", columns=["report_json"])
+    if df is None or df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])
 
 
 @router.get("/signals/study")

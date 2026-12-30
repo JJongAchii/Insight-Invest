@@ -18,6 +18,7 @@ SIGNALS = (("streak", "연속"), ("strength", "강도"), ("divergence", "엇갈�
 SIDES = (("buy", "사는 쪽"), ("sell", "파는 쪽"))
 HORIZONS = (5, 20, 60)
 START = pd.Timestamp("2016-01-01")  # 신호일의 시작. 그 전 자료는 창을 채우는 데만 쓴다
+LOAD_FROM = "2015-07-01"
 PERIODS = (
     ("p1", "2016–2019", 2016, 2019),
     ("p2", "2020–2022", 2020, 2022),
@@ -86,6 +87,20 @@ def known_flow(flow: pd.DataFrame) -> pd.DataFrame:
     return flow.fillna(0.0).where(flow.notna().any(axis=1), np.nan)
 
 
+def amount_need(mktcap):
+    """5일 순매수가 넘어야 하는 금액 — 30억 원과 시가총액의 0.2% 중 큰 값."""
+    return (mktcap * AMOUNT_SHARE).clip(lower=AMOUNT_WON)
+
+
+def amount_side(five: pd.Series, mktcap: pd.Series) -> pd.Series:
+    """종목별 5일 순매수 → 'buy'·'sell'·None. 화면의 오늘 목록이 성적과 같은 문턱을 쓰게 한다."""
+    need = amount_need(mktcap)
+    side = pd.Series(None, index=five.index, dtype=object)
+    side[five >= need] = "buy"
+    side[five <= -need] = "sell"
+    return side
+
+
 def conditions(close, mktcap, flow, liquid) -> dict:
     """{(신호, 방향): 일자×종목 bool}. 모든 창이 그날에서 끝난다."""
     flow = known_flow(flow)
@@ -93,7 +108,7 @@ def conditions(close, mktcap, flow, liquid) -> dict:
     strength = flow.rolling(20, min_periods=20).sum() / mktcap * 100
     ret20 = (close / close.shift(20) - 1) * 100
     five = flow.rolling(5, min_periods=5).sum()
-    need = (mktcap * AMOUNT_SHARE).clip(lower=AMOUNT_WON)
+    need = amount_need(mktcap)
     found = {
         ("streak", "buy"): streak >= STREAK_DAYS,
         ("streak", "sell"): streak <= -STREAK_DAYS,
@@ -142,6 +157,107 @@ def verdict(side, n, quarters, low, high, periods) -> str:
     if side == "buy":
         return "edge" if above(ROUND_TRIP) else "reverse" if below else "unclear"
     return "edge" if below else "reverse" if above(0) else "unclear"
+
+
+# ---------------------------------------------------------------- 문장
+
+
+def outcome(side: str, verdict_: str) -> str:
+    """판정을 '그 뒤 주가가 어느 쪽이었나'로 바꾼다: more, less, unclear, short."""
+    if verdict_ in ("unclear", "short"):
+        return verdict_
+    return "more" if (side == "buy") == (verdict_ == "edge") else "less"
+
+
+def _pp(value: float) -> str:
+    return f"{value:+.2f}%p".replace("-", "−")
+
+
+def side_text(side: str, rows: list) -> str:
+    """한 신호·투자자·방향의 세 기간을 한두 문장으로."""
+    who = "산 종목은" if side == "buy" else "판 종목은"
+    groups = {}
+    for row in sorted(rows, key=lambda r: r["horizon"]):
+        groups.setdefault(outcome(side, row["verdict"]), []).append(row)
+    days = {key: "·".join(str(r["horizon"]) for r in found) for key, found in groups.items()}
+    if set(groups) == {"unclear"}:
+        return f"{who} {days['unclear']}일 뒤 모두 평균과 차이를 가르기 어렵습니다."
+    if set(groups) == {"short"}:
+        return f"{who} 표본이 적어 판단하지 않습니다."
+    parts = []
+    for key, words in (
+        ("more", "비용을 빼고도 평균보다 더" if side == "buy" else "오히려 평균보다 더"),
+        ("less", "평균보다 덜"),
+    ):
+        if key in groups:
+            last = groups[key][-1]
+            net = key == "more" and side == "buy"
+            number = f"비용 빼고 {_pp(last['net'])}" if net else _pp(last["mean"])
+            parts.append(f"{days[key]}일 뒤 {words} 올랐습니다({last['horizon']}일 뒤 {number}).")
+    text = f"{who} " + " ".join(parts)
+    if "unclear" in groups:
+        text += f" {days['unclear']}일은 가르기 어렵습니다."
+    if "short" in groups:
+        text += f" {days['short']}일은 표본이 적습니다."
+    return text
+
+
+def both_sides_note(rows: list) -> str | None:
+    """같은 기간에 산 쪽도 판 쪽도 덜 올랐으면, 방향의 힘이라고 읽지 않게 알린다."""
+    less = {
+        side: {
+            r["horizon"]
+            for r in rows
+            if r["side"] == side and outcome(side, r["verdict"]) == "less"
+        }
+        for side, _ in SIDES
+    }
+    shared = sorted(less["buy"] & less["sell"])
+    if not shared:
+        return None
+    days = "·".join(map(str, shared))
+    return (
+        f"{days}일 뒤에는 산 종목도 판 종목도 평균보다 덜 올랐습니다. "
+        "방향보다 수급이 몰린 종목의 특징일 수 있습니다."
+    )
+
+
+def headline(rows: list) -> str:
+    """모든 칸을 세어 두 문장으로. 기대와 반대로 나온 칸도 반드시 함께 센다."""
+    sentences = []
+    for side, who, wanted, other in (("buy", "산", "more", "less"), ("sell", "판", "less", "more")):
+        mine = [outcome(side, r["verdict"]) for r in rows if r["side"] == side]
+        hit, against = mine.count(wanted), mine.count(other)
+        what = "비용을 빼고도 평균보다 더" if side == "buy" else "평균보다 덜"
+        back = "덜" if side == "buy" else "오히려 더"
+        text = f"{who} 종목은 {len(mine)}칸 가운데 "
+        if hit and against:
+            text += f"{hit}칸에서 {what} 올랐고, {against}칸에서는 {back} 올랐습니다."
+        elif hit:
+            text += f"{hit}칸에서 {what} 올랐습니다."
+        elif against:
+            text += f"{what} 오른 칸이 없고, {against}칸에서는 {back} 올랐습니다."
+        else:
+            text += f"{what} 오른 칸이 없습니다."
+        sentences.append(text)
+    return " ".join(sentences)
+
+
+def _texts(rows: list) -> list:
+    found = []
+    for signal, _ in SIGNALS:
+        for investor, _ in INVESTORS:
+            mine = [r for r in rows if r["signal"] == signal and r["investor"] == investor]
+            sides = {
+                side: side_text(side, [r for r in mine if r["side"] == side]) for side, _ in SIDES
+            }
+            found.append(
+                dict(signal=signal, investor=investor, **sides, note=both_sides_note(mine))
+            )
+    return found
+
+
+# ---------------------------------------------------------------- 보고서
 
 
 def _round(value, digits=2):
@@ -246,7 +362,9 @@ def build_report(close, open_, mktcap, volume, spac, flows, shift: int = 0) -> d
             "outside": len(outside),
             "by_chance": round(0.05 * len(judged), 1),
         },
-        "rows": rows,
+        "headline": headline(rows),
+        "texts": _texts(rows),
+        "rows": [{**row, "outcome": outcome(row["side"], row["verdict"])} for row in rows],
         "method": {
             "streak_days": STREAK_DAYS,
             "strength_pct": STRENGTH_PCT,
