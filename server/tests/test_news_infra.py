@@ -1,4 +1,4 @@
-"""뉴스 알림·확인 표식의 배포 계약 — 폴러는 발행본을 읽기만 하고, API는 표식 한 파일만 더 쓴다."""
+"""뉴스 알림·확인 표식의 배포 계약 — 폴러는 발행본을 읽기만 하고, API는 본 시각 두 파일만 더 쓴다."""
 
 from pathlib import Path
 
@@ -33,10 +33,18 @@ def test_news_poller_sends_web_push_every_two_minutes_without_a_model_key():
     assert "Anthropic" not in TEMPLATE and "ANTHROPIC" not in TEMPLATE and "Anthropic" not in DEPLOY
 
 
-def test_api_can_record_the_last_news_visit_but_not_the_publication():
+def test_api_can_record_the_last_visits_but_not_the_publications():
     writes = block("ApiRole", "ApiFunction").split("Action: [s3:PutObject, s3:DeleteObject]", 1)[1]
-    assert "app/market_desk/news_seen.json" in writes
-    assert "app/market_desk/board.json" not in writes and "app/market_desk/*" not in writes
+    assert "app/market_desk/news_seen.json" in writes and "app/market_desk/tech_seen.json" in writes
+    for published in ("board.json", "tech.json", "*"):
+        assert f"app/market_desk/{published}" not in writes
+
+
+def test_the_publisher_writes_the_board_and_the_tech_feed_and_nothing_else():
+    read, write = block("MarketDeskObjectAccess", "MarketDeskRoleAlias").split("Action: s3:PutObject", 1)
+    assert [line.split("/app/", 1)[1] for line in read.splitlines() if "/app/" in line] == ["market_desk/input.json"]
+    assert [line.split("/app/", 1)[1] for line in write.splitlines() if "/app/" in line] == [
+        "market_desk/board.json", "market_desk/tech.json"]
 
 
 def test_every_other_writer_of_the_delivery_receipts_runs_on_even_minutes():

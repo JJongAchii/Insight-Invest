@@ -327,6 +327,18 @@ async def get_market_group_detail(
     return json.loads(df["detail_json"].iloc[0])
 
 
+@router.get("/value-chain")
+async def get_value_chain():
+    """반도체·2차전지·조선·방산 가치사슬 — value_chain.parquet 한 행의 report_json을 그대로 돌려준다.
+
+    단계·체인 수익률, 수급, 기여도, 문장은 전부 배치(build_value_chain)가 계산했다. 파일이 없으면 {"as_of": null}.
+    """
+    df = _read("value_chain.parquet", columns=["report_json"])
+    if df is None or df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])
+
+
 @router.get("/sector/rotation")
 async def get_sector_rotation(months: int = 12):
     """업종 지수 체인 — 최근 N개월, 주간 마지막 값으로 다운샘플."""

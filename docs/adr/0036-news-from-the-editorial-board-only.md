@@ -2,6 +2,7 @@
 
 - 날짜: 2026-11-27
 - 상태: 구현 완료, 운영 반영 전
+- 보완됨: ADR-0044(테크 피드는 별도 파일과 별도 탭으로 읽는다)
 - 대체: ADR-0013 결정 6(경제 뉴스 기본 제공과 경제 RSS 폴백),
   `docs/superpowers/specs/2026-08-14-kr-news-briefing-design.md`
 - 요청: "경제 뉴스 브리핑은 없애고 기존 ai-company에서 전달하던 뉴스만 insight-invest에 전달하자.
