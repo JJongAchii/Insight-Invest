@@ -2701,6 +2701,66 @@ export interface InsightIndexPositionRow {
   spark: { start: string; values: (number | null)[] };
 }
 
+/** GET /insight/sector-earnings (spec 2026-12-30): what moved each industry's price, earnings or the PER on them. */
+export type InsightSectorEarningsHorizon = "m3" | "y1" | "y3";
+
+export interface InsightSectorEarningsCell {
+  /** ok: split · tiny: a PER over 200 · no_per: KRX published none at one end · new: launched after the start day. */
+  state: "ok" | "tiny" | "no_per" | "new";
+  base_date: string | null;
+  price_chg: number | null;
+  per_then: number | null;
+  per_chg: number | null;
+  /** (1 + per_chg) × (1 + eps_chg) = 1 + price_chg. */
+  eps_chg: number | null;
+  /** Earnings then price: "up_down" is earnings up, price down. */
+  quad: "up_up" | "up_down" | "down_up" | "down_down" | "flat" | null;
+}
+
+export interface InsightSectorEarningsRow {
+  code: string;
+  name: string;
+  display_name: string;
+  market: "KOSPI" | "KOSDAQ";
+  /** aggregate and part overlap other industries: shown, never counted. */
+  role: "market" | "aggregate" | "industry" | "part";
+  launch: string;
+  per: number | null;
+  per_days: number;
+  blank_days: number;
+  window_start: string;
+  short: boolean;
+  pctile: number | null;
+  median: number | null;
+  horizons: Record<InsightSectorEarningsHorizon, InsightSectorEarningsCell>;
+}
+
+export interface InsightSectorEarningsSummary {
+  counted: number;
+  left_out: number;
+  flat: number;
+  counts: Record<"up_up" | "up_down" | "down_up" | "down_down", number>;
+  up_down: { code: string; name: string; eps_chg: number; price_chg: number }[];
+  down_up: { code: string; name: string; eps_chg: number; price_chg: number }[];
+  sentence: string | null;
+}
+
+export interface InsightSectorEarnings {
+  as_of: string;
+  data_state: { status: "confirmed"; source: string; cadence: string };
+  horizons: { id: InsightSectorEarningsHorizon; label: string }[];
+  groups: {
+    market: "KOSPI" | "KOSDAQ";
+    label: string;
+    horizons: Record<InsightSectorEarningsHorizon, InsightSectorEarningsSummary>;
+  }[];
+  rows: InsightSectorEarningsRow[];
+  missing: { code: string; name: string; market: string }[];
+  method: { tiny_per: number; window_years: number; min_per_days: number; notes: string[] };
+}
+
+export type InsightSectorEarningsResponse = InsightSectorEarnings | { as_of: null };
+
 export interface InsightIndexPosition {
   as_of: string;
   data_state: { status: "confirmed"; source: string; cadence: string };
@@ -3069,6 +3129,35 @@ export interface ValueChainChain extends ValueChainCounts {
    */
   unstaged: ValueChainStage | null;
 }
+
+// GET /insight/value-chain/news (spec §5, server/module/value_chain_news.py): the original articles that named a
+// stage's stocks inside each return window. Joined at request time, so it fails apart from the report.
+export interface ValueChainArticle {
+  ticker: string;
+  name: string;
+  /** The stock's return over the period (fraction). */
+  return: number;
+  title: string;
+  publisher: string;
+  url: string;
+  published_at: string;
+}
+export interface ValueChainNewsPeriod {
+  from: string;
+  to: string;
+  /** How much of the window the news was being collected for. */
+  covered: "full" | "partial" | "none";
+  /** chain key → stage key (or "unstaged") → articles counted and the ones picked (at most two). */
+  chains: Record<string, Record<string, { count: number; items: ValueChainArticle[] }>>;
+}
+export interface InsightValueChainNews {
+  state: "ready" | "stale" | "awaiting" | "unavailable";
+  as_of: string;
+  since: string | null;
+  checked_at: string | null;
+  periods: Partial<Record<ValueChainPeriodId, ValueChainNewsPeriod>>;
+}
+export type InsightValueChainNewsResponse = InsightValueChainNews | { as_of: null };
 
 export interface InsightValueChain {
   as_of: string;
@@ -4340,6 +4429,9 @@ export const api = createApi({
     fetchInsightIndexPosition: builder.query<InsightIndexPositionResponse, void>({
       query: () => "/insight/index-position",
     }),
+    fetchInsightSectorEarnings: builder.query<InsightSectorEarningsResponse, void>({
+      query: () => "/insight/sector-earnings",
+    }),
     fetchInsightStockPosition: builder.query<InsightStockPositionResponse, string>({
       query: (ticker) => `/insight/stock-position/${encodeURIComponent(ticker)}`,
     }),
@@ -4348,6 +4440,9 @@ export const api = createApi({
     }),
     fetchInsightValueChain: builder.query<InsightValueChainResponse, void>({
       query: () => "/insight/value-chain",
+    }),
+    fetchInsightValueChainNews: builder.query<InsightValueChainNewsResponse, void>({
+      query: () => "/insight/value-chain/news",
     }),
     fetchInsightBreadth: builder.query<
       InsightBreadthResponse,
@@ -4590,9 +4685,11 @@ export const {
   useFetchInsightFlowsBriefQuery,
   useFetchInsightEtfFlowsQuery,
   useFetchInsightIndexPositionQuery,
+  useFetchInsightSectorEarningsQuery,
   useFetchInsightStockPositionQuery,
   useFetchInsightStockFeedQuery,
   useFetchInsightValueChainQuery,
+  useFetchInsightValueChainNewsQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,
   useFetchInsightIndexQuery,

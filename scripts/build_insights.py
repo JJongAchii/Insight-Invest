@@ -23,6 +23,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   합하고, 백분위·연속·청산 진행도·만기 목록·규칙 문장을 낸다 (계산: module/etf_flows.py).
 - index_position: 지수·업종 장기 위치 한 행 — KRX 지수마다 발표일에서 자른 10년 창 안 위치·평균·중앙값·
   1년 전 대비·고점 대비·52주 범위·월말 추세와 묶음별 결론 문장을 낸다 (계산: module/index_position.py).
+- sector_earnings: 업종 주가 변화를 이익과 PER로 나눈 한 행 — KRX 지수 PER(최근 네 분기 이익 기준)로 3개월·1년·3년을
+  나누고 이익과 주가가 엇갈린 업종을 문장으로 낸다 (계산: module/sector_earnings.py).
 - stock_position: 종목 위치 카드·종목 수급 열 — 기준일에 시세가 있는 종목마다 한 행. 보통주의 주가(수정주가)·
   PER·PBR 10년 중 위치와 결론 문장, 모든 종목의 투자자별 1·5·20일 순매수·시총 대비·연속(flows_by_ticker에서)을
   낸다. 티커 순 64행 로우그룹이라 API가 한 종목만 읽는다 (계산: module/stock_position.py).
@@ -100,6 +102,7 @@ from module import (  # noqa: E402
     kr_universe,
     macro_event_results,
     regime,
+    sector_earnings,
     spotlight,
     stock_disclosures,
     stock_position,
@@ -893,6 +896,36 @@ def build_index_position() -> pd.DataFrame:
         ]
     )
 
+
+
+def build_sector_earnings() -> pd.DataFrame:
+    """업종 이익·PER 분해 — 한 행 [as_of, calculation_version, report_json] (계산: module/sector_earnings.py).
+
+    읽기만 한다. 코스피(1001) 행으로 레이크의 마지막 거래일을 찾고, 그날 − 10년부터 모든 지수의 종가와 PER을 읽는다.
+    거래소는 당일 PER을 밤늦게 내므로 as_of는 두 시장의 PER이 모두 나온 마지막 날이다(대개 하루 전).
+    """
+    kospi = qdata_api.load_krx_index_fundamental(codes=["1001"])
+    if kospi.empty:
+        raise RuntimeError("코스피(1001) PER이 없다")
+    last = pd.Timestamp(pd.to_datetime(kospi["date"]).max())
+    start = (last - pd.DateOffset(years=sector_earnings.WINDOW_YEARS)).strftime("%Y-%m-%d")
+    values = qdata_api.load_krx_index_fundamental(start=start)[list(sector_earnings.VALUE_COLUMNS)]
+    report = sector_earnings.build_report(_index_master_snapshot(last), values)
+    year = [row["horizons"]["y1"]["state"] for row in report["rows"]]
+    print(
+        f"[sector_earnings] {report['as_of']} 지수 {len(report['rows'])}개, 1년 분해 {year.count('ok')}개, "
+        f"PER 없음 {year.count('no_per')}개, 이익 아주 적음 {year.count('tiny')}개, "
+        f"발표 1년 미만 {year.count('new')}개, 기준일 종가 없음 {len(report['missing'])}개"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": sector_earnings.CALCULATION_VERSION,
+                "report_json": sector_earnings.report_json(report),
+            }
+        ]
+    )
 
 
 def build_stock_position() -> pd.DataFrame:
@@ -2963,6 +2996,7 @@ BUILDERS = [
     ("insight/flows_brief.parquet", build_flows_brief, {"row_group_size": 1}),  # 투자자 수급 브리프
     ("insight/etf_flows.parquet", build_etf_flows, {}),  # 국내 ETF 주간 자금흐름
     ("insight/index_position.parquet", build_index_position, {}),  # 지수·업종 장기 위치
+    ("insight/sector_earnings.parquet", build_sector_earnings, {}),  # 업종 이익·PER 분해
     # 종목 위치·수급 (/stock) — 티커 순 64행 로우그룹: API의 티커 필터가 한 그룹만 읽는다
     ("insight/stock_position.parquet", build_stock_position, {"row_group_size": 64}),
     ("insight/stock_disclosures.parquet", build_stock_disclosures, {"row_group_size": 64}),

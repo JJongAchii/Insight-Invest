@@ -6,6 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureFor } from "./marketExperience.fixtures.mjs";
 import { META, REPORT, reportFor } from "./valueChain.fixtures.mjs";
+import { newsFor } from "./valueChainNews.fixtures.mjs";
 import {
   CHAIN_PARAM, PERIOD_PARAM, WIDE_MIN, basisPlace, basisShareText, revenueShareText, statusLabel, stockHref, upCount,
   weightText,
@@ -35,6 +36,7 @@ async function answer(path, url) {
     if (mode === "empty") return { as_of: null };
     return reportFor();
   }
+  if (path === "insight/value-chain/news") return newsFor();
   if (path === "meta") {
     metaRequests += 1;
     return META;
@@ -460,7 +462,7 @@ try {
   });
 
   await check("Data state, the warning and the member without a price, coverage and method read from the report", async () => {
-    assert.equal(flat(await section(page).getByRole("region", { name: "데이터 상태" }).innerText()),
+    assert.equal(flat(await section(page).getByRole("region", { name: "데이터 상태" }).first().innerText()),
       `확정 ${day(REPORT.as_of)} 장 마감 · KRX · 매일 21시 갱신`);
     const warnings = section(page).getByRole("region", { name: "확인할 점" });
     assert.deepEqual((await warnings.locator(":scope > ul > li").allInnerTexts()).map(flat), REPORT.coverage.warnings);

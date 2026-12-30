@@ -25,7 +25,7 @@ from datastore import storage
 from datastore import watchlist as watchlist_store
 from module import signal_stats
 from module import spotlight as spotlight_mod
-from module import stock_disclosures, stock_news
+from module import stock_disclosures, stock_news, value_chain_news
 from module import stock_position as stock_position_mod
 from module.kr_intraday import KST
 
@@ -175,6 +175,18 @@ async def get_index_position():
     발표일 컷·10년 창 통계·묶음·문장은 전부 배치(build_index_position)가 계산했다. 파일이 없으면 {"as_of": null}.
     """
     df = _read("index_position.parquet", columns=["report_json"])
+    if df is None or df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])
+
+
+@router.get("/sector-earnings")
+async def get_sector_earnings():
+    """업종 주가를 이익과 PER로 나눈 보고서 — sector_earnings.parquet 한 행의 report_json을 그대로 돌려준다.
+
+    분해·위치·문장은 전부 배치(build_sector_earnings)가 계산했다. 파일이 없으면 {"as_of": null}.
+    """
+    df = _read("sector_earnings.parquet", columns=["report_json"])
     if df is None or df.empty:
         return {"as_of": None}
     return json.loads(df["report_json"].iloc[0])
@@ -373,6 +385,25 @@ async def get_value_chain():
     if df is None or df.empty:
         return {"as_of": None}
     return json.loads(df["report_json"].iloc[0])
+
+
+@router.get("/value-chain/news")
+async def get_value_chain_news():
+    """가치사슬 단계마다 그 기간에 종목이 나온 원문 기사 — 저녁 보고서와 30일 뉴스 보관본을 요청 때 잇는다.
+
+    뉴스를 읽지 못해도 노선도는 그대로 보인다: state='unavailable'. 보고서가 없으면 {"as_of": null}.
+    """
+    report = await get_value_chain()
+    if report["as_of"] is None:
+        return report
+    now = datetime.now(KST)
+    try:
+        return value_chain_news.pick(report, storage.read_json("market_desk", "stock_news.json"), now)
+    except FileNotFoundError:
+        return value_chain_news.pick(report, None, now)
+    except Exception:
+        logger.exception("가치사슬 보도 조회 실패")
+        return {**value_chain_news.pick(report, None, now), "state": "unavailable"}
 
 
 @router.get("/sector/rotation")
