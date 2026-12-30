@@ -27,6 +27,9 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
 - sector_perf: 업종별 최신 성과 스냅샷 (1d/1w/1m/3m/YTD + 시총 비중).
+- value_chain: 반도체·2차전지·조선·방산 가치사슬 한 행 — 분류표(server/data/value_chains/v1.json) 종목을 체인·단계로
+  묶어 1일·1주·1개월 시총가중·동일가중 수익률, 상승 비율, 외국인·기관 5일 순매수, 기여도와 규칙 문장을 낸다
+  (계산: module/value_chain.py). 분류표가 없으면 실패한다.
 - valuation_daily: 시장별 밸류에이션 집계 (시총가중 조화 PER·PBR, 배당수익률)
   — krx_fundamental 미수집 시 스킵.
 - signal_study: 신호 13종 × 지평선 3개 전방 초과성과. 벤치마크는 유동성 유니버스
@@ -93,6 +96,7 @@ from module import (  # noqa: E402
     macro_event_results,
     regime,
     spotlight,
+    value_chain,
 )
 from module.backtest import Backtest  # noqa: E402
 from module.util import backtest_result  # noqa: E402
@@ -1036,6 +1040,41 @@ def build_market_groups() -> pd.DataFrame:
         fund = pd.DataFrame()
     indices = qdata_api.load_krx_index_prices(start=start, end=end, codes=["1001", "2001"])
     return market_groups.build_snapshots(px, sec, current, flows, fund, indices, market_groups.load_themes())
+
+
+def build_value_chain() -> pd.DataFrame:
+    """반도체·2차전지·조선·방산 가치사슬 — 한 행 [as_of, calculation_version, report_json] (계산: module/value_chain.py).
+
+    읽기만 한다. 분류표(server/data/value_chains/v1.json)가 없거나 검사에 걸리면 레이크를 읽기 전에 멈춘다 — 빈 분류표로
+    빈 보고서를 내지 않는다. 편입 종목의 시세 날짜로 레이크의 마지막 거래일을 찾고(벽시계를 쓰지 않는다), 그날 앞
+    21거래일(1개월 수익률의 시작일)부터 편입 종목의 수정주가·시가총액·거래대금과 투자자별 수급을 읽는다.
+    """
+    classification = value_chain.load_classification()
+    tickers = value_chain.member_tickers(classification)
+    start = value_chain.load_start(qdata_api.load_krx_prices(tickers=tickers, columns=[])["date"])
+    prices = qdata_api.load_krx_prices(
+        start=start, tickers=tickers, columns=list(value_chain.PRICE_FIELDS)
+    )
+    flows = qdata_api.load_krx_flows(start=start, tickers=tickers)
+    report = value_chain.build_report(classification, prices, flows)
+    coverage, window = report["coverage"], report["flows"]
+    missing = ", ".join(f"{row['name']}({row['ticker']})" for row in coverage["missing_members"])
+    print(
+        f"[value_chain] {report['as_of']} 분류표 {report['classification_version']}"
+        f"({report['basis_period']}) 편입 {coverage['members']}종목: 집계 {coverage['aggregated']}, "
+        f"거래 적음 {coverage['thin']}, 기준일 시세 없음 {coverage['missing']}"
+        f"{f'({missing})' if missing else ''}; 수급 {window['start']}~{window['end']}"
+        f"({window['sessions']}세션, 수급 빈 거래일 {len(window['missing_sessions'])}일)"
+    )
+    return pd.DataFrame(
+        [
+            {
+                "as_of": report["as_of"],
+                "calculation_version": value_chain.CALCULATION_VERSION,
+                "report_json": value_chain.report_json(report),
+            }
+        ]
+    )
 
 
 def build_valuation_daily():
@@ -2849,6 +2888,7 @@ BUILDERS = [
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),
+    ("insight/value_chain.parquet", build_value_chain, {}),  # 반도체·2차전지·조선·방산 가치사슬
     ("insight/kr_value_baseline.parquet", build_value_baseline, {}),  # 장중 지도 거래대금 기준선
     ("insight/valuation_daily.parquet", build_valuation_daily, {}),
     ("insight/signal_study.parquet", build_signal_study, {}),  # Track B: 신호 이벤트 스터디
