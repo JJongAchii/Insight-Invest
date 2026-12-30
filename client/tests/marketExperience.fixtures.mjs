@@ -353,6 +353,7 @@ export function fixtureFor(path, params, mode, seen) {
     if (path !== "market-desk/news")
       return { unseen, latest_at: items[0]?.published_at ?? null, seen_through: seenThrough };
     return { state: items.length ? "ready" : "awaiting", checked_at: items.length ? `${date}T10:35:00+09:00` : null,
+      filings: mode === "unfiled" ? { stopped: true, last_success: "2026-09-04T15:30:22+09:00" } : { stopped: false, last_success: `${date}T10:35:00+09:00` },
       items, seen_through: seenThrough, unseen };
   }
   if (path === "actions")

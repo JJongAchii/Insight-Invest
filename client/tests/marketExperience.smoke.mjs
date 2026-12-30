@@ -474,6 +474,18 @@ try {
     assert.equal(await feed.locator("details[open]").count(), 0);
     await capture(page, "desktop-news");
   });
+  await check("The news page says since when company filings have not arrived", async () => {
+    const feed = page.getByRole("region", { name: "뉴스 목록" });
+    const notice = feed.getByText("기업 공시를 받지 못하고", { exact: false });
+    assert.equal(await notice.count(), 0, "Filings that still arrive need no notice");
+    mode = "unfiled";
+    await page.goto("/news");
+    await feed.getByText("최근 뉴스 5건").waitFor();
+    assert.equal(await notice.innerText({ timeout: 5_000 }), "기업 공시를 받지 못하고 있습니다(9월 4일 15:30부터).");
+    await noOverflow(page);
+    await capture(page, "news-without-filings");
+    mode = "normal";
+  });
   await check("The notes preview shows each claim's evidence and what changed after the note", async () => {
     await page.goto("/notes");
     const card = page.getByRole("region", { name: "장중 노트 · 오전" });

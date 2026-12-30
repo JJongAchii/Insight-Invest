@@ -88,7 +88,7 @@ def _event(item: dict) -> dict:
 
 
 def _urgent_news(now: datetime) -> dict:
-    items, state, _ = saved_news(now)
+    items, state, *_ = saved_news(now)
     urgent = [
         item
         for item in items

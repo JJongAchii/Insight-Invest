@@ -9,7 +9,7 @@ import {
   type DeskNewsItem,
 } from "@/state/api";
 import { PublicationText, Sources, checked, date, refresh } from "../home/deskParts";
-import { Days, clock, useVisit } from "./newsList";
+import { Days, clock, monthDayTime, useVisit } from "./newsList";
 import styles from "./news.module.css";
 
 const TOPICS = [
@@ -103,12 +103,17 @@ export default function NewsFeed({ itemId }: { itemId?: string }) {
   const active = counts.some(entry => entry.key === topic) ? topic : "all";
   const shown = active === "all" ? items : items.filter(item => topicOf(item) === active);
   const unseen = items.filter(item => fresh(item.published_at)).length;
+  // An API older than this screen does not say.
+  const filings = data?.filings;
 
   return <section className={styles.feed} aria-label="뉴스 목록">
     {data && <header className={styles.header}>
       <p className={styles.total}>최근 뉴스 {items.length}건{unseen > 0 && <span className={styles.count}>새 소식 {unseen}건</span>}</p>
       {data.checked_at && checked(data.checked_at, !!error || data.state === "stale")}
     </header>}
+    {filings?.stopped && <p className={styles.notice}>
+      기업 공시를 받지 못하고 있습니다{filings.last_success && `(${monthDayTime.format(new Date(filings.last_success))}부터)`}.
+    </p>}
     {(counts.length > 1 || active !== "all") && <div className={styles.topics} role="group" aria-label="뉴스 분야">
       <button type="button" className="filter-chip" aria-pressed={active === "all"} onClick={() => setTopic("all")}>전체 {items.length}</button>
       {counts.map(entry => <button type="button" className="filter-chip" key={entry.key}
