@@ -1,0 +1,266 @@
+"""수급 신호 16개의 과거 성적 (설계: docs/superpowers/specs/2026-12-30-flow-signal-record-design.md).
+
+정의, 비용, 판정 기준은 결과를 보기 전에 설계 문서에 고정했다. 여기서 숫자를 바꾸면 그 문서의 규칙대로 까닭을 남긴다.
+
+모든 조건은 그날 장이 끝난 뒤 알 수 있는 값만 읽는다. 다음 거래일 시가에 사서 h거래일 뒤 시가에 판다. 같은 때 나온
+신호는 서로 닮았으므로, 우연인지는 건수가 아니라 달력 분기를 한 덩어리로 다시 뽑아 잰다.
+"""
+
+import json
+import warnings
+
+import numpy as np
+import pandas as pd
+
+CALCULATION_VERSION = "kr_flow_signal_record_v1"
+INVESTORS = (("frgn", "외국인"), ("inst", "기관"))
+SIGNALS = (("streak", "연속"), ("strength", "강도"), ("divergence", "엇갈림"), ("amount", "금액"))
+SIDES = (("buy", "사는 쪽"), ("sell", "파는 쪽"))
+HORIZONS = (5, 20, 60)
+START = pd.Timestamp("2016-01-01")  # 신호일의 시작. 그 전 자료는 창을 채우는 데만 쓴다
+PERIODS = (
+    ("p1", "2016–2019", 2016, 2019),
+    ("p2", "2020–2022", 2020, 2022),
+    ("p3", "2023–지금", 2023, 9999),
+)
+
+MKTCAP_FLOOR = 1e10
+STREAK_DAYS = 10
+STRENGTH_PCT = 1.0
+DIVERGENCE_PCT = 0.3  # 화면 목록(build_flows_signals)과 같은 조건
+AMOUNT_WON = 3e9
+AMOUNT_SHARE = 0.002
+COOLDOWN = 20
+
+COST = {
+    "tax": 0.20,
+    "fee": 0.03,
+    "slippage": 0.20,
+}  # 왕복 %. 2026년 세율, 한쪽 0.015%, 한쪽 0.10% 가정
+ROUND_TRIP = round(sum(COST.values()), 2)
+BOOTSTRAP_N = 1000
+BOOTSTRAP_SEED = 20261230
+MIN_EVENTS = 100
+MIN_QUARTERS = 20
+
+
+# ---------------------------------------------------------------- 신호
+
+
+def signed_streak(flow: pd.DataFrame) -> pd.DataFrame:
+    """일자×종목 부호 연속일수 (매수 연속=양수, 매도 연속=음수, 0/미상장=0).
+
+    각 일자에서 전일과 부호가 같으면 런 길이+1, 부호가 바뀌거나 NaN이면 리셋.
+    """
+    sign = np.sign(flow.to_numpy(dtype="float64"))  # NaN 보존 (미거래일 → 런 단절)
+    run = np.zeros_like(sign)
+    run[0] = np.where(np.isnan(sign[0]), 0.0, 1.0)
+    for i in range(1, len(sign)):
+        now = sign[i]
+        same = (now == sign[i - 1]) & ~np.isnan(now)  # NaN==x → False (단절)
+        run[i] = np.where(same, run[i - 1] + 1.0, np.where(np.isnan(now), 0.0, 1.0))
+    return pd.DataFrame(run * np.nan_to_num(sign), index=flow.index, columns=flow.columns)
+
+
+def event_cooldown(pos: np.ndarray, cooldown: int) -> np.ndarray:
+    """발화 좌표 [(날짜, 종목), ...]에서 같은 종목의 직전 채택 뒤 cooldown 거래일 미만인 것을 뺀다."""
+    if len(pos) == 0:
+        return np.empty((0, 2), dtype=int)
+    order = np.lexsort((pos[:, 0], pos[:, 1]))  # 1순위 종목, 2순위 날짜
+    keep = []
+    last_ticker, last_date = -1, -(10**9)
+    for day, ticker in pos[order]:
+        if ticker != last_ticker or day - last_date >= cooldown:
+            keep.append((day, ticker))
+            last_ticker, last_date = ticker, day
+    return np.array(keep, dtype=int)
+
+
+def universe(mktcap: pd.DataFrame, volume: pd.DataFrame, spac: pd.DataFrame) -> pd.DataFrame:
+    """그날 시가총액 100억 이상, 그날 이름이 스팩이 아님, 그날 거래 있음."""
+    return (mktcap >= MKTCAP_FLOOR) & ~spac & (volume > 0)
+
+
+def known_flow(flow: pd.DataFrame) -> pd.DataFrame:
+    """행이 없는 칸은 거래가 없던 것이라 0원. 모든 종목의 수급이 없는 날은 모르는 날이라 비워 둔다."""
+    return flow.fillna(0.0).where(flow.notna().any(axis=1), np.nan)
+
+
+def conditions(close, mktcap, flow, liquid) -> dict:
+    """{(신호, 방향): 일자×종목 bool}. 모든 창이 그날에서 끝난다."""
+    flow = known_flow(flow)
+    streak = signed_streak(flow)
+    strength = flow.rolling(20, min_periods=20).sum() / mktcap * 100
+    ret20 = (close / close.shift(20) - 1) * 100
+    five = flow.rolling(5, min_periods=5).sum()
+    need = (mktcap * AMOUNT_SHARE).clip(lower=AMOUNT_WON)
+    found = {
+        ("streak", "buy"): streak >= STREAK_DAYS,
+        ("streak", "sell"): streak <= -STREAK_DAYS,
+        ("strength", "buy"): strength >= STRENGTH_PCT,
+        ("strength", "sell"): strength <= -STRENGTH_PCT,
+        ("divergence", "buy"): (ret20 < 0) & (strength > DIVERGENCE_PCT),
+        ("divergence", "sell"): (ret20 > 0) & (strength < -DIVERGENCE_PCT),
+        ("amount", "buy"): five >= need,
+        ("amount", "sell"): five <= -need,
+    }
+    return {key: cond & liquid for key, cond in found.items()}
+
+
+def first_days(cond: pd.DataFrame) -> np.ndarray:
+    """조건이 처음 참이 된 날만, 같은 종목은 COOLDOWN 거래일을 띄워서."""
+    crossing = cond & ~cond.shift(1, fill_value=False)
+    return event_cooldown(np.argwhere(crossing.to_numpy()), COOLDOWN)
+
+
+# ---------------------------------------------------------------- 성적
+
+
+def forward_returns(open_: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """D 신호 → D+1 시가 매수 → D+1+horizon 시가 매도(%). 시가가 없거나 0이면 체결할 수 없다."""
+    entry, exit_ = open_.shift(-1), open_.shift(-(horizon + 1))
+    ok = entry.gt(0) & exit_.gt(0) & np.isfinite(entry) & np.isfinite(exit_)
+    return ((exit_ / entry - 1.0) * 100.0).where(ok)
+
+
+def interval(values: np.ndarray, quarters: np.ndarray) -> tuple:
+    """평균의 95% 구간 — 달력 분기를 통째로 다시 뽑는다."""
+    _, which = np.unique(quarters, return_inverse=True)
+    total, count = np.bincount(which, weights=values), np.bincount(which)
+    draw = np.random.default_rng(BOOTSTRAP_SEED).integers(0, len(count), (BOOTSTRAP_N, len(count)))
+    means = total[draw].sum(axis=1) / count[draw].sum(axis=1)
+    low, high = np.percentile(means, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def verdict(side, n, quarters, low, high, periods) -> str:
+    """설계 §4의 판정. low·high·periods는 비용을 빼기 전 평균 초과수익의 구간과 세 기간 평균이다."""
+    if n < MIN_EVENTS or quarters < MIN_QUARTERS:
+        return "short"
+    above = lambda bar: low > bar and all(p is not None and p > bar for p in periods)  # noqa: E731
+    below = high < 0 and all(p is not None and p < 0 for p in periods)
+    if side == "buy":
+        return "edge" if above(ROUND_TRIP) else "reverse" if below else "unclear"
+    return "edge" if below else "reverse" if above(0) else "unclear"
+
+
+def _round(value, digits=2):
+    return None if value is None or not np.isfinite(value) else round(float(value), digits)
+
+
+def _cell(side, excess, days, base_median) -> dict:
+    """한 칸의 통계. excess는 청산까지 된 신호의 초과수익(%), days는 신호일."""
+    n = len(excess)
+    if n == 0:
+        return dict(quarters=0, mean=None, low=None, high=None, net=None, median=None,
+                    median_vs_all=None, win=None, periods=[dict(id=p, n=0, mean=None) for p, *_ in PERIODS],
+                    verdict="short")  # fmt: skip
+    quarter = days.year.to_numpy() * 4 + days.quarter.to_numpy()
+    mean, (low, high) = float(excess.mean()), interval(excess, quarter)
+    parts = []
+    for key, _, first, last in PERIODS:
+        inside = (days.year >= first) & (days.year <= last)
+        parts.append(
+            (key, int(inside.sum()), float(excess[inside].mean()) if inside.any() else None)
+        )
+    count = len(np.unique(quarter))
+    median = float(np.median(excess))
+    return {
+        "quarters": count,
+        "mean": _round(mean),
+        "low": _round(low),
+        "high": _round(high),
+        "net": _round(mean - ROUND_TRIP) if side == "buy" else None,
+        "median": _round(median),
+        "median_vs_all": _round(median - base_median),
+        "win": _round(100 * float((excess > 0).mean()), 1),
+        "periods": [dict(id=key, n=size, mean=_round(value)) for key, size, value in parts],
+        "verdict": verdict(side, n, count, low, high, [value for _, _, value in parts]),
+    }
+
+
+def build_report(close, open_, mktcap, volume, spac, flows, shift: int = 0) -> dict:
+    """일자×종목 패널들 → 48칸 보고서. 모든 패널의 색인과 열이 같아야 한다.
+
+    close·open_은 수정주가, mktcap·volume은 그날 값, flows는 {투자자: 순매수 금액}. shift는 점검용이다:
+    신호를 그만큼 늦춰(1이면 하루) 결과가 급히 무너지는지 본다.
+    """
+    for name, frame in (("open_", open_), ("mktcap", mktcap), ("volume", volume), ("spac", spac)):
+        if not (frame.index.equals(close.index) and frame.columns.equals(close.columns)):
+            raise ValueError(f"{name}의 날짜나 종목이 종가와 다릅니다")
+    dates, last = close.index, len(close.index)
+    first = int(dates.searchsorted(START))
+    liquid = universe(mktcap, volume, spac)
+    events = {}
+    for investor, _ in INVESTORS:
+        found = conditions(close, mktcap, flows[investor], liquid)
+        for key, cond in found.items():
+            pos = first_days(cond)
+            pos = pos[pos[:, 0] >= first]
+            events[(*key, investor)] = pos + np.array([shift, 0])
+    entered = (open_.shift(-1) > 0).to_numpy()
+    rows = []
+    for horizon in HORIZONS:
+        forward = forward_returns(open_, horizon).to_numpy(dtype="float64")
+        pool = np.where(liquid.to_numpy(), forward, np.nan)
+        with warnings.catch_warnings():  # 아직 청산일이 오지 않은 마지막 날들은 전부 빈 행이다
+            warnings.simplefilter("ignore", RuntimeWarning)
+            market = np.nanmean(pool, axis=1)
+        base = pool - market[:, None]
+        base = base[first:]
+        base_median = float(np.median(base[np.isfinite(base)]))
+        for (signal, side, investor), pos in events.items():
+            due = pos[pos[:, 0] + horizon + 1 < last]  # 청산일이 이미 지난 신호만
+            day, ticker = due[:, 0], due[:, 1]
+            excess = forward[day, ticker] - market[day]
+            closed = np.isfinite(excess)
+            could_buy = entered[day, ticker]
+            rows.append(
+                {
+                    "signal": signal,
+                    "side": side,
+                    "investor": investor,
+                    "horizon": horizon,
+                    "events": int(len(due)),
+                    "closed": int(closed.sum()),
+                    "no_entry": int((~could_buy).sum()),
+                    "no_exit": int((could_buy & ~closed).sum()),
+                    **_cell(side, excess[closed], dates[day[closed]], base_median),
+                }
+            )
+    judged = [row for row in rows if row["verdict"] != "short"]
+    outside = [row for row in judged if row["low"] > 0 or row["high"] < 0]
+    return {
+        "as_of": dates[-1].date().isoformat(),
+        "start": dates[first].date().isoformat(),
+        "labels": {
+            "signals": dict(SIGNALS),
+            "sides": dict(SIDES),
+            "investors": dict(INVESTORS),
+            "periods": {key: label for key, label, *_ in PERIODS},
+        },
+        "cost": {**COST, "round_trip": ROUND_TRIP},
+        "cells": {
+            "total": len(rows),
+            "judged": len(judged),
+            "outside": len(outside),
+            "by_chance": round(0.05 * len(judged), 1),
+        },
+        "rows": rows,
+        "method": {
+            "streak_days": STREAK_DAYS,
+            "strength_pct": STRENGTH_PCT,
+            "divergence_pct": DIVERGENCE_PCT,
+            "amount_won": AMOUNT_WON,
+            "amount_share": AMOUNT_SHARE,
+            "cooldown": COOLDOWN,
+            "mktcap_floor": MKTCAP_FLOOR,
+            "bootstrap_n": BOOTSTRAP_N,
+            "min_events": MIN_EVENTS,
+            "min_quarters": MIN_QUARTERS,
+        },
+    }
+
+
+def report_json(report: dict) -> str:
+    return json.dumps(report, ensure_ascii=False, allow_nan=False)
