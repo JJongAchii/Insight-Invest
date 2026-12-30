@@ -62,7 +62,7 @@ export function smallTypeSites(root) {
 // screens name. Anything else in Latin letters is a candidate. A line of names that stays as written (a list of
 // sources, say) carries a `ui-text: names` comment on it or on the line above, and the scan passes it.
 const KEEP = new Set(
-  `KOSPI KOSDAQ KRX S&P NASDAQ Nasdaq VIX ETF ETFs PER PBR ROE EPS BPS DPS CPI CLI GDP FOMC FRED NBER ECOS OECD SEC
+  `KOSPI KOSDAQ KRX DART S&P NASDAQ Nasdaq VIX ETF ETFs PER PBR ROE EPS BPS DPS CPI CLI GDP FOMC FRED NBER ECOS OECD SEC
   GAAP CIK US KR KRW USD JPY WTI MA MDD VaR CVaR IPO TradingView AI API PDF ID SPY IEF HYG AUM NAV bp bps HY HHI RCM
   UNRATE PAYEMS FEDFUNDS USRECD CFD KST CSV JSON Insight Invest Safari iPhone Wi Fi Bitcoin Finnhub Massive OpenAlex
   NVDA Nvidia AAPL YY MM`

@@ -2854,6 +2854,70 @@ export interface InsightStockPositionUnknown {
 /** Before the first build the API answers 200 with only a null date. */
 export type InsightStockPositionResponse = InsightStockPosition | InsightStockPositionUnknown | { as_of: null };
 
+// GET /insight/stock-feed/{ticker} (spec 2026-12-11 §4). News and intraday notes that named the company, kept for 30
+// days by the news poller; DART filings of the last year from the evening batch. The two parts fail apart.
+export interface StockFeedNews {
+  id: string;
+  kind: "news";
+  title: string;
+  publisher: string;
+  url: string;
+  headline: string;
+  update: boolean;
+  published_at: string;
+}
+export interface StockFeedNote {
+  id: string;
+  kind: "note";
+  /** Why the note named this stock. */
+  title: string;
+  label: EvidenceLabel;
+  headline: string;
+  chg_pct: number | null;
+  sources: DeskArticle["sources"];
+  published_at: string;
+}
+export interface StockFeedNewsPart {
+  state: "ready" | "stale" | "awaiting" | "unavailable";
+  since: string | null;
+  checked_at: string | null;
+  days: number;
+  items: (StockFeedNews | StockFeedNote)[];
+}
+export interface StockFeedFiling {
+  id: string;
+  date: string;
+  type: string;
+  ownership: boolean;
+  /** The form's name. */
+  title: string;
+  /** What the company wrote after it. */
+  detail: string | null;
+  /** 기재정정, 이후 정정됨, 철회됨 … */
+  marks: string[];
+  /** Who filed it, when it was not the company. */
+  filer: string | null;
+  url: string;
+}
+export type StockFeedFilingsPart =
+  | { state: "awaiting" | "unavailable" }
+  | {
+      /** none: the list was read and holds nothing for this company. */
+      state: "ready" | "none";
+      ticker: string;
+      as_of: string;
+      /** "최근 1년", or since when until a year is collected. */
+      period: string;
+      sentence: string | null;
+      counts: Record<string, number>;
+      filings: StockFeedFiling[];
+    };
+export interface StockFeedResponse {
+  ticker: string;
+  news: StockFeedNewsPart;
+  filings: StockFeedFilingsPart;
+}
+
 // GET /insight/value-chain (spec 2026-12-11 value-chain §2–§4, server/module/value_chain.py). Members of four chains
 // (반도체·2차전지·조선·방산) grouped into stages by their filed revenue mix. Returns and weights are fractions
 // rounded to six digits, amounts are KRW, chain revenue shares are percents. Chains and stages come in the
@@ -4260,6 +4324,9 @@ export const api = createApi({
     fetchInsightStockPosition: builder.query<InsightStockPositionResponse, string>({
       query: (ticker) => `/insight/stock-position/${encodeURIComponent(ticker)}`,
     }),
+    fetchInsightStockFeed: builder.query<StockFeedResponse, string>({
+      query: (ticker) => `/insight/stock-feed/${encodeURIComponent(ticker)}`,
+    }),
     fetchInsightValueChain: builder.query<InsightValueChainResponse, void>({
       query: () => "/insight/value-chain",
     }),
@@ -4505,6 +4572,7 @@ export const {
   useFetchInsightEtfFlowsQuery,
   useFetchInsightIndexPositionQuery,
   useFetchInsightStockPositionQuery,
+  useFetchInsightStockFeedQuery,
   useFetchInsightValueChainQuery,
   useFetchInsightBreadthQuery,
   useFetchInsightSignalsQuery,

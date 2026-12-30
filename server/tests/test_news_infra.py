@@ -11,12 +11,13 @@ def block(start, end):
     return TEMPLATE.split(f"  {start}:", 1)[1].split(f"  {end}:", 1)[0]
 
 
-def test_news_poller_reads_the_board_and_writes_only_delivery_state():
+def test_news_poller_reads_the_board_and_writes_only_delivery_state_and_the_stock_news_archive():
     role = block("NewsPollerRole", "NewsPollerFunction")
     read, write = role.split("Action: [s3:PutObject]", 1)
-    assert "app/market_desk/board.json" in read and "app/market_desk/input.json" in read
+    for name in ("market_desk/board.json", "market_desk/input.json", "market_desk/stock_news.json", "asset_master.parquet"):
+        assert f"/app/{name}\n" in read
     written = [line.split("/app/", 1)[1] for line in write.splitlines() if "/app/" in line]
-    assert written == ["notification_subscriptions.parquet", "notification_deliveries.parquet"]
+    assert written == ["market_desk/stock_news.json", "notification_subscriptions.parquet", "notification_deliveries.parquet"]
     assert "news_briefing.json" not in TEMPLATE
 
 

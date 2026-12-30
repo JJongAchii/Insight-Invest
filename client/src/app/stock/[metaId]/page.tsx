@@ -27,6 +27,7 @@ import { fmtEok, fmtJo, Segmented } from "../../insight/format";
 import { fmtNumber, fmtPct, fmtRatioPct, fmtSignedRatio } from "@/components/info/format";
 import StockPriceFlowsChart from "./StockPriceFlowsChart";
 import FundamentalsCard from "./FundamentalsCard";
+import StockFeedSection from "./StockFeedSection";
 import StockPositionSection from "./StockPositionSection";
 import { answerState } from "@/lib/stockPosition.mjs";
 import {
@@ -443,6 +444,7 @@ const StockDetailPage = () => {
       </section>
 
       {positionAsked && <StockPositionSection ticker={meta.ticker} />}
+      {positionAsked && <StockFeedSection ticker={meta.ticker} />}
 
       {!isKr && !isEtf && (
         <FundamentalsCard

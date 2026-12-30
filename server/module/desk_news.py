@@ -19,7 +19,7 @@ _FOOTER = re.compile(r"Reporter의 AI 한국어 요약 · 확인 .+")
 _ATTRIBUTION = re.compile(r"(.+) 보도에 따르면:")
 _SECTIONS = {"*왜 중요한가*": "significance", "*달라진 점*": "change"}
 # A roundup page ("[연합뉴스 이 시각 헤드라인]") is evidence, not the story's title.
-_ROUNDUP = re.compile(r"^\[[^\]]*(?:헤드라인|이 시각|주요\s?뉴스|뉴스\s?요약)[^\]]*\]")
+ROUNDUP = re.compile(r"^\[[^\]]*(?:헤드라인|이 시각|주요\s?뉴스|뉴스\s?요약)[^\]]*\]")
 # "연합뉴스: …", "연합뉴스·WSJ 인용: …": the editor's credit, shown as the publisher instead.
 _CREDIT = re.compile(r"^(?P<who>[^:：\n]{1,40})[:：]\s+(?=\S)")
 _MARKS = {"보도", "후속", "긴급", "주요"}
@@ -106,7 +106,7 @@ def _article(issue):
 def _listed_as(item):
     """The title a reader recognises: the original article's, with its publisher. Without a usable original the
     editor's own headline is used, without the outlet credit the publisher label already carries."""
-    originals = [source for source in item["sources"] if source.get("title") and not _ROUNDUP.match(source["title"])]
+    originals = [source for source in item["sources"] if source.get("title") and not ROUNDUP.match(source["title"])]
     if originals:
         return originals[0]["title"], originals[0]["publisher"]
     publisher = item["attribution"] or (item["sources"][0]["publisher"] if item["sources"] else None)

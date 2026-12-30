@@ -30,6 +30,8 @@ krx_flows 전체 로드(수백 MB)는 로컬에서만 허용 — Lambda에서는
   10일+·매집형) × 상한 5. 웹 홈 레인·텔레그램 신호 섹션 공용.
 - sector_index: 시장×업종 일별 시총가중 지수 (2016~, 시작 100 체인).
 - sector_perf: 업종별 최신 성과 스냅샷 (1d/1w/1m/3m/YTD + 시총 비중).
+- stock_disclosures: 종목별 DART 공시 목록 — 최근 1년 접수 공시의 제목, 종목마다 한 행. 지분공시는 최근 20건과 건수만
+  싣는다 (계산: module/stock_disclosures.py, 원천: qdata dart_disclosures).
 - value_chain: 반도체·2차전지·조선·방산 가치사슬 한 행 — 분류표(server/data/value_chains/v1.json) 종목을 체인·단계로
   묶어 1일·1주·1개월 시총가중·동일가중 수익률, 상승 비율, 외국인·기관 5일 순매수, 기여도와 규칙 문장을 낸다
   (계산: module/value_chain.py). 분류표가 없으면 실패한다.
@@ -99,6 +101,7 @@ from module import (  # noqa: E402
     macro_event_results,
     regime,
     spotlight,
+    stock_disclosures,
     stock_position,
     value_chain,
 )
@@ -935,6 +938,24 @@ def build_stock_position() -> pd.DataFrame:
         f"수급 {state['flows_as_of']}(빠진 날 {len(common['flows_missing'])}일)"
     )
     return df
+
+
+def build_stock_disclosures() -> pd.DataFrame:
+    """종목별 DART 공시 목록 — 공시가 있는 종목마다 한 행 (계산: module/stock_disclosures.py). 레이크를 읽기만 한다."""
+    start = pd.Timestamp.today().normalize() - pd.DateOffset(years=1, days=14)
+    filings = qdata_api.load_dart_disclosures(start=start.strftime("%Y-%m-%d"))
+    # 날마다 거래된 종목 하나의 시세 날짜 = 거래일. 거래일에 공시가 없으면 받지 못한 날이다
+    traded = qdata_api.load_krx_prices(start=start.strftime("%Y-%m-%d"), tickers=["005930"], columns=[])
+    df = stock_disclosures.build_rows(
+        filings[stock_disclosures.COLUMNS], pd.DatetimeIndex(traded["date"].unique())
+    )
+    common = json.loads(df["common_json"].iloc[0])
+    print(
+        f"[stock_disclosures] {common['period']} {common['as_of']}까지, 받은 공시 {len(filings):,}건, 종목 {len(df):,}개, "
+        f"종목코드 없는 공시 {int(filings['ticker'].isna().sum()):,}건"
+    )
+    return df
+
 
 MIN_SECTOR_STOCKS = 5  # 구성 종목 5개 미만 업종은 지수 제외 (노이즈 컷)
 
@@ -2936,6 +2957,7 @@ BUILDERS = [
     ("insight/index_position.parquet", build_index_position, {}),  # 지수·업종 장기 위치
     # 종목 위치·수급 (/stock) — 티커 순 64행 로우그룹: API의 티커 필터가 한 그룹만 읽는다
     ("insight/stock_position.parquet", build_stock_position, {"row_group_size": 64}),
+    ("insight/stock_disclosures.parquet", build_stock_disclosures, {"row_group_size": 64}),
     ("insight/sector_index.parquet", build_sector_index, {}),
     ("insight/sector_perf.parquet", build_sector_perf, {}),
     ("insight/market_groups.parquet", build_market_groups, {"row_group_size": 1}),

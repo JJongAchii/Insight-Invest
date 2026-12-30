@@ -368,11 +368,14 @@ Resources:
                 Resource:
                   - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/board.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/input.json
+                  - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/stock_news.json
+                  - !Sub arn:aws:s3:::${DataBucket}/app/asset_master.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_subscriptions.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_deliveries.parquet
-              - Effect: Allow  # 전송 영수증과 만료 구독 해제
+              - Effect: Allow  # 전송 영수증과 만료 구독 해제, 종목 소식 보관본
                 Action: [s3:PutObject]
                 Resource:
+                  - !Sub arn:aws:s3:::${DataBucket}/app/market_desk/stock_news.json
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_subscriptions.parquet
                   - !Sub arn:aws:s3:::${DataBucket}/app/notification_deliveries.parquet
 

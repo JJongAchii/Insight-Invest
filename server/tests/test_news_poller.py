@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 
+import pandas as pd
 import pytest
 
 from app import news_poller
@@ -18,6 +19,9 @@ def sent(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB_PUSH_PUBLIC_KEY", "public")
     monkeypatch.setenv("WEB_PUSH_PRIVATE_KEY", "private")
     notifications.upsert_subscription("https://push.example.test/phone", "p" * 32, "a" * 16)
+    storage.write_parquet(pd.DataFrame(
+        [("005930", "삼성전자", "KR", "EQUITY"), ("069500", "KODEX 200", "KR", "FUND"), ("AAPL", "Apple", "US", "EQUITY")],
+        columns=["ticker", "name", "iso_code", "asset_class"]), "asset_master.parquet")
     payloads = []
     monkeypatch.setattr(action_push, "send_to_subscription", lambda _subscription, payload: payloads.append(payload))
     return payloads
@@ -84,10 +88,12 @@ def test_several_urgent_articles_arrive_as_one_notification(sent):
 
 
 def test_absent_board_waits_and_unreadable_board_reports_failure(sent, tmp_path):
-    assert news_poller.handler({}, None) == {"ok": True, "state": "awaiting", "urgent": 0, "market": 0}
+    assert news_poller.handler({}, None) == {"ok": True, "state": "awaiting", "urgent": 0, "market": 0,
+                                            "stock_news": "awaiting"}
     (tmp_path / "market_desk").mkdir()
     (tmp_path / "market_desk" / "board.json").write_text("{}")
-    assert news_poller.handler({}, None) == {"ok": False, "news_error": "ValidationError", "market": 0}
+    assert news_poller.handler({}, None) == {"ok": False, "news_error": "ValidationError", "market": 0,
+                                            "stock_news_error": "ValidationError"}
     assert sent == []
 
 
@@ -163,3 +169,51 @@ def test_a_device_subscribed_after_an_alert_still_gets_it_within_the_day_allowan
     notifications.upsert_subscription("https://push.example.test/desktop", "q" * 32, "b" * 16)
     news_poller.run(NOW + timedelta(minutes=2))
     assert [p["body"] for p in sent] == ["코스닥 +3% 돌파 (+3.41%)"] * 2
+
+
+def named(identity, minutes_ago, headline):
+    item = report(identity, minutes_ago, "major", headline)
+    return {**item, "sources": [{"title": headline, "publisher": "합성일보", "url": f"https://example.test/{identity}",
+                                 "published_at": item["published_at"]}]}
+
+
+def saved_stock_news():
+    return storage.read_json("market_desk", "stock_news.json")
+
+
+def test_news_about_a_listed_company_is_kept_for_its_stock_page(sent):
+    publish(news=[named("a", 5, "삼성전자 새 공정"), named("b", 4, "환율 하락")])
+    result = news_poller.run(NOW)
+    assert (result["ok"], result["stock_news"]) == (True, 1)
+    assert [(item["id"], item["tickers"]) for item in saved_stock_news()["items"]] == [("a", ["005930"])]
+    assert news_poller.run(NOW + timedelta(minutes=2))["stock_news"] == "unchanged"
+
+
+def test_todays_note_is_kept_for_each_stock_it_names(sent):
+    at = (NOW - timedelta(minutes=3)).isoformat()
+    note = {"id": "n1", "kind": "scheduled", "observed_at": at, "published_at": at, "headline": "반도체가 끌었다",
+            "drivers": [{"text": "반도체 강세", "label": "데이터"}],
+            "stocks": [{"name": "삼성전자", "ticker": "005930", "reason": "수주 소식", "label": "보도"}]}
+    publish(news=[], notes=[note])
+    news_poller.run(NOW)
+    assert saved_stock_news()["items"][0]["id"] == "n1:005930"
+
+
+def test_without_a_board_nothing_is_kept(sent):
+    assert news_poller.run(NOW)["stock_news"] == "awaiting"
+    assert not storage.exists("market_desk", "stock_news.json")
+
+
+def test_a_missing_name_list_reports_failure_and_urgent_news_still_goes(sent, tmp_path):
+    (tmp_path / "asset_master.parquet").unlink()
+    publish(report("u", 5, "urgent", "긴급 소식"), news=[report("u", 5, "urgent", "긴급 소식")])
+    result = news_poller.run(NOW)
+    assert (result["ok"], result["stock_news_error"], len(sent)) == (False, "FileNotFoundError", 1)
+
+
+def test_a_damaged_archive_is_not_overwritten(sent, tmp_path):
+    path = tmp_path / "market_desk" / "stock_news.json"
+    publish(news=[named("a", 5, "삼성전자 새 공정")])
+    path.write_text("{")
+    result = news_poller.run(NOW)
+    assert result["ok"] is False and path.read_text() == "{"
