@@ -4,13 +4,10 @@ import { ArrowUpRight } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAcknowledgeTechFeedSeenMutation, useFetchTechFeedQuery, type TechPost } from "@/state/api";
 import { checked, dayOf, refresh } from "../home/deskParts";
-import { Days, clock, useVisit } from "./newsList";
+import { Days, clock, monthDayTime, useVisit } from "./newsList";
 import styles from "./news.module.css";
 
 const monthDay = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
-const monthDayTime = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
 // Feeds are read every ten minutes.
 const POLL = { ...refresh, pollingInterval: 600_000 };
 

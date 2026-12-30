@@ -166,6 +166,8 @@ export interface DeskNewsResponse {
   state: "ready" | "awaiting" | "stale";
   checked_at: string | null;
   items: DeskNewsItem[];
+  /** stopped: 거래일에 30분 넘게 기업 공시를 받지 못했다. */
+  filings: { stopped: boolean; last_success: string | null };
   seen_through: string | null;
   unseen: number;
 }
