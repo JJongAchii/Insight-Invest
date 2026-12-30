@@ -33,7 +33,7 @@ def save_news(checked=None):
 def save_filings():
     df = pd.DataFrame([("20261229000001", pd.Timestamp("2026-12-29"), "005930", "I", "거래소공시", "현금ㆍ현물배당결정", "합성", "유", "합성")],
                       columns=stock_disclosures.COLUMNS)
-    storage.write_parquet(stock_disclosures.build_rows(df), "insight", "stock_disclosures.parquet")
+    storage.write_parquet(stock_disclosures.build_rows(df, pd.DatetimeIndex(["2026-12-28"])), "insight", "stock_disclosures.parquet")
 
 
 def test_before_anything_is_collected_both_parts_wait():
@@ -56,10 +56,10 @@ def test_a_preferred_share_reads_the_companys_items():
     assert len(body["news"]["items"]) == 1 and len(body["filings"]["filings"]) == 1
 
 
-def test_a_stock_without_filings_still_says_the_period():
+def test_a_stock_without_filings_says_which_days_were_read():
     save_filings()
     filings = client.get("/insight/stock-feed/900110").json()["filings"]
-    assert (filings["state"], filings["filings"], filings["since"], filings["as_of"]) == ("none", [], "2026-12-29", "2026-12-29")
+    assert (filings["state"], filings["filings"], filings["period"], filings["as_of"]) == ("none", [], "12월 29일부터", "2026-12-29")
 
 
 def test_a_damaged_news_file_does_not_hide_the_filings(lake):

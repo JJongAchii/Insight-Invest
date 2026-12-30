@@ -14,6 +14,8 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from module.desk_news import ROUNDUP
+
 KEEP_DAYS = 30
 HEARTBEAT = timedelta(hours=1)  # 새 글이 없어도 살아 있다는 기록을 남기는 간격
 STALE = timedelta(hours=3)
@@ -47,7 +49,7 @@ _SHORT = set(
 # 네 글자 이상인데 보통명사·그룹 이름·언론사·다른 기관으로 읽히는 이름.
 _UNSAFE = set(
     "미래산업 우리산업 우리기술 우리바이오 하나기술 특수건설 평화산업 고려산업 부산산업 진흥기업 미래반도체 바이오플러스 "
-    "디바이스 플래스크 알파AI 모나리자 파라다이스 노브랜드 코리아나 한국공항 한국석유 한국가구 한국철강 한국컴퓨터 대한과학 "
+    "바이오솔루션 바이오인프라 디바이스 플래스크 드래곤플라이 롤링스톤 뷰티스킨 멀티캠퍼스 알파AI 에이전트AI 모나리자 파라다이스 노브랜드 코리아나 한국공항 한국석유 한국가구 한국철강 한국화장품 한국컴퓨터 대한과학 "
     "서울가스 메가스터디 HD현대 HS효성 NICE KCTC SKAI 아시아경제 한국경제TV 디지틀조선 iMBC".split()
 )
 # 기사에서 쓰는 다른 이름 → 종목 마스터의 이름.
@@ -115,13 +117,16 @@ def matcher(names: dict[str, str]) -> Callable[[str], list[str]]:
     return find
 
 
+def _original(item: dict) -> dict | None:
+    """보이는 제목의 기사. 원문 제목을 몰라 편집 제목을 보이는 글은 인용한 기사로 잇되, 헤드라인 모음으로는 잇지 않는다."""
+    titled = (source for source in item["sources"] if source.get("title") == item["title"])
+    cited = (source for source in item["sources"] if not ROUNDUP.match(source.get("title") or ""))
+    return next(titled, None) or next(cited, None)
+
+
 def _article(item: dict, find) -> dict | None:
-    source = next((s for s in item["sources"] if s.get("title") == item["title"]), None) or next(
-        iter(item["sources"]), None
-    )
-    if not source:
-        return None
-    tickers = find(f"{item['title']}\n{_CREDIT.sub('', item['headline'])}")
+    source = _original(item)
+    tickers = find(f"{item['title']}\n{_CREDIT.sub('', item['headline'])}") if source else []
     if not tickers:
         return None
     return {
@@ -131,18 +136,29 @@ def _article(item: dict, find) -> dict | None:
     }
 
 
-def _notes(note: dict) -> list[dict]:
-    """노트가 종목코드와 함께 든 종목마다 한 건. 이름만 있는 종목은 연결하지 않는다."""
-    return [
-        {
-            "id": f"{note['id']}:{stock['ticker']}", "kind": "note", "tickers": [stock["ticker"]],
-            "title": stock["reason"], "label": stock["label"], "headline": note["headline"],
-            "chg_pct": stock.get("chg_pct"), "sources": stock.get("sources") or [],
+def common_ticker(ticker: str) -> str:
+    """우선주는 보통주의 소식을 본다."""
+    return ticker[:5] + "0"
+
+
+def _notes(note: dict, listed: dict[str, str], find) -> list[dict]:
+    """노트가 종목코드와 함께 든 종목마다 한 건. 코드와 이름이 같은 회사일 때만 잇는다.
+
+    우선주를 다룬 노트는 보통주 화면에도 나오므로 우선주의 등락률은 싣지 않는다.
+    """
+    kept = []
+    for stock in note.get("stocks") or []:
+        ticker = stock.get("ticker") or ""
+        if listed.get(ticker) != stock["name"] and ticker not in find(stock["name"]):
+            continue
+        common = common_ticker(ticker)
+        kept.append({
+            "id": f"{note['id']}:{ticker}", "kind": "note", "tickers": [common], "title": stock["reason"],
+            "label": stock["label"], "headline": note["headline"],
+            "chg_pct": stock.get("chg_pct") if ticker == common else None, "sources": stock.get("sources") or [],
             "published_at": note["published_at"],
-        }
-        for stock in note.get("stocks") or []
-        if stock.get("ticker")
-    ]
+        })
+    return kept
 
 
 def _at(item: dict) -> datetime:
@@ -154,7 +170,7 @@ def collect(
 ) -> dict | None:
     """보관본에 새 글을 더한 새 보관본. 바뀐 것이 없고 기록할 때도 아니면 None.
 
-    `names`는 처음 보는 뉴스가 있을 때만 부른다(이름표 읽기는 2분마다 하기에 비싸다).
+    `names`는 처음 보는 글이 있을 때만 부른다(이름표 읽기는 2분마다 하기에 비싸다).
     """
     seen = set((saved or {}).get("seen") or [])
     keys = {f"{item['id']}@{item['published_at']}": item for item in articles}
@@ -164,15 +180,17 @@ def collect(
     if saved and not fresh and not fresh_notes and now - datetime.fromisoformat(saved["checked_at"]) < HEARTBEAT:
         return None
     items = {item["id"]: item for item in (saved or {}).get("items") or []}
-    if fresh:
-        find = matcher(names())
+    if fresh or fresh_notes:
+        listed = names()
+        find = matcher(listed)
         # 오래된 것부터 — 한 사건의 최신 글이 앞선 글을 대신한다
         for item in sorted(fresh, key=_at):
             items.pop(item["id"], None)
             if kept := _article(item, find):
                 items[kept["id"]] = kept
-    for note in fresh_notes:
-        items.update({kept["id"]: kept for kept in _notes(note)})
+        for note in sorted(fresh_notes, key=_at):
+            items = {key: item for key, item in items.items() if not key.startswith(f"{note['id']}:")}
+            items.update({kept["id"]: kept for kept in _notes(note, listed, find)})
     recent = [item for item in items.values() if now - _at(item) < timedelta(days=KEEP_DAYS)]
     return {
         "version": 1,
@@ -181,11 +199,6 @@ def collect(
         "seen": sorted([*keys, *note_keys]),
         "items": sorted(recent, key=_at, reverse=True),
     }
-
-
-def common_ticker(ticker: str) -> str:
-    """우선주는 보통주의 소식을 본다."""
-    return ticker[:5] + "0"
 
 
 def view(saved: dict | None, ticker: str, now: datetime) -> dict:

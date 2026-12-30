@@ -944,10 +944,14 @@ def build_stock_disclosures() -> pd.DataFrame:
     """종목별 DART 공시 목록 — 공시가 있는 종목마다 한 행 (계산: module/stock_disclosures.py). 레이크를 읽기만 한다."""
     start = pd.Timestamp.today().normalize() - pd.DateOffset(years=1, days=14)
     filings = qdata_api.load_dart_disclosures(start=start.strftime("%Y-%m-%d"))
-    df = stock_disclosures.build_rows(filings[stock_disclosures.COLUMNS])
+    # 날마다 거래된 종목 하나의 시세 날짜 = 거래일. 거래일에 공시가 없으면 받지 못한 날이다
+    traded = qdata_api.load_krx_prices(start=start.strftime("%Y-%m-%d"), tickers=["005930"], columns=[])
+    df = stock_disclosures.build_rows(
+        filings[stock_disclosures.COLUMNS], pd.DatetimeIndex(traded["date"].unique())
+    )
     common = json.loads(df["common_json"].iloc[0])
     print(
-        f"[stock_disclosures] {common['since']}~{common['as_of']} 공시 {len(filings):,}건, 종목 {len(df):,}개, "
+        f"[stock_disclosures] {common['period']} {common['as_of']}까지, 받은 공시 {len(filings):,}건, 종목 {len(df):,}개, "
         f"종목코드 없는 공시 {int(filings['ticker'].isna().sum()):,}건"
     )
     return df

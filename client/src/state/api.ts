@@ -2901,8 +2901,8 @@ export type StockFeedFilingsPart =
       state: "ready" | "none";
       ticker: string;
       as_of: string;
-      since: string;
-      recent_days: number;
+      /** "최근 1년", or since when until a year is collected. */
+      period: string;
       sentence: string | null;
       counts: Record<string, number>;
       filings: StockFeedFiling[];

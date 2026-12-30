@@ -25,8 +25,8 @@ def table(*rows):
     return pd.DataFrame(rows, columns=mod.COLUMNS)
 
 
-def report(df, ticker="900110"):
-    out = mod.build_rows(df)
+def report(df, ticker="900110", trading_days=()):
+    out = mod.build_rows(df, pd.DatetimeIndex(trading_days))
     return mod.merge(*out.loc[out.ticker == ticker, ["report_json", "common_json"]].iloc[0])
 
 
@@ -36,7 +36,7 @@ def test_each_stock_lists_its_filings_newest_first():
     assert [(f["date"], f["title"], f["type"]) for f in r["filings"]] == [
         ("2026-12-29", "단일판매·공급계약체결", "거래소공시"), ("2026-12-01", "분기보고서 (2026.09)", "정기공시")]
     assert r["filings"][0]["url"] == "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000009"
-    assert (r["as_of"], r["since"], r["ticker"]) == ("2026-12-29", "2026-12-01", "900110")
+    assert (r["as_of"], r["ticker"]) == ("2026-12-29", "900110")
 
 
 @pytest.mark.parametrize(
@@ -92,24 +92,44 @@ def test_the_sentence_with_only_ownership_filings():
 def test_rows_without_a_ticker_and_older_than_a_year_are_left_out():
     df = table(filing("20261229000001", "2026-12-29"), filing("20251229000001", "2025-12-29"),
                filing("20251230000001", "2025-12-30"), filing("20261229000002", "2026-12-29", ticker=None))
-    out = mod.build_rows(df)
+    out = mod.build_rows(df, pd.DatetimeIndex([]))
     assert list(out.ticker) == ["900110"]
     assert [f["date"] for f in report(df)["filings"]] == ["2026-12-29", "2025-12-30"]
 
 
-def test_the_period_covered_is_the_tables_not_the_stocks():
-    df = table(filing("20261220000001", "2026-12-20"), filing("20260701000001", "2026-07-01", ticker="005930"),
-               filing("20261229000002", "2026-12-29", ticker="005930"))
-    assert (report(df)["since"], report(df)["as_of"]) == ("2026-07-01", "2026-12-29")
+def test_a_full_year_is_called_a_year():
+    df = table(filing("20261229000001", "2026-12-29"), filing("20251230000001", "2025-12-30", ticker="005930"))
+    r = report(df, trading_days=["2025-12-29", "2025-12-30", "2026-12-29"])
+    assert (r["period"], r["as_of"]) == ("최근 1년", "2026-12-29")
+
+
+def test_until_a_year_is_collected_the_period_says_since_when():
+    df = table(filing("20261229000001", "2026-12-29"), filing("20261001000001", "2026-10-01"))
+    r = report(df, trading_days=["2026-09-30", "2026-10-01", "2026-12-29"])
+    assert (r["period"], len(r["filings"])) == ("10월 1일부터", 2)
+
+
+def test_filings_before_a_day_that_was_not_collected_are_left_out():
+    """빠진 거래일 앞의 공시까지 세면 '전부'로 읽힌다."""
+    df = table(filing("20261229000001", "2026-12-29"), filing("20261201000001", "2026-12-01"))
+    r = report(df, trading_days=["2026-12-01", "2026-12-02", "2026-12-29"])
+    assert (r["period"], r["counts"]) == ("12월 3일부터", {"거래소공시": 1})
+    assert r["sentence"] == "12월 3일부터 공시 1건. 가장 최근은 12월 29일 단일판매·공급계약체결입니다."
+
+
+def test_a_date_in_another_year_carries_its_year():
+    df = table(filing("20251231000001", "2025-12-31"), filing("20261229000001", "2026-12-29", ticker="005930"))
+    assert report(df)["sentence"] == "최근 30일 공시가 없습니다. 가장 최근은 2025년 12월 31일 단일판매·공급계약체결입니다."
 
 
 def test_an_empty_table_is_refused():
     with pytest.raises(ValueError, match="공시"):
-        mod.build_rows(table())
+        mod.build_rows(table(), pd.DatetimeIndex([]))
 
 
 def test_rows_are_ordered_by_ticker_for_row_group_reads():
-    out = mod.build_rows(table(filing("1", "2026-12-29", ticker="900110"), filing("2", "2026-12-29", ticker="005930")))
+    out = mod.build_rows(table(filing("1", "2026-12-29", ticker="900110"), filing("2", "2026-12-29", ticker="005930")),
+                         pd.DatetimeIndex([]))
     assert list(out.ticker) == ["005930", "900110"] and json.loads(out.common_json.iloc[0])["as_of"] == "2026-12-29"
 
 
@@ -121,5 +141,7 @@ def test_the_builder_reads_the_lake_and_keeps_every_column_it_needs(monkeypatch)
         return table(filing("20261229000001", "2026-12-29")).assign(corp_code="1", market="KOSDAQ")
 
     monkeypatch.setattr(bi.qdata_api, "load_dart_disclosures", load, raising=False)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_prices", lambda **_: pd.DataFrame({"date": [pd.Timestamp("2026-12-28")]}))
     out = bi.build_stock_disclosures()
     assert list(out.ticker) == ["900110"] and out.as_of.iloc[0] == "2026-12-29" and "start" in asked
+    assert json.loads(out.common_json.iloc[0])["period"] == "12월 29일부터"

@@ -16,7 +16,7 @@ NAMES = {
     "042660": "한화오션", "003550": "LG", "066570": "LG전자", "028050": "삼성E&A", "010950": "S-Oil", "001440": "대한전선",
     "000810": "삼성화재", "067160": "SOOP", "039490": "키움증권", "139480": "이마트", "030610": "교보증권", "024110": "기업은행",
     "373220": "LG에너지솔루션", "034220": "LG디스플레이", "086790": "하나금융지주", "174900": "앱클론", "271560": "오리온",
-    "039570": "디오", "250060": "모비스", "038620": "위즈코프",
+    "039570": "디오", "250060": "모비스", "038620": "위즈코프", "214610": "롤링스톤",
 }
 
 
@@ -115,6 +115,7 @@ def test_a_broker_quoted_for_its_view_is_not_the_subject(find, text, tickers):
         ("NASA 달 탐사선 오리온, 귀환 성공", []),
         ("디오, 새 앨범 발표", []),
         ("모비스, 중국 사업 확대", []),
+        ("롤링스톤이 선정한 올해의 앨범", []),
     ],
 )
 def test_short_and_press_names(find, text, tickers):
@@ -218,6 +219,35 @@ def test_an_article_without_a_usable_link_is_left_out():
     item = article("a", 5, "삼성전자 새 공정")
     item["sources"] = []
     assert stock_news.collect(None, [item], [], NOW, names)["items"] == []
+
+
+def test_a_roundup_page_is_not_offered_as_the_article():
+    """원문 제목을 모르면 편집 제목을 보인다. 그때 링크는 인용한 그 기사여야지 헤드라인 모음이면 안 된다."""
+    item = article("a", 5, "삼성전자, 새 공정 공개")
+    roundup = {"title": "[합성뉴스 이 시각 헤드라인]", "publisher": "합성뉴스", "url": "https://example.test/roundup"}
+    item["sources"] = [roundup]
+    assert stock_news.collect(None, [item], [], NOW, names)["items"] == []
+    item["sources"] = [roundup, {"title": "", "publisher": "합성일보", "url": "https://example.test/cited"}]
+    assert stock_news.collect(None, [item], [], NOW, names)["items"][0]["url"] == "https://example.test/cited"
+
+
+def test_a_note_whose_ticker_and_name_disagree_is_not_linked():
+    kept = stock_news.collect(None, [], [note("n1", 10, ("카카오", "005930", "보도"), ("삼성SDS", "018260", "보도"),
+                                              ("없는회사", "999990", "보도"))], NOW, names)
+    assert [item["tickers"] for item in kept["items"]] == [["018260"]]
+
+
+def test_a_note_about_a_preferred_share_is_kept_for_the_company_without_its_price_change():
+    listed = {**NAMES, "005935": "삼성전자우"}
+    kept = stock_news.collect(None, [], [note("n1", 10, ("삼성전자우", "005935", "보도"))], NOW, lambda: listed)
+    item = stock_news.view(kept, "005930", NOW)["items"][0]
+    assert (item["title"], item["chg_pct"]) == ("수주 소식에 올랐다", None)
+
+
+def test_a_revised_note_replaces_all_it_said_before():
+    first = stock_news.collect(None, [], [note("n1", 10, ("삼성전자", "005930", "보도"), ("카카오", "035720", "보도"))], NOW, names)
+    kept = stock_news.collect(first, [], [note("n1", 1, ("SK하이닉스", "000660", "보도"))], NOW, names)
+    assert [item["id"] for item in kept["items"]] == ["n1:000660"]
 
 
 def test_a_stocks_view_lists_its_items_and_says_since_when():

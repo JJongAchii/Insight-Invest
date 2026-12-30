@@ -29,7 +29,7 @@ const FILINGS = [
 export const FEED = {
   news: { state: "ready", since: at("01", "09:00"), checked_at: at(17, "10:05"), days: 30, items: NEWS },
   filings: {
-    state: "ready", as_of: "2026-12-17", since: "2025-12-18", recent_days: 30, ticker: "000010",
+    state: "ready", as_of: "2026-12-17", period: "최근 1년", ticker: "000010",
     sentence: "최근 30일 공시 13건(지분공시 2건 포함). 지분공시를 빼면 가장 최근은 12월 16일 단일판매·공급계약체결입니다.",
     counts: { 거래소공시: 14, 정기공시: 4, 주요사항보고: 9, 지분공시: 1204 }, filings: FILINGS,
   },

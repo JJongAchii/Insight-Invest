@@ -176,7 +176,7 @@ try {
     await open(page, KR);
     await newsCard(page).waitFor();
     assert.equal(await newsCard(page).getByRole("heading", { level: 2 }).innerText(), "12월 1일부터 이 종목이 제목에 나온 뉴스가 없습니다");
-    assert.equal(await filingsCard(page).getByRole("heading", { level: 2 }).innerText(), "최근 1년 동안 접수된 공시가 없습니다");
+    assert.equal(await filingsCard(page).getByRole("heading", { level: 2 }).innerText(), "최근 1년 접수된 공시가 없습니다");
     await readable(page);
   });
 

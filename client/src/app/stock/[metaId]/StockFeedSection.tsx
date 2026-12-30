@@ -143,7 +143,7 @@ function FilingsCard({ filings, onRetry }: { filings: StockFeedFilingsPart; onRe
       <div className="card min-w-0 space-y-4" data-testid="stock-filings-card" data-state={filings.state}>
         <PanelHeader size="section" eyebrow="공시" title="이 회사의 공시" />
         {filings.state === "awaiting"
-          ? <EmptyState title="공시 목록을 아직 받지 않았습니다" hint="첫 저녁 회차가 끝나면 최근 1년 공시를 여기에 보여 드립니다." />
+          ? <EmptyState title="공시 목록을 아직 받지 않았습니다" hint="첫 저녁 회차가 끝나면 공시 목록을 여기에 보여 드립니다." />
           : <ErrorState message="공시 목록을 읽지 못했습니다" onRetry={onRetry} />}
       </div>
     );
@@ -158,8 +158,8 @@ function FilingsCard({ filings, onRetry }: { filings: StockFeedFilingsPart; onRe
   );
   return (
     <div className="card min-w-0 space-y-4" data-testid="stock-filings-card" data-state={filings.state}>
-      <PanelHeader size="section" eyebrow="공시 · 최근 1년" claim="사실"
-        title={filings.sentence ?? "최근 1년 동안 접수된 공시가 없습니다"} chips={countChips(filings.counts)}
+      <PanelHeader size="section" eyebrow={`공시 · ${filings.period}`} claim="사실"
+        title={filings.sentence ?? `${filings.period} 접수된 공시가 없습니다`} chips={countChips(filings.counts)}
         actions={mixed ? <div role="group" aria-label="공시 종류">{choice("지분공시 제외", false)}{choice("전체", true)}</div> : undefined} />
       <DataState compact status="confirmed" asOf={`${dayText(filings.as_of, filings.as_of)} 접수분까지`} source="금융감독원 DART" cadence="거래일 저녁 갱신" />
       {shown.length > 0 && (
@@ -195,7 +195,7 @@ export default function StockFeedSection({ ticker }: { ticker: string }) {
           <p>세 글자 이하이거나 보통명사·그룹 이름과 같은 회사 이름은 다른 뜻과 헷갈릴 수 있어 연결하지 않는 경우가 있습니다. 그래서 빠진 뉴스가 있을 수 있습니다.</p>
           <p>스포츠단 경기 기사와, 증권사가 다른 종목에 의견을 낸 기사는 그 구단의 회사나 증권사에 연결하지 않습니다.</p>
           <p>장중 노트는 노트가 이 종목을 종목코드와 함께 다룬 경우에만 싣습니다. 뉴스와 노트는 30일 동안 보관합니다.</p>
-          <p>공시는 DART에 접수된 제목을 그대로 보여 주며 내용이나 중요도를 판단하지 않습니다. 지분공시는 최근 20건, 다른 공시는 최근 100건까지 싣고 건수는 1년 전체를 셉니다.</p>
+          <p>공시는 DART에 접수된 제목을 그대로 보여 주며 내용이나 중요도를 판단하지 않습니다. 지분공시는 최근 20건, 다른 공시는 최근 100건까지 싣고, 종류별 건수는 카드에 적힌 기간 전체를 셉니다. 1년치를 다 받기 전에는 언제부터인지 적습니다.</p>
         </MethodNote>
       </div>
     </section>
