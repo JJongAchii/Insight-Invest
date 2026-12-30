@@ -285,12 +285,16 @@ jobs:
           jq '[.items[] | select(.source == "fred" and .result_summary != null)
             | {title, scheduled_for, result_summary}]' \
             /tmp/action-results.json >/tmp/action-results-snapshot.json
-          jq -e 'length > 0 and all(
-            (.result_summary.metrics | length > 0)
-            and (.result_summary.metrics | all(
-              (.actual == null or (.actual | type) == "number")
-              and .estimate == null and .comparison == "previous"
-              and (.status != "released" or .actual != null))))' \
+          # 해가 바뀔 무렵에는 최근 7일에 나온 미국 지표도, FRED가 올린 새해 일정도 없어 목록이 빌 수 있다.
+          # 결과 요약은 FRED 일정이 하나라도 있을 때만 요구한다.
+          jq -e --slurpfile actions /tmp/action-results.json '
+            ([$actions[0].items[] | select(.source == "fred")] | length) == 0
+            or (length > 0 and all(
+              (.result_summary.metrics | length > 0)
+              and (.result_summary.metrics | all(
+                (.actual == null or (.actual | type) == "number")
+                and .estimate == null and .comparison == "previous"
+                and (.status != "released" or .actual != null)))))' \
             /tmp/action-results-snapshot.json
           curl -sf -H "X-API-Key: ${{ secrets.API_TOKEN }}" \
             -H "X-Site-Access: ${{ secrets.SITE_ACCESS_CODE }}" \
