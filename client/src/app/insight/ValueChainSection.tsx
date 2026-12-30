@@ -56,6 +56,7 @@ import {
   upCount,
   weightText,
 } from "@/lib/valueChain.mjs";
+import ValueChainNews from "./ValueChainNews";
 
 // Spec 2026-12-11 value-chain §4: chain and period chips kept in the URL, the server's chain sentence as the headline
 // (its divergence sentence under it), a station map of the stages in the report's order, a stock table under a station,
@@ -735,6 +736,7 @@ function ReportView({ report }: { report: Report }) {
       />
       <Warnings report={report} />
       <StationMap key={chain.key} report={report} chainKey={chain.key} period={period} />
+      <ValueChainNews chain={chain} period={period} asOf={report.as_of} />
       <div className="rounded-xl border border-edge bg-surface px-4 py-3">
         <CoverageLine
           label="네 체인 편입"
