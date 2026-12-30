@@ -5,15 +5,18 @@
 
 시장 급변(스펙 2026-11-27 §7): 당일 사이드카·서킷브레이커 보도(보드 `alerts`)와 코스피 ±2%·코스닥 ±3% 첫 돌파
 (`market_desk/input.json`의 `events`, Insight KRX 지도). 하루 3회까지, 사건마다 기기별 한 번.
+
+종목 소식(스펙 2026-12-11 §4): 발행본에는 하루치만 남으므로, 상장사 이름이 나온 뉴스와 노트를 볼 때마다
+`market_desk/stock_news.json`에 30일 모은다. 알림은 보내지 않는다.
 """
 
 import logging
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from app.routers.market_desk import saved_news
+from app.routers.market_desk import _today_notes, saved_news
 from datastore import notifications, storage
-from module import action_push
+from module import action_push, stock_news
 from module.kr_intraday import KST
 
 logger = logging.getLogger(__name__)
@@ -113,15 +116,40 @@ def _market_alerts(now: datetime) -> dict:
     return result
 
 
+STOCK_NEWS = ("market_desk", "stock_news.json")
+
+
+def _company_names() -> dict[str, str]:
+    master = storage.read_parquet("asset_master.parquet", columns=["ticker", "name", "iso_code", "asset_class"])
+    listed = master[master["iso_code"].eq("KR") & master["asset_class"].eq("EQUITY")].dropna(subset=["name"])
+    return dict(zip(listed["ticker"], listed["name"], strict=True))
+
+
+def _stock_news(now: datetime) -> dict:
+    articles, state, _ = saved_news(now)
+    if state == "awaiting":
+        return {"stock_news": state}
+    notes = [note.model_dump(mode="json") for note in _today_notes(storage.read_json("market_desk", "board.json"), now)]
+    try:
+        saved = storage.read_json(*STOCK_NEWS)
+    except FileNotFoundError:
+        saved = None
+    kept = stock_news.collect(saved, articles, notes, now, _company_names)
+    if kept is None:
+        return {"stock_news": "unchanged"}
+    storage.write_json(kept, *STOCK_NEWS)
+    return {"stock_news": len(kept["items"])}
+
+
 def run(now: datetime | None = None) -> dict:
-    """긴급 뉴스와 시장 급변은 입력이 다르다 — 한쪽을 읽지 못해도 다른 쪽 알림은 나간다."""
+    """세 일은 입력이 다르다 — 하나를 읽지 못해도 나머지는 한다."""
     now = now or datetime.now(KST)
     result = {"ok": True}
-    for name, part in (("news", _urgent_news), ("market", _market_alerts)):
+    for name, part in (("news", _urgent_news), ("market", _market_alerts), ("stock_news", _stock_news)):
         try:
             result.update(part(now))
         except Exception as exc:
-            logger.exception("%s 알림 확인 실패", name)
+            logger.exception("%s 확인 실패", name)
             result.update({"ok": False, f"{name}_error": type(exc).__name__})
     return result
 

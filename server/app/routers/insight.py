@@ -6,9 +6,11 @@
 """
 
 import json
+import logging
 import math
 import os
 import sys
+from datetime import datetime
 from functools import lru_cache
 from typing import List, Literal, Optional
 
@@ -23,9 +25,12 @@ from datastore import storage
 from datastore import watchlist as watchlist_store
 from module import signal_stats
 from module import spotlight as spotlight_mod
+from module import stock_disclosures, stock_news
 from module import stock_position as stock_position_mod
+from module.kr_intraday import KST
 
 router = APIRouter(prefix="/insight", tags=["Insight"])
+logger = logging.getLogger(__name__)
 
 MKTCAP_FLOOR = 1e10  # 유동성 컷 — build_insights의 팩터/신호 유니버스와 동일
 FACTOR_NAMES = ("momentum", "value", "size", "lowvol")
@@ -194,6 +199,37 @@ async def get_stock_position(ticker: str = Path(..., pattern=r"^[0-9A-Z]{6}$")):
         return {"as_of": _dataset_as_of("stock_position"), "ticker": ticker, "status": "unknown"}
     row = df.iloc[0]
     return stock_position_mod.merge(row["report_json"], row["common_json"])
+
+
+@router.get("/stock-feed/{ticker}")
+async def get_stock_feed(ticker: str = Path(..., pattern=r"^[0-9A-Z]{6}$")):
+    """한 국내 종목의 뉴스·장중 노트(최근 30일, 알림 폴러가 모음)와 DART 공시(최근 1년, 저녁 배치). 우선주는 보통주 것을 본다.
+
+    둘은 따로 온다. 한쪽을 읽지 못해도 다른 쪽은 보인다.
+    """
+    wanted = stock_news.common_ticker(ticker)
+    try:
+        news = stock_news.view(storage.read_json("market_desk", "stock_news.json"), wanted, datetime.now(KST))
+    except FileNotFoundError:
+        news = stock_news.view(None, wanted, datetime.now(KST))
+    except Exception:
+        logger.exception("종목 뉴스 보관본 조회 실패")
+        news = {"state": "unavailable", "since": None, "checked_at": None, "days": stock_news.KEEP_DAYS, "items": []}
+    return {"ticker": ticker, "news": news, "filings": _stock_filings(wanted)}
+
+
+def _stock_filings(ticker: str) -> dict:
+    name = "stock_disclosures.parquet"
+    try:
+        df = _read(name, columns=["ticker", "report_json", "common_json"], filters=[("ticker", "==", ticker)])
+        if df is None:
+            return {"state": "awaiting"}
+        if df.empty:
+            return stock_disclosures.none(ticker, _read(name, columns=["common_json"])["common_json"].iloc[0])
+    except Exception:
+        logger.exception("종목 공시 목록 조회 실패")
+        return {"state": "unavailable"}
+    return stock_disclosures.merge(df["report_json"].iloc[0], df["common_json"].iloc[0])
 
 
 def _dataset_as_of(dataset: str) -> Optional[str]:
