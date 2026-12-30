@@ -5,6 +5,7 @@ import React, { useId } from "react";
 import {
   useFetchInsightStockPositionQuery,
   type InsightStockFlowRow,
+  type InsightStockForeign,
   type InsightStockPosition,
   type InsightStockPrice,
   type InsightStockRatio,
@@ -22,6 +23,10 @@ import {
   flowAmount,
   flowUnits,
   flowsNote,
+  holdingBaseline,
+  holdingStateText,
+  holdingText,
+  pointText,
   priceBaseline,
   priceText,
   rangeText,
@@ -35,7 +40,7 @@ import {
   windowLine,
 } from "@/lib/stockPosition.mjs";
 
-// Stock position card and investor flow columns for a domestic stock (spec 2026-12-11 §2·§3). Every number and
+// Stock position card and investor flow columns for a domestic stock (spec 2026-12-11 §2·§3·§5). Every number and
 // both conclusion sentences come from GET /insight/stock-position/{ticker}; this file only lays them out.
 
 const NUM = "num text-table leading-5";
@@ -212,14 +217,66 @@ function RatioRow({ metric, ratio, price }: { metric: "per" | "pbr"; ratio: Insi
   );
 }
 
+function ForeignRow({ holding, price }: { holding: InsightStockForeign; price: InsightStockPrice }) {
+  const why = holding.state === "ok" && holding.pctile !== null ? null : holdingStateText(holding, price);
+  return (
+    <MetricRow label="외국인 지분율" value={holdingText(holding.value)} testId="foreign">
+      {why ? (
+        <>
+          <p className="break-keep text-table leading-5 text-ink-secondary" data-state={holding.state}>
+            {why.title}
+          </p>
+          <p className="break-keep text-meta leading-5 text-ink-muted">{why.detail}</p>
+        </>
+      ) : (
+        <>
+          <p className={`${NUM} break-keep text-ink`} title={`위치 ${holding.pctile?.toFixed(1)}`}>
+            {holdingBaseline(holding, price.basis)}
+          </p>
+          <Bar pctile={holding.pctile ?? 0} />
+        </>
+      )}
+      {holding.value !== null && (
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-meta leading-5">
+          {holding.p05 !== null && (
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-ink-muted">하위 5% 선</dt>
+              <dd className={`${NUM} text-ink`}>{holdingText(holding.p05)}</dd>
+            </div>
+          )}
+          <div className="flex items-baseline gap-1.5" title={holding.year_ago === null ? undefined : `1년 전 ${holdingText(holding.year_ago)}`}>
+            <dt className="text-ink-muted">1년 전 대비</dt>
+            <dd>
+              {holding.chg_1y === null ? (
+                <Missing label="1년 전 지분율 없음" />
+              ) : (
+                <span className={signedTextClass(pointText(holding.chg_1y), holding.chg_1y)}>{pointText(holding.chg_1y)}</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      )}
+    </MetricRow>
+  );
+}
+
+const NOT_COLLECTED: InsightStockForeign = {
+  state: "awaiting", value: null, pctile: null, median: null, p05: null, days: null, year_ago_date: null, year_ago: null, chg_1y: null,
+};
+
 function PositionCard({ report }: { report: InsightStockPosition }) {
   const titleId = useId();
   const { price, per, pbr } = report;
   const fundamentalAsOf = report.data_state.fundamental_as_of;
-  const more =
-    fundamentalAsOf && fundamentalAsOf !== report.as_of
+  const foreignAsOf = report.data_state.foreign_as_of;
+  const more = [
+    ...(fundamentalAsOf && fundamentalAsOf !== report.as_of
       ? [{ asOf: `${dayText(fundamentalAsOf, report.as_of)} 발표`, source: "KRX PER·PBR" }]
-      : [];
+      : []),
+    ...(foreignAsOf && foreignAsOf !== report.as_of
+      ? [{ asOf: `${dayText(foreignAsOf, report.as_of)} 기준`, source: "KRX 외국인 보유" }]
+      : []),
+  ];
   const days = price && per && pbr ? [ratioDaysLine("per", per), ratioDaysLine("pbr", pbr)].filter(Boolean) : [];
   return (
     <section
@@ -230,7 +287,7 @@ function PositionCard({ report }: { report: InsightStockPosition }) {
       <PanelHeader
         id={titleId}
         size="section"
-        eyebrow="10년 중 위치 · 주가·PER·PBR"
+        eyebrow="10년 중 위치 · 주가·PER·PBR·외국인 지분율"
         title={report.sentence}
         claim={report.status === "ok" ? "사실" : undefined}
         chips={report.status === "ok" ? POSITION_CHIPS : report.tag ? [{ label: report.tag }] : undefined}
@@ -252,6 +309,7 @@ function PositionCard({ report }: { report: InsightStockPosition }) {
             <PriceRow price={price} />
             <RatioRow metric="per" ratio={per} price={price} />
             <RatioRow metric="pbr" ratio={pbr} price={price} />
+            <ForeignRow holding={report.foreign ?? NOT_COLLECTED} price={price} />
           </div>
           <section aria-label="커버리지" className="space-y-0.5 text-meta leading-5 text-ink-muted">
             <p className="break-keep">

@@ -104,14 +104,61 @@ export function priceBaseline(price) {
  * @param {Basis} basis
  */
 export function ratioBaseline(metric, ratio, basis) {
-  if (!finite(ratio.value) || !finite(ratio.median) || !finite(ratio.pctile)) return DASH;
-  const digits = RATIO_DIGITS[metric];
-  const today = grouped(ratio.value, digits);
-  const median = grouped(ratio.median, digits);
+  return medianWords(ratio, RATIO_DIGITS[metric], "배", basis);
+}
+
+/**
+ * @param {{ value: number | null, median: number | null, pctile: number | null }} position
+ * @param {number} digits @param {string} unit @param {Basis} basis
+ */
+function medianWords(position, digits, unit, basis) {
+  if (!finite(position.value) || !finite(position.median) || !finite(position.pctile)) return DASH;
+  const today = grouped(position.value, digits);
+  const median = grouped(position.median, digits);
   const gap = Number(today.replace(/,/g, "")) - Number(median.replace(/,/g, ""));
-  const words = percentileWords(ratio.pctile);
+  const words = percentileWords(position.pctile);
   const relation = words === "중간" || gap === 0 ? " 부근" : gap < 0 ? "보다 낮음" : "보다 높음";
-  return `${medianSpan(basis)} 중앙값 ${median}배${relation} · ${words}`;
+  return `${medianSpan(basis)} 중앙값 ${median}${unit}${relation} · ${words}`;
+}
+
+// ---------------------------------------------------------------- 외국인 지분율 (§5)
+
+/** KRX가 내는 자릿수 그대로: holdingText(50.57) → "50.57%". @param {number | null | undefined} value */
+export function holdingText(value) {
+  return finite(value) ? `${grouped(value, 2)}%` : DASH;
+}
+
+/** 두 지분율의 차이: "+1.20%p" · "−0.35%p" · "0.00%p". @param {number | null | undefined} value */
+export function pointText(value) {
+  if (!finite(value)) return DASH;
+  const text = grouped(Math.abs(value), 2);
+  return `${Number(text) === 0 ? "" : value > 0 ? "+" : MINUS}${text}%p`;
+}
+
+/**
+ * "10년 중앙값 52.10%보다 낮음 · 하위 18%".
+ * @param {{ value: number | null, median: number | null, pctile: number | null }} holding @param {Basis} basis
+ */
+export function holdingBaseline(holding, basis) {
+  return medianWords(holding, 2, "%", basis);
+}
+
+/**
+ * 지분율 위치를 내지 않는 까닭.
+ * @param {{ state: string }} holding @param {{ basis: Basis }} price
+ * @returns {{ title: string, detail: string }}
+ */
+export function holdingStateText(holding, price) {
+  switch (holding.state) {
+    case "collecting":
+      return { title: "과거 기록을 모으는 중", detail: "창 안의 모든 거래일을 받은 뒤에 위치와 중앙값을 냅니다." };
+    case "short":
+      return { title: "표본 부족", detail: price.basis === "spac_merger" ? "스팩 합병 3년 미만" : "상장 3년 미만" };
+    case "missing":
+      return { title: "KRX 발표값 없음", detail: "KRX가 이 종목의 외국인 보유를 내지 않았습니다." };
+    default:
+      return { title: "수집 준비 중", detail: "첫 수집이 끝나면 지금 지분율과 10년 중 위치를 보여 드립니다." };
+  }
 }
 
 /**

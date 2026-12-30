@@ -2781,6 +2781,21 @@ export interface InsightStockRatio {
   short_reason: "listing" | "days" | null;
 }
 
+/** Foreign holding as a share of listed stock, on the two-decimal rate KRX publishes (spec §5). */
+export interface InsightStockForeign {
+  /** `collecting`: some trading day of the window is not collected yet, so there is no position. */
+  state: "ok" | "short" | "collecting" | "awaiting" | "missing";
+  value: number | null;
+  pctile: number | null;
+  median: number | null;
+  p05: number | null;
+  days: number | null;
+  year_ago_date: string | null;
+  year_ago: number | null;
+  /** Percentage points between the two published rates. */
+  chg_1y: number | null;
+}
+
 export type StockFlowInvestor = "frgn" | "inst" | "indiv";
 
 /** One investor's net buying in won; a sum is null before the first recorded session after listing. */
@@ -2812,6 +2827,7 @@ export interface InsightStockPosition {
     source: string;
     cadence: string;
     fundamental_as_of: string | null;
+    foreign_as_of?: string | null;
     flows_as_of: string;
     flows_source: string;
   };
@@ -2828,6 +2844,7 @@ export interface InsightStockPosition {
     spac_merger: number;
     per: Record<StockRatioState, number>;
     pbr: Record<StockRatioState, number>;
+    foreign?: Record<InsightStockForeign["state"], number>;
   };
   method: { notes: string[] };
   ticker: string;
@@ -2841,6 +2858,8 @@ export interface InsightStockPosition {
   price: InsightStockPrice | null;
   per: InsightStockRatio | null;
   pbr: InsightStockRatio | null;
+  /** Absent in files built before the holdings were collected. */
+  foreign?: InsightStockForeign | null;
   flows: InsightStockFlows;
 }
 

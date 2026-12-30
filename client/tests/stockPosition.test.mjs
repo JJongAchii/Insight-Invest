@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fmtKrwChange } from "../src/lib/money.mjs";
 import {
-  PER_RULE, answerState, dayText, flowAmount, flowUnit, flowUnits, flowsNote, medianSpan, priceBaseline, priceText,
+  PER_RULE, answerState, dayText, flowAmount, flowUnit, flowUnits, flowsNote, holdingBaseline, holdingStateText, holdingText, medianSpan, pointText, priceBaseline, priceText,
   rangeText, ratioBaseline, ratioDaysLine, ratioStateText, ratioText, shareText, shortDetail, spanWords, windowLine,
 } from "../src/lib/stockPosition.mjs";
 
@@ -44,6 +44,19 @@ test("the window is named by its basis", () => {
   assert.equal(medianSpan("ten_years"), "10년");
   assert.equal(medianSpan("listing"), "상장 이후");
   assert.equal(medianSpan("spac_merger"), "스팩 합병 이후");
+});
+
+test("foreign holding reads in KRX's two decimals and percentage points", () => {
+  assert.equal(holdingText(50.5), "50.50%");
+  assert.equal(holdingText(0), "0.00%");
+  assert.equal(holdingText(null), "—");
+  assert.deepEqual([1.2, -0.35, 0, null].map(pointText), ["+1.20%p", `${M}0.35%p`, "0.00%p", "—"]);
+  assert.equal(holdingBaseline({ value: 50.57, median: 54.2, pctile: 17.6 }, "ten_years"), "10년 중앙값 54.20%보다 낮음 · 하위 18%");
+  assert.equal(holdingBaseline({ value: 3.1, median: 3.1, pctile: 61 }, "listing"), "상장 이후 중앙값 3.10% 부근 · 상위 39%");
+  const listed = { basis: "listing" };
+  assert.deepEqual(["collecting", "short", "missing", "awaiting"].map((state) => holdingStateText({ state }, listed).title),
+    ["과거 기록을 모으는 중", "표본 부족", "KRX 발표값 없음", "수집 준비 중"]);
+  assert.equal(holdingStateText({ state: "short" }, { basis: "spac_merger" }).detail, "스팩 합병 3년 미만");
 });
 
 test("baselines read the way the spec writes them", () => {
