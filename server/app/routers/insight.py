@@ -180,6 +180,18 @@ async def get_index_position():
     return json.loads(df["report_json"].iloc[0])
 
 
+@router.get("/sector-earnings")
+async def get_sector_earnings():
+    """업종 주가를 이익과 PER로 나눈 보고서 — sector_earnings.parquet 한 행의 report_json을 그대로 돌려준다.
+
+    분해·위치·문장은 전부 배치(build_sector_earnings)가 계산했다. 파일이 없으면 {"as_of": null}.
+    """
+    df = _read("sector_earnings.parquet", columns=["report_json"])
+    if df is None or df.empty:
+        return {"as_of": None}
+    return json.loads(df["report_json"].iloc[0])
+
+
 @router.get("/stock-position/{ticker}")
 async def get_stock_position(ticker: str = Path(..., pattern=r"^[0-9A-Z]{6}$")):
     """종목 위치 카드·종목 수급 열 — stock_position.parquet에서 그 종목 한 행만 읽어 돌려준다.
