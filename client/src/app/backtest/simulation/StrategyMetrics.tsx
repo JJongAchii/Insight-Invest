@@ -3,6 +3,7 @@ import Link from "next/link";
 import InfoTip from "@/components/ui/InfoTip";
 import StatusIcon from "@/components/info/StatusIcon";
 import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
+import { benchmarkName } from "@/lib/backtestCheck.mjs";
 import {
   useSaveStrategyMutation,
   BacktestRunResult,
@@ -142,7 +143,7 @@ const StrategyMetrics: React.FC<StrategyMetricsProps> = ({
               <tr className="table-header">
                 <th className="rounded-l-lg px-4 py-2.5 text-left">지표</th>
                 <th className="px-4 py-2.5 text-right">{result.strategy_name}</th>
-                <th className="rounded-r-lg px-4 py-2.5 text-right">{result.benchmark.name}</th>
+                <th className="rounded-r-lg px-4 py-2.5 text-right">{benchmarkName(result.benchmark.name)}</th>
               </tr>
             </thead>
             <tbody>

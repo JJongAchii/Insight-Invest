@@ -135,7 +135,7 @@ def _calculation_contracts() -> list[dict]:
         {
             "key": "backtest_returns",
             "label": "Backtest Returns",
-            "version": "backtest_close_execution_v2",
+            "version": "backtest_close_execution_v3",
             "basis": "Explicit single return basis per run",
             "execution": "Momentum: prior close signal → rebalance close fill",
             "coverage": "서로 다른 수익률 기준 혼합 시 실행 중단",

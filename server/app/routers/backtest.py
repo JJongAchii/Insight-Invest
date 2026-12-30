@@ -17,7 +17,7 @@ from app import schemas
 from datastore import fx, index_prices
 from datastore import meta as meta_store
 from datastore import portfolio
-from module import analytics, portfolio_risk, regime, strategy_analytics
+from module import analytics, backtest_check, portfolio_risk, regime, strategy_analytics
 from module.backtest import Backtest, BacktestDataContractError
 from module.util import backtest_result, result_metrics
 
@@ -43,6 +43,7 @@ METRIC_KEY_MAP = {
 }
 
 ALGORITHMS = {"eq", "momentum", "dual_mmt", "custom"}
+LOOKS_AT_PRICES = {"momentum", "dual_mmt"}  # 시세를 보고 고르는 전략
 REBAL_FREQS = {"M", "Q", "Y"}
 CURRENCIES = {"USD", "KRW"}
 VALID_STATUS = {"saved", "active"}
@@ -50,11 +51,11 @@ VALID_STATUS = {"saved", "active"}
 # Lambda는 요청마다 다른 컨테이너일 수 있어 인메모리 결과 공유 불가 —
 # 백테스트 결과를 S3(tmp_results/{token}/)에 보관하고 저장 시 토큰으로 리로드한다.
 TMP_DIR = "tmp_results"
-BACKTEST_CALCULATION_VERSION = "backtest_close_execution_v2"
+BACKTEST_CALCULATION_VERSION = "backtest_close_execution_v3"
 
 
 def _execution_contract(algorithm: str, return_basis: str) -> dict:
-    data_dependent = algorithm in {"momentum", "dual_mmt"}
+    data_dependent = algorithm in LOOKS_AT_PRICES
     return {
         "calculation_version": BACKTEST_CALCULATION_VERSION,
         "return_basis": return_basis,
@@ -159,24 +160,6 @@ def _serialize_series(s: pd.Series, ndigits: int = 4) -> List[dict]:
     ]
 
 
-def _merged_period_returns(nav: pd.Series, bm: Optional[pd.Series], freq: str) -> List[dict]:
-    s = analytics.period_returns(nav, freq)
-    b = (
-        analytics.period_returns(bm, freq)
-        if bm is not None and not bm.empty
-        else pd.Series(dtype=float)
-    )
-    labels = sorted(set(s.index) | set(b.index))
-    return [
-        {
-            "label": label,
-            "strategy": round(float(s[label]) * 100, 2) if label in s.index else None,
-            "benchmark": round(float(b[label]) * 100, 2) if label in b.index else None,
-        }
-        for label in labels
-    ]
-
-
 def _recorded_benchmark(row: pd.DataFrame) -> Optional[str]:
     """저장 당시 config에 기록된 벤치마크 이름 — 기록이 없으면 None.
 
@@ -206,15 +189,30 @@ def _benchmark_of(row: pd.DataFrame) -> tuple[str, bool]:
     return (name, True) if name is not None else (DEFAULT_BENCHMARK, False)
 
 
-def _resolve_benchmark(bm_name: str, nav: pd.Series) -> pd.Series:
-    """전략 NAV 구간의 벤치마크 시계열 — 전략 시작(첫 공통 날짜) 기준 1000으로 리베이스."""
-    bm = index_prices.benchmark_nav(bm_name, nav.index.min().date(), nav.index.max().date())
+def _currency_of(row: pd.DataFrame) -> Optional[str]:
+    """저장 당시 기록한 통화. 기록이 없는 옛 저장본은 None — 비교 기준을 제 통화 그대로 둔다."""
+    try:
+        cfg = json.loads(row["config"].iloc[0] or "{}")
+    except (TypeError, ValueError, IndexError):
+        return None
+    currency = cfg.get("currency") if isinstance(cfg, dict) else None
+    return currency if currency in CURRENCIES else None
+
+
+def _resolve_benchmark(bm_name: str, nav: pd.Series, currency: Optional[str]) -> pd.Series:
+    """전략 NAV 구간의 벤치마크 시계열(전략의 통화). 전략과 함께 1000에서 출발하고, 늦게 시작하면 그날의 전략
+    값에서 출발한다 — 그 뒤의 두 선을 견줄 수 있게."""
+    bm = index_prices.benchmark_nav(
+        bm_name, nav.index.min().date(), nav.index.max().date(), currency=currency
+    )
     bm = bm.loc[nav.index.min() : nav.index.max()].dropna()
     if bm.empty:
         return bm
     common = bm.index.intersection(nav.index)
-    base = bm.loc[common[0]] if len(common) else bm.iloc[0]
-    return bm / base * 1000.0
+    if not len(common):
+        return bm / bm.iloc[0] * 1000.0
+    start = 1000.0 if common[0] == nav.index[0] else float(nav.loc[common[0]])
+    return bm / bm.loc[common[0]] * start
 
 
 def _build_response(
@@ -226,9 +224,11 @@ def _build_response(
     metric_series: pd.Series,
     price: pd.DataFrame,
     bm_name: str,
+    bm: pd.Series,
     calculation_contract: dict,
+    currency: str,
+    cost_bps: float,
 ) -> dict:
-    bm = _resolve_benchmark(bm_name, nav)
     bm_metrics = _short_metrics(result_metrics(bm)) if len(bm) > 1 else {}
 
     weights_long = weight.stack().reset_index()
@@ -259,6 +259,9 @@ def _build_response(
         "result_token": token,
         "strategy_name": strategy_name,
         "calculation_contract": calculation_contract,
+        "currency": currency,
+        "cost_bps": cost_bps,
+        "excess": backtest_check.excess(nav, bm) if len(bm) > 1 else None,
         "nav": _serialize_series(nav),
         "benchmark": {"name": bm_name, "nav": _serialize_series(bm)},
         "weights": weight_rows,
@@ -270,8 +273,8 @@ def _build_response(
             # drawdown은 % 값, rolling_sharpe는 비율 그대로
             "drawdown": _serialize_series(analytics.drawdown_series(nav) * 100, ndigits=2),
             "rolling_sharpe": _serialize_series(analytics.rolling_sharpe(nav), ndigits=3),
-            "yearly_returns": _merged_period_returns(nav, bm, "Y"),
-            "monthly_returns": _merged_period_returns(nav, bm, "M"),
+            "yearly_returns": backtest_check.period_table(nav, bm, "Y"),
+            "monthly_returns": backtest_check.period_table(nav, bm, "M"),
             # 종목별 근사 기여도 (%)
             "contribution": [
                 {"ticker": t, "value": round(float(v) * 100, 2)} for t, v in contrib.items()
@@ -319,19 +322,26 @@ def _run_and_respond(
         )
     calculation_contract = _execution_contract(algorithm, str(return_basis))
 
+    # 국내 종목만 담으면 달러를 골라도 원화로 계산한다 — 실제로 쓴 통화를 내려보내고 저장한다
+    if "US" not in {tickers_iso.get(t) for t in price.columns}:
+        currency = "KRW"
     if currency == "KRW":
         price = fx.to_krw(price, tickers_iso)
 
     bt = Backtest(strategy_name=strategy_name)
-    weight = bt.rebalance(
-        price=price,
-        method=algorithm,
-        freq=rebal_freq,
-        custom_weight=custom_weight,
-        params=params,
-        start=start,
-        end=end,
-    )
+
+    def simulate(frame: pd.DataFrame) -> pd.DataFrame:
+        return bt.rebalance(
+            price=frame,
+            method=algorithm,
+            freq=rebal_freq,
+            custom_weight=custom_weight,
+            params=params,
+            start=start,
+            end=end,
+        )
+
+    weight = simulate(price)
     if weight is None or weight.empty:
         raise HTTPException(
             status_code=400,
@@ -358,7 +368,8 @@ def _run_and_respond(
     metrics_row = pd.DataFrame([_short_metrics(metric_series)])
     _persist_result(token, weights=weight, nav=nav, metrics_row=metrics_row, config=config)
 
-    return _build_response(
+    bm = _resolve_benchmark(benchmark, nav, currency)
+    response = _build_response(
         token=token,
         strategy_name=strategy_name,
         weight=weight,
@@ -367,8 +378,55 @@ def _run_and_respond(
         metric_series=metric_series,
         price=price,
         bm_name=benchmark,
+        bm=bm,
         calculation_contract=calculation_contract,
+        currency=currency,
+        cost_bps=cost_bps,
     )
+    return response | _check_sections(
+        simulate=simulate if algorithm in LOOKS_AT_PRICES else None,
+        weight=weight,
+        price=price,
+        nav=nav,
+        algorithm=algorithm,
+        lookback_months=int((params or {}).get("lookback_months", 12)),
+        start=start,
+        end=end,
+        cost_bps=cost_bps,
+        return_basis=str(return_basis),
+        benchmark=benchmark,
+        bm=bm,
+    )
+
+
+def _check_sections(*, weight, price, nav, bm, cost_bps, end, simulate, **facts) -> dict:
+    """점검표·비용 바꿔 보기·아무렇게나 골랐을 때. 한 칸이 깨져도 백테스트 결과는 그대로 내려간다(null)."""
+    sections = {
+        "checks": lambda: backtest_check.checks(
+            simulate=simulate,
+            price=price,
+            weight=weight,
+            nav=nav,
+            cost_bps=cost_bps,
+            end=end,
+            benchmark_start=None if bm.empty else bm.index[0],
+            **facts,
+        ),
+        "cost_cases": lambda: backtest_check.cost_cases(weight, price, end, cost_bps, bm),
+        "random_pick": lambda: (
+            backtest_check.random_pick(weight, price, nav.index[-1], cost_bps)
+            if simulate
+            else {"verdict": None, "text": "정해 둔 비중으로 담아 고른 종목이 없으므로 견주지 않습니다."}
+        ),
+    }
+    out = {}
+    for key, build in sections.items():
+        try:
+            out[key] = build()
+        except Exception as e:
+            logger.exception(f"backtest {key} 계산 실패: {e}")
+            out[key] = None
+    return out
 
 
 @router.get("/algorithm", response_model=List[schemas.Strategy])
@@ -472,7 +530,9 @@ async def get_strategy_live(port_id: int):
     bm_name, bm_recorded = _benchmark_of(row)
     try:
         if not live.empty:
-            bmn = index_prices.benchmark_nav(bm_name, s.index.min().date(), None)
+            bmn = index_prices.benchmark_nav(
+                bm_name, s.index.min().date(), None, currency=_currency_of(row)
+            )
             bmn = bmn[bmn.index >= s.index.min()].dropna()
             if len(bmn) >= 2:
                 rebased = bmn / float(bmn.iloc[0]) * 1000.0
@@ -701,6 +761,12 @@ async def get_strategy_analytics(port_id: int):
     except Exception as e:
         logger.warning(f"analytics monthly 계산 실패: port_id={port_id}, error={e}")
 
+    yearly = None
+    try:
+        yearly = backtest_check.yearly(nav, bm_nav)
+    except Exception as e:
+        logger.warning(f"analytics yearly 계산 실패: port_id={port_id}, error={e}")
+
     trading = None
     if rebal_failed:
         logger.warning(f"analytics trading 생략: port_id={port_id}, rebal 로드 실패")
@@ -730,6 +796,7 @@ async def get_strategy_analytics(port_id: int):
         "phases": phases,
         "crisis": crisis,
         "monthly": monthly_section,
+        "yearly": yearly,
         "trading": trading,
         "notes": notes,
         "as_of": nav.index.max().strftime("%Y-%m-%d"),
@@ -811,7 +878,9 @@ async def set_benchmark(port_id: int):
 
     start = pd.Timestamp(period.start_date.values[0])
     end = pd.Timestamp(period.end_date.values[0])
-    bm = index_prices.benchmark_nav(bm_name, start.date(), end.date())
+    bm = index_prices.benchmark_nav(
+        bm_name, start.date(), end.date(), currency=_currency_of(row)
+    )
     bm = bm.loc[start:end].dropna()
     if len(bm) < 2:
         logger.info(f"Benchmark({bm_name}) 시계열 없음: port_id={port_id}")
@@ -932,10 +1001,8 @@ async def save_strategy(request: schemas.SaveStrategyRequest):
         bm_name = (config or {}).get("benchmark") or "SPY"
         nav = nav.copy()
         nav.index = pd.to_datetime(nav.index)
-        bm = index_prices.benchmark_nav(bm_name, nav.index.min().date(), nav.index.max().date())
-        bm = bm.loc[nav.index.min() : nav.index.max()].dropna()
+        bm = _resolve_benchmark(bm_name, nav, (config or {}).get("currency"))
         if not bm.empty:
-            bm = bm / bm.iloc[0] * 1000.0
             portfolio.save_benchmark_nav(port_id=port_id, nav_series=bm)
             if len(bm) > 1:
                 bm_metrics = _short_metrics(result_metrics(bm))

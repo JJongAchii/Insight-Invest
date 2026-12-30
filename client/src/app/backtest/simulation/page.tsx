@@ -5,6 +5,8 @@ import Link from "next/link";
 import SetStrategy from "./SetStrategy";
 import StrategyChart from "./StrategyChart";
 import StrategyMetrics from "./StrategyMetrics";
+import ResultChecks from "./ResultChecks";
+import YearlyTable from "../YearlyTable";
 import LoadingSpinner from "@/app/(components)/LoadingSpinner";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
 import PeriodBarChart from "@/components/charts/PeriodBarChart";
@@ -13,6 +15,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import StatusIcon from "@/components/info/StatusIcon";
 import { fmtNumber, fmtPct, fmtSignedPct } from "@/components/info/format";
+import { benchmarkName, costCase, yearlySummary } from "@/lib/backtestCheck.mjs";
 import {
   useRunBacktestMutation,
   BacktestPayload,
@@ -84,6 +87,8 @@ const Simulation = () => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>("performance");
   const [runError, setRunError] = useState<string | null>(null);
+  // The cost looked at belongs to one run; a new run shows its own cost again.
+  const [pickedCost, setPickedCost] = useState<{ token: string; bps: number } | null>(null);
 
   const [selectedTicker, setSelectedTicker] = useState<
     Record<string, SaveStrategyPayload>
@@ -141,6 +146,14 @@ const Simulation = () => {
   };
 
   const analytics = backtestResult?.analytics;
+  const setCost = backtestResult?.cost_bps;
+  const shown = costCase(
+    backtestResult?.cost_cases,
+    pickedCost && pickedCost.token === backtestResult?.result_token ? pickedCost.bps : null,
+    setCost
+  );
+  const headline = shown ?? backtestResult?.metrics.strategy;
+  const comparedWith = benchmarkName(backtestResult?.benchmark.name ?? "비교 기준");
 
   const monthlyReturns = useMemo(
     () => (analytics ? analytics.monthly_returns.slice(-36) : []),
@@ -226,7 +239,13 @@ const Simulation = () => {
               <span>·</span>
               <span>리밸런싱 기록 {rebalanceCount}회</span>
               <span>·</span>
-              <span>비교 기준 {backtestResult.benchmark.name}</span>
+              <span>비교 기준 {comparedWith}</span>
+              {backtestResult.currency && (
+                <>
+                  <span>·</span>
+                  <span>{backtestResult.currency === "KRW" ? "원화 기준" : "달러 기준"}</span>
+                </>
+              )}
             </div>
           </header>
 
@@ -238,10 +257,10 @@ const Simulation = () => {
           >
             <dl className="metric-strip min-w-[38rem] grid-cols-4 sm:min-w-0" aria-label="전략 핵심 지표">
               {[
-                ["연환산 수익률", fmtSignedPct(backtestResult.metrics.strategy.ann_ret, 2), backtestResult.metrics.strategy.ann_ret],
-                ["연환산 변동성", formatPct(backtestResult.metrics.strategy.ann_vol), null],
-                ["샤프 비율", formatNumber(backtestResult.metrics.strategy.sharpe), null],
-                ["최대 낙폭(MDD)", formatPct(backtestResult.metrics.strategy.mdd), backtestResult.metrics.strategy.mdd],
+                ["연환산 수익률", fmtSignedPct(headline?.ann_ret, 2), headline?.ann_ret],
+                ["연환산 변동성", formatPct(headline?.ann_vol), null],
+                ["샤프 비율", formatNumber(headline?.sharpe), null],
+                ["최대 낙폭(MDD)", formatPct(headline?.mdd), headline?.mdd],
               ].map(([label, value, signed]) => (
                 <div key={String(label)} className="metric-tile p-4 sm:p-5">
                   <dt className="metric-label">{String(label)}</dt>
@@ -252,6 +271,35 @@ const Simulation = () => {
               ))}
             </dl>
           </div>
+
+          {shown && (
+            <div className="flex flex-col gap-2" data-testid="cost-switch">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="text-sm text-ink-secondary">거래비용(편도)</span>
+                <div className="segmented-control" role="group" aria-label="거래비용 바꿔 보기">
+                  {backtestResult.cost_cases?.map((item) => (
+                    <button
+                      key={item.cost_bps}
+                      type="button"
+                      aria-pressed={item.cost_bps === shown.cost_bps}
+                      onClick={() => setPickedCost({ token: backtestResult.result_token, bps: item.cost_bps })}
+                    >
+                      {item.cost_bps === 0 ? "없음" : `${item.cost_bps}bp`}
+                      {item.cost_bps === setCost && " · 설정"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="break-keep text-sm leading-6 text-ink-secondary">{yearlySummary(shown.yearly, comparedWith)}</p>
+              {shown.cost_bps !== setCost && (
+                <p className="break-keep text-meta leading-5 text-ink-muted">
+                  위 네 지표와 연도별 수익률만 바뀝니다. 나머지는 설정한 {setCost === 0 ? "비용 없음" : `${setCost}bp`} 그대로입니다.
+                </p>
+              )}
+            </div>
+          )}
+
+          <ResultChecks result={backtestResult} />
 
       {backtestResult.calculation_contract && (
         <div className="rounded-xl border border-edge bg-raised px-4 py-3 text-meta text-ink-secondary">
@@ -369,7 +417,7 @@ const Simulation = () => {
             <h3 className="section-header">연도별 수익률</h3>
             {analytics && analytics.yearly_returns.length > 0 ? (
               <PeriodBarChart
-                data={toPeriodData(analytics.yearly_returns)}
+                data={toPeriodData(shown?.yearly.rows ?? analytics.yearly_returns)}
                 series={[
                   {
                     key: "strategy",
@@ -378,7 +426,7 @@ const Simulation = () => {
                   },
                   {
                     key: "benchmark",
-                    name: backtestResult?.benchmark.name ?? "비교 기준",
+                    name: comparedWith,
                     color: "var(--text-muted)",
                   },
                 ]}
@@ -390,6 +438,11 @@ const Simulation = () => {
                 title="연도별 수익 데이터가 없습니다"
                 hint="백테스트를 실행하면 기간별 수익이 표시됩니다"
               />
+            )}
+            {shown && (
+              <div className="mt-6">
+                <YearlyTable yearly={shown.yearly} benchmark={comparedWith} />
+              </div>
             )}
           </div>
           <div className="card">
@@ -405,7 +458,7 @@ const Simulation = () => {
                   },
                   {
                     key: "benchmark",
-                    name: backtestResult?.benchmark.name ?? "비교 기준",
+                    name: comparedWith,
                     color: "var(--text-muted)",
                   },
                 ]}

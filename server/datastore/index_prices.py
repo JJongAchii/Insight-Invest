@@ -11,23 +11,31 @@ from datetime import date
 import pandas as pd
 from qdata import api as qdata_api
 
-from datastore import prices
+from datastore import fx, prices
 
 logger = logging.getLogger(__name__)
 
 BENCHMARKS = ("SPY", "KOSPI", "KOSDAQ", "60_40")
+_KRX_CODE = {"KOSPI": "1001", "KOSDAQ": "2001"}
+_CURRENCY = {"SPY": "USD", "60_40": "USD", "KOSPI": "KRW", "KOSDAQ": "KRW"}
 
 
 def _fmt(d) -> str | None:
     return str(d) if d is not None else None
 
 
-def benchmark_nav(name: str, start_date=None, end_date=None) -> pd.Series:
-    """벤치마크의 일별 가격/NAV 시계열 (datetime 인덱스).
+def benchmark_nav(name: str, start_date=None, end_date=None, currency=None) -> pd.Series:
+    """벤치마크의 일별 가격/NAV 시계열 (datetime 인덱스). currency 를 주면 그 통화로 바꾼다.
 
     Raises:
         ValueError: 알 수 없는 벤치마크 이름
     """
+    series = _native(name, start_date, end_date)
+    return series if currency is None else fx.convert(series, _CURRENCY[name], currency)
+
+
+def _native(name: str, start_date, end_date) -> pd.Series:
+    """제 통화 그대로의 벤치마크."""
     start, end = _fmt(start_date), _fmt(end_date)
 
     if name == "SPY":
@@ -37,8 +45,8 @@ def benchmark_nav(name: str, start_date=None, end_date=None) -> pd.Series:
         return s
 
     if name in ("KOSPI", "KOSDAQ"):
-        df = qdata_api.load_krx_index(start=start, end=end)
-        df = df[df["index"] == name]
+        # 옛 load_krx_index 는 2016년부터뿐이라 그 전에 시작한 전략과 기간이 어긋난다
+        df = qdata_api.load_krx_index_prices(start=start, end=end, codes=[_KRX_CODE[name]])
         s = df.set_index("date")["close"].sort_index().dropna()
         s.index = pd.to_datetime(s.index)
         s.name = name

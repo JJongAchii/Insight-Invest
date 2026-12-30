@@ -172,6 +172,7 @@ def test_analytics_full_response_keys(full_fixture):
         "phases",
         "crisis",
         "monthly",
+        "yearly",
         "trading",
         "notes",
         "as_of",
@@ -559,7 +560,7 @@ def test_live_bm_extension_rebased_to_1000(tmp_path, monkeypatch):
         [500.0 + 2 * i for i in range(15)], index=live_idx, name="SPY"
     )
     monkeypatch.setattr(
-        bt.index_prices, "benchmark_nav", lambda name, start, end: bm_prices
+        bt.index_prices, "benchmark_nav", lambda name, start, end, currency=None: bm_prices
     )
 
     r = asyncio.run(bt.get_strategy_live(1))
@@ -602,7 +603,7 @@ def test_live_bm_extension_follows_recorded_benchmark(tmp_path, monkeypatch):
 
     requested = []
 
-    def fake_benchmark_nav(name, start, end):
+    def fake_benchmark_nav(name, start, end, currency=None):
         requested.append(name)
         return pd.Series([2500.0 + i for i in range(15)], index=live_idx, name=name)
 
@@ -625,7 +626,7 @@ def test_live_bm_extension_defaults_to_spy_when_no_benchmark_recorded(tmp_path, 
 
     requested = []
 
-    def fake_benchmark_nav(name, start, end):
+    def fake_benchmark_nav(name, start, end, currency=None):
         requested.append(name)
         return pd.Series([500.0 + i for i in range(15)], index=live_idx, name=name)
 
@@ -689,7 +690,7 @@ def test_bm_endpoint_computes_default_spy_when_nothing_recorded_or_saved(tmp_pat
 
     requested = []
 
-    def fake_benchmark_nav(name, start, end):
+    def fake_benchmark_nav(name, start, end, currency=None):
         requested.append(name)
         return pd.Series(np.linspace(400.0, 420.0, len(idx)), index=idx, name=name)
 
@@ -735,7 +736,7 @@ def test_bm_endpoint_computes_recorded_benchmark_when_not_saved(tmp_path, monkey
     wide_idx = pd.bdate_range("2023-12-01", periods=60)  # 전략 구간보다 앞뒤로 넓다
     raw = pd.Series(np.linspace(50.0, 65.0, len(wide_idx)), index=wide_idx, name="60_40")
 
-    def fake_benchmark_nav(name, start, end):
+    def fake_benchmark_nav(name, start, end, currency=None):
         requested.append(name)
         return raw
 
@@ -774,3 +775,23 @@ def test_analytics_compares_saved_bm_when_benchmark_name_not_recorded(tmp_path, 
     assert r["rolling"] is not None and len(r["rolling"]["rows"]) > 0
     assert r["rolling"]["bm_rows"] is not None
     assert r["monthly"]["win_rate_vs_bm"] is not None
+
+
+def test_analytics_carries_every_year_of_a_saved_strategy(tmp_path, monkeypatch):
+    """저장된 전략도 시작한 해부터 모두 — 반쪽 해는 표시한다."""
+    _seed_portfolio(tmp_path, monkeypatch, port_id=1)
+    idx = pd.bdate_range("2020-07-01", "2023-03-31")
+    nav = _seed_nav(tmp_path, 1, idx)
+    _seed_bm_nav(tmp_path, 1, idx)
+    import app.routers.backtest as bt
+
+    yearly = asyncio.run(bt.get_strategy_analytics(1))["yearly"]
+    assert [(r["label"], r["partial"]) for r in yearly["rows"]] == [
+        ("2020", True),
+        ("2021", False),
+        ("2022", False),
+        ("2023", True),
+    ]
+    assert yearly["full"] == yearly["compared"] == 2
+    whole = np.prod([1 + r["strategy"] / 100 for r in yearly["rows"]])
+    assert whole == pytest.approx(nav.iloc[-1] / 1000, rel=1e-3)
