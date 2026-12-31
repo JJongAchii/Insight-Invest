@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import TimeSeriesChart from "@/components/charts/TimeSeriesChart";
 import EmptyState from "@/components/ui/EmptyState";
 import { fmtNumber } from "@/components/info/format";
+import { benchmarkName } from "@/lib/backtestCheck.mjs";
 import { NavPoint } from "@/state/api";
 
 interface StrategyChartProps {
@@ -55,7 +56,7 @@ const StrategyChart: React.FC<StrategyChartProps> = ({
         ? [
             {
               key: "benchmark",
-              name: benchmark.name,
+              name: benchmarkName(benchmark.name),
               color: "var(--text-muted)",
             },
           ]

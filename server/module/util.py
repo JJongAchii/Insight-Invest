@@ -190,7 +190,8 @@ def calculate_nav(
         # rebal_weights.index 슬라이스 밖이라 커브에 영향이 없다.
         clipped = truncate_to_common_history(price_slice)
         stop_early = len(clipped) < len(price_slice)
-        price_slice = clipped
+        # 중간에 빠진 날은 앞날 값으로 잇는다 — 두면 그날 그 종목의 값이 0이 된다
+        price_slice = clipped.ffill()
         if price_slice.empty:
             break
 
