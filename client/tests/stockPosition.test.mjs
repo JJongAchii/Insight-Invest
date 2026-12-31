@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fmtKrwChange } from "../src/lib/money.mjs";
 import {
   PER_RULE, answerState, dayText, flowAmount, flowUnit, flowUnits, flowsNote, holdingBaseline, holdingStateText, holdingText, medianSpan, pointText, priceBaseline, priceText,
-  rangeText, ratioBaseline, ratioDaysLine, ratioStateText, ratioText, shareText, shortDetail, spanWords, windowLine,
+  rangeText, ratioBaseline, ratioDaysLine, ratioStateText, ratioText, shareText, shortDetail, spanWords, splitStateText, windowLine,
 } from "../src/lib/stockPosition.mjs";
 
 const M = "−";
@@ -25,6 +25,20 @@ test("dates read as month and day, with the year when it differs", () => {
   assert.equal(dayText("2019-05-02", "2026-12-17"), "2019년 5월 2일");
   assert.equal(dayText("2019-05-02"), "2019년 5월 2일");
   assert.equal(dayText(null), "—");
+});
+
+test("why the year is not split: only what the PER row does not already say", () => {
+  const why = (state, end = null) => splitStateText({ state, end });
+  assert.equal(why("ok"), null);
+  assert.equal(why("loss", "then"), "1년 전 PER에 쓰던 결산이 적자라 이익과 PER로 나누지 않습니다.");
+  assert.equal(why("unpublished", "then"), "1년 전에는 KRX가 PER을 내지 않아 이익과 PER로 나누지 않습니다.");
+  assert.equal(why("tiny"), "이익이 아주 적어 이익과 PER로 나누지 않습니다.");
+  assert.equal(why("rebased"), "1년 사이 기준가가 바뀐 날 KRX가 주당 이익을 같은 비율로 고치지 않아, 이익과 PER로 나누지 않습니다.");
+  assert.equal(why("awaiting"), "KRX가 오늘 주당 이익을 내면 이익과 PER로 나눠 보여 드립니다.");
+  for (const end of ["now", "both"]) assert.equal(why("loss", end), null, "The PER row says it");
+  assert.equal(why("new"), null, "The 1-year change itself is missing");
+  assert.equal(splitStateText(undefined), null, "Files from before the split");
+  assert.equal(splitStateText(null), null);
 });
 
 test("levels: won with separators, PER one decimal and PBR two", () => {

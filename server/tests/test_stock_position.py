@@ -453,6 +453,116 @@ def test_foreign_states_without_a_position():
     assert short["state"] == "short" and short["value"] is not None and short["pctile"] is None
 
 
+# ---------------------------------------------------------------- 1년 변화를 이익과 PER로 나누기
+
+SPLIT_DAYS = pd.bdate_range("2025-12-01", AS_OF)
+MAY = _ts("2026-05-04")  # KRX가 새 사업연도 이익으로 바꾸는 날
+
+
+def _split(eps, *, adj=None, factor=None, per=None, pbr=None, then="2025-12-17"):
+    """날짜 → 값 함수로 한 종목의 1년을 만들어 나눈다."""
+
+    def series(fn, default):
+        return pd.Series([float((fn or default)(day)) for day in SPLIT_DAYS], index=SPLIT_DAYS)
+
+    adj = series(adj, lambda day: 150.0 if day >= MAY else 100.0) * 100
+    factor = series(factor, lambda day: 1.0)
+    eps = series(eps, None)
+    per = series(per, None) if per else (adj / factor / eps.where(eps > 0)).round(2).fillna(0)
+    pbr = series(pbr, lambda day: 1.0)
+    resets = sp.eps_resets(factor.to_frame("t"), eps.to_frame("t"))["t"]
+    then = None if then is None else _ts(then)
+    return sp.year_split(adj, factor, eps, per, pbr, resets, then, AS_OF)
+
+
+def test_a_year_of_price_change_splits_into_earnings_and_per():
+    out = _split(lambda day: 1_200 if day >= MAY else 1_000)
+    assert out["state"] == "ok" and out["base_date"] == _ts("2025-12-17")
+    assert out["eps_chg"] == 0.2 and out["per_chg"] == 0.25
+    assert out["per_then"] == 10.0 and out["per_now"] == 12.5
+    assert out["sentence"] == "이익이 늘었고 주가는 그보다 더 올랐습니다."
+
+
+def test_the_shown_per_is_the_published_one():
+    """15,000원 ÷ 3,615원 = 4.1494배를 KRX는 4.15로 낸다 — 카드의 PER 줄처럼 4.2로 보인다."""
+    assert _split(lambda day: 3_615)["per_now"] == 4.2
+
+
+def test_a_split_that_krx_carried_into_the_earnings_is_not_a_change():
+    day = _ts("2026-08-03")  # 5:1 분할
+    out = _split(
+        lambda d: 240 if d >= day else 1_200 if d >= MAY else 1_000,
+        factor=lambda d: 1.0 if d >= day else 0.2,
+    )
+    assert out["state"] == "ok" and out["eps_chg"] == 0.2 and out["per_chg"] == 0.25
+
+
+@pytest.mark.parametrize("eps_after", [1_200, 1_150])
+def test_a_rights_issue_without_matching_earnings_is_not_split(eps_after):
+    day = _ts("2026-08-03")
+    out = _split(
+        lambda d: eps_after if d >= day else 1_200 if d >= MAY else 1_000,
+        factor=lambda d: 1.0 if d >= day else 0.8,
+    )
+    assert out["state"] == "rebased" and out["eps_chg"] is None and out["sentence"] is None
+
+
+def test_a_reset_before_the_year_does_not_matter():
+    day = _ts("2025-12-10")
+    out = _split(lambda d: 1_200 if d >= MAY else 1_000, factor=lambda d: 1.0 if d >= day else 0.8)
+    assert out["state"] == "ok"
+
+
+def test_an_earnings_update_on_an_ordinary_day_counts_as_earnings():
+    """3월·6월 결산 회사는 5월이 아닌 달에 이익이 바뀐다."""
+    assert _split(lambda d: 1_500 if d >= _ts("2026-09-18") else 1_000)["eps_chg"] == 0.5
+
+
+@pytest.mark.parametrize(
+    ("now", "then", "pbr", "state", "end"),
+    [
+        (0, 1_000, 1.0, "loss", "now"),
+        (1_000, 0, 1.0, "loss", "then"),
+        (0, 0, 1.0, "loss", "both"),
+        (0, 0, 0.0, "unpublished", "both"),
+        (float("nan"), 1_000, 1.0, "unpublished", "now"),
+    ],
+)
+def test_no_split_without_earnings_at_both_ends(now, then, pbr, state, end):
+    out = _split(lambda d: now if d >= MAY else then, pbr=lambda d: pbr)
+    assert (out["state"], out["end"]) == (state, end)
+    assert out["eps_chg"] is None and out["per_chg"] is None
+
+
+@pytest.mark.parametrize(("now", "then"), [(49, 1_000), (1_000, 49), (74, 1_000)])
+def test_tiny_earnings_are_not_split(now, then):
+    """주당 50원 미만이거나 PER이 200을 넘는다(15,000원 ÷ 74원)."""
+    assert _split(lambda d: now if d >= MAY else then)["state"] == "tiny"
+
+
+def test_no_split_without_a_year_of_prices():
+    assert _split(lambda d: 1_000, then=None)["state"] == "new"
+
+
+@pytest.mark.parametrize(
+    ("price", "eps", "sentence"),
+    [
+        (0.1, 0.3, "주가가 이익이 는 만큼은 오르지 않았습니다."),
+        (-0.1, 0.3, "이익은 늘었는데 주가는 내렸습니다."),
+        (-0.5, -0.2, "이익이 줄었고 주가는 그보다 더 내렸습니다."),
+        (-0.1, -0.3, "주가가 이익이 준 만큼은 내리지 않았습니다."),
+        (0.2, -0.3, "이익은 줄었는데 주가는 올랐습니다."),
+        (0.2, 0.2, "주가가 이익만큼 움직였습니다."),
+        (0.2, 0.0001, "이익이 그대로라 주가 변화가 모두 PER 변화입니다."),
+        (0.0, 0.2, "이익이 늘었지만 주가는 그대로입니다."),
+        (0.0, -0.2, "이익이 줄었지만 주가는 그대로입니다."),
+        (0.0, 0.0, "주가도 이익도 거의 그대로입니다."),
+    ],
+)
+def test_split_sentence_follows_the_shown_numbers(price, eps, sentence):
+    assert sp.split_sentence(price, eps, (1 + price) / (1 + eps) - 1) == sentence
+
+
 # ---------------------------------------------------------------- 결론 문장
 
 
@@ -781,6 +891,10 @@ def _lake():
                 per, pbr = 12.0 + n % 7, 1.5
             fund_rows.append((day, ticker, per, pbr))
     fundamentals = pd.DataFrame(fund_rows, columns=["date", "ticker", "per", "pbr"])
+    eps = fundamentals[["date", "ticker"]].assign(eps=0.0)
+    for ticker, then, now in (("000010", 800, 1_000), ("000030", 400, 300)):
+        mine = eps["ticker"] == ticker
+        eps.loc[mine, "eps"] = np.where(eps.loc[mine, "date"] >= MAY, now, then)
 
     flow_days = days[days >= AS_OF - pd.DateOffset(years=3)]
     flow_days = flow_days[flow_days != MISSING_FLOW_DAY]
@@ -826,6 +940,7 @@ def _lake():
         "prices": prices,
         "foreign": foreign,
         "fundamentals": fundamentals,
+        "eps": eps,
         "flows": flows,
         "sectors": sectors,
         "names": names,
@@ -846,6 +961,7 @@ def built(lake):
         lake["sectors"],
         lake["names"],
         lake["foreign"],
+        lake["eps"],
     )
 
 
@@ -872,7 +988,7 @@ def test_one_row_per_listed_ticker_sorted_with_one_shared_common_part(built):
         "0009K0",
     ]
     assert set(built["as_of"]) == {"2026-12-17"}
-    assert set(built["calculation_version"]) == {"kr_stock_position_v2"}
+    assert set(built["calculation_version"]) == {"kr_stock_position_v3"}
     assert built["common_json"].nunique() == 1
     for text in [*built["report_json"], built["common_json"].iloc[0]]:
         json.loads(text, parse_constant=lambda name: pytest.fail(f"엄격한 JSON이 아니다: {name}"))
@@ -947,14 +1063,45 @@ def test_built_foreign_rate_on_a_split_or_merge_day(lake, rate, adj, shares, sta
     today = (foreign["ticker"] == "000010") & (foreign["date"] == AS_OF)
     foreign.loc[today, "foreign_pct"] = rate
     parts = [lake[k] for k in ("fundamentals", "flows", "sectors", "names")]
-    built = sp.build_rows(prices, *parts, foreign)
+    built = sp.build_rows(prices, *parts, foreign, lake["eps"])
     out = _report(built, "000010")["foreign"]
     assert out["state"] == state and out["value"] == (None if state == "rebased" else rate)
 
 
+def test_built_split_multiplies_back_to_the_price_change(built, lake):
+    report = _report(built, "000010")
+    split, price = report["split"], report["price"]
+    assert split["state"] == "ok" and split["base_date"] == price["year_ago_date"]
+    assert split["eps_chg"] == 0.25
+    product = (1 + split["eps_chg"]) * (1 + split["per_chg"]) - 1
+    assert product == pytest.approx(price["chg_1y"], abs=2e-6)
+    assert _report(built, "000020")["split"]["state"] == "loss"
+    assert _report(built, "000050")["split"]["state"] == "unpublished"
+    assert _report(built, "0009K0")["split"]["state"] == "unpublished"
+    assert _report(built, "000035")["split"] is None  # 우선주
+    counts = json.loads(built["common_json"].iloc[0])["coverage"]["split"]
+    assert counts == {
+        "ok": 2,
+        "tiny": 0,
+        "loss": 1,
+        "unpublished": 2,
+        "rebased": 0,
+        "new": 0,
+        "awaiting": 0,
+    }
+
+
+def test_built_split_waits_for_the_day_of_the_price(lake):
+    """이익이 시세보다 하루 늦으면 다른 날끼리 나누지 않는다."""
+    parts = [lake[k] for k in ("prices", "fundamentals", "flows", "sectors", "names", "foreign")]
+    late = lake["eps"][lake["eps"]["date"] < AS_OF]
+    built = sp.build_rows(*parts, late)
+    assert _report(built, "000010")["split"]["state"] == "awaiting"
+
+
 def test_built_without_foreign_holdings_says_it_is_waiting(lake):
     parts = [lake[k] for k in ("prices", "fundamentals", "flows", "sectors", "names")]
-    built = sp.build_rows(*parts, None)
+    built = sp.build_rows(*parts, None, lake["eps"])
     report = _report(built, "000010")
     assert report["foreign"]["state"] == "awaiting" and report["price"]["pctile"] is not None
     assert report["data_state"]["foreign_as_of"] is None
@@ -994,7 +1141,9 @@ def test_built_ratio_missing_on_the_last_day_is_not_filled_with_an_older_one(lak
     fund = lake["fundamentals"]
     last = (fund["ticker"] == "000010") & (fund["date"] == fund["date"].max())
     rows = sp.build_rows(
-        lake["prices"], fund[~last], lake["flows"], lake["sectors"], lake["names"], lake["foreign"]
+        lake["prices"],
+        fund[~last],
+        *(lake[key] for key in ("flows", "sectors", "names", "foreign", "eps")),
     )
     report = _report(rows, "000010")
     assert (report["per"]["state"], report["per"]["value"]) == ("missing", None)
@@ -1065,6 +1214,9 @@ def _loaders(monkeypatch, tmp_path, lake, prices=None, foreign=True):
         return (lake["prices"] if prices is None else prices).copy()
 
     def load_krx_fundamental(start=None, end=None, tickers=None, market=None, columns=None):
+        if columns == ["eps"]:
+            seen["eps"] = start
+            return lake["eps"][lake["eps"]["date"] >= start].copy()
         seen["fundamental"] = (start, columns)
         return lake["fundamentals"].copy()
 
@@ -1099,6 +1251,7 @@ def test_builder_reads_ten_years_and_the_app_flows_file(monkeypatch, tmp_path, c
     assert seen["prices"][1] == ["market", "close", "adj_close", "mktcap"]
     assert seen["fundamental"][1] == ["per", "pbr"]
     assert seen["master"] == "2026-12-17"
+    assert seen["eps"] == "2025-11-02"  # 365일 전에서 45일 더
     start = pd.Timestamp(seen["prices"][0])
     assert start <= pd.Timestamp.today() - pd.DateOffset(years=10, days=44)
     # 이름은 기준일 종목 마스터가 업종 스냅샷보다 먼저다
@@ -1110,6 +1263,7 @@ def test_builder_reads_ten_years_and_the_app_flows_file(monkeypatch, tmp_path, c
     assert "[stock_position] 2026-12-17 종목 7개(보통주 5, 우선주 1, 스팩 1)" in log
     assert seen["foreign"] == (seen["prices"][0], ["foreign_pct"])
     assert "외국인 보유 2026-12-17(ok 2, short 2, missing 1)" in log
+    assert "1년 변화 나누기(ok 2, loss 1, unpublished 2)" in log
 
 
 def test_builder_goes_on_before_foreign_holdings_are_collected(monkeypatch, tmp_path, capsys, lake):

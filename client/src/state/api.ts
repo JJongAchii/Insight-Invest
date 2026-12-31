@@ -2876,6 +2876,22 @@ export interface InsightStockPrice {
   chg_1y: number | null;
 }
 
+/**
+ * The 1-year change split into earnings per share and PER: (1 + chg_1y) = (1 + eps_chg) × (1 + per_chg). The earnings are
+ * the fiscal-year figure KRX divides by, which changes once a year in early May.
+ */
+export interface InsightStockSplit {
+  state: "ok" | "tiny" | "loss" | "unpublished" | "rebased" | "new" | "awaiting";
+  /** Which end has no PER (loss, unpublished). */
+  end: "now" | "then" | "both" | null;
+  base_date: string | null;
+  eps_chg: number | null;
+  per_chg: number | null;
+  per_now: number | null;
+  per_then: number | null;
+  sentence: string | null;
+}
+
 /** PER or PBR position on KRX's published values (trailing), days at or below zero dropped. */
 export interface InsightStockRatio {
   state: StockRatioState;
@@ -2956,6 +2972,8 @@ export interface InsightStockPosition {
     spac_merger: number;
     per: Record<StockRatioState, number>;
     pbr: Record<StockRatioState, number>;
+    /** Absent in files from before 2027-01. */
+    split?: Record<InsightStockSplit["state"], number>;
     foreign?: Record<InsightStockForeign["state"], number>;
   };
   method: { notes: string[] };
@@ -2968,6 +2986,8 @@ export interface InsightStockPosition {
   status: "ok" | "excluded";
   sentence: string;
   price: InsightStockPrice | null;
+  /** Null for preferred shares and SPACs; absent in files from before 2027-01. */
+  split?: InsightStockSplit | null;
   per: InsightStockRatio | null;
   pbr: InsightStockRatio | null;
   /** Absent in files built before the holdings were collected. */

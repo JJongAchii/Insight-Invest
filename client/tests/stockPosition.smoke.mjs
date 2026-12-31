@@ -233,7 +233,11 @@ try {
     assert.equal(flat(await positionCard(page).getByRole("region", { name: "데이터 상태" }).innerText()),
       "확정 12월 17일 종가 · KRX · 12월 16일 기준 · KRX 외국인 보유 · 매일 21시 갱신");
     assert.equal(await seen(metric(page, "price")),
-      "주가 54,300원 종가 10년 중 상위 18% 10년 중앙값 41,250원 · 하위 5% 선 30,120원 고점 대비 −12.1% 52주 범위 61% 1년 전 대비 +35.2%");
+      "주가 54,300원 종가 10년 중 상위 18% 10년 중앙값 41,250원 · 하위 5% 선 30,120원 고점 대비 −12.1% 52주 범위 61% 1년 전 대비 +35.2% "
+      + "1년 변화를 나누면 주당 이익 +50.0% PER −9.8% 10.9배 → 9.8배 주가가 이익이 는 만큼은 오르지 않았습니다. KRX가 PER에 쓰는 지난 사업연도 이익 기준입니다.");
+    const split = metric(page, "price").locator("[data-split] dl > div");
+    assert.match(await split.nth(0).locator("dd span").first().getAttribute("class"), /metric-positive/);
+    assert.match(await split.nth(1).locator("dd span").first().getAttribute("class"), /metric-negative/);
     assert.equal(await seen(metric(page, "per")), "PER 9.8배 10년 중앙값 11.2배보다 낮음 · 하위 18% 하위 5% 선 7.4배");
     assert.equal(await seen(metric(page, "pbr")), "PBR 1.50배 10년 중앙값 1.32배보다 높음 · 상위 39% 하위 5% 선 0.91배");
     assert.equal(await seen(metric(page, "foreign")),
@@ -260,7 +264,7 @@ try {
     assert.equal(await details.getAttribute("open"), null, "Folded until asked");
     await details.locator("summary").click();
     for (const note of METHOD_NOTES) await details.getByText(note, { exact: true }).waitFor();
-    await details.getByText("계산 kr_stock_position_v2 · 국내 종목 1,200개 중 위치를 낸 보통주 950개, 표본 부족 150개, 우선주 60개·스팩 40개 제외", { exact: true }).waitFor();
+    await details.getByText("계산 kr_stock_position_v3 · 국내 종목 1,200개 중 위치를 낸 보통주 950개, 표본 부족 150개, 우선주 60개·스팩 40개 제외", { exact: true }).waitFor();
     await readable(page);
     await shot(page, "stock-position-1280-dark");
     await details.locator("summary").click();
@@ -279,7 +283,8 @@ try {
     const { report } = STOCKS[7002];
     assert.equal(await positionCard(page).getByRole("heading", { level: 2 }).innerText(), report.sentence);
     assert.equal(await seen(metric(page, "price")),
-      "주가 12,850원 종가 표본 부족 · 2024년 6월 3일 상장 · 3년 미만 상장 이후 고점 대비 −30.2% 52주 범위 40% 1년 전 대비 +14.7%");
+      "주가 12,850원 종가 표본 부족 · 2024년 6월 3일 상장 · 3년 미만 상장 이후 고점 대비 −30.2% 52주 범위 40% 1년 전 대비 +14.7% "
+      + "1년 전 PER에 쓰던 결산이 적자라 이익과 PER로 나누지 않습니다.");
     assert.equal(await metric(page, "price").locator("[data-bar]").count(), 0, "No bar without a position");
     assert.equal(await seen(metric(page, "per")), "PER 31.2배 표본 부족 상장 3년 미만");
     assert.equal(await seen(metric(page, "pbr")), "PBR 2.41배 표본 부족 상장 3년 미만");

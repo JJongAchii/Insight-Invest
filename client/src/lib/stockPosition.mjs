@@ -121,6 +121,29 @@ function medianWords(position, digits, unit, basis) {
   return `${medianSpan(basis)} 중앙값 ${median}${unit}${relation} · ${words}`;
 }
 
+/**
+ * 1년 변화를 이익과 PER로 나누지 않는 까닭. 오늘 PER이 없는 종목은 PER 줄이 이미 말하므로 null이다.
+ * @param {{ state: string, end: "now" | "then" | "both" | null } | null | undefined} split
+ * @returns {string | null}
+ */
+export function splitStateText(split) {
+  if (!split || split.end === "now" || split.end === "both") return null;
+  switch (split.state) {
+    case "loss":
+      return "1년 전 PER에 쓰던 결산이 적자라 이익과 PER로 나누지 않습니다.";
+    case "unpublished":
+      return "1년 전에는 KRX가 PER을 내지 않아 이익과 PER로 나누지 않습니다.";
+    case "tiny":
+      return "이익이 아주 적어 이익과 PER로 나누지 않습니다.";
+    case "rebased":
+      return "1년 사이 기준가가 바뀐 날 KRX가 주당 이익을 같은 비율로 고치지 않아, 이익과 PER로 나누지 않습니다.";
+    case "awaiting":
+      return "KRX가 오늘 주당 이익을 내면 이익과 PER로 나눠 보여 드립니다.";
+    default:
+      return null;
+  }
+}
+
 // ---------------------------------------------------------------- 외국인 지분율 (§5)
 
 /** KRX가 내는 자릿수 그대로: holdingText(50.57) → "50.57%". @param {number | null | undefined} value */

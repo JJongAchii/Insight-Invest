@@ -9,6 +9,7 @@ import {
   type InsightStockPosition,
   type InsightStockPrice,
   type InsightStockRatio,
+  type InsightStockSplit,
 } from "@/state/api";
 import { DataState, DASH, MethodNote, PanelHeader, StreakBadge, fmtSignedRatio, josa, percentileText } from "@/components/info";
 import type { PanelChip } from "@/components/info";
@@ -37,6 +38,7 @@ import {
   shareText,
   shortDetail,
   spanWords,
+  splitStateText,
   windowLine,
 } from "@/lib/stockPosition.mjs";
 
@@ -172,7 +174,44 @@ function PriceFacts({ price }: { price: InsightStockPrice }) {
   );
 }
 
-function PriceRow({ price }: { price: InsightStockPrice }) {
+/** The 1-year change above, split into earnings and PER, or one line on why it is not. */
+function YearSplit({ split }: { split: InsightStockSplit | null | undefined }) {
+  const why = splitStateText(split);
+  if (why) {
+    return (
+      <p className="break-keep text-meta leading-5 text-ink-muted" data-split={split?.state}>
+        {why}
+      </p>
+    );
+  }
+  if (!split || split.state !== "ok" || split.eps_chg === null || split.per_chg === null) return null;
+  return (
+    <div data-split="ok">
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-meta leading-5">
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-ink-muted">1년 변화를 나누면 주당 이익</dt>
+          <dd>
+            <span className={changeClass(split.eps_chg)}>{fmtSignedRatio(split.eps_chg, 1)}</span>
+          </dd>
+        </div>
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-ink-muted">PER</dt>
+          <dd className="flex flex-wrap items-baseline gap-x-1.5">
+            <span className={changeClass(split.per_chg)}>{fmtSignedRatio(split.per_chg, 1)}</span>
+            <span className="num whitespace-nowrap text-meta leading-5 text-ink-muted">
+              {ratioText("per", split.per_then)} → {ratioText("per", split.per_now)}
+            </span>
+          </dd>
+        </div>
+      </dl>
+      <p className="break-keep text-meta leading-5 text-ink-secondary">
+        {split.sentence} <span className="text-ink-muted">KRX가 PER에 쓰는 지난 사업연도 이익 기준입니다.</span>
+      </p>
+    </div>
+  );
+}
+
+function PriceRow({ price, split }: { price: InsightStockPrice; split: InsightStockSplit | null | undefined }) {
   return (
     <MetricRow label="주가" value={priceText(price.close)} valueNote="종가" testId="price">
       {price.short || price.pctile === null ? (
@@ -189,6 +228,7 @@ function PriceRow({ price }: { price: InsightStockPrice }) {
         </>
       )}
       <PriceFacts price={price} />
+      <YearSplit split={split} />
     </MetricRow>
   );
 }
@@ -306,7 +346,7 @@ function PositionCard({ report }: { report: InsightStockPosition }) {
             재고, PER·PBR은 적자나 자본 0 이하로 값이 없던 날을 빼고 잽니다.
           </ReadingLine>
           <div className="divide-y divide-edge">
-            <PriceRow price={price} />
+            <PriceRow price={price} split={report.split} />
             <RatioRow metric="per" ratio={per} price={price} />
             <RatioRow metric="pbr" ratio={pbr} price={price} />
             <ForeignRow holding={report.foreign ?? NOT_COLLECTED} price={price} />
