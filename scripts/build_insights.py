@@ -949,7 +949,7 @@ def build_stock_position() -> pd.DataFrame:
 
     읽기만 한다. 레이크에서 '오늘 − 10년 − 45일'부터 종목 시세 [market, close, adj_close, mktcap]와 KRX PER·PBR을,
     업종 스냅샷 전체의 이름(스팩 시절)과 기준일 종목 마스터의 이름을 읽는다. 기준일은 시세의 마지막 거래일이고 벽시계는
-    읽기 시작점에만 쓴다. 수급은 같은 회차 KR 빌드가 먼저 쓴 insight/flows_by_ticker.parquet(최근 3년)을 읽는다.
+    읽기 시작점에만 쓴다. 1년 변화를 나누는 주당 이익은 최근 410일만 읽는다. 수급은 같은 회차 KR 빌드가 먼저 쓴 insight/flows_by_ticker.parquet(최근 3년)을 읽는다.
     """
     start = pd.Timestamp.today().normalize() - pd.DateOffset(
         years=stock_position.WINDOW_YEARS, days=stock_position.LOAD_MARGIN_DAYS
@@ -980,18 +980,23 @@ def build_stock_position() -> pd.DataFrame:
         )
     except FileNotFoundError:  # 첫 수집 전 — 화면이 '수집 준비 중'이라고 밝힌다
         foreign = None
-    df = stock_position.build_rows(prices, fundamentals, flows, sectors, names, foreign)
+    year = as_of - pd.DateOffset(
+        days=stock_position.YEAR_AGO_DAYS + stock_position.LOAD_MARGIN_DAYS
+    )
+    eps = qdata_api.load_krx_fundamental(start=year.strftime("%Y-%m-%d"), columns=["eps"])
+    df = stock_position.build_rows(prices, fundamentals, flows, sectors, names, foreign, eps)
     common = json.loads(df["common_json"].iloc[0])
     coverage, state = common["coverage"], common["data_state"]
     per = ", ".join(f"{key} {count}" for key, count in coverage["per"].items() if count)
     pbr = ", ".join(f"{key} {count}" for key, count in coverage["pbr"].items() if count)
     holding = ", ".join(f"{key} {count}" for key, count in coverage["foreign"].items() if count)
+    split = ", ".join(f"{key} {count}" for key, count in coverage["split"].items() if count)
     print(
         f"[stock_position] {common['as_of']} 종목 {coverage['listed']:,}개(보통주 {coverage['common']:,}, "
         f"우선주 {coverage['preferred']}, 스팩 {coverage['spac']}), 표본 부족 {coverage['short']}, "
         f"창 근거 10년 {coverage['ten_years']:,}·상장 이후 {coverage['listing']}·스팩 합병 이후 "
         f"{coverage['spac_merger']}, PER({per}), PBR({pbr}), 발표값 {state['fundamental_as_of']}, "
-        f"외국인 보유 {state['foreign_as_of'] or '없음'}({holding}), "
+        f"외국인 보유 {state['foreign_as_of'] or '없음'}({holding}), 1년 변화 나누기({split}), "
         f"수급 {state['flows_as_of']}(빠진 날 {len(common['flows_missing'])}일)"
     )
     return df

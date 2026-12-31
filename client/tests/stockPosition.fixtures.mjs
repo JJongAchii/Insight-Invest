@@ -11,12 +11,13 @@ export const METHOD_NOTES = [
   "PER·PBR은 KRX가 매일 내는 값으로, 지난 결산 이익·순자산 기준입니다. 컨센서스 선행 이익은 쓰지 않습니다. 적자로 PER이 없던 날과 자본이 0 이하로 PBR이 없던 날은 분포에서 뺍니다. 남은 날이 최근 3년 거래일 수보다 적으면 위치를 내지 않습니다.",
   "외국인 지분율은 KRX가 거래일마다 내는 값(외국인 보유 수량 ÷ 상장주식수, 소수 둘째 자리)입니다. 1년 전 대비는 두 지분율의 차이(%p)입니다. 창 안의 모든 거래일을 받기 전에는 위치·중앙값·하위 5% 선을 내지 않습니다. 하루만 3%p 넘게 튀었다가 돌아온 값은 비교에서 뺍니다. 주식 분할·병합 첫날 지분율도 1%p 넘게 움직였으면 그날은 지분율을 내지 않습니다. 보유 수량이 아직 새 주식 수에 맞춰지지 않은 값이 나오는 일이 있기 때문입니다.",
   "수급은 한국 시장 투자자 수급 탭의 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 방향이 이어진 기록일 수이고 260일에서 멈춥니다.",
+  "1년 전 대비를 이익과 PER로 나눈 값은 (1 + 주가) = (1 + 주당 이익) × (1 + PER)로 셉니다. 이익은 KRX가 PER에 쓰는 지난 사업연도 주당 이익이라 대부분 5월 첫 거래일에 한 번 바뀝니다. 한쪽이라도 PER이 없거나 200을 넘거나 주당 이익이 50원보다 적으면 나누지 않습니다. 권리락·분할로 기준가가 바뀐 날 KRX가 주당 이익을 같은 비율로 고치지 않은 종목도 나누지 않습니다. 없던 이익 변화가 생기기 때문입니다.",
   "우선주와 스팩은 위치를 내지 않습니다. 수급은 '우선주'·'스팩' 꼬리표를 붙여 보입니다.",
 ];
 
 const COMMON = {
   as_of: AS_OF,
-  calculation_version: "kr_stock_position_v2",
+  calculation_version: "kr_stock_position_v3",
   data_state: {
     status: "confirmed",
     source: "KRX",
@@ -41,6 +42,8 @@ const row = (investor, d1, d5, d20, pct20, streak) => ({
 });
 const TEN_YEARS = { basis: "ten_years", origin: null, window_start: "2016-12-19", years: 10, sessions: 2450, short: false };
 const HELD = { state: "ok", value: null, pctile: null, median: null, p05: null, days: 2449, year_ago_date: "2025-12-16", year_ago: null, chg_1y: null };
+// (1 + 주당 이익) × (1 + PER) = 1 + 1년 전 대비
+const SPLIT = { state: "ok", end: null, base_date: "2025-12-17", eps_chg: null, per_chg: null, per_now: null, per_then: null, sentence: null };
 const ABSENT = { value: null, pctile: null, median: null, p05: null, days: null, dropped: null, short_reason: null };
 
 /** The stocks of the run: meta id → the detail page's meta and the report. */
@@ -55,6 +58,10 @@ export const STOCKS = {
         close: 54300, ...TEN_YEARS, pctile: 82.4, median: 41250, p05: 30120, high: 61800, high_date: "2026-06-18",
         from_high: -0.121359, range52: 0.612, range52_low: 38200, range52_high: 61800, range52_since_origin: false,
         year_ago_date: "2025-12-17", year_ago: 40150, chg_1y: 0.352428,
+      },
+      split: {
+        ...SPLIT, eps_chg: 0.5, per_chg: -0.098381, per_now: 9.8, per_then: 10.9,
+        sentence: "주가가 이익이 는 만큼은 오르지 않았습니다.",
       },
       per: { state: "ok", value: 9.8, pctile: 18.2, median: 11.2, p05: 7.4, days: 2450, dropped: 0, short_reason: null },
       pbr: { state: "ok", value: 1.5, pctile: 61.0, median: 1.32, p05: 0.91, days: 2380, dropped: 70, short_reason: null },
@@ -82,6 +89,7 @@ export const STOCKS = {
         range52: 0.402, range52_low: 9800, range52_high: 17390, range52_since_origin: false,
         year_ago_date: "2025-12-17", year_ago: 11200, chg_1y: 0.147321,
       },
+      split: { ...SPLIT, state: "loss", end: "then" },
       per: { state: "short", value: 31.2, pctile: null, median: null, p05: null, days: 412, dropped: 214, short_reason: "listing" },
       pbr: { state: "short", value: 2.41, pctile: null, median: null, p05: null, days: 626, dropped: 0, short_reason: "listing" },
       foreign: { ...HELD, state: "short", value: 3.4, days: null, year_ago: 3.75, chg_1y: -0.35 },

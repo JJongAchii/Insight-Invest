@@ -56,7 +56,7 @@ import pandas as pd
 from module import flows_brief
 from module.index_position import bottom_share, percentile, top_share
 
-CALCULATION_VERSION = "kr_stock_position_v2"
+CALCULATION_VERSION = "kr_stock_position_v3"
 SOURCE = "KRX"
 CADENCE = "매일 21시"
 
@@ -92,6 +92,13 @@ FOREIGN_SPIKE_PP, FOREIGN_BACK_PP = 3.0, 0.5
 FOREIGN_REBASE_RATIO, FOREIGN_REBASE_PP = 1.2, 1.0
 BASES = ("ten_years", "listing", "spac_merger")
 
+# 1년 변화를 이익과 PER로 나누기 (2026-12-30-sector-earnings-design.md §6)
+SPLIT_STATES = ("ok", "tiny", "loss", "unpublished", "rebased", "new", "awaiting")
+SPLIT_PER_MAX = 200  # 업종 분해와 같다
+SPLIT_EPS_MIN = 50  # KRX는 주당 이익을 1원 단위로 낸다. 50원이면 반올림이 1%다
+SPLIT_FACTOR_STEP = 0.0005  # 이보다 작은 수정계수 차이는 계산 오차다
+SPLIT_RESET_GAP = 0.01  # 기준가와 주당 이익이 이만큼 다르게 바뀌면 이익을 고치지 않은 것으로 본다
+
 INVESTORS = flows_brief.INVESTORS
 INVESTOR_NAMES = flows_brief.INVESTOR_NAMES
 FLOW_WINDOWS = {"d1": 1, "d5": 5, "d20": 20}
@@ -116,6 +123,10 @@ METHOD_NOTES = (
     "빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 "
     "합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 방향이 이어진 기록일 수이고 260일에서 "
     "멈춥니다.",
+    "1년 전 대비를 이익과 PER로 나눈 값은 (1 + 주가) = (1 + 주당 이익) × (1 + PER)로 셉니다. 이익은 KRX가 PER에 쓰는 지난 "
+    "사업연도 주당 이익이라 대부분 5월 첫 거래일에 한 번 바뀝니다. 한쪽이라도 PER이 없거나 200을 넘거나 주당 이익이 50원보다 "
+    "적으면 나누지 않습니다. 권리락·분할로 기준가가 바뀐 날 KRX가 주당 이익을 같은 비율로 고치지 않은 종목도 나누지 않습니다. "
+    "없던 이익 변화가 생기기 때문입니다.",
     "우선주와 스팩은 위치를 내지 않습니다. 수급은 '우선주'·'스팩' 꼬리표를 붙여 보입니다.",
 )
 
@@ -387,6 +398,109 @@ def ratio_stats(
         }
     )
     return out
+
+
+# ---------------------------------------------------------------- 1년 변화를 이익과 PER로 나누기
+
+
+def eps_resets(factor: pd.DataFrame, eps: pd.DataFrame) -> pd.DataFrame:
+    """날짜 × 종목 → 그날 기준가는 바뀌었는데 주당 이익은 같은 비율로 고쳐지지 않았는지.
+
+    factor는 수정주가 ÷ 종가다. KRX는 대개 분할·권리락 날 주당 이익도 같은 비율로 고치지만, 2016~2026년에 기준가가 1% 넘게
+    바뀐 1,351번 가운데 205번은 그러지 않았다.
+    """
+    eps = eps.reindex(index=factor.index, columns=factor.columns)
+    step = factor / factor.shift(1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gap = np.log(step * eps / eps.shift(1)).abs()
+    return (step - 1).abs().gt(SPLIT_FACTOR_STEP) & ~gap.le(SPLIT_RESET_GAP)
+
+
+def split_sentence(price: float, eps: float, per: float) -> str:
+    """나눈 결과 한 문장. 화면에 보이는 자릿수(0.1%)로 부호를 정한다."""
+    price, eps, per = (_half_up(value * 100, 1) for value in (price, eps, per))
+    if eps == 0:
+        return (
+            "주가도 이익도 거의 그대로입니다."
+            if per == 0
+            else "이익이 그대로라 주가 변화가 모두 PER 변화입니다."
+        )
+    if per == 0:
+        return "주가가 이익만큼 움직였습니다."
+    if price == 0:
+        return f"이익이 {'늘었' if eps > 0 else '줄었'}지만 주가는 그대로입니다."
+    if eps > 0:
+        if per > 0:
+            return "이익이 늘었고 주가는 그보다 더 올랐습니다."
+        if price > 0:
+            return "주가가 이익이 는 만큼은 오르지 않았습니다."
+        return "이익은 늘었는데 주가는 내렸습니다."
+    if per < 0:
+        return "이익이 줄었고 주가는 그보다 더 내렸습니다."
+    if price < 0:
+        return "주가가 이익이 준 만큼은 내리지 않았습니다."
+    return "이익은 줄었는데 주가는 올랐습니다."
+
+
+def year_split(
+    adj: pd.Series,
+    factor: pd.Series,
+    eps: pd.Series,
+    per: pd.Series,
+    pbr: pd.Series,
+    resets: pd.Series,
+    then,
+    as_of,
+) -> dict:
+    """한 종목의 1년 전 대비를 주당 이익 변화와 PER 변화로 나눈다. 모두 날짜 → 값이다.
+
+    then은 주가 줄이 1년 전으로 쓴 날(상장 1년 미만이면 None)이다. 주당 이익은 오늘 주식 수 단위로 맞춰(× factor) 견준다.
+    PER 변화는 종가 ÷ 주당 이익으로 재고(발표 PER은 소수 둘째 자리에서 반올림돼 있다), 보이는 PER은 발표값이다.
+    """
+    out = {
+        "state": "ok",
+        "end": None,
+        "base_date": then,
+        "eps_chg": None,
+        "per_chg": None,
+        "per_now": None,
+        "per_then": None,
+        "sentence": None,
+    }
+    if then is None:
+        return {**out, "state": "new"}
+    ends = {"now": pd.Timestamp(as_of), "then": pd.Timestamp(then)}
+    earned = {end: _finite(eps.get(day)) for end, day in ends.items()}
+    absent = [end for end, value in earned.items() if value is None or value <= 0]
+    if absent:
+        lost = [
+            end
+            for end in absent
+            if earned[end] is not None and (_finite(pbr.get(ends[end])) or 0) > 0
+        ]
+        named = lost or absent
+        return {
+            **out,
+            "state": "loss" if lost else "unpublished",
+            "end": "both" if len(named) == 2 else named[0],
+        }
+    close = {end: float(adj[day] / factor[day]) for end, day in ends.items()}
+    paid = {end: close[end] / earned[end] for end in ends}
+    if max(paid.values()) > SPLIT_PER_MAX or min(earned.values()) < SPLIT_EPS_MIN:
+        return {**out, "state": "tiny"}
+    if resets[(resets.index > ends["then"]) & (resets.index <= ends["now"])].any():
+        return {**out, "state": "rebased"}
+    price_chg = float(adj[ends["now"]] / adj[ends["then"]]) - 1
+    per_chg = paid["now"] / paid["then"] - 1
+    eps_chg = (1 + price_chg) / (1 + per_chg) - 1
+    return {
+        **out,
+        "eps_chg": _half_up(eps_chg, 6),
+        "per_chg": _half_up(per_chg, 6),
+        "per_now": _half_up(_finite(per.get(ends["now"])), 1),
+        "per_then": _half_up(_finite(per.get(ends["then"])), 1),
+        "sentence": split_sentence(price_chg, eps_chg, per_chg),
+    }
 
 
 # ---------------------------------------------------------------- 외국인 지분율 (§5)
@@ -689,6 +803,7 @@ def build_rows(
     sectors: pd.DataFrame,
     names: dict,
     foreign: pd.DataFrame | None,
+    eps: pd.DataFrame,
 ) -> pd.DataFrame:
     """[ticker, as_of, calculation_version, report_json, common_json] — 티커 오름차순, 기준일에 시세가 있는 종목마다 한 행.
 
@@ -698,6 +813,7 @@ def build_rows(
     - sectors: 업종 스냅샷 [date, ticker, name] 전체(스팩 이력).
     - names: ticker → 오늘 이름(기준일 종목 마스터, 없으면 최신 업종 스냅샷).
     - foreign: krx_foreign long [date, ticker, foreign_pct], 시세와 같은 기간. 아직 모으지 않았으면 None.
+    - eps: krx_fundamental long [date, ticker, eps](KRX가 PER에 쓰는 주당 이익, 원), 1년 전 비교일부터 as_of까지.
 
     report_json은 종목마다 다르고, common_json(기준일·데이터 상태·커버리지·방법 각주)은 모든 행이 같다. API가 둘을 합친다.
     """
@@ -730,6 +846,15 @@ def build_rows(
     foreign_days = pd.DatetimeIndex(foreign_wide.index)
     rebased = rebased_today(prices, foreign_wide, tickers)
 
+    eps = eps.assign(date=_ns(eps["date"]))
+    eps_wide = _wide(eps[eps["date"] <= as_of], "eps", tickers).astype(float)
+    eps_ready = as_of in eps_wide.index
+    recent = prices[prices["date"] >= eps["date"].min()]
+    factor_wide = _wide(
+        recent.assign(factor=recent["adj_close"] / recent["close"]), "factor", tickers
+    )
+    resets = eps_resets(factor_wide, eps_wide)
+
     flow_sessions = pd.DatetimeIndex(np.sort(_ns(flows["date"]).unique()))
     if flow_sessions.empty:
         raise ValueError("flows_by_ticker에 수급 기록이 없다")
@@ -750,13 +875,14 @@ def build_rows(
         **{basis: 0 for basis in BASES},
         **{metric: {state: 0 for state in RATIO_STATES} for metric in RATIOS},
         "foreign": {state: 0 for state in FOREIGN_STATES},
+        "split": {state: 0 for state in SPLIT_STATES},
     }
     rows = []
     for ticker in tickers:
         name = names.get(ticker) or ticker
         kind = kind_of(ticker, name)
         counts[kind] += 1
-        price = per = pbr = holding = None
+        price = per = pbr = holding = split = None
         if kind == "common":
             origin = first_day[ticker]
             merged = ticker in merged_from and merged_from[ticker] > origin
@@ -791,6 +917,19 @@ def build_rows(
                 bool(rebased[ticker]),
             )
             counts["foreign"][holding["state"]] += 1
+            split = year_split(
+                adj[ticker],
+                factor_wide[ticker],
+                eps_wide[ticker],
+                ratio_wide["per"][ticker],
+                ratio_wide["pbr"][ticker],
+                resets[ticker],
+                price["year_ago_date"],
+                as_of,
+            )
+            if not eps_ready and split["state"] != "new":
+                split = {**split, "state": "awaiting", "end": None}
+            counts["split"][split["state"]] += 1
         block = blocks[ticker]
         flows_block = {
             "as_of": axis[-1],
@@ -806,6 +945,7 @@ def build_rows(
             "status": "ok" if kind == "common" else "excluded",
             "sentence": position_sentence(kind, price, per, pbr),
             "price": price,
+            "split": split,
             "per": per,
             "pbr": pbr,
             "foreign": holding,
