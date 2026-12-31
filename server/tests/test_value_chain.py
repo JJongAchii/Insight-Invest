@@ -672,12 +672,23 @@ def test_flows_sum_five_sessions_and_skip_the_empty_one(report):
         "inst": -250_000_000,
         "net": 250_000_000,
     }
+    # 수급이 기록된 날 행이 없으면 그 투자자가 그 종목을 거래하지 않은 것이다 — 종목 화면과 같이 0이다
     assert _stock(report, "Z10005")["flows"] == {
-        "frgn": None,
+        "frgn": 0,
         "inst": 500_000_000,
         "net": 500_000_000,
     }
-    assert _stock(report, "Z10002")["flows"] == {"frgn": None, "inst": None, "net": None}
+    assert _stock(report, "Z10002")["flows"] == {"frgn": 0, "inst": 0, "net": 0}
+    unpriced = [
+        row
+        for chain in report["chains"]
+        for stage in [*chain["stages"], *filter(None, [chain["unstaged"]])]
+        for row in stage["stocks"]
+        if row["status"] == "missing"
+    ]
+    assert unpriced and all(
+        row["flows"] == {"frgn": None, "inst": None, "net": None} for row in unpriced
+    )
 
 
 def test_stage_flows_as_a_share_of_stage_market_cap(report):
@@ -694,11 +705,11 @@ def test_stage_flows_as_a_share_of_stage_market_cap(report):
     assert (s4["net"], s4["net_to_cap"]) == (-5_000_000_000, -0.001)
     h3 = _stage(report, "ship", "H3")["flows"]
     assert h3 == {
-        "frgn": None,
+        "frgn": 0,
         "inst": -500_000_000,
         "net": -500_000_000,
         "net_to_cap": round(-5e8 / 3e12, 6),
-        "covered": 1,
+        "covered": _stage(report, "ship", "H3")["aggregated"],
     }
     assert _stage(report, "ship", "H4")["flows"] == {
         "frgn": None,

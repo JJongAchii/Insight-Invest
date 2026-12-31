@@ -231,12 +231,15 @@ try {
     assert.deepEqual(await positionCard(page).getByRole("list", { name: "기준" }).getByRole("listitem").allInnerTexts(),
       ["수정주가 · 배당 제외", "후행 이익 기준(KRX 발표 PER)"]);
     assert.equal(flat(await positionCard(page).getByRole("region", { name: "데이터 상태" }).innerText()),
-      "확정 12월 17일 종가 · KRX · 매일 21시 갱신");
+      "확정 12월 17일 종가 · KRX · 12월 16일 기준 · KRX 외국인 보유 · 매일 21시 갱신");
     assert.equal(await seen(metric(page, "price")),
       "주가 54,300원 종가 10년 중 상위 18% 10년 중앙값 41,250원 · 하위 5% 선 30,120원 고점 대비 −12.1% 52주 범위 61% 1년 전 대비 +35.2%");
     assert.equal(await seen(metric(page, "per")), "PER 9.8배 10년 중앙값 11.2배보다 낮음 · 하위 18% 하위 5% 선 7.4배");
     assert.equal(await seen(metric(page, "pbr")), "PBR 1.50배 10년 중앙값 1.32배보다 높음 · 상위 39% 하위 5% 선 0.91배");
-    for (const id of ["price", "per", "pbr"]) {
+    assert.equal(await seen(metric(page, "foreign")),
+      "외국인 지분율 50.57% 10년 중앙값 54.20%보다 낮음 · 하위 18% 하위 5% 선 47.10% 1년 전 대비 +1.20%p");
+    assert.match(await metric(page, "foreign").locator("dl > div").nth(1).locator("dd span").first().getAttribute("class"), /metric-positive/);
+    for (const id of ["price", "per", "pbr", "foreign"]) {
       const bar = metric(page, id).locator("[data-bar]");
       assert.match(await bar.getAttribute("style"), /var\(--secondary\)/, `${id}: the position is tinted in the one hue`);
       assert.doesNotMatch(await bar.locator("..").innerHTML(), /gains|losses|metric-/, `${id}: never up/down colours`);
@@ -257,7 +260,7 @@ try {
     assert.equal(await details.getAttribute("open"), null, "Folded until asked");
     await details.locator("summary").click();
     for (const note of METHOD_NOTES) await details.getByText(note, { exact: true }).waitFor();
-    await details.getByText("계산 kr_stock_position_v1 · 국내 종목 1,200개 중 위치를 낸 보통주 950개, 표본 부족 150개, 우선주 60개·스팩 40개 제외", { exact: true }).waitFor();
+    await details.getByText("계산 kr_stock_position_v2 · 국내 종목 1,200개 중 위치를 낸 보통주 950개, 표본 부족 150개, 우선주 60개·스팩 40개 제외", { exact: true }).waitFor();
     await readable(page);
     await shot(page, "stock-position-1280-dark");
     await details.locator("summary").click();
@@ -280,6 +283,7 @@ try {
     assert.equal(await metric(page, "price").locator("[data-bar]").count(), 0, "No bar without a position");
     assert.equal(await seen(metric(page, "per")), "PER 31.2배 표본 부족 상장 3년 미만");
     assert.equal(await seen(metric(page, "pbr")), "PBR 2.41배 표본 부족 상장 3년 미만");
+    assert.equal(await seen(metric(page, "foreign")), "외국인 지분율 3.40% 표본 부족 상장 3년 미만 1년 전 대비 −0.35%p");
     assert.equal(flat(await positionCard(page).getByRole("region", { name: "커버리지" }).innerText()),
       "창 2024년 6월 3일 ~ 2026년 12월 17일 · 626거래일 · 값이 있는 날 PER 412일(값이 없던 214일 제외) · PBR 626일");
     assert.equal(await flowsCard(page).getByRole("heading", { level: 2 }).innerText(), report.flows.sentence);
@@ -304,6 +308,9 @@ try {
     await metric(page, "per").getByText("오늘 PER 없음").waitFor({ state: "attached" });
     assert.equal(await metric(page, "per").locator("[data-bar]").count(), 0);
     assert.equal(await seen(metric(page, "pbr")), "PBR 0.48배 10년 중앙값 0.86배보다 낮음 · 하위 3% 하위 5% 선 0.50배");
+    assert.equal(await seen(metric(page, "foreign")),
+      "외국인 지분율 8.02% 과거 기록을 모으는 중 창 안의 모든 거래일을 받은 뒤에 위치와 중앙값을 냅니다. 1년 전 대비 —");
+    assert.equal(await metric(page, "foreign").locator("[data-bar]").count(), 0, "No position on part of the window");
     assert.equal(await seen(metric(page, "price")),
       "주가 8,420원 종가 10년 중 하위 13% 10년 중앙값 11,850원 · 하위 5% 선 7,980원 고점 대비 −60.7% 52주 범위 18% 1년 전 대비 −16.8%");
     assert.equal(flat(await positionCard(page).getByRole("region", { name: "커버리지" }).innerText()),
@@ -361,6 +368,8 @@ try {
     assert.equal(await metric(page, "price").locator('[title*="상장 이후"]').count(), 1, "The 52-week range says it starts at the listing");
     for (const id of ["per", "pbr"]) assert.match(await seen(metric(page, id)), /^(PER|PBR) — KRX 발표값 없음 결산 전 신규 상장이거나/);
     assert.equal(flat(await positionCard(page).getByRole("region", { name: "커버리지" }).innerText()), "창 2026년 12월 14일 ~ 12월 17일 · 4거래일");
+    assert.equal(await seen(metric(page, "foreign")),
+      "외국인 지분율 — 수집 준비 중 첫 수집이 끝나면 지금 지분율과 10년 중 위치를 보여 드립니다.", "A file built before the holdings were collected");
     await readable(page);
   });
 

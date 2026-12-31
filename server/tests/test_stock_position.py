@@ -348,6 +348,111 @@ def test_ratio_window_starts_with_the_price_window():
     assert out["days"] == 3 and out["pctile"] == 100.0 and out["median"] == 6.0
 
 
+# ---------------------------------------------------------------- 외국인 지분율 (§5)
+
+
+def _foreign(start="2014-01-02", end="2026-12-17", value=lambda i: 20.0 + (i % 100) / 10):
+    days = pd.bdate_range(start, end)
+    return pd.Series([value(i) for i in range(len(days))], index=days, dtype=float)
+
+
+def _foreign_stats(values, *, origin="2014-01-02", as_of="2026-12-17", have=None, short=False):
+    price_days = pd.bdate_range("2014-01-02", as_of)
+    have = values.index if have is None else have
+    return sp.foreign_stats(values, _ts(origin), _ts(as_of), price_days, have, short)
+
+
+def test_foreign_holding_position_covers_ten_years_of_published_rates():
+    values = _foreign()
+    out = _foreign_stats(values)
+    window = values["2016-12-17":]
+    today = values.iloc[-1]
+    assert out["state"] == "ok" and out["days"] == len(window)
+    assert out["value"] == today
+    assert out["pctile"] == round(100 * float((window <= today).mean()), 1)
+    assert out["median"] == round(float(window.median()), 2)
+    assert out["p05"] == round(float(np.percentile(window, 5)), 2)
+    assert (out["year_ago_date"], out["year_ago"]) == (_ts("2025-12-17"), values["2025-12-17"])
+
+
+def test_foreign_change_is_the_difference_of_the_two_published_rates():
+    values = _foreign(value=lambda i: 25.70)
+    values[:"2025-12-17"] = 20.10
+    assert _foreign_stats(values)["chg_1y"] == 5.6  # 25.7 − 20.1은 실수로 5.599999…이다
+
+
+def test_foreign_position_waits_until_every_trading_day_of_the_window_is_collected():
+    late = _foreign(start="2020-01-02")
+    out = _foreign_stats(late)
+    assert out["state"] == "collecting" and out["pctile"] is None and out["median"] is None
+    assert out["value"] == late.iloc[-1] and out["chg_1y"] is not None
+    hole = _foreign().drop(_ts("2019-05-07"))
+    assert _foreign_stats(hole)["state"] == "collecting"
+    assert _foreign_stats(late["2026-06-01":])["chg_1y"] is None
+    # 2021년에 상장한 종목은 그때부터만 있으면 된다
+    assert _foreign_stats(late, origin="2021-03-02")["state"] == "ok"
+
+
+def test_foreign_holding_uses_its_own_last_day():
+    values = _foreign(end="2026-12-16")
+    out = _foreign_stats(values)
+    assert out["state"] == "ok" and out["value"] == values.iloc[-1]
+
+
+def test_a_one_day_jump_that_came_back_is_left_out_of_the_comparisons():
+    values = _foreign(value=lambda i: 13.0 + (i % 4) / 10)
+    values["2025-12-17"] = 64.04  # 병합 첫날 KRX가 새 주식 수로 옛 보유 수량을 나눈 값
+    out = _foreign_stats(values)
+    assert (out["year_ago_date"], out["year_ago"]) == (_ts("2025-12-16"), values["2025-12-16"])
+    assert out["days"] == len(values["2016-12-17":]) - 1
+    assert out["chg_1y"] == round(values.iloc[-1] - values["2025-12-16"], 2)
+
+
+def test_a_change_that_stays_or_a_small_wobble_is_kept():
+    stayed = _foreign(value=lambda i: 13.0)
+    stayed["2025-12-17":] = 45.0
+    assert _foreign_stats(stayed)["year_ago"] == 45.0
+    wobble = _foreign(value=lambda i: 13.0)
+    wobble["2025-12-17"] = 15.9  # 2.9%p — 작은 종목에서는 실제 매매로 이만큼 움직인다
+    assert _foreign_stats(wobble)["year_ago"] == 15.9
+    last = _foreign(value=lambda i: 13.0)
+    last.iloc[-1] = 60.0  # 오늘은 아직 돌아왔는지 모른다
+    assert _foreign_stats(last)["value"] == 60.0
+
+
+def test_a_day_without_a_published_rate_steps_back_one_session_only():
+    hole = _foreign(value=lambda i: 13.0)
+    hole["2025-12-16"] = 12.0
+    hole["2025-12-17"] = np.nan
+    assert _foreign_stats(hole)["year_ago"] == 12.0
+    hole["2025-12-16"] = np.nan
+    assert _foreign_stats(hole)["year_ago"] is None
+
+
+def test_foreign_rate_waits_when_the_share_count_was_just_reset():
+    out = sp.foreign_stats(
+        _foreign(),
+        _ts("2014-01-02"),
+        _ts("2026-12-17"),
+        pd.bdate_range("2014-01-02", "2026-12-17"),
+        _foreign().index,
+        False,
+        rebased=True,
+    )
+    assert out["state"] == "rebased"
+    assert all(value is None for key, value in out.items() if key != "state")
+
+
+def test_foreign_states_without_a_position():
+    values = _foreign()
+    assert _foreign_stats(values[:0], have=pd.DatetimeIndex([]))["state"] == "awaiting"
+    assert _foreign_stats(values.iloc[:-1], have=values.index)["state"] == "missing"
+    short = _foreign_stats(
+        values["2025-01-02":], origin="2025-01-02", have=values.index, short=True
+    )
+    assert short["state"] == "short" and short["value"] is not None and short["pctile"] is None
+
+
 # ---------------------------------------------------------------- 결론 문장
 
 
@@ -715,8 +820,11 @@ def _lake():
             sector_rows.append((day, ticker, name))
     sectors = pd.DataFrame(sector_rows, columns=["date", "ticker", "name"])
     names = dict(sectors[sectors["date"] == sectors["date"].max()][["ticker", "name"]].to_numpy())
+    foreign = prices.loc[prices["ticker"].ne("000050"), ["date", "ticker"]].copy()
+    foreign["foreign_pct"] = (10 + (foreign.groupby("ticker").cumcount() * 7) % 900 / 100).round(2)
     return {
         "prices": prices,
+        "foreign": foreign,
         "fundamentals": fundamentals,
         "flows": flows,
         "sectors": sectors,
@@ -732,7 +840,12 @@ def lake():
 @pytest.fixture(scope="module")
 def built(lake):
     return sp.build_rows(
-        lake["prices"], lake["fundamentals"], lake["flows"], lake["sectors"], lake["names"]
+        lake["prices"],
+        lake["fundamentals"],
+        lake["flows"],
+        lake["sectors"],
+        lake["names"],
+        lake["foreign"],
     )
 
 
@@ -759,7 +872,7 @@ def test_one_row_per_listed_ticker_sorted_with_one_shared_common_part(built):
         "0009K0",
     ]
     assert set(built["as_of"]) == {"2026-12-17"}
-    assert set(built["calculation_version"]) == {"kr_stock_position_v1"}
+    assert set(built["calculation_version"]) == {"kr_stock_position_v2"}
     assert built["common_json"].nunique() == 1
     for text in [*built["report_json"], built["common_json"].iloc[0]]:
         json.loads(text, parse_constant=lambda name: pytest.fail(f"엄격한 JSON이 아니다: {name}"))
@@ -773,6 +886,7 @@ def test_common_part_carries_state_coverage_missing_flow_day_and_method(built):
         "source": "KRX",
         "cadence": "매일 21시",
         "fundamental_as_of": "2026-12-17",
+        "foreign_as_of": "2026-12-17",
         "flows_as_of": "2026-12-17",
         "flows_source": "KRX 투자자별 거래실적",
     }
@@ -792,6 +906,58 @@ def test_common_part_carries_state_coverage_missing_flow_day_and_method(built):
         and coverage["per"]["missing"] == 1
     )
     assert len(common["method"]["notes"]) == len(sp.METHOD_NOTES)
+
+
+def test_built_foreign_holding_sits_beside_the_other_positions(built, lake):
+    out = _report(built, "000010")["foreign"]
+    mine = lake["foreign"].query("ticker == '000010'").set_index("date")["foreign_pct"]
+    window = mine[mine.index >= AS_OF - pd.DateOffset(years=10)]
+    assert out["state"] == "ok" and out["value"] == mine.iloc[-1] and out["days"] == len(window)
+    assert out["pctile"] == round(100 * float((window <= mine.iloc[-1]).mean()), 1)
+    assert _report(built, "000020")["foreign"]["state"] == "short"
+    assert _report(built, "000050")["foreign"]["state"] == "missing"
+    assert _report(built, "000035")["foreign"] is None  # 우선주
+    counts = json.loads(built["common_json"].iloc[0])["coverage"]["foreign"]
+    assert counts == {
+        "ok": 2,
+        "short": 2,
+        "collecting": 0,
+        "rebased": 0,
+        "awaiting": 0,
+        "missing": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("rate", "adj", "shares", "state"),
+    [
+        (64.04, 0.2, 5.0, "rebased"),  # 5:1 병합 첫날, 보유 수량은 아직 옛 주식 수
+        (13.5, 0.2, 5.0, "ok"),  # 병합이지만 KRX가 같은 날 맞춰 냈다
+        (64.04, 2.0, 1.0, "ok"),  # 권리락: 기준가만 바뀌고 주식 수는 그대로다
+        (64.04, 1.0, 0.5, "ok"),  # 새 주식이 상장됐지만 기준가는 그대로다
+        (64.04, 1.0, 1.0, "ok"),
+    ],
+)
+def test_built_foreign_rate_on_a_split_or_merge_day(lake, rate, adj, shares, state):
+    prices, foreign = lake["prices"].copy(), lake["foreign"].copy()
+    before = (prices["ticker"] == "000010") & (prices["date"] < AS_OF)
+    prices.loc[before, "close"] = prices.loc[before, "adj_close"] * adj
+    prices.loc[before, "mktcap"] = prices.loc[before, "close"] * 1e7 * shares
+    foreign.loc[foreign["ticker"] == "000010", "foreign_pct"] = 13.0
+    today = (foreign["ticker"] == "000010") & (foreign["date"] == AS_OF)
+    foreign.loc[today, "foreign_pct"] = rate
+    parts = [lake[k] for k in ("fundamentals", "flows", "sectors", "names")]
+    built = sp.build_rows(prices, *parts, foreign)
+    out = _report(built, "000010")["foreign"]
+    assert out["state"] == state and out["value"] == (None if state == "rebased" else rate)
+
+
+def test_built_without_foreign_holdings_says_it_is_waiting(lake):
+    parts = [lake[k] for k in ("prices", "fundamentals", "flows", "sectors", "names")]
+    built = sp.build_rows(*parts, None)
+    report = _report(built, "000010")
+    assert report["foreign"]["state"] == "awaiting" and report["price"]["pctile"] is not None
+    assert report["data_state"]["foreign_as_of"] is None
 
 
 def test_built_price_position_uses_adjusted_prices(built, lake):
@@ -828,7 +994,7 @@ def test_built_ratio_missing_on_the_last_day_is_not_filled_with_an_older_one(lak
     fund = lake["fundamentals"]
     last = (fund["ticker"] == "000010") & (fund["date"] == fund["date"].max())
     rows = sp.build_rows(
-        lake["prices"], fund[~last], lake["flows"], lake["sectors"], lake["names"]
+        lake["prices"], fund[~last], lake["flows"], lake["sectors"], lake["names"], lake["foreign"]
     )
     report = _report(rows, "000010")
     assert (report["per"]["state"], report["per"]["value"]) == ("missing", None)
@@ -889,7 +1055,7 @@ def test_built_flows_skip_the_missing_day_and_zero_fill_missing_rows(built, lake
 # ---------------------------------------------------------------- 빌더·API·/data-trust
 
 
-def _loaders(monkeypatch, tmp_path, lake, prices=None):
+def _loaders(monkeypatch, tmp_path, lake, prices=None, foreign=True):
     monkeypatch.setenv("APP_DATA", str(tmp_path))
     monkeypatch.setattr(bi, "_cache", {})
     seen = {}
@@ -902,6 +1068,12 @@ def _loaders(monkeypatch, tmp_path, lake, prices=None):
         seen["fundamental"] = (start, columns)
         return lake["fundamentals"].copy()
 
+    def load_krx_foreign(start=None, end=None, tickers=None, columns=None):
+        seen["foreign"] = (start, columns)
+        if not foreign:
+            raise FileNotFoundError("clean/krx_foreign.parquet 없음")
+        return lake["foreign"].copy()
+
     def load_krx_sector(start=None, end=None, market=None):
         return lake["sectors"].assign(market="KOSPI", sector="기타")
 
@@ -911,6 +1083,7 @@ def _loaders(monkeypatch, tmp_path, lake, prices=None):
 
     monkeypatch.setattr(bi.qdata_api, "load_krx_prices", load_krx_prices)
     monkeypatch.setattr(bi.qdata_api, "load_krx_fundamental", load_krx_fundamental)
+    monkeypatch.setattr(bi.qdata_api, "load_krx_foreign", load_krx_foreign, raising=False)
     monkeypatch.setattr(bi.qdata_api, "load_krx_sector", load_krx_sector)
     monkeypatch.setattr(bi.qdata_api, "load_krx_stock_master", load_krx_stock_master)
     storage.write_parquet(lake["flows"], "insight", "flows_by_ticker.parquet")
@@ -935,6 +1108,15 @@ def test_builder_reads_ten_years_and_the_app_flows_file(monkeypatch, tmp_path, c
     )
     log = capsys.readouterr().out
     assert "[stock_position] 2026-12-17 종목 7개(보통주 5, 우선주 1, 스팩 1)" in log
+    assert seen["foreign"] == (seen["prices"][0], ["foreign_pct"])
+    assert "외국인 보유 2026-12-17(ok 2, short 2, missing 1)" in log
+
+
+def test_builder_goes_on_before_foreign_holdings_are_collected(monkeypatch, tmp_path, capsys, lake):
+    _loaders(monkeypatch, tmp_path, lake, foreign=False)
+    df = bi.build_stock_position()
+    assert _report(df, "000010")["foreign"]["state"] == "awaiting"
+    assert "외국인 보유 없음(awaiting 5)" in capsys.readouterr().out
 
 
 def test_builder_refuses_a_lake_too_stale_for_ten_years(monkeypatch, tmp_path, lake):

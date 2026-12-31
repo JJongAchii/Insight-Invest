@@ -222,7 +222,8 @@ def test_builder_writes_one_row_dated_by_the_last_published_per(lake, capsys):
     assert df["as_of"].iloc[0] == DAYS[-2].date().isoformat()
     assert df["calculation_version"].iloc[0] == "kr_sector_earnings_v1"
     assert lake["master"] == [END.date().isoformat()]
-    assert lake["values"] == [(None, ["1001"]), ("2016-06-30", None)]
+    # PER이 나온 마지막 날(6월 29일)에서 10년을 거꾸로 세므로, 레이크 마지막 날이 아니라 그보다 넉넉히 앞에서 읽는다
+    assert lake["values"] == [(None, ["1001"]), ("2016-05-16", None)]
     assert f"[sector_earnings] {DAYS[-2].date()} 지수 3개" in capsys.readouterr().out
 
 

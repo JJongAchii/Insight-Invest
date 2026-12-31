@@ -9,18 +9,20 @@ export const METHOD_NOTES = [
   "창은 상장일(스팩 합병 종목은 합병 뒤)과 10년 전 가운데 늦은 날부터 기준일까지입니다. 창이 3년보다 짧으면 위치·중앙값·하위 5% 선을 내지 않고 고점 대비·52주 범위·1년 전 대비만 냅니다.",
   "10년 중 위치는 창 안 거래일 가운데 값이 오늘 이하인 날의 비율입니다. 1년 전 대비는 365일 전 그날, 거래가 없었으면 그 전 마지막 거래일 종가와 비교합니다.",
   "PER·PBR은 KRX가 매일 내는 값으로, 지난 결산 이익·순자산 기준입니다. 컨센서스 선행 이익은 쓰지 않습니다. 적자로 PER이 없던 날과 자본이 0 이하로 PBR이 없던 날은 분포에서 뺍니다. 남은 날이 최근 3년 거래일 수보다 적으면 위치를 내지 않습니다.",
+  "외국인 지분율은 KRX가 거래일마다 내는 값(외국인 보유 수량 ÷ 상장주식수, 소수 둘째 자리)입니다. 1년 전 대비는 두 지분율의 차이(%p)입니다. 창 안의 모든 거래일을 받기 전에는 위치·중앙값·하위 5% 선을 내지 않습니다. 하루만 3%p 넘게 튀었다가 돌아온 값은 비교에서 뺍니다. 주식 분할·병합 첫날 지분율도 1%p 넘게 움직였으면 그날은 지분율을 내지 않습니다. 보유 수량이 아직 새 주식 수에 맞춰지지 않은 값이 나오는 일이 있기 때문입니다.",
   "수급은 한국 시장 투자자 수급 탭의 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 방향이 이어진 기록일 수이고 260일에서 멈춥니다.",
   "우선주와 스팩은 위치를 내지 않습니다. 수급은 '우선주'·'스팩' 꼬리표를 붙여 보입니다.",
 ];
 
 const COMMON = {
   as_of: AS_OF,
-  calculation_version: "kr_stock_position_v1",
+  calculation_version: "kr_stock_position_v2",
   data_state: {
     status: "confirmed",
     source: "KRX",
     cadence: "매일 21시",
     fundamental_as_of: AS_OF,
+    foreign_as_of: "2026-12-16",
     flows_as_of: AS_OF,
     flows_source: "KRX 투자자별 거래실적",
   },
@@ -29,6 +31,7 @@ const COMMON = {
     listed: 1200, common: 1100, preferred: 60, spac: 40, short: 150, ten_years: 700, listing: 350, spac_merger: 50,
     per: { ok: 600, short: 100, loss: 380, no_book: 0, unpublished: 10, missing: 10 },
     pbr: { ok: 958, short: 120, loss: 0, no_book: 2, unpublished: 10, missing: 10 },
+    foreign: { ok: 940, short: 150, collecting: 0, awaiting: 0, missing: 10 },
   },
   method: { notes: METHOD_NOTES },
 };
@@ -37,6 +40,7 @@ const row = (investor, d1, d5, d20, pct20, streak) => ({
   investor, name: { frgn: "외국인", inst: "기관", indiv: "개인" }[investor], d1, d5, d20, pct20, streak,
 });
 const TEN_YEARS = { basis: "ten_years", origin: null, window_start: "2016-12-19", years: 10, sessions: 2450, short: false };
+const HELD = { state: "ok", value: null, pctile: null, median: null, p05: null, days: 2449, year_ago_date: "2025-12-16", year_ago: null, chg_1y: null };
 const ABSENT = { value: null, pctile: null, median: null, p05: null, days: null, dropped: null, short_reason: null };
 
 /** The stocks of the run: meta id → the detail page's meta and the report. */
@@ -54,6 +58,7 @@ export const STOCKS = {
       },
       per: { state: "ok", value: 9.8, pctile: 18.2, median: 11.2, p05: 7.4, days: 2450, dropped: 0, short_reason: null },
       pbr: { state: "ok", value: 1.5, pctile: 61.0, median: 1.32, p05: 0.91, days: 2380, dropped: 70, short_reason: null },
+      foreign: { ...HELD, value: 50.57, pctile: 17.6, median: 54.2, p05: 47.1, year_ago: 49.37, chg_1y: 1.2 },
       flows: {
         as_of: AS_OF, observed: 20,
         rows: [
@@ -79,6 +84,7 @@ export const STOCKS = {
       },
       per: { state: "short", value: 31.2, pctile: null, median: null, p05: null, days: 412, dropped: 214, short_reason: "listing" },
       pbr: { state: "short", value: 2.41, pctile: null, median: null, p05: null, days: 626, dropped: 0, short_reason: "listing" },
+      foreign: { ...HELD, state: "short", value: 3.4, days: null, year_ago: 3.75, chg_1y: -0.35 },
       flows: {
         as_of: AS_OF, observed: 20,
         rows: [
@@ -103,6 +109,7 @@ export const STOCKS = {
       },
       per: { state: "loss", ...ABSENT },
       pbr: { state: "ok", value: 0.48, pctile: 3.1, median: 0.86, p05: 0.5, days: 2450, dropped: 0, short_reason: null },
+      foreign: { ...HELD, state: "collecting", value: 8.02, days: null, year_ago_date: null },
       flows: {
         as_of: AS_OF, observed: 20,
         rows: [

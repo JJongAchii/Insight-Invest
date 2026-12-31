@@ -2,7 +2,7 @@
 
 스펙: docs/superpowers/specs/2026-12-11-index-stock-position-design.md §2(종목 위치 카드)·§3(종목 수급 열).
 scripts/build_insights.py의 build_stock_position이 레이크(krx_prices·krx_fundamental·krx_sector·krx_stock_master)와
-같은 회차 KR 빌드가 먼저 쓴 insight/flows_by_ticker.parquet을 읽어 build_rows에 넘긴다. 결과는
+같은 회차 KR 빌드가 먼저 쓴 insight/flows_by_ticker.parquet을 읽어 build_rows에 넘긴다. 외국인 지분율(§5)은 krx_foreign이다. 결과는
 insight/stock_position.parquet(종목마다 한 행, 티커 순, 작은 로우그룹)으로 나가고, API는 티커 필터로 그 한 행만 읽는다.
 이 모듈은 레이크를 읽지 않는다.
 
@@ -56,7 +56,7 @@ import pandas as pd
 from module import flows_brief
 from module.index_position import bottom_share, percentile, top_share
 
-CALCULATION_VERSION = "kr_stock_position_v1"
+CALCULATION_VERSION = "kr_stock_position_v2"
 SOURCE = "KRX"
 CADENCE = "매일 21시"
 
@@ -84,6 +84,12 @@ RATIOS = ("per", "pbr")
 RATIO_NAMES = {"per": "PER", "pbr": "PBR"}
 RATIO_DIGITS = {"per": 1, "pbr": 2}
 RATIO_STATES = ("ok", "short", "loss", "no_book", "unpublished", "missing")
+FOREIGN_STATES = ("ok", "short", "collecting", "rebased", "awaiting", "missing")
+FOREIGN_DIGITS = 2  # KRX가 지분율을 내는 자릿수
+# KRX 지분율은 하루만 어긋나는 날이 있다(10년 649만 행에서 3%p 넘게 튀었다 돌아온 날이 42번). 그중 12번은 주식 병합
+# 첫날로, 옛 보유 수량이 남아 부풀거나 0주로 나온다. 지난 날은 앞뒤를 보고 빼고, 오늘은 기준가와 주식 수로 알아챈다.
+FOREIGN_SPIKE_PP, FOREIGN_BACK_PP = 3.0, 0.5
+FOREIGN_REBASE_RATIO, FOREIGN_REBASE_PP = 1.2, 1.0
 BASES = ("ten_years", "listing", "spac_merger")
 
 INVESTORS = flows_brief.INVESTORS
@@ -102,6 +108,10 @@ METHOD_NOTES = (
     "PER·PBR은 KRX가 매일 내는 값으로, 지난 결산 이익·순자산 기준입니다. 컨센서스 선행 이익은 쓰지 않습니다. 적자로 PER이 "
     "없던 날과 자본이 0 이하로 PBR이 없던 날은 분포에서 뺍니다. 남은 날이 최근 3년 거래일 수보다 적으면 위치를 내지 "
     "않습니다.",
+    "외국인 지분율은 KRX가 거래일마다 내는 값(외국인 보유 수량 ÷ 상장주식수, 소수 둘째 자리)입니다. 1년 전 대비는 두 "
+    "지분율의 차이(%p)입니다. 창 안의 모든 거래일을 받기 전에는 위치·중앙값·하위 5% 선을 내지 않습니다. 하루만 3%p 넘게 "
+    "튀었다가 돌아온 값은 비교에서 뺍니다. 주식 분할·병합 첫날 지분율도 1%p 넘게 움직였으면 그날은 "
+    "지분율을 내지 않습니다. 보유 수량이 아직 새 주식 수에 맞춰지지 않은 값이 나오는 일이 있기 때문입니다.",
     "수급은 한국 시장 투자자 수급 탭의 표와 같은 정의입니다. 수급이 기록된 날만 세고, 기록이 통째로 "
     "빠진 날은 건너뜁니다. 기록된 날 그 종목·투자자의 행이 없으면 0으로 셉니다. 20일 시총 대비는 20일 "
     "합을 마지막 기록일 시총으로 나눈 값입니다. 연속은 같은 방향이 이어진 기록일 수이고 260일에서 "
@@ -379,6 +389,91 @@ def ratio_stats(
     return out
 
 
+# ---------------------------------------------------------------- 외국인 지분율 (§5)
+
+
+def without_spikes(values: pd.Series) -> pd.Series:
+    """값이 있는 날만 남기고, 하루만 튀었다가 제자리로 돌아온 날을 뺀다. 마지막 날은 돌아왔는지 모르므로 둔다."""
+    known = values.dropna()
+    before, after = known.shift(1), known.shift(-1)
+    spike = (
+        (known - before).abs().gt(FOREIGN_SPIKE_PP)
+        & (known - after).abs().gt(FOREIGN_SPIKE_PP)
+        & (before - after).abs().lt(FOREIGN_BACK_PP)
+    )
+    return known[~spike]
+
+
+def rebased_today(prices: pd.DataFrame, foreign_wide: pd.DataFrame, tickers) -> pd.Series:
+    """종목 → 보유 표의 마지막 날이 분할·병합 첫날이고 지분율도 1%p 넘게 움직였는지.
+
+    바로 앞 거래일과 견줘 기준가(수정주가 ÷ 종가)와 상장주식수(시총 ÷ 종가)가 둘 다 20% 넘게 바뀐 날이다. 권리락은
+    기준가만, 새 주식 상장은 주식 수만 바뀐다.
+    """
+    days = foreign_wide.index[-2:]
+    if len(days) < 2:
+        return pd.Series(False, index=tickers)
+    recent = prices[prices["date"].isin(days) & prices["close"].gt(0)]
+    moved = (foreign_wide.loc[days[1]] - foreign_wide.loc[days[0]]).abs()
+    out = moved.gt(FOREIGN_REBASE_PP)
+    for field in ("adj_close", "mktcap"):
+        per_won = _wide(recent.assign(ratio=recent[field] / recent["close"]), "ratio", tickers)
+        per_won = per_won.reindex(days)
+        change = np.log(per_won.iloc[1] / per_won.iloc[0]).abs()
+        out &= change.gt(math.log(FOREIGN_REBASE_RATIO))
+    return out
+
+
+def foreign_stats(
+    values: pd.Series, origin, as_of, price_days, have_days, short: bool, rebased: bool = False
+) -> dict:
+    """외국인 지분율 위치. values는 날짜 → KRX 발표 지분율(%), have_days는 보유 표를 받은 거래일 전부다(오름차순).
+
+    기준일은 받은 마지막 날이다. 창(max(origin, as_of − 10년)부터)의 거래일을 하나라도 받지 못했으면 'collecting'이다 —
+    일부 해만으로 '10년 중'이라 말하지 않는다. short는 주가 창이 표본 부족인지, rebased는 rebased_today의 답이다.
+    1년 전 그날 쓸 값이 없으면 바로 앞 거래일까지만 물러난다.
+    """
+    out = dict.fromkeys(
+        ("value", "pctile", "median", "p05", "days", "year_ago_date", "year_ago", "chg_1y")
+    )
+    if not len(have_days):
+        return {"state": "awaiting", **out}
+    end = have_days[-1]
+    today = _finite(values.get(end))
+    if today is None:
+        return {"state": "missing", **out}
+    if rebased:
+        return {"state": "rebased", **out}
+    out["value"] = _half_up(today, FOREIGN_DIGITS)
+    values = without_spikes(values)
+
+    target = end - pd.DateOffset(days=YEAR_AGO_DAYS)
+    before = price_days[(price_days >= origin) & (price_days <= target)][-2:]
+    before = before[before.isin(values.index)]
+    if len(before):
+        year_ago = float(values[before[-1]])
+        change = _decimal(today, FOREIGN_DIGITS) - _decimal(year_ago, FOREIGN_DIGITS)
+        out.update(
+            year_ago_date=before[-1],
+            year_ago=_half_up(year_ago, FOREIGN_DIGITS),
+            chg_1y=float(change),
+        )
+    if short:
+        return {"state": "short", **out}
+    start = max(origin, as_of - pd.DateOffset(years=WINDOW_YEARS))
+    needed = price_days[(price_days >= start) & (price_days <= end)]
+    if not needed.isin(have_days).all():
+        return {"state": "collecting", **out}
+    window = values[(values.index >= start) & (values.index <= end)]
+    out.update(
+        pctile=percentile(window, today),
+        median=_half_up(window.median(), FOREIGN_DIGITS),
+        p05=_half_up(np.percentile(window.to_numpy(), 5), FOREIGN_DIGITS),
+        days=int(len(window)),
+    )
+    return {"state": "ok", **out}
+
+
 # ---------------------------------------------------------------- 문장 (결론형 제목)
 
 
@@ -593,6 +688,7 @@ def build_rows(
     flows: pd.DataFrame,
     sectors: pd.DataFrame,
     names: dict,
+    foreign: pd.DataFrame | None,
 ) -> pd.DataFrame:
     """[ticker, as_of, calculation_version, report_json, common_json] — 티커 오름차순, 기준일에 시세가 있는 종목마다 한 행.
 
@@ -601,6 +697,7 @@ def build_rows(
     - flows: flows_by_ticker [ticker, date, frgn_net, inst_net, indiv_net](최근 3년).
     - sectors: 업종 스냅샷 [date, ticker, name] 전체(스팩 이력).
     - names: ticker → 오늘 이름(기준일 종목 마스터, 없으면 최신 업종 스냅샷).
+    - foreign: krx_foreign long [date, ticker, foreign_pct], 시세와 같은 기간. 아직 모으지 않았으면 None.
 
     report_json은 종목마다 다르고, common_json(기준일·데이터 상태·커버리지·방법 각주)은 모든 행이 같다. API가 둘을 합친다.
     """
@@ -626,6 +723,13 @@ def build_rows(
         for metric in RATIOS
     }
 
+    if foreign is None:
+        foreign = pd.DataFrame({"date": pd.DatetimeIndex([]), "ticker": [], "foreign_pct": []})
+    foreign = foreign.assign(date=_ns(foreign["date"]))
+    foreign_wide = _wide(foreign[foreign["date"] <= as_of], "foreign_pct", tickers)
+    foreign_days = pd.DatetimeIndex(foreign_wide.index)
+    rebased = rebased_today(prices, foreign_wide, tickers)
+
     flow_sessions = pd.DatetimeIndex(np.sort(_ns(flows["date"]).unique()))
     if flow_sessions.empty:
         raise ValueError("flows_by_ticker에 수급 기록이 없다")
@@ -645,13 +749,14 @@ def build_rows(
         "short": 0,
         **{basis: 0 for basis in BASES},
         **{metric: {state: 0 for state in RATIO_STATES} for metric in RATIOS},
+        "foreign": {state: 0 for state in FOREIGN_STATES},
     }
     rows = []
     for ticker in tickers:
         name = names.get(ticker) or ticker
         kind = kind_of(ticker, name)
         counts[kind] += 1
-        price = per = pbr = None
+        price = per = pbr = holding = None
         if kind == "common":
             origin = first_day[ticker]
             merged = ticker in merged_from and merged_from[ticker] > origin
@@ -676,6 +781,16 @@ def build_rows(
                 )
                 counts[metric][ratios[metric]["state"]] += 1
             per, pbr = ratios["per"], ratios["pbr"]
+            holding = foreign_stats(
+                foreign_wide[ticker],
+                pd.Timestamp(origin),
+                as_of,
+                price_dates,
+                foreign_days,
+                price["short"],
+                bool(rebased[ticker]),
+            )
+            counts["foreign"][holding["state"]] += 1
         block = blocks[ticker]
         flows_block = {
             "as_of": axis[-1],
@@ -693,6 +808,7 @@ def build_rows(
             "price": price,
             "per": per,
             "pbr": pbr,
+            "foreign": holding,
             "flows": flows_block,
         }
         rows.append({"ticker": ticker, "report_json": _dumps(report)})
@@ -705,6 +821,7 @@ def build_rows(
             "source": SOURCE,
             "cadence": CADENCE,
             "fundamental_as_of": fund_as_of,
+            "foreign_as_of": foreign_days[-1] if len(foreign_days) else None,
             "flows_as_of": axis[-1],
             "flows_source": flows_brief.SOURCE,
         },

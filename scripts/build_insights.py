@@ -913,15 +913,19 @@ def build_index_position() -> pd.DataFrame:
 def build_sector_earnings() -> pd.DataFrame:
     """업종 이익·PER 분해 — 한 행 [as_of, calculation_version, report_json] (계산: module/sector_earnings.py).
 
-    읽기만 한다. 코스피(1001) 행으로 레이크의 마지막 거래일을 찾고, 그날 − 10년부터 모든 지수의 종가와 PER을 읽는다.
+    읽기만 한다. 코스피(1001) 행으로 레이크의 마지막 거래일을 찾고, 그날 − 10년 − 45일부터 모든 지수의 종가와 PER을
+    읽는다.
     거래소는 당일 PER을 밤늦게 내므로 as_of는 두 시장의 PER이 모두 나온 마지막 날이다(대개 하루 전).
     """
     kospi = qdata_api.load_krx_index_fundamental(codes=["1001"])
     if kospi.empty:
         raise RuntimeError("코스피(1001) PER이 없다")
     last = pd.Timestamp(pd.to_datetime(kospi["date"]).max())
-    start = (last - pd.DateOffset(years=sector_earnings.WINDOW_YEARS)).strftime("%Y-%m-%d")
-    values = qdata_api.load_krx_index_fundamental(start=start)[list(sector_earnings.VALUE_COLUMNS)]
+    start = last - pd.DateOffset(
+        years=sector_earnings.WINDOW_YEARS, days=sector_earnings.LOAD_MARGIN_DAYS
+    )
+    values = qdata_api.load_krx_index_fundamental(start=start.strftime("%Y-%m-%d"))
+    values = values[list(sector_earnings.VALUE_COLUMNS)]
     report = sector_earnings.build_report(_index_master_snapshot(last), values)
     year = [row["horizons"]["y1"]["state"] for row in report["rows"]]
     print(
@@ -970,16 +974,24 @@ def build_stock_position() -> pd.DataFrame:
     names = dict(_name_map())
     if not master.empty:
         names.update(master.dropna(subset=["name"]).set_index("ticker")["name"].to_dict())
-    df = stock_position.build_rows(prices, fundamentals, flows, sectors, names)
+    try:
+        foreign = qdata_api.load_krx_foreign(
+            start=start.strftime("%Y-%m-%d"), columns=["foreign_pct"]
+        )
+    except FileNotFoundError:  # 첫 수집 전 — 화면이 '수집 준비 중'이라고 밝힌다
+        foreign = None
+    df = stock_position.build_rows(prices, fundamentals, flows, sectors, names, foreign)
     common = json.loads(df["common_json"].iloc[0])
     coverage, state = common["coverage"], common["data_state"]
     per = ", ".join(f"{key} {count}" for key, count in coverage["per"].items() if count)
     pbr = ", ".join(f"{key} {count}" for key, count in coverage["pbr"].items() if count)
+    holding = ", ".join(f"{key} {count}" for key, count in coverage["foreign"].items() if count)
     print(
         f"[stock_position] {common['as_of']} 종목 {coverage['listed']:,}개(보통주 {coverage['common']:,}, "
         f"우선주 {coverage['preferred']}, 스팩 {coverage['spac']}), 표본 부족 {coverage['short']}, "
         f"창 근거 10년 {coverage['ten_years']:,}·상장 이후 {coverage['listing']}·스팩 합병 이후 "
         f"{coverage['spac_merger']}, PER({per}), PBR({pbr}), 발표값 {state['fundamental_as_of']}, "
+        f"외국인 보유 {state['foreign_as_of'] or '없음'}({holding}), "
         f"수급 {state['flows_as_of']}(빠진 날 {len(common['flows_missing'])}일)"
     )
     return df
