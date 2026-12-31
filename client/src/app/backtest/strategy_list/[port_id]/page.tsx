@@ -24,6 +24,7 @@ import DrawdownCard from "./analysis/DrawdownCard";
 import PhaseCrisisCard from "./analysis/PhaseCrisisCard";
 import MonthlyStatsCard from "./analysis/MonthlyStatsCard";
 import TradingRealityCard from "./analysis/TradingRealityCard";
+import YearlyTable from "../../YearlyTable";
 import Link from "next/link";
 import { Activity, ArrowLeft, CircleCheck, Radio, ShieldAlert } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
@@ -34,6 +35,7 @@ import StatusIcon from "@/components/info/StatusIcon";
 import CaseSection from "@/components/ui/CaseSection";
 import PeriodBarChart from "@/components/charts/PeriodBarChart";
 import { calculatePeriodReturns, NavPoint } from "@/components/charts/returns";
+import { benchmarkName, yearlySummary } from "@/lib/backtestCheck.mjs";
 
 interface StrategyDetailProps {
   params: Promise<{ port_id: string }>;
@@ -56,8 +58,9 @@ const buildReturnData = (
   period: "month" | "year",
   liveNav?: LiveNavPoint[]
 ): ReturnBarRow[] => {
-  const strategyReturns = calculatePeriodReturns(strategyNav, period);
-  const bmReturns = calculatePeriodReturns(bmNav, period);
+  // The first period counts from the opening value; without it the year the strategy began goes missing.
+  const strategyReturns = calculatePeriodReturns(strategyNav, period, strategyNav[0]?.value);
+  const bmReturns = calculatePeriodReturns(bmNav, period, bmNav[0]?.value);
   const bmByPeriod = new Map(bmReturns.map((r) => [r.period, r.return]));
 
   const hasLive = !!liveNav && liveNav.length > 0;
@@ -75,7 +78,7 @@ const buildReturnData = (
   const rows: ReturnBarRow[] = strategyReturns.map((r) => ({
     label: r.period,
     strategy: r.return,
-    benchmark: bmByPeriod.get(r.period) ?? 0,
+    benchmark: bmByPeriod.get(r.period) ?? null,
     live: hasLive ? liveByPeriod.get(r.period) ?? null : null,
   }));
 
@@ -287,6 +290,14 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
       phasesNote={analyticsNotes?.["phases"]}
       bmNote={bmNote}
     />
+  );
+  const yearlyBm = benchmarkName(bmName ?? "비교 기준");
+  const yearlyCard = analytics?.yearly && (
+    <div className="card">
+      <h3 className="mb-4 text-section font-semibold text-ink">연도별 수익률</h3>
+      <p className="mb-3 break-keep text-sm leading-6 text-ink">{yearlySummary(analytics.yearly, yearlyBm)}</p>
+      <YearlyTable yearly={analytics.yearly} benchmark={yearlyBm} />
+    </div>
   );
   const monthlyTradingRow = (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -507,6 +518,7 @@ const StrategyDetail = ({ params }: StrategyDetailProps) => {
             {rollingCard}
             {drawdownCard}
             {phaseCrisisCard}
+            {yearlyCard}
             {monthlyTradingRow}
           </>
         )}

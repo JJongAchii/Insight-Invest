@@ -27,24 +27,34 @@ def rolling_sharpe(nav: pd.Series, window: int = 252) -> pd.Series:
     return (ret.rolling(window).mean() / ret.rolling(window).std() * np.sqrt(252)).dropna()
 
 
-def period_returns(nav: pd.Series, freq: str) -> pd.Series:
-    """Period returns (fraction) resampled to month/year ends.
+def _today() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="Asia/Seoul").tz_localize(None).normalize()
 
-    freq="M": labels "YYYY-MM"; freq="Y": labels "YYYY".
-    Uses resample-last then pct_change (first period dropped).
+
+def period_returns(nav: pd.Series, freq: str, base: Optional[float] = None) -> pd.DataFrame:
+    """달력 기간(freq "M"·"Y")마다의 수익률. 색인은 "YYYY-MM"·"YYYY", 열은 ret(비율)·partial.
+
+    첫 기간은 `base`(없으면 첫 값)에서 잰다 — 빼면 시작한 해의 손실이 보이지 않는다.
+    partial: 기간의 첫 7일 안에 시작하지 않았거나, 마지막 3일 안에 끝나지 않았거나, 아직 지나지 않은 기간.
     """
-    if freq == "M":
-        last = nav.resample("ME").last()
-        labels = last.index.strftime("%Y-%m")
-    elif freq == "Y":
-        last = nav.resample("YE").last()
-        labels = last.index.strftime("%Y")
-    else:
+    if freq not in ("M", "Y"):
         raise ValueError(f"freq must be 'M' or 'Y', got '{freq}'")
-
-    out = last.pct_change()
-    out.index = labels
-    return out.dropna()
+    nav = nav.dropna()
+    if nav.empty:
+        return pd.DataFrame({"ret": pd.Series(dtype=float), "partial": pd.Series(dtype=bool)})
+    last = nav.groupby(nav.index.to_period(freq)).last()
+    before = last.shift(1)
+    before.iloc[0] = nav.iloc[0] if base is None else base
+    starts = last.index.start_time + pd.Timedelta(days=7)
+    over = last.index.end_time.normalize()
+    ends = over - pd.Timedelta(days=3)
+    return pd.DataFrame(
+        {
+            "ret": (last / before - 1).to_numpy(),
+            "partial": (nav.index[0] > starts) | (nav.index[-1] < ends) | (over >= _today()),
+        },
+        index=last.index.strftime("%Y-%m" if freq == "M" else "%Y"),
+    )
 
 
 def contribution(book: pd.DataFrame, price: pd.DataFrame) -> pd.Series:

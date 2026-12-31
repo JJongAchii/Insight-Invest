@@ -14,14 +14,24 @@ def usdkrw() -> pd.Series:
     return s.sort_index()
 
 
-def to_krw(price_df: pd.DataFrame, tickers_iso: dict[str, str]) -> pd.DataFrame:
-    """US 티커 컬럼을 원화 환산한다 (KR 컬럼은 그대로).
+def _rate(index: pd.DatetimeIndex) -> pd.Series:
+    """날짜마다 그날까지 나온 마지막 환율. 환율이 시작되기 전 날짜는 첫 환율을 쓴다."""
+    return usdkrw().reindex(index, method="ffill").bfill()
 
-    환율은 price 날짜에 reindex 후 ffill (레이크 반영 지연·휴장일 대비, 선두 NaN은 bfill).
-    """
-    fx = usdkrw().reindex(price_df.index).ffill().bfill()
+
+def to_krw(price_df: pd.DataFrame, tickers_iso: dict[str, str]) -> pd.DataFrame:
+    """US 티커 컬럼을 원화 환산한다 (KR 컬럼은 그대로)."""
+    rate = _rate(price_df.index)
     out = price_df.copy()
     for col in out.columns:
         if tickers_iso.get(col) == "US":
-            out[col] = out[col] * fx
+            out[col] = out[col] * rate
     return out
+
+
+def convert(series: pd.Series, source: str, target: str) -> pd.Series:
+    """시계열을 다른 통화로 ("USD"·"KRW"). 같은 통화면 그대로."""
+    if source == target:
+        return series
+    rate = _rate(series.index)
+    return (series * rate if target == "KRW" else series / rate).rename(series.name)

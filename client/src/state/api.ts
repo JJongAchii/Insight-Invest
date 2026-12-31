@@ -1457,6 +1457,47 @@ export interface PeriodReturnPoint {
   label: string;
   strategy: number | null;
   benchmark: number | null;
+  /** The period is not whole: the strategy began or ended inside it. */
+  partial?: boolean;
+}
+
+/** Yearly returns of one run; the counts cover whole years only. */
+export interface YearlyReturns {
+  rows: { label: string; strategy: number; benchmark: number | null; gap: number | null; partial: boolean }[];
+  full: number;
+  lost: number;
+  /** Whole years with a benchmark value, and those where the strategy fell behind it. */
+  compared: number;
+  behind: number;
+}
+
+export interface BacktestCheck {
+  key: string;
+  label: string;
+  status: "ok" | "caution" | "na";
+  text: string;
+}
+
+export interface BacktestCostCase {
+  cost_bps: number;
+  final: number;
+  ann_ret: number;
+  ann_vol: number;
+  sharpe: number;
+  mdd: number;
+  yearly: YearlyReturns;
+}
+
+/** A 95% interval and where the strategy stands. `verdict` null: nothing to compare, `text` says why. */
+export interface BacktestChance {
+  verdict: "above" | "below" | "inside" | null;
+  text: string;
+  low_pct?: number | null;
+  high_pct?: number | null;
+  /** random_pick: the strategy's own yearly return. */
+  strategy_pct?: number;
+  /** excess: the mean yearly difference from the benchmark. */
+  mean_pct?: number | null;
 }
 
 export interface ContributionPoint {
@@ -1489,6 +1530,13 @@ export interface BacktestRunResult {
   result_token: string;
   strategy_name: string;
   calculation_contract?: BacktestCalculationContract;
+  /** Results kept in the browser from before 2026-12-30 have none of the next six. null: the server could not compute it. */
+  currency?: BacktestCurrency;
+  cost_bps?: number;
+  checks?: BacktestCheck[] | null;
+  cost_cases?: BacktestCostCase[] | null;
+  random_pick?: BacktestChance | null;
+  excess?: BacktestChance | null;
   nav: NavPoint[];
   benchmark: { name: string; nav: NavPoint[] };
   weights: WeightPoint[];
@@ -1619,6 +1667,7 @@ export interface StrategyAnalyticsResponse {
   phases?: { rows: AnalyticsPhaseRow[] } | null;
   crisis?: AnalyticsCrisisRow[];
   monthly?: AnalyticsMonthly | null;
+  yearly?: YearlyReturns | null;
   trading?: AnalyticsTrading | null;
   notes?: Record<string, string>;
   as_of?: string | null;

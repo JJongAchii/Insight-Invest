@@ -158,7 +158,7 @@ def test_calculation_contracts_do_not_overstate_kr_etf_or_execution_timing():
     assert study["version"] == "kr_price_return_v2"
 
     backtest = contracts["backtest_returns"]
-    assert backtest["version"] == "backtest_close_execution_v2"
+    assert backtest["version"] == "backtest_close_execution_v3"
     assert "혼합 시 실행 중단" in backtest["coverage"]
 
     us_valuation = contracts["us_valuation"]
